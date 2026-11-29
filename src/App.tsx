@@ -5793,9 +5793,7 @@ export default function App() {
       >
         <div className="flex items-center gap-3 w-full lg:w-auto justify-between lg:justify-start">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 bg-emerald-500 rounded-lg flex items-center justify-center shadow-md transform -rotate-2 hover:rotate-0 transition-transform duration-500">
-              <Activity className="text-white w-4 h-4" />
-            </div>
+            <img src="/icon.svg" alt="" width={36} height={36} className="w-9 h-9 shrink-0" />
             <div>
               <h1 className="text-lg font-black tracking-tighter uppercase text-white leading-none">Chromesthesia</h1>
               <p className="text-[7px] text-white/40 uppercase tracking-[0.4em] font-bold mt-0.5">Optical Synthesizer</p>

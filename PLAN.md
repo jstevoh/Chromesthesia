@@ -32,6 +32,7 @@ each item also names the function.
 | 12 | The workflows | Open |
 | 13 | One file, and almost no type checking | Open |
 | 14 | Features | Proposed |
+| 15 | The look: ChromaGlass's styles and an icon | Shipped 2026-11-29 |
 
 Items 1 to 5 are what someone playing it hears first. Item 13 makes every later fix
 safer, so it can be taken in small steps alongside them rather than all at once.
@@ -301,6 +302,33 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
   sequencer, and stems recorded apart.
 - **14h. Installable and offline.** It needs no server, so a PWA with its build
   precached plays anywhere.
+
+## 15. The look: ChromaGlass's styles and an icon
+
+**Shipped 2026-11-29.** The app takes ChromaGlass's look from its `src/index.css`
+`@theme`: ground `#0A0A0B`, surfaces `#111113` / `#18181B`, hairline borders at 8 %
+white, Geist and Geist Mono, a violet accent (`#7C4DEB` filled, `#C4B5FD` as text), no
+weight above 600, corners of 6 to 12 px, ChromaGlass's slider (dim track, white handle)
+and no glows. App.tsx is written in Tailwind's palette, so `src/index.css` remaps it:
+`emerald-*` is the violet ramp, the literal slate `#0f172a` panels take the surfaces.
+The only App.tsx change is the header logo. The new icon (`public/icon.svg`, PNGs at
+512, 192 and 180, source `scripts/icon-gen.py`) follows the OmniBrains icon style: the
+split liquid blob with a sound wave meandering off it.
+
+Found and fixed on the way, for the phone: the header's tab bar was 631 px wide on a
+390 px screen and, centred, lost both ends, so Optical and Mixer could not be reached;
+the footer's credits ran off the right edge; the header buttons were 28 to 32 px. The
+bars now scroll, the header's volume slider gives way to the Mixer's on a phone, the
+credits hide, and the header buttons are 44 px under a finger.
+
+*Measured* by `npm run check:ui` (Playwright, 1440 px desktop and 390 px phone): green
+elements across the five panels 256 to 0 (desktop) and 284 to 0 (phone); phone header
+and footer controls off screen 5 to 0; phone header buttons under 44 px 15 to 0; icon
+none to 200.
+
+*Still to do:* the check needs Playwright, so it is not yet in CI (item 12). The
+omnibrains.org page should show the new icon and look; that site's repository is not
+reachable from this project.
 
 ## Beside ChromaGlass
 
