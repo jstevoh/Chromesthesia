@@ -14,7 +14,183 @@ measured, it was rendered through an `OfflineAudioContext` in headless Chromium 
 day; the rest is read in the code. Line numbers are as of `4f3e03f` and will drift, so
 each item also names the function.
 
-## Running order
+## Roadmap to selling (2026-11-29)
+
+The owner asked on 2026-11-29 for the plan to be put in this order: fix the bugs and
+make the obvious improvements that make it sellable, then build the apps, then market
+and share it. This roadmap is that order. Each line is one PR. The numbered sections
+further down keep the findings, fixes and measurements; a roadmap line names the
+section it comes from, and its PR marks the line shipped here and in that section.
+
+**What runs now.** The owner decides when each phase starts. As of 2026-11-29 only the
+remaining audio bugs are active (items 7 and 8; item 6 shipped); everything else waits
+for the owner's go. Nothing in phase 2 starts before phase 1's exit bar is met, unless
+the owner says so.
+
+### Phase 1: fix and polish
+
+**1A. What a player hears first.** One PR each, in this order.
+
+| | PR | From |
+|---|---|---|
+| 1.01 | Sequencer on the audio clock with a lookahead | 7 (in review) |
+| 1.02 | One `ensureAudio()` in every gesture; resume iOS's `'interrupted'` context; audio state shown | 8 |
+| 1.03 | Reset no longer leaves the app silent | 1 |
+| 1.04 | A bad formula can't stop the scanner: try before swapping, keep the last good one, show the error | 2 |
+| 1.05 | Patches keep their effects' settings | 4 |
+| 1.06 | Drone saturation as a gentle shaper with a mix, bypassed at 0; the drone's trim set again | 5, 6 |
+| 1.07 | The scanner's step quantisation on the audio clock, so "sync to global" holds | 7 |
+| 1.08 | Drone ADSR sliders and Drone Reverb wired | 10 |
+| 1.09 | The scanner's attack and decay shape the note | 10 |
+| 1.10 | Every video routed through the master bus; uploads as object URLs; a counter for the image cache key | 10 |
+| 1.11 | Recordings named for what they are; WAV from PCM; download URLs revoked late | 9 |
+| 1.12 | Background filters and `playStep`'s tempo | 10 |
+
+**1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
+native core needs one audio boundary to stand behind, and it cannot run `new Function`.
+1.13 goes first, because every check written above then runs on every PR.
+
+| | PR | From |
+|---|---|---|
+| 1.13 | One CI job on pull requests: install, typecheck, build, and every `check:*` script; delete `npm-publish.yml` | 12 |
+| 1.14 | Deploy hardened: `permissions: contents: read`, pinned `firebase-tools`, Node 22, deploy only after the CI job; service-account auth if the owner sets one up | 12 |
+| 1.15 | Delete `server.ts` and its packages; `dev` is plain `vite`; tidy dependencies and the React chunk; keep `console.error` in production | 11, 13 |
+| 1.16 | Install the React type packages and fix what they find | 13 |
+| 1.17 | Preset data out of `App.tsx` into `src/presets/` | 13 |
+| 1.18 to 1.22 | The audio graph into `src/audio/`, one module a PR: master bus, effects, drone, sequencer, scanner, each with an offline check | 13 |
+| 1.23 | A safe expression parser for the formulas, replacing `new Function`, with a grammar written down so the native core can implement the same one | 2, 14a |
+| 1.24 | An error boundary and a small crash log, so a render error shows a message instead of a blank page | new |
+| 1.25 | `strict`, one directory at a time (can run alongside the rest) | 13 |
+
+**1C. What makes it worth paying for.** In this order; S numbers are the sound research.
+
+| | PR | From |
+|---|---|---|
+| 1.26 | First run: a bundled demo picture and patch, one "Tap to play" that starts the sound, and three short hints on a phone and a desktop | new |
+| 1.27 | Settings and the last patch remembered on the device | 14a |
+| 1.28 | Save, load, import and export a patch as a file | 14a |
+| 1.29 | A preset browser: every scanner patch, drone scene (the twelve `DRONE_PATCHES` nothing lists today) and sequencer preset, with favourites | 6 (found) |
+| 1.30 | Mapping presets with their sources named, and better defaults (S3) | 14d |
+| 1.31 | A legend on the canvas and each point's note name, so the sound reads (S11) | 14n |
+| 1.32 | Fewer, clearer voices: 4, 8 or 16 (S10) | 14m |
+| 1.33 | Share a patch by link (after 1.23) | 14a |
+| 1.34 | Installable and offline (PWA, the build precached); also the bundle the apps will wrap | 14h |
+| 1.35 | Phone pass: zoom allowed, 44 px targets everywhere, iPad width (768 px) added to `check:ui` | 11, 15 |
+| 1.36 | Accessibility pass: labels (2 of 83 buttons have one today), keyboard focus, contrast | new |
+| 1.37 | Speed: no whole-tree re-render on every sequencer step or palette frame | 13 |
+| 1.38 | Page metadata: title, description (still says "AI-powered"), a share image, so links look right | 11 |
+| 1.39 | Analytics only with consent, or removed; a short privacy page (the stores ask for one) | 11 |
+| 1.40 | A content security policy (after 1.23 removes `new Function`) | 11 |
+| 1.41 | Demo pictures and videos the app ships with, each one the owner's or with a licence noted | new |
+| 1.42 | An offline bounce to WAV, faster than real time (14e); doubles as the way to make demo clips | 14e |
+| 1.43 | Web MIDI: CCs in, notes out (14b) | 14b |
+
+**Exit bar for phase 1:** no open item in sections 1 to 13 that touches sound, every
+check in CI and green, `check:ui` clean at 390, 768 and 1440 px, and a first-time
+visitor hears sound after one tap.
+
+### Phase 2: the apps
+
+The owner chose on 2026-11-29 to sell native apps: a shared C++ or Rust audio core,
+AUv3 on Mac and iPad, the web UI kept (section 21). Pricing ideas: iOS $9.99, Mac with
+the AU $29 to $49, Android $4.99 to $6.99. The paid parts live in a private repository;
+the web version stays free.
+
+**2A. The apps on today's engine.** Each app wraps the phase 1 bundle (1.34) in a web
+view and plays through Web Audio, so there is something to sell before the native
+core is done.
+
+| | PR | |
+|---|---|---|
+| 2.01 | Private apps repository: the shell, the web bundle copied in at build time, a version number | |
+| 2.02 | iOS and iPadOS app: audio session (plays with the silent switch on, recovers from calls and locks), photo and camera access, safe areas | |
+| 2.03 | Android app: the same, with the back button and permissions | |
+| 2.04 | Mac app: a window, a menu, open a file, drag and drop | |
+| 2.05 | In-app purchases on the device only (StoreKit 2, Play Billing), no server: the pack list, restore, and the UI that shows a locked pack | |
+| 2.06 | Store listings: names, descriptions, keywords, screenshots and preview video from the bounce (1.42), privacy labels, age rating | |
+| 2.07 | TestFlight and Play internal testing builds | |
+
+**2B. The packs** (the in-app purchases). Built in the web code, unlocked in the apps.
+
+| | PR | From |
+|---|---|---|
+| 2.08 | Terrain mode (S5), the strongest new sound, after 1.23 | 14i |
+| 2.09 | Score mode (S6) | 14j |
+| 2.10 | Motion plays notes (S8) and texture and edges (S9), one PR each | 14k, 14l |
+| 2.11 | Colour as instrument (S7) | 14d |
+| 2.12 onward | **Illusions pack:** S18 first, then the order in section 19, one illusion a PR, each with its paired picture as its showcase preset | 19 |
+| | **Preset and scan-art packs:** patches with pictures drawn for them | new |
+| | **Pro I/O:** MIDI out to a DAW (1.43), a mixer with stems (14g), tempo and MIDI clock (14f) | 14b, 14f, 14g |
+
+**2C. The native core and AUv3** (section 21), one PR each.
+
+| | PR | |
+|---|---|---|
+| 2.40 | Choose C++ or Rust with a spike: one scanner voice rendered in the core matches the Web Audio render | |
+| 2.41 | Golden renders: today's offline checks write reference audio, and the core must match it | |
+| 2.42 | The formula parser in the core, to 1.23's grammar | |
+| 2.43 to 2.47 | Scanner, drone, sequencer, effects, master bus in the core | |
+| 2.48 | The bridge: the web UI drives the core through one message protocol with fixed parameter ids | |
+| 2.49 | iOS and Mac apps on the core, with background audio | |
+| 2.50 | AUv3 on Mac and iPad: parameter tree, saved state, MIDI in, host tempo; `auval` passes; tried in GarageBand and Logic | |
+| 2.51 | Android on the core (Oboe) | |
+
+### Phase 3: marketing and sharing
+
+The marketing plan is a Claude Doc, https://claude.ai/artifact/FH8UbVAfmPRWYgAFSY8toP,
+with a pointer at `marketing/marketing-plan.md` in the project files. The pieces that are
+code or files in this repository:
+
+| | PR | From |
+|---|---|---|
+| 3.01 | The omnibrains.org page matched to what ships (once its repository is reachable) | 15 |
+| 3.02 | A press kit page: icon, screenshots, clips from the bounce, a one-paragraph description | new |
+| 3.03 | The same static build as a free Hugging Face Space | 20 |
+| 3.04 | A small "made with Chromesthesia" mark on bounces and share links, off with a tap | new |
+
+### Backlog
+
+Not scheduled. Each is still one PR when it comes up.
+
+- Drawn scan paths and multi-touch (14c).
+- Hugging Face models in the browser: depth for terrain, segmentation, mood tagging
+  (20); the illusion dataset (20).
+- The sixteen-point scanner as a ChromaGlass sound source (Beside ChromaGlass).
+- The illusions the stores can't show well: S19 headphone ghost pitch, S23 inverted
+  correspondences.
+- The rest of the hue tracker (17, still to do), the auto wave shape on OKLab hue.
+- `npm audit`'s remaining issues through firebase and the build tools (11).
+
+### Needs the owner
+
+- Rotate any Gemini key that was in a local `.env` used for a deployed build, and
+  restrict the Firebase web key by referrer and API (11).
+- Store accounts: banking, tax and agreements in App Store Connect and Play Console,
+  and the 2FA prompts when the apps are first signed.
+- Which features are app-only (see the red-team note below).
+
+### Red team
+
+- **Free web against paid apps.** If the web version has every pack free, the apps sell
+  only convenience. The packs (2B) should be app-only, with the web showing a short
+  preview of each. That is the owner's call.
+- **Store review.** Apple rejects a thin web wrapper (guideline 4.2). 2A's apps need
+  native touches: the audio session, files and camera, purchases, offline. That is
+  why 2.02 to 2.05 are their own PRs.
+- **Web Audio in a web view stops in the background** on iOS. 2A is fine for playing,
+  not as an instrument in the background or in a DAW; that is what 2C is for.
+- **The native core is 15 to 25 PRs.** 2A comes first so there is income before it.
+- **No server, no cloud costs.** Purchases are checked on the device; share links
+  carry the patch in the URL; nothing needs a database.
+- **Demo media rights.** A store listing and the bundled demo need pictures the owner
+  has rights to (1.41).
+- **The formula parser is a boundary.** Writing its grammar down in 1.23 is what lets
+  the core and the share links agree.
+
+## Item index
+
+The numbered sections below hold the findings. Their order now comes from the roadmap
+above.
 
 | | Item | State |
 |---|---|---|
@@ -554,11 +730,15 @@ and S11 (defaults, mapping presets, legend: 14d, 14n); item 2 and 14a's safe
 expression parser, then S5 (14i); S6 (14j); S8 and S9 (14k, 14l); S7 with 14d; S10
 (14m). One PR each, each with its controls and a showcase preset.
 
+*Superseded 2026-11-29 by the roadmap:* S3, S11 and S10 are 1.30 to 1.32; S5 to S9
+are packs in 2B.
+
 ## 19. Illusions and synaesthesia (S12 to S30)
 
 Proposed 2026-11-29 from a second research pass, and agreed by the owner to build in
 full, after the order in 18. The owner also put new work on hold on the same day, so
-nothing here starts until that changes. Specs, with what the player notices, how to build
+nothing here starts until that changes. In the roadmap the illusions are the Illusions
+pack (2B), built in the web code and unlocked in the apps. Specs, with what the player notices, how to build
 it and a check for each: https://claude.ai/artifact/EXqP6Tis1jM8HcqYR1pXEW. The queue,
 with the red-team notes, is in the project files at `research/illusion-build-order.md`.
 
