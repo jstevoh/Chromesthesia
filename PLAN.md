@@ -33,6 +33,9 @@ each item also names the function.
 | 13 | One file, and almost no type checking | Open |
 | 14 | Features | Proposed |
 | 15 | The look: ChromaGlass's styles and an icon | Shipped 2026-11-29 |
+| 16 | Pitch in equal hertz, and the scale only with the sequencer (S1) | Shipped 2026-11-29 |
+| 17 | Greys get a hue, hue jumps at red, brightness is the RGB mean (S2) | Shipped 2026-11-29 |
+| 18 | Sound research S3 to S11 (see 14 and 18) | Proposed |
 
 Items 1 to 5 are what someone playing it hears first. Item 13 makes every later fix
 safer, so it can be taken in small steps alongside them rather than all at once.
@@ -303,6 +306,41 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
 - **14h. Installable and offline.** It needs no server, so a PWA with its build
   precached plays anywhere.
 
+*Added 2026-11-29 from the sound research* (`research/image-to-sound-ideas.html` in the
+project files; suggestions S1 to S11). The owner asked for all of them, each with its
+controls and a preset that shows it off, one PR each, in the order of item 18.
+
+- **14d, extended (S3 and S7).** Mapping presets with their sources named: Score
+  (ANS / The vOICe: y is pitch, the sweep is time), Colour wheel (hue to pitch class on
+  Newton's, Scriabin's or Harbisson's wheel), Classic (today's mapping); the default made
+  height or lightness to pitch, saturation to loudness, local contrast to filter, hue to
+  timbre, x to pan. Then colour as instrument (EyeMusic): k-means colour clusters, each
+  with its own timbre and register, and wavetables cut from rows of the image.
+  *Check:* a vertical gradient rises in pitch under Score and Default; a two-colour card
+  gives two spectral centroids at least an octave apart.
+- **14i. Terrain mode (S5).** Wave-terrain synthesis in an AudioWorklet: the image's
+  luminance is the terrain, each scan formula is run at audio rate as an orbit, and the
+  pixels it crosses are its waveform. Needs item 2's safe expression parser (14a).
+  *Check:* a circle orbit at 220 Hz over N radial stripes: fundamental 220 Hz ±1 cent,
+  strongest partial at N × 220 Hz.
+- **14j. Score mode (S6).** An ANS-style sweep: 64 to 256 rows, each a sine at a
+  log-spaced pitch (optionally on the scale), loud where the row is bright.
+  *Check:* one white horizontal line renders one sine at its row's pitch ±1 cent; a black
+  image renders under −90 dBFS.
+- **14k. Motion plays notes (S8).** Frame differencing and coarse optical flow at 64×48
+  for video and the webcam: motion under a point triggers its note, flow bends pitch or
+  pan, motion energy sets density. *Check:* one square crossing a synthetic video gives
+  onsets only as it passes each point, within a frame; a still frame gives none.
+- **14l. Texture and edges (S9).** Three new traits: local contrast (Sobel), texture
+  (patch variance), region size. *Check:* checkerboard vs flat grey at equal mean: edge
+  trait 0 vs about 1, and the filter follows.
+- **14m. Fewer, clearer voices (S10).** 4, 8 or 16 voices, a register band and a timbre
+  offset each, and "play on change". *Check:* distinct spectral peaks on a busy photo,
+  before and after.
+- **14n. Show what the sound means (S11).** A legend on the canvas (up is higher, the
+  active colour wheel) and each point's note name live. *Check:* Playwright on a 390 px
+  phone and desktop: legend visible, no overlap.
+
 ## 15. The look: ChromaGlass's styles and an icon
 
 **Shipped 2026-11-29.** The app takes ChromaGlass's look from its `src/index.css`
@@ -329,6 +367,60 @@ none to 200.
 *Still to do:* the check needs Playwright, so it is not yet in CI (item 12). The
 omnibrains.org page should show the new icon and look; that site's repository is not
 reachable from this project.
+
+## 16. Pitch in equal hertz, and the scale only with the sequencer (S1)
+
+**Shipped 2026-11-29.** The voices were spaced in equal hertz
+(`baseFreq + (16 − i)·freqRange/16`), so with the defaults the gaps ran from 498 cents
+between the two lowest voices to 99 between the two highest, and a trait bent pitch in
+hertz too. The scale snapped the scanner only while the step sequencer ran.
+
+Now `src/lib/perceptual.ts` spaces the voices in equal semitones between the same top
+and bottom pitches (so every patch keeps its register), traits bend pitch in semitones
+(Pitch Mod, 0 to 36), and a new **Pitch & Colour** panel on the Optical tab holds Voice
+Spacing (Semitones / Hertz), Snap to Scale (works without the sequencer), Root, Scale,
+Snap Strength and Glide (5 to 600 ms, was a fixed 50). Two new patches show it off:
+**Colour Wheel** (hue picks the note, C pentatonic, slow glide) and **Even Steps**
+(a vertical line of voices; lighter is higher, D Dorian).
+
+Found and fixed on the way:
+
+- The **Plasma Storm** patch asks for a `Diminished` scale that did not exist, so
+  choosing it (or landing on it from "I'm Feeling Lucky") threw in render and blanked
+  the whole page (0 buttons left). The scale is added.
+- The evolution timer clamped `freqRange` to 0.1–4 Hz and `baseFreq` to at most 440 Hz,
+  so every patch with evolution on lost its spread on the first tick (880 Hz became 4)
+  and the high patches fell to 440. Both now drift by a few per cent within their
+  sliders' ranges.
+
+*Measured* by `npm run check:pitch` (headless Chromium, OfflineAudioContext + FFT, the
+module the scan loop runs): voice gaps 99–498 cents before, 206.6–206.9 after against a
+set spacing of 206.8. `npm run check:pitch-app` (the built app, a test card, Play):
+Colour Wheel's scan pitches 100 % in key; Moonlit Garden without snap 17 %.
+
+## 17. Greys get a hue, hue jumps at red, brightness is the RGB mean (S2)
+
+**Shipped 2026-11-29.** Colour is now read in OKLab: brightness is Rec. 709 luma (pure
+green 0.715, pure blue 0.072, both 0.333 before), lightness is OKLab L, saturation is
+OKLab chroma. Each voice's hue moves toward its pixel's hue only as far as the pixel's
+chroma allows, so a grey keeps the hue it had. In Semitones mode hue is a pitch class
+(red is the root), and of the octaves with that pitch class the voice takes the one
+nearest where it was, so a hue crossing red glides. Colour Reading (Perceptual /
+Classic) keeps the old reading one tap away.
+
+*Measured* by `npm run check:pitch`: pitch jitter on a noisy grey frame (128 ± 2) 162
+cents before, 0 after; the largest step on a saturated hue sweep through red 5.36
+semitones before, 0.07 after.
+
+*Still to do:* the hue tracker resets when a patch loads but not when the media
+changes; the auto wave shape still reads HSL hue. Neither check is in CI yet (item 12).
+
+## 18. Order for the sound research
+
+After this PR, in the order the research gives: S4 with item 6 (one headroom PR); S3
+and S11 (defaults, mapping presets, legend: 14d, 14n); item 2 and 14a's safe
+expression parser, then S5 (14i); S6 (14j); S8 and S9 (14k, 14l); S7 with 14d; S10
+(14m). One PR each, each with its controls and a showcase preset.
 
 ## Beside ChromaGlass
 
