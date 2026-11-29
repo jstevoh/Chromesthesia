@@ -351,7 +351,10 @@ and no glows. App.tsx is written in Tailwind's palette, so `src/index.css` remap
 `emerald-*` is the violet ramp, the literal slate `#0f172a` panels take the surfaces.
 The only App.tsx change is the header logo. The new icon (`public/icon.svg`, PNGs at
 512, 192 and 180, source `scripts/icon-gen.py`) follows the OmniBrains icon style: the
-split liquid blob with a sound wave meandering off it.
+split liquid blob with a sound wave meandering off it. **Redrawn the same day** at the
+owner's word (no trail, the colours over the brain): now a disc in the OmniBrains
+colours, rose to pink on the left and violet to cyan on the right, split by one soft S,
+with no ring windows.
 
 Found and fixed on the way, for the phone: the header's tab bar was 631 px wide on a
 390 px screen and, centred, lost both ends, so Optical and Mixer could not be reached;
