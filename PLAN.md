@@ -36,6 +36,7 @@ each item also names the function.
 | 16 | Pitch in equal hertz, and the scale only with the sequencer (S1) | Shipped 2026-11-29 |
 | 17 | Greys get a hue, hue jumps at red, brightness is the RGB mean (S2) | Shipped 2026-11-29 |
 | 18 | Sound research S3 to S11 (see 14 and 18) | Proposed |
+| 19 | Illusion and synaesthesia research S12 to S30 | Proposed, on hold |
 
 Items 1 to 5 are what someone playing it hears first. Item 13 makes every later fix
 safer, so it can be taken in small steps alongside them rather than all at once.
@@ -428,6 +429,48 @@ and S11 (defaults, mapping presets, legend: 14d, 14n); item 2 and 14a's safe
 expression parser, then S5 (14i); S6 (14j); S8 and S9 (14k, 14l); S7 with 14d; S10
 (14m). One PR each, each with its controls and a showcase preset.
 
+## 19. Illusions and synaesthesia (S12 to S30)
+
+Proposed 2026-11-29 from a second research pass, and agreed by the owner to build in
+full, after the order in 18. The owner also put new work on hold on the same day, so
+nothing here starts until that changes. Specs, with what the player notices, how to build
+it and a check for each: https://claude.ai/artifact/EXqP6Tis1jM8HcqYR1pXEW. The queue,
+with the red-team notes, is in the project files at `research/illusion-build-order.md`.
+
+- **Synaesthesia.** S12 a consistency game that builds each player's own colour-to-pitch
+  map, S13 bouba/kiki vowels from contour curvature (after 14l), S14 typed text in
+  grapheme-colour associations as a source.
+- **Auditory illusions.** S15 Shepard voices with hue as pitch class (endless rise), S16
+  tritone paradox from complementary colours, S17 continuity illusion (dark regions become
+  band noise and the tone seems to carry on), S18 missing fundamental (phantom bass, which
+  also helps phone speakers), S19 headphone ghost pitch (Huggins, binaural beats, octave
+  illusion), S24 a marker where one melody splits into two.
+- **Visual illusions made audible.** S20 waterfall motion aftereffect, S21 lightness
+  against its surround (checker shadow), S22 clicks at scan-point crossings
+  (stream-bounce, double flash), S23 inverted correspondences and an AV lag slider.
+- **Pairs, each shipped as its parent's showcase preset.** S25 barber pole (S15), S26
+  drift pattern with a Risset rhythm (S20), S27 Kanizsa triangle (S18), S28 spinning
+  silhouette (S16), S29 Necker cube (S24), S30 apparent motion, eye against ear (S22).
+
+**Order:** S18; S15 and S16; S17; S22; S21; S24; S20; S28; S13; S12 and S14; S19; S23.
+
+**Before any of it:** items 3, 6, 7 and 8, plus a voice module beside `App.tsx` (part of
+13). The illusions depend on clean releases, headroom and audio-clock timing.
+
+**Found by the red team:**
+- Shepard mode needs a scale that contains the tritone, so not pentatonic.
+- S22 and S30 need `AudioContext.outputLatency` compensation, because Bluetooth adds 150
+  to 250 ms.
+- S19 needs wired headphones or earbuds with spatial audio off.
+- Headless checks must time S22, S23 and S30 in `OfflineAudioContext`, not on rAF, which
+  runs at about 4 fps headless.
+- A signal check proves the stimulus, not the perception, so each PR also ships a phone
+  page with rendered audio clips for the owner to judge.
+- Group the illusions under one menu of presets rather than nineteen panels.
+- Copying ChromaGlass modules (`flashGuard.ts`, `pitchFine.ts`, `chroma.ts`,
+  `picturePalette.ts`) needs a licence decision first: ChromaGlass is BSL 1.1 since 1.3.0,
+  and this repo is MIT.
+
 ## Beside ChromaGlass
 
 ChromaGlass (`jstevoh/chromaglass`) is this app's successor for the picture: its drone,
@@ -436,4 +479,6 @@ shared. Three of its modules would fix items here if copied across: `plateDrone.
 (typed parameters, glides, no clipper) for items 5 and 6, `midi.ts` (bindings and soft
 takeover) for 14b, and its WebM and MP4 muxers for item 9. In the other direction,
 this app's sixteen-point scanner could become a ChromaGlass sound source that plays the
-plate.
+plate. A fuller module map, both ways, is in the project files at
+`handoff/chromaglass-crossover-2026-11-29.md`. ChromaGlass is under the BSL 1.1 since
+1.3.0, so any copy needs the owner's licence decision first.
