@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "deploy:static": "vite build && echo 'Static build ready in dist/ — deploy to any static host (Vercel, Netlify, GitHub Pages, etc.)'"
+    "deploy:static": "vite build && echo 'Static build ready in dist/ \u2014 deploy to any static host (Vercel, Netlify, GitHub Pages, etc.)'",
+    "check:ui": "node scripts/ui-check.mjs dist"
   },
   "dependencies": {
     "@distube/ytdl-core": "^4.16.12",
