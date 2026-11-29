@@ -15,6 +15,7 @@
     "check:pitch-app": "node scripts/pitch-app-check.mjs dist",
     "check:seq": "node scripts/seq-envelope-check.mjs",
     "check:seq-app": "node scripts/seq-app-check.mjs dist",
+    "check:timing": "node scripts/seq-timing-check.mjs",
     "check:headroom": "node scripts/headroom-check.mjs",
     "check:headroom-app": "node scripts/headroom-app-check.mjs dist"
   },

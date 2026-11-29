@@ -3,12 +3,20 @@
 // presses Play and listens for 5 s. Counts uncaught errors, AudioParam calls that
 // threw, and the notes the sequencer triggered (frequency setValueAtTime calls on its
 // oscillators). Then Stop, and checks nothing throws there either.
+// For PLAN item 7 it also times the notes: the audio-clock time each one was scheduled
+// for, against the 16th-note grid of Dreamy Arp's tempo (read from App.tsx). Headless
+// Chromium gives animation frames only a few times a second, which is what a loop on
+// frames sounds like on a slow or busy device.
 //   node scripts/seq-app-check.mjs [distDir]
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const appSrc = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/App.tsx'), 'utf8');
+const bpm = Number(appSrc.slice(appSrc.indexOf('name: "Dreamy Arp"')).match(/bpm:\s*(\d+)/)[1]);
 
 const dir = path.resolve(process.argv[2] || 'dist');
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.png': 'image/png' };
@@ -21,14 +29,14 @@ const srv = http.createServer((q, s) => {
 const url = `http://localhost:${srv.address().port}/`;
 
 const hook = () => {
-  window.__seq = { throws: 0, notes: 0, firstThrow: '' };
+  window.__seq = { throws: 0, notes: 0, firstThrow: '', times: [] };
   const osc = new WeakSet();
   const make = AudioContext.prototype.createOscillator;
   AudioContext.prototype.createOscillator = function () { const o = make.call(this); osc.add(o.frequency); return o; };
   for (const m of ['setValueAtTime', 'linearRampToValueAtTime', 'exponentialRampToValueAtTime', 'setTargetAtTime', 'cancelScheduledValues']) {
     const f = AudioParam.prototype[m];
     AudioParam.prototype[m] = function (...a) {
-      if (m === 'setValueAtTime' && osc.has(this)) window.__seq.notes++;
+      if (m === 'setValueAtTime' && osc.has(this)) { window.__seq.notes++; window.__seq.times.push(a[1]); }
       try { return f.apply(this, a); } catch (e) { window.__seq.throws++; window.__seq.firstThrow ||= `${m}: ${e.message}`; throw e; }
     };
   }
@@ -54,13 +62,19 @@ const before = await pg.evaluate(() => ({ ...window.__seq }));
 // Picking a preset switches the sequencer on; Play starts the audio clock from 0.
 r.started = await click('button[title="Play"]');
 await pg.waitForTimeout(5000);
-const played = await pg.evaluate(() => ({ ...window.__seq }));
+const played = await pg.evaluate(() => ({ ...window.__seq, times: [...window.__seq.times] }));
 r.stopped = await click('button[title="Toggle Sequencer"]');
 await pg.waitForTimeout(800);
 const stopped = await pg.evaluate(() => ({ ...window.__seq }));
 await b.close(); srv.close();
 
 r.notes = played.notes - before.notes;
+// Each note's time against the grid from the first note (steps are 16ths, no swing).
+const step = 60 / (bpm * 4);
+const times = [...new Set(played.times.slice(before.times.length).map(t => t.toFixed(6)))].map(Number).sort((x, y) => x - y);
+r.bpm = bpm;
+r.stepsWithNotes = times.length;
+r.worstOffGridMs = times.length ? +(Math.max(...times.map(t => { const k = (t - times[0]) / step; return Math.abs(k - Math.round(k)) * step; })) * 1000).toFixed(2) : null;
 r.throws = stopped.throws;
 r.firstThrow = stopped.firstThrow;
 r.pageErrors = pageErrors.length;
@@ -71,5 +85,6 @@ if (!r.opened || !r.preset || !r.started) fails.push('could not open the sequenc
 if (r.throws) fails.push(`${r.throws} AudioParam call(s) threw (${r.firstThrow})`);
 if (r.pageErrors) fails.push(`${r.pageErrors} uncaught error(s) (${r.firstPageError})`);
 if (r.notes < 3) fails.push(`only ${r.notes} sequencer notes in 5 s`);
+if (!(r.worstOffGridMs <= 1)) fails.push(`notes up to ${r.worstOffGridMs} ms off the grid`);
 if (fails.length) { console.error('FAIL\n' + fails.join('\n')); process.exit(1); }
 console.log('PASS');

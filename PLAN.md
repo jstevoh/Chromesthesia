@@ -24,7 +24,7 @@ each item also names the function.
 | 4 | Patches play their effects' defaults, not their settings | Open |
 | 5 | The drone's saturation is silent at 0 and a square wave above | Open |
 | 6 | The limiter lets the output clip | Shipped 2026-11-29 (with S4) |
-| 7 | Timing on animation frames, with no lookahead | Open |
+| 7 | Timing on animation frames, with no lookahead | Shipped 2026-11-29 (sequencer; scanner clock open) |
 | 8 | Starting and resuming the audio | Open |
 | 9 | Recordings named for a format they are not | Open |
 | 10 | Controls that do nothing | Open |
@@ -241,6 +241,42 @@ clock, so "sync to global" drifts from the sequencer.
 100 ms ahead on `ctx.currentTime`), with the UI's step read from a queue in the animation
 frame. *Measure:* an offline render of 64 steps at 120 bpm with the notes' onsets within
 1 ms of the grid; a hidden tab for 10 s makes no burst.
+
+**Shipped 2026-11-29 for the sequencer.** The drone sequencer's steps now come from
+`StepScheduler` in `src/lib/stepScheduler.ts`: a 25 ms timer in a Worker (falling back to
+`setInterval`) schedules every step due in the next 100 ms at its exact time on
+`ctx.currentTime`, and the step grid's highlight follows from a queue read in the
+animation frame. If the timer was held up by more than 50 ms (a frozen tab), the missed
+steps are skipped, not played in a burst, and the sequencer carries on in phase. The
+scheduler lives for the sequencer's life, so a change of tempo, swing or scale carries
+on from the step already scheduled instead of restarting the grid, and a new
+`AudioContext` (Reset) restarts it on the new clock.
+
+Found on the way:
+
+- Scheduling ahead broke the item 3 retrigger: the hold read `param.value`, the level
+  *now*, for a note that starts up to 100 ms later, while the note before is still
+  moving. `stepEnvelope.ts` now keeps a mirror of what it scheduled on each param and
+  works out the level at the new note's start; a linear ramp running through that time
+  is cut by a ramp to its own level there (the same line), anything else by a set.
+- Swing was right: the step after an even step is the late one. It now reads from
+  `swungStepDuration`, shared by the scheduler and the check.
+- `osc.type` can't be scheduled, so a voice whose wave changes switches up to 100 ms
+  early. Only "auto" and an explicit type exist per voice, so in practice it doesn't move.
+- **Still open:** the scanner's step quantisation (`updateSound`, about line 4843) still
+  runs on its own `performance.now()` clock and quantises scan phase rather than time,
+  so "sync to global" can drift from the sequencer. That needs the scanner on the audio
+  clock and is left as its own PR.
+
+*Measured* by `npm run check:timing` (headless Chromium, OfflineAudioContext, the old
+frame loop at a steady 60 fps against the scheduler on a 25 ms timer late by up to
+15 ms): 64 steps at 120 bpm, worst onset off the grid 10.33 ms before, 0.00 ms after
+(swing 0.3: 13.83 ms before, 0.00 after). Frames and timer stopped from 2 s to 12 s:
+before, 31 steps in 0.5 s on return (tempo 4, about 7.8 times); after, 4, and still on
+the grid. Every preset under the lookahead: largest one-sample jump 0.004, 0 of 224
+notes unreleased. `npm run check:seq-app` (the built app, Dreamy Arp at 90 bpm, 5 s;
+headless Chromium gives few animation frames, like a busy phone): notes up to 81.86 ms
+off the grid before, 0.00 ms after.
 
 ## 8. Starting and resuming the audio
 
