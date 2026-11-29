@@ -467,18 +467,20 @@ with the red-team notes, is in the project files at `research/illusion-build-ord
 - A signal check proves the stimulus, not the perception, so each PR also ships a phone
   page with rendered audio clips for the owner to judge.
 - Group the illusions under one menu of presets rather than nineteen panels.
-- Copying ChromaGlass modules (`flashGuard.ts`, `pitchFine.ts`, `chroma.ts`,
-  `picturePalette.ts`) needs a licence decision first: ChromaGlass is BSL 1.1 since 1.3.0,
-  and this repo is MIT.
+- ChromaGlass is BSL 1.1 since 1.3.0 and this repo is MIT. The owner decided on
+  2026-11-29 to rewrite, not copy: ChromaGlass modules (`flashGuard.ts`, `pitchFine.ts`,
+  `chroma.ts`, `picturePalette.ts` and the rest) may be read for ideas, but no ChromaGlass
+  code is pasted here.
 
 ## Beside ChromaGlass
 
 ChromaGlass (`jstevoh/chromaglass`) is this app's successor for the picture: its drone,
 `src/lib/plateDrone.ts`, says it was "lifted in spirit from Chromesthesia". No code is
-shared. Three of its modules would fix items here if copied across: `plateDrone.ts`
+shared. Three of its modules show how to fix items here (rewritten, not copied; see 19): `plateDrone.ts`
 (typed parameters, glides, no clipper) for items 5 and 6, `midi.ts` (bindings and soft
 takeover) for 14b, and its WebM and MP4 muxers for item 9. In the other direction,
 this app's sixteen-point scanner could become a ChromaGlass sound source that plays the
 plate. A fuller module map, both ways, is in the project files at
 `handoff/chromaglass-crossover-2026-11-29.md`. ChromaGlass is under the BSL 1.1 since
-1.3.0, so any copy needs the owner's licence decision first.
+1.3.0, so the owner decided on 2026-11-29 to rewrite, not copy: read its modules for
+ideas, write new code here.
