@@ -39,6 +39,7 @@ each item also names the function.
 | 19 | Illusion and synaesthesia research S12 to S30 | Proposed, on hold |
 | 20 | Hugging Face (on hold) | Proposed, on hold |
 | 21 | Native apps (on hold) | Proposed, on hold |
+| 22 | Licence: MIT to the Business Source License | Shipped 2026-11-29 |
 
 Items 1 to 5 are what someone playing it hears first. Item 13 makes every later fix
 safer, so it can be taken in small steps alongside them rather than all at once.
@@ -591,10 +592,11 @@ with the red-team notes, is in the project files at `research/illusion-build-ord
 - A signal check proves the stimulus, not the perception, so each PR also ships a phone
   page with rendered audio clips for the owner to judge.
 - Group the illusions under one menu of presets rather than nineteen panels.
-- ChromaGlass is BSL 1.1 since 1.3.0 and this repo is MIT. The owner decided on
-  2026-11-29 to rewrite, not copy: ChromaGlass modules (`flashGuard.ts`, `pitchFine.ts`,
+- ChromaGlass is BSL 1.1 since 1.3.0. The owner decided on 2026-11-29 to rewrite, not
+  copy, while this repo was MIT: ChromaGlass modules (`flashGuard.ts`, `pitchFine.ts`,
   `chroma.ts`, `picturePalette.ts` and the rest) may be read for ideas, but no ChromaGlass
-  code is pasted here.
+  code is pasted here. This repo is now under the same BSL terms (item 22), so that
+  rule can be revisited; it stands until the owner says otherwise.
 
 ## 20. Hugging Face (on hold)
 
@@ -631,9 +633,29 @@ says so. The owner plans to sell these as paid apps.
 - **Before it can start:** the audio bugs fixed (items 1 to 13 that touch sound), and
   `App.tsx` split into modules (item 13), so the audio engine has one boundary the
   native core can stand behind.
-- **Licence:** the repository is MIT, so anyone may already copy and sell it. The
-  owner needs to decide the licence (for the native core, the apps, or the whole
-  repository) before selling.
+- **Licence:** decided 2026-11-29: the whole repository is BSL 1.1 (item 22), which
+  reserves selling it as a product to the owner. Code up to `412902d` stays MIT for
+  anyone who already has it.
+
+## 22. Licence: MIT to the Business Source License (shipped 2026-11-29)
+
+The owner, the sole author, moved the whole repository from MIT to the Business Source
+License 1.1 on 2026-11-29, with ChromaGlass's parameters: licensor `jstevoh
+(Chromesthesia)`, an Additional Use Grant that allows any use, performing and charging
+for shows included, except offering the work or a derivative to others as a product
+(software, hosted service or hardware), Change Date 2030-09-19, Change License Apache
+2.0. `LICENSE`, `package.json` (`"license": "BUSL-1.1"`), `README.md` and a new
+`LICENSE-HISTORY.md` say so; code up to `412902d` stays MIT for anyone who has it.
+
+- **Private later.** The owner intends to make the repository private after they get
+  a new Mac. The visibility is unchanged for now: do not change it without the owner.
+- **ChromaGlass code.** Both repos are now under the same terms, so the "rewrite, don't
+  copy" rule (items 19 and Beside ChromaGlass) can be revisited. It stands until the
+  owner decides.
+- **Found:** `src/App.tsx` still opens with an AI Studio template header,
+  `SPDX-License-Identifier: Apache-2.0`. It is left alone here because two audio
+  threads are editing that file; change it to `BUSL-1.1` in the next PR that touches
+  the top of `App.tsx`.
 
 ## Beside ChromaGlass
 
@@ -646,4 +668,6 @@ this app's sixteen-point scanner could become a ChromaGlass sound source that pl
 plate. A fuller module map, both ways, is in the project files at
 `handoff/chromaglass-crossover-2026-11-29.md`. ChromaGlass is under the BSL 1.1 since
 1.3.0, so the owner decided on 2026-11-29 to rewrite, not copy: read its modules for
-ideas, write new code here.
+ideas, write new code here. Since the same day this repo is under the same licence
+(item 22), so sharing ChromaGlass code here could now be allowed; that is the owner's
+call, and until they make it the rewrite rule stands.
