@@ -110,7 +110,8 @@ core is done.
 | 2.06 | Store listings: names, descriptions, keywords, screenshots and preview video from the bounce (1.42), privacy labels, age rating | |
 | 2.07 | TestFlight and Play internal testing builds | |
 
-**2B. The packs** (the in-app purchases). Built in the web code, unlocked in the apps.
+**2B. The packs** (the in-app purchases). Built in the web code, unlocked only in the
+apps; the free web version shows a short preview of each (the owner's decision, 2026-11-29).
 
 | | PR | From |
 |---|---|---|
@@ -167,13 +168,12 @@ Not scheduled. Each is still one PR when it comes up.
   restrict the Firebase web key by referrer and API (11).
 - Store accounts: banking, tax and agreements in App Store Connect and Play Console,
   and the 2FA prompts when the apps are first signed.
-- Which features are app-only (see the red-team note below).
 
 ### Red team
 
 - **Free web against paid apps.** If the web version has every pack free, the apps sell
-  only convenience. The packs (2B) should be app-only, with the web showing a short
-  preview of each. That is the owner's call.
+  only convenience. *Decided by the owner on 2026-11-29:* the packs (2B) are app-only,
+  and the free web version shows a short preview of each.
 - **Store review.** Apple rejects a thin web wrapper (guideline 4.2). 2A's apps need
   native touches: the audio session, files and camera, purchases, offline. That is
   why 2.02 to 2.05 are their own PRs.
