@@ -354,7 +354,10 @@ The only App.tsx change is the header logo. The new icon (`public/icon.svg`, PNG
 split liquid blob with a sound wave meandering off it. **Redrawn the same day** at the
 owner's word (no trail, the colours over the brain): now a disc in the OmniBrains
 colours, rose to pink on the left and violet to cyan on the right, split by one soft S,
-with no ring windows.
+with no ring windows. **Then redrawn again** to say what the app does, scanning a
+picture to make sound: rows of colour pixels over sound bars of the same colours. The
+other two options (a scan line over a colour tile, and sixteen scan points on a colour
+disc) are in `scripts/icon-gen.py`.
 
 Found and fixed on the way, for the phone: the header's tab bar was 631 px wide on a
 390 px screen and, centred, lost both ends, so Optical and Mixer could not be reached;
