@@ -10,6 +10,7 @@ import ScanningVisuals from './components/ScanningVisuals';
 import PitchColourPanel from './components/PitchColourPanel';
 import { SCALES, quantizeFrequency, rgbToHsl, readColour, voiceFrequency, voiceSpacingSemis, evolveBaseFreq, evolveFreqRange, type PitchMode, type ColourMode } from './lib/perceptual';
 import { scheduleStepEnvelope, fadeOutStep } from './lib/stepEnvelope';
+import { StepScheduler, startTicker, swungStepDuration } from './lib/stepScheduler';
 import {
   trackMediaLoaded,
   trackFeelingLucky,
@@ -2764,6 +2765,7 @@ export default function App() {
     const droneSubOscillatorsRef = useRef<{ osc: OscillatorNode; gain: GainNode }[]>([]);
   const droneSequencerClockRef = useRef<number>(0);
   const droneSequencerLastStepRef = useRef<number>(-1);
+  const droneSequencerSchedulerRef = useRef<StepScheduler | null>(null);
 
   // Initialize Audio
   const initAudio = useCallback(async () => {
@@ -5272,34 +5274,21 @@ export default function App() {
         // Drop any envelope still scheduled and fade out over 50 ms.
         droneSequencerVoicesRef.current.forEach(v => fadeOutStep(v.gain.gain, now));
       }
+      droneSequencerSchedulerRef.current?.stop();
       return;
     }
 
-    let lastTime = performance.now();
-    let accumulatedTime = 0;
+    // Steps run on the audio clock with a lookahead (src/lib/stepScheduler.ts, PLAN
+    // item 7): a Worker timer schedules each step about 100 ms ahead at its grid time,
+    // and the step grid's highlight follows from a queue in the animation frame.
+    const effectiveBpm = droneSequencerSyncToGlobal ? bpm : droneSequencerBpm;
+    const stepLength = (step: number) => swungStepDuration(effectiveBpm, droneSequencerSwing, step);
+    const baseStepDuration = 60 / (effectiveBpm * 4); // 16th notes
+    const uiQueue: { step: number; time: number }[] = [];
 
-    let animationFrameId: number;
-    const tick = () => {
-      if (!isPlaying || !isDroneSequencerEnabled) return;
-
-      const now = performance.now();
-      const deltaTime = (now - lastTime) / 1000;
-      lastTime = now;
-      accumulatedTime += deltaTime;
-
-      const effectiveBpm = droneSequencerSyncToGlobal ? bpm : droneSequencerBpm;
-      const baseStepDuration = 60 / (effectiveBpm * 4); // 16th notes
-      const isEvenStep = droneSequencerLastStepRef.current % 2 === 0;
-      const currentStepDuration = isEvenStep 
-        ? baseStepDuration * (1 + droneSequencerSwing) 
-        : baseStepDuration * (1 - droneSequencerSwing);
-
-      if (accumulatedTime >= currentStepDuration) {
-        accumulatedTime -= currentStepDuration;
-        
-        const nextStep = (droneSequencerLastStepRef.current + 1) % 16;
+    const playSeqStep = (nextStep: number, audioNow: number) => {
         droneSequencerLastStepRef.current = nextStep;
-        setCurrentDroneStep(nextStep);
+        uiQueue.push({ step: nextStep, time: audioNow });
 
         // Generative Evolution
         if (isSequencerGenerative) {
@@ -5337,8 +5326,6 @@ export default function App() {
           });
         }
 
-        const audioNow = audioContextRef.current!.currentTime;
-
         droneSequencerVoicesRef.current.forEach((voice, i) => {
           const vSettings = droneSequencerVoicesRefState.current[i];
           
@@ -5373,13 +5360,37 @@ export default function App() {
             }
           }
         });
-      }
-
-      animationFrameId = requestAnimationFrame(tick);
     };
 
-    animationFrameId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(animationFrameId);
+    // One scheduler for the sequencer's life, so a change of tempo, swing or scale
+    // carries on from the step already scheduled instead of restarting the grid.
+    let sched = droneSequencerSchedulerRef.current;
+    if (!sched) sched = droneSequencerSchedulerRef.current = new StepScheduler({ stepDuration: stepLength, onStep: playSeqStep });
+    sched.opts.stepDuration = stepLength;
+    sched.opts.onStep = playSeqStep;
+    const poll = () => {
+      // Read the context each time: a Reset makes a new one with its own clock.
+      const c = audioContextRef.current;
+      if (!c) return;
+      if (!sched!.running || sched!.clock !== c) {
+        sched!.clock = c;
+        sched!.start(c.currentTime, (droneSequencerLastStepRef.current + 1) % 16);
+      }
+      try { sched!.poll(c.currentTime); } catch (err) { console.warn('Sequencer step', err); }
+    };
+    poll();
+    const stopTicker = startTicker(poll);
+
+    let animationFrameId: number;
+    const draw = () => {
+      let shown = -1;
+      const now = audioContextRef.current?.currentTime ?? 0;
+      while (uiQueue.length && uiQueue[0].time <= now) shown = uiQueue.shift()!.step;
+      if (shown >= 0) setCurrentDroneStep(shown);
+      animationFrameId = requestAnimationFrame(draw);
+    };
+    animationFrameId = requestAnimationFrame(draw);
+    return () => { stopTicker(); cancelAnimationFrame(animationFrameId); };
   }, [isPlaying, isDroneSequencerEnabled, droneSequencerBpm, droneSequencerLinkToMatrix, scaleName, rootNoteIndex, adjustedScale, droneSequencerSwing, isSequencerGenerative, sequencerMutationRate, droneSequencerSyncToGlobal, bpm]);
 
   // Optical Synth Evolution Effect
