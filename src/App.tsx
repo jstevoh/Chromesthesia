@@ -1,6 +1,6 @@
 /**
  * @license
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: BUSL-1.1
  * Build: 2026-03-28-v2
  */
 
@@ -13,6 +13,7 @@ import { buildOutputStage, loudnessWeight, voiceCountGain, lfoDepth, tremolo, LF
 import { SCALES, quantizeFrequency, rgbToHsl, readColour, voiceFrequency, voiceSpacingSemis, evolveBaseFreq, evolveFreqRange, type PitchMode, type ColourMode } from './lib/perceptual';
 import { scheduleStepEnvelope, fadeOutStep } from './lib/stepEnvelope';
 import { StepScheduler, startTicker, swungStepDuration } from './lib/stepScheduler';
+import { createAudioContext, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
 import {
   trackMediaLoaded,
   trackFeelingLucky,
@@ -2286,6 +2287,8 @@ export default function App() {
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [mediaType, setMediaType] = useState<'image' | 'video'>('image');
   const [isPlaying, setIsPlaying] = useState(false);
+  // The audio context's state, shown when it stops behind the player's back (PLAN 8).
+  const [audioState, setAudioState] = useState<AudioRunState>('none');
   const [isMuted, setIsMuted] = useState(false);
   const [scanTime, setScanTime] = useState(0);
   const scanTimeRef = useRef(0);
@@ -2855,21 +2858,14 @@ export default function App() {
   const droneSequencerClockRef = useRef<number>(0);
   const droneSequencerLastStepRef = useRef<number>(-1);
   const droneSequencerSchedulerRef = useRef<StepScheduler | null>(null);
+  const buildAudioGraphRef = useRef<(ctx: AudioContext) => void>(() => {});
+  const isPlayingRef = useRef(false);
+  isPlayingRef.current = isPlaying;
 
-  // Initialize Audio
-  const initAudio = useCallback(async () => {
-    if (audioContextRef.current && audioContextRef.current.state === 'suspended') {
-      await audioContextRef.current.resume();
-      return;
-    }
-    
-    if (audioContextRef.current) return;
-
-    const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
-    const ctx = new AudioContextClass();
-
-    // Set ref immediately to prevent multiple initializations
-    audioContextRef.current = ctx;
+  // Builds the audio graph on a new context. It is a plain function made on every render
+  // and kept in a ref, so it reads this render's settings: it used to be a useCallback
+  // with no dependencies, which built the graph from the first render's (PLAN 8).
+  buildAudioGraphRef.current = (ctx: AudioContext) => {
     trackSessionConfig(isPerformanceMode, SAMPLE_POINTS);
 
     const masterGain = ctx.createGain();
@@ -3180,11 +3176,25 @@ export default function App() {
       newSequencerVoices.push({ osc, gain, filter, panner });
     }
     droneSequencerVoicesRef.current = newSequencerVoices;
-    
-    if (ctx.state === 'suspended') {
-      await ctx.resume();
+  };
+
+  // Starts the audio (PLAN 8, roadmap 1.02). Call it synchronously at the top of every
+  // gesture handler that may make sound, before any await: browsers start or resume a
+  // context only inside a user gesture. It makes the context and its graph the first
+  // time, resumes one that is 'suspended' or iOS's 'interrupted', and from then on any
+  // tap or key anywhere resumes it while the player expects sound.
+  const ensureAudio = useCallback((): Promise<void> => {
+    let ctx = audioContextRef.current;
+    if (!ctx) {
+      ctx = createAudioContext();
+      // Set ref immediately to prevent multiple initializations
+      audioContextRef.current = ctx;
+      watchAudio(ctx, setAudioState, () => isPlayingRef.current);
+      buildAudioGraphRef.current(ctx);
     }
+    return resumeNow(ctx);
   }, []);
+  const initAudio = ensureAudio;
 
   const stopAllAudio = useCallback(() => {
     if (audioContextRef.current) {
@@ -4076,6 +4086,8 @@ export default function App() {
       setMediaType('image');
       setIsLoaded(false);
     } else {
+      // Start the audio inside the click: after the camera prompt the gesture is gone.
+      void initAudio();
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
         webcamStreamRef.current = stream;
@@ -4088,7 +4100,6 @@ export default function App() {
         trackWebcamActivated();
         setIsLoaded(true);
         setIsPlaying(true);
-        initAudio();
         // Invalidate cached canvas context since media source is changing
         samplingCtxRef.current = null;
       } catch (err) {
@@ -4108,6 +4119,8 @@ export default function App() {
 
   // Handle Media Upload
   const handleMediaUpload = (e: ChangeEvent<HTMLInputElement>) => {
+    // Start the audio here, while the gesture may still count, not in onload (PLAN 8).
+    void initAudio();
     if (isWebcamActive) {
       toggleWebcam();
     }
@@ -4132,7 +4145,6 @@ export default function App() {
         setIsPlaying(false);
         setIsLoaded(true);
         trackMediaLoaded(mediaType === 'video' ? 'video' : 'image', 'upload');
-        initAudio();
       };
       reader.readAsDataURL(file);
     }
@@ -5699,6 +5711,8 @@ export default function App() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'Space' && !showSettings && document.activeElement?.tagName !== 'INPUT') {
         e.preventDefault();
+        // Start the audio inside the key press, or the UI says playing and nothing sounds.
+        initAudio();
         setIsPlaying(prev => !prev);
       }
       if (e.key.toLowerCase() === 'e' && !showSettings && document.activeElement?.tagName !== 'INPUT') {
@@ -5707,10 +5721,24 @@ export default function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showSettings]);
+  }, [showSettings, initAudio]);
 
   return (
     <div ref={appContainerRef} className="min-h-screen text-white font-sans selection:bg-black selection:text-white overflow-hidden flex flex-col relative">
+      {/* The audio stopped behind the player's back: iOS after a call or a lock, or a
+          browser that would not start it without a tap (PLAN 8). One tap resumes it. */}
+      {isPlaying && audioState !== 'running' && (
+        <button
+          type="button"
+          data-testid="audio-state"
+          data-state={audioState}
+          onClick={() => { void initAudio(); }}
+          className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[200] min-h-12 max-w-[calc(100vw-2rem)] px-6 py-3 rounded-full bg-black/85 backdrop-blur-xl border border-amber-300/40 text-amber-100 text-sm font-bold whitespace-nowrap shadow-[0_0_32px_rgba(251,191,36,0.3)] flex items-center gap-3"
+        >
+          <span className="w-2 h-2 shrink-0 rounded-full bg-amber-300 animate-pulse" aria-hidden="true" />
+          <span>{audioState === 'interrupted' ? 'Sound interrupted' : 'Sound paused'} · Tap to resume</span>
+        </button>
+      )}
       {/* Dedicated Psychedelic Background Layers */}
       <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[#020617]">
         <motion.div 
@@ -8448,7 +8476,7 @@ export default function App() {
                       <p className="text-[10px] font-black uppercase tracking-widest text-white">Upload Local File</p>
                       <p className="text-[8px] text-white/40 font-bold uppercase tracking-widest">Image or Video</p>
                     </div>
-                    <input id="image-input-settings" type="file" accept="image/*,video/*" className="hidden" onChange={handleMediaUpload} />
+                    <input id="image-input-settings" type="file" accept="image/*,video/*" className="hidden" onClick={() => { void initAudio(); }} onChange={handleMediaUpload} />
                   </motion.div>
 
                   {/* Camera */}

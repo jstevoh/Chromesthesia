@@ -18,7 +18,8 @@
     "check:seq-app": "node scripts/seq-app-check.mjs dist",
     "check:timing": "node scripts/seq-timing-check.mjs",
     "check:headroom": "node scripts/headroom-check.mjs",
-    "check:headroom-app": "node scripts/headroom-app-check.mjs dist"
+    "check:headroom-app": "node scripts/headroom-app-check.mjs dist",
+    "check:audio-start": "node scripts/audio-start-check.mjs dist"
   },
   "dependencies": {
     "@distube/ytdl-core": "^4.16.12",
