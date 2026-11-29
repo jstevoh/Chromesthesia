@@ -8,6 +8,8 @@ import React, { useState, useRef, useEffect, useCallback, ChangeEvent, useMemo, 
 import { motion, AnimatePresence } from 'motion/react';
 import ScanningVisuals from './components/ScanningVisuals';
 import PitchColourPanel from './components/PitchColourPanel';
+import HeadroomPanel from './components/HeadroomPanel';
+import { buildOutputStage, loudnessWeight, voiceCountGain, lfoDepth, tremolo, LFO_RANGES, BUS_BUDGET, CEILING_DB_DEFAULT, LOUDNESS_CONTOUR_DEFAULT, type OutputStage, type LfoTarget } from './audio/headroom';
 import { SCALES, quantizeFrequency, rgbToHsl, readColour, voiceFrequency, voiceSpacingSemis, evolveBaseFreq, evolveFreqRange, type PitchMode, type ColourMode } from './lib/perceptual';
 import { scheduleStepEnvelope, fadeOutStep } from './lib/stepEnvelope';
 import { StepScheduler, startTicker, swungStepDuration } from './lib/stepScheduler';
@@ -1414,6 +1416,55 @@ const PATCHES = [
       adsr: { attack: 0.05, decay: 0.2, sustain: 0.8, release: 0.4 }
     },
     mapping: { frequency: 'lightness' as const, amplitude: 'brightness' as const }
+  },
+  {
+    // Showcase for PLAN 6 and S4: sixteen fixed pitches over five and a half octaves,
+    // E1 to C7, each lifted by the equal-loudness contour so the low end is heard.
+    name: "Deep to Bright",
+    description: "E1 to C7 in one line of voices, each as loud to the ear as the next.",
+    icon: Waves,
+    settings: {
+      baseFreq: 41.2, freqRange: 2052, freqMod: 0, ampMod: 1.0, cutoffMod: 6000, qMod: 2,
+      scanSpeed: 0.3, scanScale: 1.0, scanCenterX: 0.5, scanCenterY: 0.5,
+      formulaX: "w/2 + Math.sin(t*0.5) * w*0.4", formulaY: "(i + 0.5) * h / n",
+      activePreset: 0, enabledVoices: new Array(16).fill(true), isSequencerEnabled: false, bpm: 80,
+      scaleName: 'Pentatonic Minor' as const, rootNoteIndex: 4, isEvolving: false, mutationAmount: 0.05,
+      sequenceLength: 32, quantizeAmount: 1.0,
+      pitchMode: 'octaves' as const, colourMode: 'oklab' as const, scaleLock: true, glide: 0.08, pitchModSemis: 0,
+      loudnessContour: 1.0, autoLevel: true, triggerThreshold: 0.1,
+      characterEffect: 'sweeten' as const, movementEffect: 'none' as const,
+      diffusionEffect: 'space' as const, textureEffect: 'filter' as const,
+      characterParams: { compression: 0.4, warmth: 0.5, bass: 0.5 },
+      movementParams: { rate: 0.2, depth: 0.2 },
+      diffusionParams: { size: 0.6, decay: 0.7, brightness: 0.5, mix: 0.35, predelay: 0.2 },
+      textureParams: { cutoff: 0.8, resonance: 0.1, mode: 0.0 },
+      adsr: { attack: 0.2, decay: 0.3, sustain: 0.8, release: 0.8 }
+    },
+    mapping: { frequency: 'y' as const, amplitude: 'brightness' as const }
+  },
+  {
+    // Showcase for S4's Auto Level: only the brightest spots sound, so one to a handful of
+    // voices play at a time, and a lone highlight is as clear as a crowd of them.
+    name: "Highlights",
+    description: "Only the brightest spots sing; one alone is as clear as a crowd.",
+    icon: Sparkles,
+    settings: {
+      baseFreq: 196, freqRange: 1100, freqMod: 200, ampMod: 1.0, cutoffMod: 5000, qMod: 3,
+      scanSpeed: 0.35, scanScale: 1.0, scanCenterX: 0.5, scanCenterY: 0.5,
+      formulaX: "w/2 + Math.sin(t*0.37 + i*1.7) * w*0.46", formulaY: "h/2 + Math.cos(t*0.29 + i*2.3) * h*0.46",
+      activePreset: 2, enabledVoices: new Array(16).fill(true), isSequencerEnabled: false, bpm: 80,
+      scaleName: 'Pentatonic Major' as const, rootNoteIndex: 7, isEvolving: false, mutationAmount: 0.05,
+      sequenceLength: 32, quantizeAmount: 1.0,
+      pitchMode: 'octaves' as const, colourMode: 'oklab' as const, scaleLock: true, glide: 0.06, pitchModSemis: 12,
+      loudnessContour: 0.7, autoLevel: true, triggerThreshold: 0.6,
+      characterEffect: 'sweeten' as const, movementEffect: 'vibrato' as const,
+      diffusionEffect: 'space' as const, textureEffect: 'filter' as const,
+      characterParams: { compression: 0.3, warmth: 0.5, bass: 0.4 },
+      movementParams: { rate: 0.3, depth: 0.15 },
+      diffusionParams: { size: 0.85, decay: 0.85, brightness: 0.7, mix: 0.55, predelay: 0.3 },
+      textureParams: { cutoff: 0.6, resonance: 0.1, mode: 0.0 },
+      adsr: { attack: 0.08, decay: 0.3, sustain: 0.7, release: 1.0 }
+    }
   }
 ];
 
@@ -1998,6 +2049,24 @@ const DRONE_PRESETS = [
       { type: 'sine', freq: 40, volume: 0.6, detune: 1, pan: -0.3, adsr: { attack: 5.0, decay: 3.0, sustain: 0.85, release: 6.0 } },
       { type: 'triangle', freq: 55, volume: 0.5, detune: -2, pan: 0.3, adsr: { attack: 5.5, decay: 3.5, sustain: 0.8, release: 6.5 } }
     ]
+  },
+  {
+    // Showcase for PLAN 6: the volume LFO as a tremolo on the drone's bus, in percent.
+    // At 70 % the drone swings between 30 % and 100 % of its level and never above it;
+    // the same slider used to swing each voice's gain by up to ±1000.
+    name: "Tremolo Choir",
+    description: "A warm chord pulsing at 4 Hz, 70 % deep, never over its level.",
+    cutoff: 1800,
+    resonance: 2,
+    spread: 0.2,
+    lfo: { freq: 4, amount: 0.7, target: 'volume' as const },
+    saturation: 0.05,
+    voices: [
+      { type: 'triangle', freq: 130.81, volume: 0.5, detune: -3, pan: -0.4, adsr: { attack: 1.0, decay: 0.5, sustain: 0.8, release: 2.0 } },
+      { type: 'sine', freq: 196.0, volume: 0.4, detune: 3, pan: 0.4, adsr: { attack: 1.0, decay: 0.5, sustain: 0.8, release: 2.0 } },
+      { type: 'sine', freq: 329.63, volume: 0.3, detune: -2, pan: -0.2, adsr: { attack: 1.0, decay: 0.5, sustain: 0.8, release: 2.0 } },
+      { type: 'triangle', freq: 493.88, volume: 0.2, detune: 2, pan: 0.2, adsr: { attack: 1.0, decay: 0.5, sustain: 0.8, release: 2.0 } }
+    ]
   }
 ];
 
@@ -2405,7 +2474,7 @@ export default function App() {
   const [droneSequencerSyncToGlobal, setDroneSequencerSyncToGlobal] = useState(false);
   const [isScanSpeedSynced, setIsScanSpeedSynced] = useState(false);
 
-  const [droneSequencerOverallVolume, setDroneSequencerOverallVolume] = useState(1.2);
+  const [droneSequencerOverallVolume, setDroneSequencerOverallVolume] = useState(1.0);
   const droneSequencerOverallVolumeRef = useRef(droneSequencerOverallVolume);
   useEffect(() => {
     droneSequencerOverallVolumeRef.current = droneSequencerOverallVolume;
@@ -2598,6 +2667,19 @@ export default function App() {
   const fullCaptureCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const finalGainRef = useRef<GainNode | null>(null);
   const synthMatrixGainRef = useRef<GainNode | null>(null);
+  // Headroom and loudness (PLAN 6, research S4)
+  const outputStageRef = useRef<OutputStage | null>(null);
+  const scannerLevelGainRef = useRef<GainNode | null>(null);
+  const scannerLevelRef = useRef(0);
+  const contourNormRef = useRef(1);
+  const [loudnessContour, setLoudnessContour] = useState(LOUDNESS_CONTOUR_DEFAULT);
+  const [autoLevel, setAutoLevel] = useState(true);
+  const [limiterCeiling, setLimiterCeiling] = useState(CEILING_DB_DEFAULT);
+  const limiterCeilingRef = useRef(limiterCeiling);
+  useEffect(() => {
+    limiterCeilingRef.current = limiterCeiling;
+    outputStageRef.current?.setCeiling(limiterCeiling);
+  }, [limiterCeiling]);
   const videoAudioSourceRef = useRef<MediaElementAudioSourceNode | null>(null);
   const periodicWavesRef = useRef<Record<string, PeriodicWave>>({});
   const webcamVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -2640,6 +2722,10 @@ export default function App() {
     setIsScaleLocked(ps.scaleLock ?? false);
     setGlide(ps.glide ?? 0.05);
     setPitchModSemis(ps.pitchModSemis ?? 12);
+    const hs = s as { loudnessContour?: number; autoLevel?: boolean; triggerThreshold?: number };
+    setLoudnessContour(hs.loudnessContour ?? LOUDNESS_CONTOUR_DEFAULT);
+    setAutoLevel(hs.autoLevel ?? true);
+    setTriggerThreshold(hs.triggerThreshold ?? 0.1);
     hueStateRef.current.fill(null);
     pitchOffsetRef.current.fill(null);
     setCharacterEffect(s.characterEffect);
@@ -2709,6 +2795,9 @@ export default function App() {
       ...v,
       adsr: { ...v.adsr }
     })));
+    const ext = preset as { lfo?: { freq: number; amount: number; target: LfoTarget }; saturation?: number };
+    if (ext.lfo) { setDroneLfoFreq(ext.lfo.freq); setDroneLfoAmount(ext.lfo.amount); setDroneLfoTarget(ext.lfo.target); }
+    if (ext.saturation !== undefined) setDroneSaturation(ext.saturation);
     setIsDroneEnabled(true);
     setActiveDronePreset(presetIdx);
   };
@@ -2807,14 +2896,9 @@ export default function App() {
     diffOut.connect(textIn);
     textIn.connect(textOut);
     textOut.connect(masterGain);
-    // Safety limiter — prevents clipping from effects, resonant filters, feedback loops
-    // Gentler settings to avoid pumping/breathing that masks tonal content
-    const limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.value = -6;
-    limiter.knee.value = 6;
-    limiter.ratio.value = 8;
-    limiter.attack.value = 0.01;
-    limiter.release.value = 0.15;
+    // Output stage (PLAN 6): a real limiter, then a soft clip that never passes the ceiling.
+    const outputStage = buildOutputStage(ctx, limiterCeilingRef.current);
+    outputStageRef.current = outputStage;
 
     // === Master Bus Effects Chain ===
     // masterGain → busFilter → busSat → busComp → [reverbSend+dry] → finalGain
@@ -2869,8 +2953,8 @@ export default function App() {
     busReverbWet.connect(finalGain);
 
     finalGain.connect(analyser);
-    analyser.connect(limiter);
-    limiter.connect(ctx.destination);
+    analyser.connect(outputStage.input);
+    outputStage.output.connect(ctx.destination);
 
     analyser.fftSize = 256;
     masterGain.gain.value = volumeRef.current;
@@ -2920,7 +3004,7 @@ export default function App() {
     });
 
     const dest = ctx.createMediaStreamDestination();
-    limiter.connect(dest);
+    outputStage.output.connect(dest);
     audioStreamDestRef.current = dest;
 
     masterGainRef.current = masterGain;
@@ -2936,6 +3020,12 @@ export default function App() {
       output[i] = Math.random() * 2 - 1;
     }
     noiseBufferRef.current = noiseBuffer;
+
+    // The scanner's level (S4): SCANNER_LEVEL / sqrt(voices sounding), set by the scan loop.
+    const scannerLevelGain = ctx.createGain();
+    scannerLevelGain.gain.value = voiceCountGain(1, true);
+    scannerLevelGain.connect(synthMatrixGain);
+    scannerLevelGainRef.current = scannerLevelGain;
 
     // Create a bank of oscillators
     const newOscillators = [];
@@ -2958,7 +3048,7 @@ export default function App() {
       noiseSource.connect(filter);
       filter.connect(gain);
       gain.connect(panner);
-      panner.connect(synthMatrixGain);
+      panner.connect(scannerLevelGain);
 
       osc.start();
       noiseSource.playbackRate.value = 0;
@@ -2974,7 +3064,12 @@ export default function App() {
     const droneReverbGain = ctx.createGain();
     
     droneUnitGain.gain.value = droneMasterVolume;
-    droneSeqGain.gain.value = 1.2; // Sequencer master gain (higher to cut through scanner)
+    droneSeqGain.gain.value = droneSequencerOverallVolumeRef.current;
+    // Bus budgets (PLAN 6): fixed trims so each bus's sliders keep their 0-100 % meaning.
+    const droneTrim = ctx.createGain();
+    droneTrim.gain.value = BUS_BUDGET.drone;
+    const seqTrim = ctx.createGain();
+    seqTrim.gain.value = BUS_BUDGET.sequencer;
     droneSaturationNode.curve = makeDistortionCurve(droneSaturation * 100);
     droneReverbGain.gain.value = droneReverbSend;
 
@@ -2988,10 +3083,12 @@ export default function App() {
     dDiffOut.connect(dTextIn);
     dTextIn.connect(dTextOut);
     dTextOut.connect(droneSaturationNode);
-    droneSaturationNode.connect(masterGain);
+    droneSaturationNode.connect(droneTrim);
+    droneTrim.connect(masterGain);
 
     // Sequencer Chain Connections
-    droneSeqGain.connect(sCharIn);
+    droneSeqGain.connect(seqTrim);
+    seqTrim.connect(sCharIn);
     sCharIn.connect(sCharOut);
     sCharOut.connect(sMoveIn);
     sMoveIn.connect(sMoveOut);
@@ -4718,7 +4815,8 @@ export default function App() {
     isWebcamActive, mediaType, isSequencerEnabled, bpm, adjustedScale,
     quantizeAmount, mutationAmount, isEvolving, mouseInfluence, enabledVoices,
     isScanSpeedSynced, isPerformanceMode, visualColorMode,
-    pitchMode, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex
+    pitchMode, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex,
+    loudnessContour, autoLevel
   });
   synthParamsRef.current = {
     isPlaying, isSynthMatrixEnabled, isMuted, scanSpeed, baseFreq, freqRange,
@@ -4727,7 +4825,8 @@ export default function App() {
     isWebcamActive, mediaType, isSequencerEnabled, bpm, adjustedScale,
     quantizeAmount, mutationAmount, isEvolving, mouseInfluence, enabledVoices,
     isScanSpeedSynced, isPerformanceMode, visualColorMode,
-    pitchMode, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex
+    pitchMode, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex,
+    loudnessContour, autoLevel
   };
 
   // Sound Synthesis Loop — mount-only effect, reads all params from refs
@@ -4744,7 +4843,8 @@ export default function App() {
       isWebcamActive, mediaType, isSequencerEnabled, bpm, adjustedScale,
       quantizeAmount, mutationAmount, isEvolving, mouseInfluence, enabledVoices,
       isScanSpeedSynced, isPerformanceMode, visualColorMode,
-      pitchMode, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex
+      pitchMode, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex,
+      loudnessContour, autoLevel
     } = synthParamsRef.current;
 
     if (!isPlaying || !isSynthMatrixEnabled || !samplingCanvasRef.current || !audioContextRef.current || oscillatorsRef.current.length === 0) {
@@ -4903,6 +5003,7 @@ export default function App() {
     // Evaluate formulas and sample
     const audioNow = audioContextRef.current.currentTime;
     const voiceStep = isPerformanceMode ? 2 : 1; // Skip alternate voices in perf mode
+    let weightSum = 0, weightCount = 0;
     for (let i = 0; i < SAMPLE_POINTS; i += voiceStep) {
       try {
         const { osc, noiseSource, gain, filter, panner } = oscillatorsRef.current[i];
@@ -5013,6 +5114,10 @@ export default function App() {
           }
 
           const ampTrait = traits[voiceMapping.amplitude];
+          // Equal-loudness weight (S4), over the power mean of last frame's weights.
+          const rawWeight = loudnessWeight(freq, loudnessContour);
+          weightSum += rawWeight * rawWeight; weightCount++;
+          const voiceWeight = rawWeight / contourNormRef.current;
           // Hysteresis: require higher brightness to trigger ON, lower to trigger OFF
           // This prevents rapid chattering at light/dark boundaries
           const onThreshold = triggerThreshold;
@@ -5032,9 +5137,9 @@ export default function App() {
             const attackTime = Math.max(0.03, voiceAdsr.attack * traits[voiceMapping.attack] * 2);
             const decayTime = Math.max(0.02, voiceAdsr.decay * traits[voiceMapping.decay] * 2);
             const sustainLevel = Math.max(0.1, voiceAdsr.sustain * traits[voiceMapping.sustain]);
-            // Increase per-voice gain: 2.5/SAMPLE_POINTS instead of 1/SAMPLE_POINTS
-            // so tonal content is audible above filter resonance
-            const peakLevel = ampTrait * (2.5 / SAMPLE_POINTS) * ampMod * (isMuted ? 0 : 1);
+            // The bus carries the level (voiceCountGain); each voice carries its trait and
+            // its equal-loudness weight (S4).
+            const peakLevel = ampTrait * voiceWeight * ampMod * (isMuted ? 0 : 1);
 
             gain.gain.cancelScheduledValues(audioNow);
             gain.gain.setValueAtTime(gain.gain.value, audioNow);
@@ -5049,7 +5154,7 @@ export default function App() {
             gain.gain.linearRampToValueAtTime(0, audioNow + releaseTime);
           } else if (isTriggered && voiceStatesRef.current[i]) {
             // SUSTAINING: smoothly track amplitude changes instead of ignoring them
-            const targetLevel = ampTrait * (2.5 / SAMPLE_POINTS) * ampMod * (isMuted ? 0 : 1);
+            const targetLevel = ampTrait * voiceWeight * ampMod * (isMuted ? 0 : 1);
             const sustainLevel = Math.max(0.1, voiceAdsr.sustain * traits[voiceMapping.sustain]);
             gain.gain.setTargetAtTime(targetLevel * sustainLevel, audioNow, 0.08);
           }
@@ -5099,6 +5204,20 @@ export default function App() {
       }
     }
     scanPointsRef.current = newPoints;
+
+    if (weightCount) contourNormRef.current = Math.sqrt(weightSum / weightCount);
+
+    // Scanner level (S4): divide by the root of the voices sounding. Falling fast when
+    // voices join keeps the sum from overshooting; rising slowly lets releases ring out.
+    if (scannerLevelGainRef.current) {
+      let sounding = 0;
+      for (let i = 0; i < SAMPLE_POINTS; i += voiceStep) if (voiceStatesRef.current[i]) sounding++;
+      const level = voiceCountGain(sounding * voiceStep, autoLevel);
+      if (level !== scannerLevelRef.current) {
+        scannerLevelGainRef.current.gain.setTargetAtTime(level, audioNow, level < scannerLevelRef.current ? 0.015 : 0.25);
+        scannerLevelRef.current = level;
+      }
+    }
 
     requestRef.current = requestAnimationFrame(updateSound);
     };
@@ -5188,25 +5307,31 @@ export default function App() {
     if (!audioContextRef.current || droneOscillatorsRef.current.length === 0) return;
     const now = audioContextRef.current.currentTime;
 
-    // Update LFO
+    // Update LFO. Its depth is in its target's units (PLAN 6): it used to be 0 to 1000 raw
+    // on every target, so on Volume it swung each voice's gain by up to ±1000.
+    const droneOn = isDroneEnabled && isPlaying;
+    const lfoD = lfoDepth(droneLfoTarget, droneLfoAmount);
+    const trem = tremolo(droneMasterVolume, droneLfoTarget === 'volume' ? lfoD : 0);
     if (droneLfoRef.current && droneLfoGainRef.current) {
       droneLfoRef.current.frequency.setTargetAtTime(droneLfoFreq, now, 0.1);
-      droneLfoGainRef.current.gain.setTargetAtTime(droneLfoAmount, now, 0.1);
+      const lfoGain = droneLfoTarget === 'volume' ? (droneOn ? trem.swing : 0) : lfoD;
+      droneLfoGainRef.current.gain.setTargetAtTime(lfoGain, now, 0.1);
 
       // Disconnect from all possible targets first
       try {
         droneLfoGainRef.current.disconnect();
       } catch (e) {}
 
-      // Connect to new target
-      if (droneLfoAmount > 0) {
+      // Connect to new target. Volume is a tremolo on the drone's bus gain, which never
+      // rises above the drone's level or falls below zero.
+      if (lfoD > 0 && droneLfoTarget === 'volume' && droneUnitGainRef.current) {
+        droneLfoGainRef.current.connect(droneUnitGainRef.current.gain);
+      } else if (lfoD > 0) {
         droneOscillatorsRef.current.forEach((voice) => {
           if (droneLfoTarget === 'cutoff') {
             droneLfoGainRef.current?.connect(voice.filter.frequency);
           } else if (droneLfoTarget === 'pan') {
             droneLfoGainRef.current?.connect(voice.panner.pan);
-          } else if (droneLfoTarget === 'volume') {
-            droneLfoGainRef.current?.connect(voice.gain.gain);
           } else if (droneLfoTarget === 'spread') {
             droneLfoGainRef.current?.connect(voice.osc.detune);
           } else if (droneLfoTarget === 'resonance') {
@@ -5259,7 +5384,7 @@ export default function App() {
     if (droneUnitGainRef.current) {
       // Only set master gain when drone is enabled; mute it when disabled
       if (isDroneEnabled && isPlaying) {
-        droneUnitGainRef.current.gain.setTargetAtTime(droneMasterVolume, now, 0.8);
+        droneUnitGainRef.current.gain.setTargetAtTime(trem.base, now, 0.8);
       } else {
         droneUnitGainRef.current.gain.setTargetAtTime(0, now, 0.3);
       }
@@ -6396,6 +6521,15 @@ export default function App() {
                   </div>
                 </div>
 
+                <HeadroomPanel
+                  loudnessContour={loudnessContour} setLoudnessContour={setLoudnessContour}
+                  autoLevel={autoLevel} setAutoLevel={setAutoLevel}
+                  ceiling={limiterCeiling} setCeiling={setLimiterCeiling}
+                  readReduction={() => outputStageRef.current && audioContextRef.current?.state === 'running' ? outputStageRef.current.reduction() : null}
+                  readSounding={() => voiceStatesRef.current.filter(Boolean).length}
+                  compact={isPerformanceMode}
+                />
+
                 <div className={`bg-white/5 border border-purple-500/20 space-y-6 ${isPerformanceMode ? 'p-6 rounded-2xl' : 'p-8 rounded-[32px]'}`}>
                   <div className="flex items-center gap-3 mb-2">
                     <Waves className="w-4 h-4 text-purple-400" />
@@ -6748,11 +6882,11 @@ export default function App() {
                 <div className={`grid gap-4 ${isPerformanceMode ? 'grid-cols-1 mt-4' : 'grid-cols-2 gap-6 mt-6'}`}>
                   <div className="space-y-3">
                     <div className="flex justify-between text-[9px] uppercase tracking-widest font-black text-white/60">
-                      <span>LFO Amount</span>
-                      <span className="text-emerald-400">{(droneLfoAmount / 10).toFixed(0)}%</span>
+                      <span>LFO Depth</span>
+                      <span className="text-emerald-400">{LFO_RANGES[droneLfoTarget].format(lfoDepth(droneLfoTarget, droneLfoAmount))}</span>
                     </div>
                     <input 
-                      type="range" min="0" max="1000" step="1" value={droneLfoAmount}
+                      type="range" aria-label="LFO depth" min="0" max={LFO_RANGES[droneLfoTarget].max} step={LFO_RANGES[droneLfoTarget].step} value={lfoDepth(droneLfoTarget, droneLfoAmount)}
                       onChange={(e) => setDroneLfoAmount(parseFloat(e.target.value))}
                       className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer"
                     />
@@ -6764,7 +6898,7 @@ export default function App() {
                     </div>
                     <select 
                       value={droneLfoTarget}
-                      onChange={(e) => setDroneLfoTarget(e.target.value as any)}
+                      onChange={(e) => setDroneLfoTarget(e.target.value as LfoTarget)}
                       className="w-full bg-white/5 text-[10px] p-2 rounded-xl border border-white/10 text-white outline-none focus:border-emerald-500/50 font-black uppercase tracking-widest"
                     >
                       <option value="cutoff" className="bg-[#0f172a]">Cutoff</option>
