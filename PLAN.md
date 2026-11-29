@@ -37,6 +37,7 @@ each item also names the function.
 | 17 | Greys get a hue, hue jumps at red, brightness is the RGB mean (S2) | Shipped 2026-11-29 |
 | 18 | Sound research S3 to S11 (see 14 and 18) | Proposed |
 | 19 | Illusion and synaesthesia research S12 to S30 | Proposed, on hold |
+| 20 | Hugging Face (on hold) | Proposed, on hold |
 
 Items 1 to 5 are what someone playing it hears first. Item 13 makes every later fix
 safer, so it can be taken in small steps alongside them rather than all at once.
@@ -501,6 +502,26 @@ with the red-team notes, is in the project files at `research/illusion-build-ord
   2026-11-29 to rewrite, not copy: ChromaGlass modules (`flashGuard.ts`, `pitchFine.ts`,
   `chroma.ts`, `picturePalette.ts` and the rest) may be read for ideas, but no ChromaGlass
   code is pasted here.
+
+## 20. Hugging Face (on hold)
+
+Proposed by the owner on 2026-11-29 and on hold: write nothing for it until the owner
+says so. Everything here keeps the app static and free.
+
+- **Models in the browser, opt-in.** Transformers.js runs Hugging Face models on the
+  device (WebGPU, else WASM), with no server and no cost. Three uses:
+  - *Depth estimation* as the height map for terrain mode (S5), so a photo's near and
+    far parts play as hills and valleys.
+  - *Segmentation*, so each object in the picture gets its own voice.
+  - *CLIP-style tagging* of the picture's mood, to suggest a preset.
+
+  The models are 20 to 100 MB each. They must be off by default and download only when
+  asked, with the size shown first, so a phone on mobile data never pulls one unasked.
+  Cache them once downloaded, and keep the app working without them.
+- **A Hugging Face Space.** Publish the same static build as a free static Space
+  beside the Firebase site, as a second place to find it.
+- **A dataset, later.** Once the illusion pairs (S25 to S30) ship, publish their clips
+  and presets as a small Hugging Face dataset.
 
 ## Beside ChromaGlass
 
