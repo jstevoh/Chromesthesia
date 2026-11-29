@@ -23,7 +23,7 @@ each item also names the function.
 | 3 | The sequencer's envelopes throw, and notes never release | Shipped 2026-11-29 |
 | 4 | Patches play their effects' defaults, not their settings | Open |
 | 5 | The drone's saturation is silent at 0 and a square wave above | Open |
-| 6 | The limiter lets the output clip | Open |
+| 6 | The limiter lets the output clip | Shipped 2026-11-29 (with S4) |
 | 7 | Timing on animation frames, with no lookahead | Open |
 | 8 | Starting and resuming the audio | Open |
 | 9 | Recordings named for a format they are not | Open |
@@ -35,7 +35,7 @@ each item also names the function.
 | 15 | The look: ChromaGlass's styles and an icon | Shipped 2026-11-29 |
 | 16 | Pitch in equal hertz, and the scale only with the sequencer (S1) | Shipped 2026-11-29 |
 | 17 | Greys get a hue, hue jumps at red, brightness is the RGB mean (S2) | Shipped 2026-11-29 |
-| 18 | Sound research S3 to S11 (see 14 and 18) | Proposed |
+| 18 | Sound research S3 to S11 (see 14 and 18) | S4 shipped 2026-11-29; S3 and S11 next |
 | 19 | Illusion and synaesthesia research S12 to S30 | Proposed, on hold |
 | 20 | Hugging Face (on hold) | Proposed, on hold |
 | 21 | Native apps (on hold) | Proposed, on hold |
@@ -171,6 +171,61 @@ target, so on the volume target it swings `voice.gain.gain` by ±1000 (about lin
 depth scaled to its target, and a real limiter (ratio 20, knee 0, attack under 1 ms,
 −1 dB) with a soft clip, or an AudioWorklet lookahead limiter. *Measure:* every preset at
 its sliders' maxima renders with no sample over full scale.
+
+**Shipped 2026-11-29, with research S4** (loudness that follows pitch and voice count).
+`src/audio/headroom.ts` holds it all; a **Loudness & Headroom** panel in the Mixer, under
+Main Output, holds the controls.
+
+- *Output stage:* the compressor is now a limiter (threshold 2 dB under the ceiling,
+  ratio 20, knee 0, attack 1 ms) with the Web Audio compressor's automatic makeup gain
+  taken back (it added 2 dB to everything), then a soft clip, straight to 80 % of the
+  ceiling and tanh above, which cannot pass the ceiling. Ceiling slider −6 to −0.3 dB
+  (default −1) and a live Limiting meter with a peak hold.
+- *Voice count (Auto Level, on by default):* the scanner bus is 0.6 / √(voices sounding)
+  instead of 2.5/16 per voice, falling in 15 ms when voices join and rising over 250 ms
+  as they leave. A full picture keeps its old level; a lone voice is 12 dB louder.
+- *Pitch (Loudness Contour, 0 to 100 %, default 70 %):* each voice is weighted by the
+  inverse ISO 226:2003 contour at 60 phon, held to +12 dB and −6 dB, and divided by the
+  power mean of all the voices' weights, so the balance tilts toward the bass without
+  making a full picture louder.
+- *Budgets:* fixed trims after the drone's shaper (0.35) and on the sequencer bus (0.35),
+  so their sliders keep their 0–100 % meaning; the sequencer's default overall volume is
+  1.0, not the 1.2 the slider could not show.
+- *Drone LFO:* the depth is in its target's units (cutoff ±0–2000 Hz, pan ±0–100 %,
+  volume 0–100 %, spread ±0–100 cents, resonance ±0–10 Q); Volume is now a tremolo on
+  the drone's bus that swings between level × (1 − depth) and the level.
+- *Showcases:* scanner patches **Deep to Bright** (sixteen fixed pitches from E1 to C7,
+  contour 100 %) and **Highlights** (only the brightest spots sound, Auto Level holds a
+  lone one up), and drone preset **Tremolo Choir** (4 Hz, 70 % deep). Patches may now set
+  `loudnessContour`, `autoLevel` and `triggerThreshold`; drone presets `lfo` and
+  `saturation`.
+
+*Measured* by `npm run check:headroom` (the module in headless Chromium, through
+OfflineAudioContext): K-weighted loudness of one voice against sixteen 12.0 LU apart
+before, 0.0 after (2.4 with the default contour); a lone 110 Hz voice 23.6 phon under a
+1 kHz one before, 5.4 after (55 Hz: 42.1 to 23.0); a sine at 3× full scale through the
+old limiter peaked at 1.21 with 10,567 samples a second over, through the new one 0.78
+with none (2×: 1.00 and 195 over, to 0.76 and none; a hard noise burst at 2×: 1.32 to
+0.80); a quiet sine was lifted 2.0 dB by the old limiter, 0.0 by the new; the volume LFO
+at its maximum swung a voice of 0.4 from −999.6 to 1000.4 before, 0 to 0.4 after; four
+sequencer voices at full step volume peaked at 3.06 before, 0.89 after.
+`npm run check:headroom-app` (the built app, a test card, every scanner patch, then every
+drone preset with a sequencer preset, everything they have at its slider's maximum):
+no sample over full scale before or after (the old
+compressor did hold the app's real buses under 1.0; the offline test signals above are
+what it let through). The balance is what changed: the 35 scanner patches at their own
+settings averaged -35.1 LUFS before and -30.1 after; with Master Volume, Optical Gain and
+Amp Mod at their maxima, -33.0 before (the old compressor pumping them down) and -15.9
+after; the 12 drone and sequencer pairs at their maxima -2.2 LUFS (peaks 0.95, a
+squashed full-scale square) before, -4.8 (peaks 0.73) after. So at the maxima the
+scanner sat 30.8 LU under the drone and sequencer before, 11.0 after. The headless
+browser runs the scan loop at about 4 frames a second, so single patches scatter by a few
+dB; the means are steadier.
+
+*Still to do:* the drone's shaper is still a clipper (item 5), so its trim is set for a
+full-scale square; when item 5 is fixed the drone's level should be set again. Neither
+check is in CI yet (item 12). Found on the way: the twelve `DRONE_PATCHES` (whole drone and
+sequencer scenes) can only be reached through "I'm Feeling Lucky"; nothing lists them.
 
 ## 7. Timing on animation frames, with no lookahead
 
@@ -456,7 +511,8 @@ changes; the auto wave shape still reads HSL hue. Neither check is in CI yet (it
 
 ## 18. Order for the sound research
 
-After this PR, in the order the research gives: S4 with item 6 (one headroom PR); S3
+After this PR, in the order the research gives: S4 with item 6 (one headroom PR,
+shipped 2026-11-29, see 6); S3
 and S11 (defaults, mapping presets, legend: 14d, 14n); item 2 and 14a's safe
 expression parser, then S5 (14i); S6 (14j); S8 and S9 (14k, 14l); S7 with 14d; S10
 (14m). One PR each, each with its controls and a showcase preset.
