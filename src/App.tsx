@@ -7,6 +7,8 @@
 import React, { useState, useRef, useEffect, useCallback, ChangeEvent, useMemo, MutableRefObject, FormEvent } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import ScanningVisuals from './components/ScanningVisuals';
+import PitchColourPanel from './components/PitchColourPanel';
+import { SCALES, quantizeFrequency, rgbToHsl, readColour, voiceFrequency, voiceSpacingSemis, evolveBaseFreq, evolveFreqRange, type PitchMode, type ColourMode } from './lib/perceptual';
 import {
   trackMediaLoaded,
   trackFeelingLucky,
@@ -125,21 +127,6 @@ const WAVE_TABLES = {
     real: [0, 1, 0.2, 0.05, 0.01],
     imag: [0, 0, 0, 0, 0]
   }
-};
-
-const SCALES = {
-  'Chromatic': [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
-  'Major': [0, 2, 4, 5, 7, 9, 11],
-  'Minor': [0, 2, 3, 5, 7, 8, 10],
-  'Pentatonic Major': [0, 2, 4, 7, 9],
-  'Pentatonic Minor': [0, 3, 5, 7, 10],
-  'Blues': [0, 3, 5, 6, 7, 10],
-  'Dorian': [0, 2, 3, 5, 7, 9, 10],
-  'Phrygian': [0, 1, 3, 5, 7, 8, 10],
-  'Lydian': [0, 2, 4, 6, 7, 9, 11],
-  'Mixolydian': [0, 2, 4, 5, 7, 9, 10],
-  'Aeolian': [0, 2, 3, 5, 7, 8, 10],
-  'Locrian': [0, 1, 3, 5, 6, 8, 10]
 };
 
 const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -1378,6 +1365,53 @@ const PATCHES = [
       textureParams: { bandwidth: 0.45, noise: 0.15, wow: 0.25 },
       adsr: { attack: 2.0, decay: 1.0, sustain: 0.7, release: 3.0 }
     }
+  },
+  {
+    // Showcase for PLAN 16 and 17: hue picks the note (red is the root), greys keep
+    // still, and everything is snapped to C pentatonic with a slow glide between notes.
+    name: "Colour Wheel",
+    description: "Hue plays the note, red is the root and greys stay still; always in key.",
+    icon: Sparkles,
+    settings: {
+      baseFreq: 130.81, freqRange: 392, freqMod: 200, ampMod: 0.8, cutoffMod: 3000, qMod: 3,
+      scanSpeed: 0.3, scanScale: 1.0, scanCenterX: 0.5, scanCenterY: 0.5,
+      formulaX: "w/2 + Math.sin(t*0.7 + i*0.39) * w*0.42", formulaY: "h/2 + Math.cos(t*0.5 + i*0.61) * h*0.42",
+      activePreset: 2, enabledVoices: new Array(16).fill(true), isSequencerEnabled: false, bpm: 72,
+      scaleName: 'Pentatonic Major' as const, rootNoteIndex: 0, isEvolving: false, mutationAmount: 0.05,
+      sequenceLength: 32, quantizeAmount: 1.0,
+      pitchMode: 'octaves' as const, colourMode: 'oklab' as const, scaleLock: true, glide: 0.12, pitchModSemis: 12,
+      characterEffect: 'sweeten' as const, movementEffect: 'vibrato' as const,
+      diffusionEffect: 'space' as const, textureEffect: 'filter' as const,
+      characterParams: { compression: 0.5, warmth: 0.6, bass: 0.5 },
+      movementParams: { rate: 0.2, depth: 0.2 },
+      diffusionParams: { size: 0.8, decay: 0.85, brightness: 0.6, mix: 0.6, predelay: 0.3 },
+      textureParams: { cutoff: 0.4, resonance: 0.15, mode: 0.0 },
+      adsr: { attack: 0.3, decay: 0.4, sustain: 0.7, release: 1.2 }
+    }
+  },
+  {
+    // Showcase for PLAN 16 and 17: a vertical line of voices sweeps left and right;
+    // lighter (OKLab) is higher, in equal semitones, snapped to D Dorian.
+    name: "Even Steps",
+    description: "Lighter is higher: a line of voices sweeps the picture in even, in-key steps.",
+    icon: Zap,
+    settings: {
+      baseFreq: 146.83, freqRange: 880, freqMod: 200, ampMod: 0.8, cutoffMod: 4000, qMod: 4,
+      scanSpeed: 0.4, scanScale: 1.0, scanCenterX: 0.5, scanCenterY: 0.5,
+      formulaX: "w/2 + Math.sin(t*0.6) * w*0.45", formulaY: "(i + 0.5) * h / n",
+      activePreset: 0, enabledVoices: new Array(16).fill(true), isSequencerEnabled: false, bpm: 90,
+      scaleName: 'Dorian' as const, rootNoteIndex: 2, isEvolving: false, mutationAmount: 0.05,
+      sequenceLength: 32, quantizeAmount: 1.0,
+      pitchMode: 'octaves' as const, colourMode: 'oklab' as const, scaleLock: true, glide: 0.03, pitchModSemis: 12,
+      characterEffect: 'sweeten' as const, movementEffect: 'doubler' as const,
+      diffusionEffect: 'space' as const, textureEffect: 'filter' as const,
+      characterParams: { compression: 0.5, warmth: 0.5, bass: 0.5 },
+      movementParams: { delay: 0.3, mix: 0.3, detune: 0.2 },
+      diffusionParams: { size: 0.6, decay: 0.7, brightness: 0.6, mix: 0.45, predelay: 0.2 },
+      textureParams: { cutoff: 0.5, resonance: 0.1, mode: 0.0 },
+      adsr: { attack: 0.05, decay: 0.2, sustain: 0.8, release: 0.4 }
+    },
+    mapping: { frequency: 'lightness' as const, amplitude: 'brightness' as const }
   }
 ];
 
@@ -2173,55 +2207,6 @@ function generateReverbIR(ctx: AudioContext, duration: number, decay: number, br
   return impulse;
 }
 
-function rgbToHsl(r: number, g: number, b: number) {
-  r /= 255; g /= 255; b /= 255;
-  const max = Math.max(r, g, b), min = Math.min(r, g, b);
-  let h = 0, s = 0, l = (max + min) / 2;
-
-  if (max !== min) {
-    const d = max - min;
-    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-    switch (max) {
-      case r: h = (g - b) / d + (g < b ? 6 : 0); break;
-      case g: h = (b - r) / d + 2; break;
-      case b: h = (r - g) / d + 4; break;
-    }
-    h /= 6;
-  }
-  return { h, s, l };
-}
-
-function quantizeFrequency(freq: number, adjustedScale: number[]) {
-  // Convert frequency to MIDI note number (float)
-  const midiNote = 69 + 12 * Math.log2(freq / 440);
-
-  // Find the nearest note in the scale
-  const octave = Math.floor(midiNote / 12);
-  const noteInOctave = ((midiNote % 12) + 12) % 12;
-
-  // Find closest note in adjusted scale
-  let closestNote = adjustedScale[0];
-  let minDiff = Math.abs(noteInOctave - adjustedScale[0]);
-  
-  for (const n of adjustedScale) {
-    const diff = Math.abs(noteInOctave - n);
-    if (diff < minDiff) {
-      minDiff = diff;
-      closestNote = n;
-    }
-  }
-  
-  // Handle wrap-around (nearest note might be in next/previous octave)
-  if (Math.abs(noteInOctave - (adjustedScale[0] + 12)) < minDiff) {
-    closestNote = adjustedScale[0] + 12;
-  }
-  
-  const quantizedMidi = octave * 12 + closestNote;
-  
-  // Convert back to frequency
-  return 440 * Math.pow(2, (quantizedMidi - 69) / 12);
-}
-
 // --- Components ---
 
 export default function App() {
@@ -2448,6 +2433,15 @@ export default function App() {
     [scaleName, rootNoteIndex]
   );
   const [quantizeAmount, setQuantizeAmount] = useState(1.0);
+  // Perceptual mapping (PLAN 16, 17): pitch in equal semitones, colour read in OKLab,
+  // the scale able to snap the scanner on its own, and a glide for the free feel.
+  const [pitchMode, setPitchMode] = useState<PitchMode>('octaves');
+  const [colourMode, setColourMode] = useState<ColourMode>('oklab');
+  const [isScaleLocked, setIsScaleLocked] = useState(false);
+  const [glide, setGlide] = useState(0.05);
+  const [pitchModSemis, setPitchModSemis] = useState(12);
+  const hueStateRef = useRef<(number | null)[]>(new Array(SAMPLE_POINTS).fill(null));
+  const pitchOffsetRef = useRef<(number | null)[]>(new Array(SAMPLE_POINTS).fill(null));
   const [sequenceLength, setSequenceLength] = useState(32);
   const [mutationAmount, setMutationAmount] = useState(0.2);
   const [isEvolving, setIsEvolving] = useState(false);
@@ -2515,6 +2509,11 @@ export default function App() {
     setBaseFreq(110);
     setFreqRange(880);
     setFreqMod(200);
+    setPitchMode('octaves');
+    setColourMode('oklab');
+    setIsScaleLocked(false);
+    setGlide(0.05);
+    setPitchModSemis(12);
     setAmpMod(1.0);
     setCutoffMod(4000);
     setQMod(15);
@@ -2633,6 +2632,14 @@ export default function App() {
     setMutationAmount(s.mutationAmount);
     setSequenceLength(s.sequenceLength || 32);
     setQuantizeAmount(s.quantizeAmount || 1.0);
+    const ps = s as { pitchMode?: PitchMode; colourMode?: ColourMode; scaleLock?: boolean; glide?: number; pitchModSemis?: number };
+    setPitchMode(ps.pitchMode ?? 'octaves');
+    setColourMode(ps.colourMode ?? 'oklab');
+    setIsScaleLocked(ps.scaleLock ?? false);
+    setGlide(ps.glide ?? 0.05);
+    setPitchModSemis(ps.pitchModSemis ?? 12);
+    hueStateRef.current.fill(null);
+    pitchOffsetRef.current.fill(null);
     setCharacterEffect(s.characterEffect);
     setMovementEffect(s.movementEffect);
     setDiffusionEffect(s.diffusionEffect);
@@ -2644,7 +2651,8 @@ export default function App() {
     if (s.adsr) {
       setAdsr(new Array(SAMPLE_POINTS).fill(null).map(() => ({ ...s.adsr })));
     }
-    setVoiceMappings(new Array(SAMPLE_POINTS).fill(null).map(() => ({ ...initialMapping })));
+    const pm = (patch as { mapping?: Partial<Record<SoundParam, ImageTrait>> }).mapping;
+    setVoiceMappings(new Array(SAMPLE_POINTS).fill(null).map(() => ({ ...initialMapping, ...pm })));
     // Disable drone and sequencer modules when switching scanner patches
     // so they don't bleed through as background noise
     setIsDroneEnabled(false);
@@ -3135,6 +3143,11 @@ export default function App() {
     setBaseFreq(110);
     setFreqRange(880);
     setFreqMod(200);
+    setPitchMode('octaves');
+    setColourMode('oklab');
+    setIsScaleLocked(false);
+    setGlide(0.05);
+    setPitchModSemis(12);
     setAmpMod(1.0);
     setCutoffMod(4000);
     setQMod(15);
@@ -4706,7 +4719,8 @@ export default function App() {
     scanCenterX, scanCenterY, scanScale, scanPointSize, triggerThreshold, adsr,
     isWebcamActive, mediaType, isSequencerEnabled, bpm, adjustedScale,
     quantizeAmount, mutationAmount, isEvolving, mouseInfluence, enabledVoices,
-    isScanSpeedSynced, isPerformanceMode, visualColorMode
+    isScanSpeedSynced, isPerformanceMode, visualColorMode,
+    pitchMode, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex
   });
   synthParamsRef.current = {
     isPlaying, isSynthMatrixEnabled, isMuted, scanSpeed, baseFreq, freqRange,
@@ -4714,7 +4728,8 @@ export default function App() {
     scanCenterX, scanCenterY, scanScale, scanPointSize, triggerThreshold, adsr,
     isWebcamActive, mediaType, isSequencerEnabled, bpm, adjustedScale,
     quantizeAmount, mutationAmount, isEvolving, mouseInfluence, enabledVoices,
-    isScanSpeedSynced, isPerformanceMode, visualColorMode
+    isScanSpeedSynced, isPerformanceMode, visualColorMode,
+    pitchMode, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex
   };
 
   // Sound Synthesis Loop — mount-only effect, reads all params from refs
@@ -4730,7 +4745,8 @@ export default function App() {
       scanCenterX, scanCenterY, scanScale, scanPointSize, triggerThreshold, adsr,
       isWebcamActive, mediaType, isSequencerEnabled, bpm, adjustedScale,
       quantizeAmount, mutationAmount, isEvolving, mouseInfluence, enabledVoices,
-      isScanSpeedSynced, isPerformanceMode, visualColorMode
+      isScanSpeedSynced, isPerformanceMode, visualColorMode,
+      pitchMode, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex
     } = synthParamsRef.current;
 
     if (!isPlaying || !isSynthMatrixEnabled || !samplingCanvasRef.current || !audioContextRef.current || oscillatorsRef.current.length === 0) {
@@ -4969,11 +4985,13 @@ export default function App() {
           }
 
           const hsl = rgbToHsl(r, g, b);
+          const colour = readColour(r, g, b, colourMode, hueStateRef.current[i]);
+          if (colour.hasHue) hueStateRef.current[i] = colour.hue;
           const traits: Record<ImageTrait, number> = {
-            brightness: (r + g + b) / (3 * 255),
-            hue: hsl.h,
-            saturation: hsl.s,
-            lightness: hsl.l,
+            brightness: colour.brightness,
+            hue: colour.hue,
+            saturation: colour.saturation,
+            lightness: colour.lightness,
             x: x / currentW,
             y: y / currentH
           };
@@ -4983,9 +5001,15 @@ export default function App() {
 
           // Apply Mappings
           const freqTrait = traits[voiceMapping.frequency];
-          let freq = baseFreq + (SAMPLE_POINTS - i) * (freqRange / SAMPLE_POINTS) + (freqTrait * freqMod);
+          const pitch = voiceFrequency({
+            mode: pitchMode, i, n: SAMPLE_POINTS, baseFreq, freqRange, freqMod, pitchModSemis,
+            trait: freqTrait, traitIsHue: voiceMapping.frequency === 'hue', hasHue: colour.hasHue,
+            rootPc: rootNoteIndex, prevOffset: pitchOffsetRef.current[i],
+          });
+          pitchOffsetRef.current[i] = pitch.offset;
+          let freq = pitch.freq;
 
-          if (isSequencerEnabled) {
+          if (isScaleLocked || isSequencerEnabled) {
             const quantizedFreq = quantizeFrequency(freq, adjustedScale);
             freq = freq + (quantizedFreq - freq) * quantizeAmount;
           }
@@ -5000,7 +5024,7 @@ export default function App() {
             : ampTrait > onThreshold;   // currently off: need to exceed threshold to turn on
 
           // Standard scanning synthesis for all voices
-          osc.frequency.setTargetAtTime(freq, audioNow, 0.05);
+          osc.frequency.setTargetAtTime(freq, audioNow, Math.max(0.005, glide));
           if (noiseSource) (noiseSource as any).playbackRate.setTargetAtTime(0, audioNow, 0.01);
 
           if (isTriggered && !voiceStatesRef.current[i]) {
@@ -5373,15 +5397,8 @@ export default function App() {
         return Math.round(Math.max(0.01, Math.min(2, prev + delta)) * 10) / 10;
       });
 
-      setBaseFreq(prev => {
-        const delta = (Math.random() - 0.5) * 10 * mutationAmount;
-        return Math.round(Math.max(20, Math.min(440, prev + delta)));
-      });
-
-      setFreqRange(prev => {
-        const delta = (Math.random() - 0.5) * 0.1 * mutationAmount;
-        return Math.round(Math.max(0.1, Math.min(4, prev + delta)));
-      });
+      setBaseFreq(prev => evolveBaseFreq(prev, Math.random(), mutationAmount));
+      setFreqRange(prev => evolveFreqRange(prev, Math.random(), mutationAmount));
 
       setCutoffMod(prev => {
         const delta = (Math.random() - 0.5) * 500 * mutationAmount;
@@ -8368,7 +8385,7 @@ export default function App() {
                     <div className="space-y-3">
                       <div className="flex justify-between items-baseline">
                         <span className="text-[9px] text-white/80 uppercase font-black tracking-widest">Freq Spread</span>
-                        <span className="font-mono text-[10px] font-black text-emerald-400">{Math.round(freqRange)}Hz</span>
+                        <span className="font-mono text-[10px] font-black text-emerald-400">{Math.round(freqRange)}Hz{pitchMode === 'octaves' ? ` · ${Math.round(voiceSpacingSemis(SAMPLE_POINTS, baseFreq, freqRange) * (SAMPLE_POINTS - 1))} st` : ''}</span>
                       </div>
                       <input 
                         type="range" 
@@ -8379,6 +8396,23 @@ export default function App() {
                         className="w-full accent-emerald-500 h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer" 
                       />
                     </div>
+                    {pitchMode === 'octaves' ? (
+                    <div className="space-y-3">
+                      <div className="flex justify-between items-baseline">
+                        <span className="text-[9px] text-white/80 uppercase font-black tracking-widest">Pitch Mod</span>
+                        <span className="font-mono text-[10px] font-black text-emerald-400">{pitchModSemis} st</span>
+                      </div>
+                      <input
+                        type="range"
+                        aria-label="Pitch mod in semitones"
+                        min="0"
+                        max="36"
+                        value={pitchModSemis}
+                        onChange={(e) => setPitchModSemis(parseInt(e.target.value))}
+                        className="w-full accent-emerald-500 h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer"
+                      />
+                    </div>
+                    ) : (
                     <div className="space-y-3">
                       <div className="flex justify-between items-baseline">
                         <span className="text-[9px] text-white/80 uppercase font-black tracking-widest">Freq Mod</span>
@@ -8393,6 +8427,7 @@ export default function App() {
                         className="w-full accent-emerald-500 h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer" 
                       />
                     </div>
+                    )}
                     {/* Amplitude / Modulation */}
                     <div className="space-y-4">
                       <div className="flex justify-between items-baseline">
@@ -8536,6 +8571,19 @@ export default function App() {
                 </div>
               </section>
 
+              <PitchColourPanel
+                pitchMode={pitchMode} setPitchMode={setPitchMode}
+                colourMode={colourMode} setColourMode={(m) => { hueStateRef.current.fill(null); setColourMode(m); }}
+                isScaleLocked={isScaleLocked} setIsScaleLocked={setIsScaleLocked}
+                isSequencerEnabled={isSequencerEnabled}
+                rootNoteIndex={rootNoteIndex} setRootNoteIndex={setRootNoteIndex}
+                scaleName={scaleName} setScaleName={setScaleName}
+                quantizeAmount={quantizeAmount} setQuantizeAmount={setQuantizeAmount}
+                glide={glide} setGlide={setGlide}
+                baseFreq={baseFreq} freqRange={freqRange} voices={SAMPLE_POINTS}
+                compact={isPerformanceMode}
+              />
+
               <section className="border-t border-white/10 pt-10">
                 <div className="flex items-center justify-between mb-6">
                   <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] font-black">Active Voices</label>
@@ -8582,7 +8630,7 @@ export default function App() {
 
               <section className="border-t border-white/10 pt-10">
                 <div className="flex items-center justify-between mb-6">
-                  <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] font-black">Sequencer & Scale</label>
+                  <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] font-black">Step Sequencer</label>
                   <button 
                     onClick={async () => {
                       const nextState = !isSequencerEnabled;
@@ -8617,33 +8665,6 @@ export default function App() {
                         onChange={(e) => setBpm(parseInt(e.target.value))}
                         className="w-full accent-emerald-500 h-1.5 bg-white/5 rounded-lg appearance-none cursor-pointer" 
                       />
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-6">
-                      <div className="space-y-3">
-                        <label className="text-[9px] text-white/40 uppercase tracking-widest font-black">Root Note</label>
-                        <select 
-                          value={rootNoteIndex}
-                          onChange={(e) => setRootNoteIndex(parseInt(e.target.value))}
-                          className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-[11px] text-white outline-none focus:border-emerald-500/50 font-mono font-black uppercase"
-                        >
-                          {NOTES.map((note, i) => (
-                            <option key={note} value={i} className="bg-[#0f172a]">{note}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="space-y-3">
-                        <label className="text-[9px] text-white/40 uppercase tracking-widest font-black">Scale</label>
-                        <select 
-                          value={scaleName}
-                          onChange={(e) => setScaleName(e.target.value as any)}
-                          className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-[11px] text-white outline-none focus:border-emerald-500/50 font-mono font-black uppercase"
-                        >
-                          {Object.keys(SCALES).map(name => (
-                            <option key={name} value={name} className="bg-[#0f172a]">{name}</option>
-                          ))}
-                        </select>
-                      </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-6">
@@ -8704,21 +8725,6 @@ export default function App() {
                       />
                     </div>
 
-                    <div className="space-y-4">
-                      <div className="flex justify-between items-baseline text-[10px] uppercase tracking-[0.2em] text-white/40 font-black mb-2">
-                        <span>Quantize Strength</span>
-                        <span className="font-mono text-white bg-white/5 px-2 py-0.5 rounded">{(quantizeAmount * 100).toFixed(0)}%</span>
-                      </div>
-                      <input 
-                        type="range" 
-                        min="0" 
-                        max="1" 
-                        step="0.01"
-                        value={quantizeAmount} 
-                        onChange={(e) => setQuantizeAmount(parseFloat(e.target.value))}
-                        className="w-full accent-emerald-500 h-1.5 bg-white/5 rounded-lg appearance-none cursor-pointer" 
-                      />
-                    </div>
                   </motion.div>
                 )}
               </section>
