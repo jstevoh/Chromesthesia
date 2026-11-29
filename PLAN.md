@@ -38,6 +38,7 @@ each item also names the function.
 | 18 | Sound research S3 to S11 (see 14 and 18) | Proposed |
 | 19 | Illusion and synaesthesia research S12 to S30 | Proposed, on hold |
 | 20 | Hugging Face (on hold) | Proposed, on hold |
+| 21 | Native apps (on hold) | Proposed, on hold |
 
 Items 1 to 5 are what someone playing it hears first. Item 13 makes every later fix
 safer, so it can be taken in small steps alongside them rather than all at once.
@@ -522,6 +523,25 @@ says so. Everything here keeps the app static and free.
   beside the Firebase site, as a second place to find it.
 - **A dataset, later.** Once the illusion pairs (S25 to S30) ship, publish their clips
   and presets as a small Hugging Face dataset.
+
+## 21. Native apps (on hold)
+
+Proposed by the owner on 2026-11-29 and on hold: write nothing for it until the owner
+says so. The owner plans to sell these as paid apps.
+
+- **One native audio core** in C++ or Rust, shared by the Mac, iOS and Android apps:
+  the scanner's sixteen voices, the drone, the sequencer, the effects and the master
+  bus, with the same behaviour the Web Audio checks measure today.
+- **AUv3 on Mac and iPad**, so it plays inside a DAW or GarageBand as an instrument.
+- **The web UI is kept**, inside each app's web view, driving the native core in place
+  of Web Audio. The browser version keeps running on Web Audio.
+- **Size:** roughly 15 to 25 PRs.
+- **Before it can start:** the audio bugs fixed (items 1 to 13 that touch sound), and
+  `App.tsx` split into modules (item 13), so the audio engine has one boundary the
+  native core can stand behind.
+- **Licence:** the repository is MIT, so anyone may already copy and sell it. The
+  owner needs to decide the licence (for the native core, the apps, or the whole
+  repository) before selling.
 
 ## Beside ChromaGlass
 
