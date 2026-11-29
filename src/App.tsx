@@ -9,6 +9,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import ScanningVisuals from './components/ScanningVisuals';
 import PitchColourPanel from './components/PitchColourPanel';
 import { SCALES, quantizeFrequency, rgbToHsl, readColour, voiceFrequency, voiceSpacingSemis, evolveBaseFreq, evolveFreqRange, type PitchMode, type ColourMode } from './lib/perceptual';
+import { scheduleStepEnvelope, fadeOutStep } from './lib/stepEnvelope';
 import {
   trackMediaLoaded,
   trackFeelingLucky,
@@ -4691,13 +4692,8 @@ export default function App() {
     voice.osc.type = vSettings.type === 'auto' ? (vIdx === 3 ? 'square' : 'sine') : vSettings.type as OscillatorType;
     voice.osc.frequency.setValueAtTime(freq, audioNow);
     
-    // Trigger ADSR
-    voice.gain.gain.cancelScheduledValues(audioNow);
-    voice.gain.gain.setValueAtTime(0, audioNow);
-    voice.gain.gain.linearRampToValueAtTime(stepVol, audioNow + adsr.attack);
-    voice.gain.gain.linearRampToValueAtTime(stepVol * adsr.sustain, audioNow + adsr.attack + adsr.decay);
-    voice.gain.gain.setValueAtTime(stepVol * adsr.sustain, audioNow + noteDuration - adsr.release);
-    voice.gain.gain.linearRampToValueAtTime(0, audioNow + noteDuration);
+    // Trigger ADSR (src/lib/stepEnvelope.ts, PLAN item 3)
+    scheduleStepEnvelope(voice.gain.gain, audioNow, stepVol, noteDuration, adsr);
   }, [droneSequencerVoices, droneSequencerMasterVolumes, droneSequencerLinkToMatrix, scaleName, rootNoteIndex, adjustedScale, bpm]);
 
   const formulaXRef = useRef<Function | null>(null);
@@ -5273,7 +5269,8 @@ export default function App() {
     if (!isPlaying || !isDroneSequencerEnabled || !audioContextRef.current || droneSequencerVoicesRef.current.length === 0) {
       if (audioContextRef.current) {
         const now = audioContextRef.current.currentTime;
-        droneSequencerVoicesRef.current.forEach(v => v.gain.gain.setTargetAtTime(0, now, 0.3));
+        // Drop any envelope still scheduled and fade out over 50 ms.
+        droneSequencerVoicesRef.current.forEach(v => fadeOutStep(v.gain.gain, now));
       }
       return;
     }
@@ -5365,16 +5362,15 @@ export default function App() {
             const duration = vSettings.duration[nextStep] ?? 0.5;
             const noteDuration = baseStepDuration * duration;
             
-            voice.osc.type = vSettings.type === 'auto' ? (i === 3 ? 'square' : 'sine') : vSettings.type as OscillatorType;
-            voice.osc.frequency.setValueAtTime(freq, audioNow);
-            
-            // Trigger ADSR
-            voice.gain.gain.cancelScheduledValues(audioNow);
-            voice.gain.gain.setValueAtTime(0, audioNow);
-            voice.gain.gain.linearRampToValueAtTime(stepVol, audioNow + adsr.attack);
-            voice.gain.gain.linearRampToValueAtTime(stepVol * adsr.sustain, audioNow + adsr.attack + adsr.decay);
-            voice.gain.gain.setValueAtTime(stepVol * adsr.sustain, audioNow + noteDuration - adsr.release);
-            voice.gain.gain.linearRampToValueAtTime(0, audioNow + noteDuration);
+            // One voice that fails to schedule must not stop the others or the loop.
+            try {
+              voice.osc.type = vSettings.type === 'auto' ? (i === 3 ? 'square' : 'sine') : vSettings.type as OscillatorType;
+              voice.osc.frequency.setValueAtTime(freq, audioNow);
+              // Trigger ADSR (src/lib/stepEnvelope.ts, PLAN item 3)
+              scheduleStepEnvelope(voice.gain.gain, audioNow, stepVol, noteDuration, adsr);
+            } catch (err) {
+              console.warn('Sequencer voice', i, 'step', nextStep, err);
+            }
           }
         });
       }

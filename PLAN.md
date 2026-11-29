@@ -20,7 +20,7 @@ each item also names the function.
 |---|---|---|
 | 1 | Reset leaves the app silent | Open |
 | 2 | One bad formula stops the scanner | Open |
-| 3 | The sequencer's envelopes throw, and notes never release | Open |
+| 3 | The sequencer's envelopes throw, and notes never release | Shipped 2026-11-29 |
 | 4 | Patches play their effects' defaults, not their settings | Open |
 | 5 | The drone's saturation is silent at 0 and a square wave above | Open |
 | 6 | The limiter lets the output clip | Open |
@@ -95,6 +95,36 @@ voice.gain.gain.setValueAtTime(stepVol * adsr.sustain, audioNow + noteDuration -
 `cancelAndHoldAtTime` for a retrigger, and a `try` round each voice. *Measure:* render
 Dreamy Arp and Minimal Pulse offline from `currentTime = 0`: no exception, and each note's
 gain back under −60 dB within its release.
+
+**Shipped 2026-11-29.** Both copies of the envelope (the sequencer loop and
+`playStep`) now call `scheduleStepEnvelope` in `src/lib/stepEnvelope.ts`. A step is a
+gate as long as its note: attack, then decay towards sustain, both cut short if the gate
+closes first; at the gate the level releases from wherever it got to and is 60 dB down
+after `release` (then exactly 0). Every event is at or after `now`, so nothing throws on
+a fresh clock. A retrigger starts from the level the voice is at, so it doesn't click.
+Attack and release are at least 5 ms. Each voice is scheduled inside a `try`, so one bad
+voice can't stop the loop. Stopping the sequencer drops any envelope still scheduled
+and fades out over 50 ms (the owner's earlier fix on the Air, rewritten here), where it
+used to leave the scheduled notes playing under a 0.3 s `setTargetAtTime`.
+
+Found on the way:
+
+- Chromium's `cancelAndHoldAtTime` followed by a ramp jumps (0.73 in one sample), and
+  Firefox has no `cancelAndHoldAtTime`. The hold reads `param.value` instead.
+- Chromium, cancelling a *linear* ramp in progress, starts the next ramp from that
+  ramp's start level, not from the level it had reached (a jump of 0.51 on Acid Rain).
+  So the release is a `setTargetAtTime`, which cancels cleanly.
+- `playStep` (the step-grid preview) still uses the scanner's `bpm`, not the
+  sequencer's; left for item 10.
+
+*Measured* by `npm run check:seq` (headless Chromium, OfflineAudioContext, every
+sequencer preset plus a retrigger stress pattern, rendered from `currentTime = 0` with
+the tick played by suspending the render): before, 9 of the 14 presets (and the stress pattern)
+threw on their first step and stopped, 111 of 196 notes never got back under -60 dB (worst -0.1 dB, Techno
+Pulse), largest one-sample jump 0.44, and 60 ms after Stop up to 0.50 still sounding.
+After: 0 exceptions, 0 of 297 notes unreleased, largest jump 0.023, 0.000 after Stop.
+`npm run check:seq-app` (the built app, Dreamy Arp, Play, 5 s): before 1 note, then a
+`RangeError` that stopped the sequencer; after 20 notes and no errors.
 
 ## 4. Patches play their effects' defaults, not their settings
 
