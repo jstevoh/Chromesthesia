@@ -1,31 +1,28 @@
-# Chromesthesia icon: a disc in the OmniBrains colours, split by a soft S seam
-# (rose to pink on the left, violet to cyan on the right). Run from the repo root.
+# Chromesthesia icon: a colour disc in the OmniBrains colours with sixteen scan
+# points on a formula path, and a scan line across it; the point the line is
+# reading is ringed. Run from the repo root; writes public/icon.svg.
 import math, sys
-def cr(pts, closed=True):
-    n=len(pts); d=f"M{pts[0][0]:.3f},{pts[0][1]:.3f}"
-    rng = range(n) if closed else range(n-1)
-    for i in rng:
-        p0=pts[(i-1)%n] if closed or i>0 else pts[0]
-        p1=pts[i]; p2=pts[(i+1)%n]
-        p3=pts[(i+2)%n] if closed or i+2<n else pts[-1]
-        c1=(p1[0]+(p2[0]-p0[0])/6,p1[1]+(p2[1]-p0[1])/6)
-        c2=(p2[0]-(p3[0]-p1[0])/6,p2[1]-(p3[1]-p1[1])/6)
-        d+=f" C{c1[0]:.3f},{c1[1]:.3f} {c2[0]:.3f},{c2[1]:.3f} {p2[0]:.3f},{p2[1]:.3f}"
-    return d+(" Z" if closed else "")
-cx=cy=16; R=14
-seam=[(cx+1.1*math.sin((y-cy)*0.30),y) for y in [0.5+31*i/24 for i in range(25)]]
-seamd=cr(seam,False)
-clip="M"+" L".join(f"{x:.3f},{y:.3f}" for x,y in seam)+" L40,31.5 L40,0.5 Z"
-grads='''<linearGradient id="L" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fb7185"/><stop offset="1" stop-color="#f472b6"/></linearGradient>
-<linearGradient id="R" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a78bfa"/><stop offset="1" stop-color="#22d3ee"/></linearGradient>
-<linearGradient id="D" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fb7185"/><stop offset=".35" stop-color="#f472b6"/><stop offset=".65" stop-color="#a78bfa"/><stop offset="1" stop-color="#22d3ee"/></linearGradient>'''
-def svg(body, defs=""):
-    return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="512" height="512"><defs>{grads}{defs}</defs>{body}</svg>'
-circle=f'<circle cx="{cx}" cy="{cy}" r="{R}"'
-seammask='<mask id="M" maskUnits="userSpaceOnUse" x="-5" y="-5" width="42" height="42"><rect x="-5" y="-5" width="42" height="42" fill="#fff"/><path d="'+seamd+'" fill="none" stroke="#000" stroke-width="1.6" stroke-linecap="round"/></mask>'
-A=svg(f'<clipPath id="C"><path d="{clip}"/></clipPath><g mask="url(#M)">{circle} fill="url(#L)"/>{circle} fill="url(#R)" clip-path="url(#C)"/></g>', seammask)
-B=svg(f'{circle} fill="url(#D)"/>')
-# C: four-colour disc with soft concentric ripples cut in (a lens / scan, colour-led)
-ripm='<mask id="Q" maskUnits="userSpaceOnUse" x="-5" y="-5" width="42" height="42"><rect x="-5" y="-5" width="42" height="42" fill="#fff"/>'+''.join(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="#000" stroke-width="1.1"/>' for r in (4.6,9.2))+'</mask>'
-C=svg(f'<g mask="url(#Q)">{circle} fill="url(#D)"/></g>', ripm)
-open('public/icon.svg','w').write(A)  # B (plain four-colour disc) and C (disc with ripples) were the alternatives shown
+G='''<linearGradient id="D" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fb7185"/><stop offset=".35" stop-color="#f472b6"/><stop offset=".65" stop-color="#a78bfa"/><stop offset="1" stop-color="#22d3ee"/></linearGradient>
+<radialGradient id="P" cx=".22" cy=".25" r=".6"><stop offset="0" stop-color="#fb7185"/><stop offset="1" stop-color="#fb7185" stop-opacity="0"/></radialGradient>
+<radialGradient id="C" cx=".85" cy=".85" r=".65"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></radialGradient>
+<radialGradient id="V" cx=".8" cy=".15" r=".55"><stop offset="0" stop-color="#a78bfa"/><stop offset="1" stop-color="#a78bfa" stop-opacity="0"/></radialGradient>'''
+def svg(body, defs=""): return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="512" height="512"><defs>{G}{defs}</defs>{body}</svg>'
+tile='x="2" y="2" width="28" height="28" rx="7"'
+field=f'<rect {tile} fill="url(#D)"/><rect {tile} fill="url(#P)"/><rect {tile} fill="url(#V)"/><rect {tile} fill="url(#C)"/>'
+def disc_dots(liney, ringed):
+    out=[]
+    for i in range(16):
+        t=2*math.pi*i/16
+        r=9.5*abs(math.cos(2*t))*0.55+4.5
+        x=16+r*math.cos(t); y=16+r*math.sin(t)
+        s=0.55+0.75*(0.5+0.5*math.sin(i*1.7))
+        near=abs(y-liney)<1.6
+        if near: s=max(s,1.25)
+        out.append(f'<circle cx="{x:.2f}" cy="{y:.2f}" r="{s:.2f}" fill="#fff"/>')
+        if near and ringed and x>16: out.append(f'<circle cx="{x:.2f}" cy="{y:.2f}" r="{s+1.5:.2f}" fill="none" stroke="#fff" stroke-width=".8" opacity=".75"/>')
+    return "".join(out)
+base='<circle cx="16" cy="16" r="14" fill="url(#D)"/><circle cx="16" cy="16" r="14" fill="url(#P)"/><circle cx="16" cy="16" r="14" fill="url(#C)"/>'
+clip='<clipPath id="K"><circle cx="16" cy="16" r="14"/></clipPath>'
+def line(y): return f'<g clip-path="url(#K)"><rect x="0" y="{y-0.45}" width="32" height=".9" fill="#fff" opacity=".85"/></g>'
+open('public/icon.svg','w').write(svg(clip+base+line(16)+disc_dots(16,True)))
+# The other version shown: line(12.2) + disc_dots(12.2, False), the line higher with no ring.
