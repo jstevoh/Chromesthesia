@@ -355,9 +355,9 @@ split liquid blob with a sound wave meandering off it. **Redrawn the same day** 
 owner's word (no trail, the colours over the brain): now a disc in the OmniBrains
 colours, rose to pink on the left and violet to cyan on the right, split by one soft S,
 with no ring windows. **Then redrawn again** to say what the app does, scanning a
-picture to make sound: rows of colour pixels over sound bars of the same colours. The
-other two options (a scan line over a colour tile, and sixteen scan points on a colour
-disc) are in `scripts/icon-gen.py`.
+picture to make sound. After three options, the owner chose to combine two: a colour disc
+with sixteen scan points on a formula path and a scan line across it, the point being
+read ringed.
 
 Found and fixed on the way, for the phone: the header's tab bar was 631 px wide on a
 390 px screen and, centred, lost both ends, so Optical and Mixer could not be reached;
