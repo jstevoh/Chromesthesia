@@ -501,6 +501,12 @@ reports `'interrupted'`, fires `statechange`).
 Not covered: a real iPhone. The webcam path is unchanged in Chromium, which keeps the
 click's activation for five seconds; Safari's one second is why it now starts first.
 
+*Found:* `check:ui`'s phone test, "header buttons under 44 px", fails about one run in
+five on main as well (1 of 4 there, 1 of 6 on this branch): the five transport buttons
+sometimes measure a fraction under 44 px (they round to 44) when it measures, 1.5 s after
+load, while the header is still animating in. Left for 1.35 (phone pass), which should
+make the targets at least 44 px at every frame rather than relax the test.
+
 ## 9. Recordings named for a format they are not
 
 **Read in the code.** The recorder (about lines 4209–4221) asks for `audio/mpeg`, `wav`
