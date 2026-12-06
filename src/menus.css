@@ -1,0 +1,37 @@
+/* Menus: readable text and usable controls in every panel (Optical, Drone,
+   Seq, Visuals, Mixer, Recording). App.tsx was written with 20%-white text
+   and 14-16 px tall buttons; these rules set floors rather than edit
+   hundreds of class lists (its 5-9 px labels are now 10 px in the file).
+   Measured by scripts/menu-check.mjs. */
+
+/* Faint labels: 20-30% white on the #111 surface is about 2:1. Lift them to
+   about 4.5:1 inside panels, leaving hovered controls to their hover colour. */
+.menu-panel :is(.text-white\/20, .text-white\/25):not(:hover) { color: rgb(255 255 255 / .5); }
+.menu-panel .text-white\/30:not(:hover) { color: rgb(255 255 255 / .55); }
+.menu-panel .text-white\/40:not(:hover) { color: rgb(255 255 255 / .62); }
+
+/* Targets: 24 px with a mouse (WCAG 2.2 AA), 40 px under a finger. */
+.menu-panel :where(button, select, textarea, input:not([type=range], [type=checkbox], [type=radio], [type=color], [type=hidden])) {
+  min-height: 24px;
+  min-width: 24px;
+}
+@media (pointer: coarse) {
+  .menu-panel :where(button, select, textarea, input:not([type=range], [type=checkbox], [type=radio], [type=color], [type=hidden])) {
+    min-height: 40px;
+    min-width: 40px;
+  }
+  /* A switch stays 44x24 to look at; a transparent border makes it 40 px tall to touch. */
+  .menu-panel .menu-switch {
+    box-sizing: content-box;
+    border: 8px solid transparent;
+    background-clip: padding-box;
+    margin: -8px;
+    min-height: 24px;
+  }
+}
+
+
+/* Panels are 480-500 px on a tablet or desktop, 260 px in Perf and the whole
+   width of a phone, whatever the screen: their insides respond to the panel's
+   width (Tailwind's @sm: = 24rem of panel), not the window's. */
+.menu-panel { container-type: inline-size; }

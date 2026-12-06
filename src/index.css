@@ -1,5 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap');
 @import "tailwindcss";
+@import "./menus.css";
 
 /* The look is ChromaGlass's (its src/index.css @theme): a near-black ground,
    two surfaces a step apart, hairline borders, Geist type and one violet
@@ -76,11 +77,11 @@
 [class*="shadow-[0_0_"][class*="#10b981"] { box-shadow: none; }
 
 /* Range inputs: ChromaGlass's slider, a dim 6 px track and a white handle
-   (22 px; 28 px under a finger). */
+   (24 px tall to grab; 32 px under a finger). */
 input[type="range"] {
   -webkit-appearance: none; appearance: none;
   background: transparent; accent-color: var(--color-accent);
-  height: 22px; cursor: pointer;
+  height: 24px; cursor: pointer;
 }
 input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 9999px; background: rgba(255,255,255,.16); }
 input[type="range"]::-moz-range-track { height: 6px; border-radius: 9999px; background: rgba(255,255,255,.16); }
