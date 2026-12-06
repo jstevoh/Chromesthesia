@@ -16,7 +16,7 @@ type Props = {
   compact?: boolean;
 };
 
-const label = 'text-[9px] text-white/80 uppercase font-black tracking-widest';
+const label = 'text-[10px] text-white/80 uppercase font-black tracking-widest';
 const value = 'font-mono text-[10px] font-black text-emerald-400';
 const slider = 'w-full accent-emerald-500 h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer';
 const select = 'w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 min-h-[44px] text-[11px] text-white outline-none focus:border-emerald-500/50 font-mono font-black uppercase';
@@ -41,10 +41,10 @@ export default function PitchColourPanel(p: Props) {
     <section data-testid="pitch-colour" className="border-t border-white/10 pt-10">
       <div className="flex items-center justify-between mb-6">
         <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] font-black">Pitch &amp; Colour</label>
-        <span className="text-[8px] text-white/20 uppercase tracking-widest font-black">Mapping</span>
+        <span className="text-[10px] text-white/20 uppercase tracking-widest font-black">Mapping</span>
       </div>
       <div className={`bg-white/5 rounded-3xl border border-white/10 ${p.compact ? 'p-3 space-y-3' : 'p-5 space-y-5'}`}>
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid gap-5 @sm:grid-cols-2">
           <div className="space-y-2">
             <div className="flex justify-between items-baseline">
               <span className={label}>Voice Spacing</span>
@@ -52,7 +52,7 @@ export default function PitchColourPanel(p: Props) {
             </div>
             <Segmented name="Voice spacing" value={p.pitchMode} onChange={p.setPitchMode}
               options={[['octaves', 'Semitones'], ['linear', 'Hertz']]} />
-            <p className="text-[9px] text-white/40 leading-relaxed">
+            <p className="text-[10px] text-white/40 leading-relaxed">
               {p.pitchMode === 'octaves'
                 ? 'Equal steps in the picture are equal steps in the ear. Hue picks the note: red is the root.'
                 : 'Classic: voices are equal hertz apart, wide at the bottom and close at the top.'}
@@ -65,7 +65,7 @@ export default function PitchColourPanel(p: Props) {
             </div>
             <Segmented name="Colour reading" value={p.colourMode} onChange={p.setColourMode}
               options={[['oklab', 'Perceptual'], ['hsl', 'Classic']]} />
-            <p className="text-[9px] text-white/40 leading-relaxed">
+            <p className="text-[10px] text-white/40 leading-relaxed">
               {p.colourMode === 'oklab'
                 ? 'Brightness as the eye sees it. Greys have no hue, so camera noise stays quiet.'
                 : 'Classic: brightness is the RGB average and every grey still has a hue.'}
@@ -76,17 +76,17 @@ export default function PitchColourPanel(p: Props) {
         <div className="flex items-center justify-between gap-4">
           <div>
             <span className={label}>Snap to Scale</span>
-            <p className="text-[9px] text-white/40 mt-1">
+            <p className="text-[10px] text-white/40 mt-1">
               {p.isSequencerEnabled && !p.isScaleLocked ? 'On while the step sequencer runs.' : 'Keeps every voice in key.'}
             </p>
           </div>
           <button role="switch" aria-checked={p.isScaleLocked} aria-label="Snap to scale" onClick={() => p.setIsScaleLocked(!p.isScaleLocked)}
-            className={`min-h-[44px] px-5 rounded-full text-[9px] font-black uppercase tracking-widest transition-all ${p.isScaleLocked ? 'bg-emerald-500 text-white' : 'bg-white/10 text-white/40 border border-white/10'}`}>
+            className={`min-h-[44px] px-5 rounded-full text-[10px] font-black uppercase tracking-widest transition-all ${p.isScaleLocked ? 'bg-emerald-500 text-white' : 'bg-white/10 text-white/40 border border-white/10'}`}>
             {p.isScaleLocked ? 'On' : 'Off'}
           </button>
         </div>
 
-        <div className={`grid grid-cols-2 gap-4 ${snapping ? '' : 'opacity-50'}`}>
+        <div className={`grid grid-cols-1 @sm:grid-cols-2 gap-4 ${snapping ? '' : 'opacity-50'}`}>
           <div className="space-y-2">
             <label htmlFor="pc-root" className={label}>Root</label>
             <select id="pc-root" value={p.rootNoteIndex} onChange={(e) => p.setRootNoteIndex(parseInt(e.target.value))} className={select}>
@@ -101,7 +101,7 @@ export default function PitchColourPanel(p: Props) {
           </div>
         </div>
 
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid gap-5 @sm:grid-cols-2">
           <div className={`space-y-3 ${snapping ? '' : 'opacity-50'}`}>
             <div className="flex justify-between items-baseline">
               <span className={label}>Snap Strength</span>

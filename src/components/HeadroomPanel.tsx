@@ -15,10 +15,10 @@ type Props = {
   compact?: boolean;
 };
 
-const label = 'text-[9px] text-white/80 uppercase font-black tracking-widest';
+const label = 'text-[10px] text-white/80 uppercase font-black tracking-widest';
 const value = 'font-mono text-[10px] font-black text-emerald-400';
 const slider = 'w-full accent-emerald-500 h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer';
-const hint = 'text-[9px] text-white/40 leading-relaxed';
+const hint = 'text-[10px] text-white/40 leading-relaxed';
 
 function boostAt(freq: number, amount: number) {
   return Math.max(-6, Math.min(MAX_BOOST_DB, contourDb(freq) * amount));
@@ -45,10 +45,10 @@ export default function HeadroomPanel(p: Props) {
 
   const pct = (db: number) => `${Math.min(100, db / 12 * 100)}%`;
   return (
-    <section data-testid="headroom" className={`bg-white/5 border border-white/10 rounded-3xl ${p.compact ? 'p-4 space-y-4' : 'p-6 sm:p-8 space-y-6'}`}>
+    <section data-testid="headroom" className={`bg-white/5 border border-white/10 rounded-3xl ${p.compact ? 'p-4 space-y-4' : 'p-6 @sm:p-8 space-y-6'}`}>
       <div className="flex items-center justify-between">
         <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-white/60">Loudness &amp; Headroom</h3>
-        <span className="text-[8px] text-white/20 uppercase tracking-widest font-black">Limiter</span>
+        <span className="text-[10px] text-white/20 uppercase tracking-widest font-black">Limiter</span>
       </div>
 
       <div className="space-y-2">
@@ -73,7 +73,7 @@ export default function HeadroomPanel(p: Props) {
           </p>
         </div>
         <button role="switch" aria-checked={p.autoLevel} aria-label="Auto level" onClick={() => p.setAutoLevel(!p.autoLevel)}
-          className={`shrink-0 min-h-[44px] px-5 rounded-full text-[9px] font-black uppercase tracking-widest transition-all ${p.autoLevel ? 'bg-emerald-500 text-white' : 'bg-white/10 text-white/40 border border-white/10'}`}>
+          className={`shrink-0 min-h-[44px] px-5 rounded-full text-[10px] font-black uppercase tracking-widest transition-all ${p.autoLevel ? 'bg-emerald-500 text-white' : 'bg-white/10 text-white/40 border border-white/10'}`}>
           {p.autoLevel ? 'On' : 'Off'}
         </button>
       </div>

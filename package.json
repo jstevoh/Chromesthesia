@@ -12,6 +12,7 @@
     "lint": "tsc --noEmit",
     "deploy:static": "vite build && echo 'Static build ready in dist/ \u2014 deploy to any static host (Vercel, Netlify, GitHub Pages, etc.)'",
     "check:ui": "node scripts/ui-check.mjs dist",
+    "check:menus": "node scripts/menu-check.mjs dist",
     "check:pitch": "node scripts/perceptual-check.mjs",
     "check:pitch-app": "node scripts/pitch-app-check.mjs dist",
     "check:seq": "node scripts/seq-envelope-check.mjs",

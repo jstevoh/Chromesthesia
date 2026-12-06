@@ -75,8 +75,8 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.32 | Fewer, clearer voices: 4, 8 or 16 (S10) | 14m |
 | 1.33 | Share a patch by link (after 1.23) | 14a |
 | 1.34 | Installable and offline (PWA, the build precached); also the bundle the apps will wrap | 14h |
-| 1.35 | Phone pass: zoom allowed, 44 px targets everywhere, iPad width (768 px) added to `check:ui` | 11, 15 |
-| 1.36 | Accessibility pass: labels (2 of 83 buttons have one today), keyboard focus, contrast | new |
+| 1.35 | Phone pass: zoom allowed, 44 px targets everywhere, iPad width (768 px) added to `check:ui`. *Menus part shipped 2026-12-06 (section 23): every panel at 768 px and 390 px in `check:menus`, 40 px targets under a finger. Left: zoom, 44 px in the panels, the header's animation frames, the footer.* | 11, 15, 23 |
+| 1.36 | Accessibility pass: labels (2 of 83 buttons have one today), keyboard focus, contrast. *Panel text contrast and the 10 px floor shipped with section 23.* | new, 23 |
 | 1.37 | Speed: no whole-tree re-render on every sequencer step or palette frame | 13 |
 | 1.38 | Page metadata: title, description (still says "AI-powered"), a share image, so links look right | 11 |
 | 1.39 | Analytics only with consent, or removed; a short privacy page (the stores ask for one) | 11 |
@@ -216,6 +216,7 @@ above.
 | 20 | Hugging Face (on hold) | Proposed, on hold |
 | 21 | Native apps (on hold) | Proposed, on hold |
 | 22 | Licence: MIT to the Business Source License | Shipped 2026-11-29 |
+| 23 | Menus: cut-off text and hard-to-use controls | Shipped 2026-12-06 |
 
 Items 1 to 5 are what someone playing it hears first. Item 13 makes every later fix
 safer, so it can be taken in small steps alongside them rather than all at once.
@@ -870,6 +871,56 @@ for shows included, except offering the work or a derivative to others as a prod
   `SPDX-License-Identifier: Apache-2.0`. It is left alone here because two audio
   threads are editing that file; change it to `BUSL-1.1` in the next PR that touches
   the top of `App.tsx`.
+
+## 23. Menus: cut-off text and hard-to-use controls (shipped 2026-12-06)
+
+The owner asked on 2026-12-06 for the menus to be audited and fixed: "the text gets cut
+off and the controls aren't very usable".
+
+**Measured.** `npm run check:menus` (`scripts/menu-check.mjs`, after `npm run build`)
+opens Optical, Drone, Seq, Visuals, Mixer, Recording and Perf on a 1440x900 desktop, a
+768x1024 iPad and a 390x844 phone, waits for the panels to stop sliding, and counts in
+every panel: text cut off by its box, the panel or a line clamp, or a `<select>` whose
+choice is wider than it; text under 10 px; text under 45 % white; buttons, selects and
+fields under 24 px (mouse) or 40 px (finger; a range counts its height); sliders under
+96 px; controls past the panel's edge; and header buttons hidden under an open panel.
+
+| | Before | After |
+|---|---:|---:|
+| Text cut off or clamped | 73 | 0 |
+| Labels under 10 px | 1,329 | 0 |
+| Faint labels | 1,352 | 0 |
+| Controls too small to hit | 546 | 0 |
+| Sliders under 96 px | 81 | 0 |
+| Controls past the panel's edge | 2 | 0 |
+| Header buttons under a panel | 98 | 0 |
+
+`check:ui` still passes. Before/after pictures: https://claude.ai/artifact/R9J6fVV3uebYwjrDLfKazT
+
+**What was wrong, and the fix.**
+- Panels are 480-500 px (260 px in Perf, full width on a phone) whatever the window, but
+  their insides used window breakpoints (`sm:`, `md:`, `lg:`), so a desktop squeezed the
+  mixer's faders to 43 px and the envelope's sliders to 58 px. Panels are now CSS
+  containers (`src/menus.css`) and their insides use Tailwind's `@sm:` (24 rem of
+  panel); `lg:grid-cols-4`, `md:grid-cols-2` and `lg:grid-cols-3` inside panels are gone.
+- Panels opened over the header from 640 px up, hiding Mixer, Perf and module buttons.
+  They now open below it: `src/lib/headerHeight.ts` keeps `--header-h` equal to the
+  header's height, which wraps to two or three rows on narrower screens; Perf's fixed
+  `top: 72px` uses it too, and so does the Recording popover.
+- 130 labels at 5-9 px in `App.tsx` (and 10 in the panel components) are now 10 px.
+  Panel text at 20-40 % white is lifted to 50-62 % (about 4.5:1), hovered controls keep
+  their hover colour.
+- Targets: every button, select and field in a panel is at least 24 px, 40 px under a
+  finger; switches are 44x24 and 40 px tall to touch (a transparent border). Active
+  voices are a 4x4 grid of 44 px buttons on a phone; sequencer track names sit above
+  their steps on a phone (40 px steps instead of 27 px); swing and BPM are wider.
+- Text: the patch menu shows the name and puts the description under it; drone preset
+  descriptions are no longer clamped to one line; the drone oscillators' ADSR is two to a
+  row with full names; panel headers wrap their title and keep their buttons inside.
+
+*Found:* the footer's "I'm Feeling Lucky" wraps to three lines at 768 px (part of 1.35).
+Sequencer step buttons can't reach 44 px in 8 columns on a 390 px phone (40 px with 4 px
+gaps); 44 px would need 4 columns. The check is not in CI yet (1.13).
 
 ## Beside ChromaGlass
 

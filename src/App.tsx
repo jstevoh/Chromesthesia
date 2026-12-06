@@ -14,6 +14,7 @@ import { SCALES, quantizeFrequency, rgbToHsl, readColour, voiceFrequency, voiceS
 import { scheduleStepEnvelope, fadeOutStep } from './lib/stepEnvelope';
 import { StepScheduler, startTicker, swungStepDuration } from './lib/stepScheduler';
 import { createAudioContext, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
+import { watchHeaderHeight } from './lib/headerHeight';
 import {
   trackMediaLoaded,
   trackFeelingLucky,
@@ -2327,6 +2328,7 @@ export default function App() {
   };
 
   // Helper for performance mode panel positioning
+  useEffect(() => watchHeaderHeight(), []);
   const getPerfOffset = (moduleIndex: number) => {
     if (!isPerformanceMode) return {};
     // Consistent spatial location: each module has its own fixed slot
@@ -2334,7 +2336,7 @@ export default function App() {
     return { 
       right: `calc(1rem + ${moduleIndex * 270}px)`, 
       width: '260px',
-      top: '72px' // Position below the master control bar
+      top: 'calc(var(--header-h, 64px) + 8px)' // Below the header, however many rows it wraps to
     };
   };
   const [isSynthMatrixEnabled, setIsSynthMatrixEnabled] = useState(true);
@@ -5973,7 +5975,7 @@ export default function App() {
             <img src="/icon.svg" alt="" width={36} height={36} className="w-9 h-9 shrink-0" />
             <div>
               <h1 className="text-lg font-black tracking-tighter uppercase text-white leading-none">Chromesthesia</h1>
-              <p className="text-[7px] text-white/40 uppercase tracking-[0.4em] font-bold mt-0.5">Optical Synthesizer</p>
+              <p className="text-[10px] text-white/40 uppercase tracking-[0.4em] font-bold mt-0.5">Optical Synthesizer</p>
             </div>
           </div>
         </div>
@@ -6075,7 +6077,7 @@ export default function App() {
             <div className="w-px h-5 bg-white/10" />
 
             <div className="flex flex-col items-end px-2 min-w-[44px] justify-center h-7">
-              <span className="text-[5px] font-mono text-white/20 uppercase tracking-widest font-bold leading-none mb-0.5">Phase</span>
+              <span className="text-[10px] font-mono text-white/20 uppercase tracking-widest font-bold leading-none mb-0.5">Phase</span>
               <span ref={phaseRef} className="text-[10px] font-mono font-medium tabular-nums text-white leading-none">
                 {Math.floor(scanTime)}
               </span>
@@ -6110,7 +6112,7 @@ export default function App() {
                 title="Optical Settings"
               >
                 <Settings2 className="w-3 h-3 opacity-70" />
-                <span className="text-[8px] font-black uppercase tracking-widest">Optical</span>
+                <span className="text-[10px] font-black uppercase tracking-widest">Optical</span>
               </button>
             </div>
 
@@ -6142,7 +6144,7 @@ export default function App() {
                 title="Drone Settings"
               >
                 <Layers className="w-3 h-3 opacity-70" />
-                <span className="text-[8px] font-black uppercase tracking-widest">Drone</span>
+                <span className="text-[10px] font-black uppercase tracking-widest">Drone</span>
               </button>
             </div>
 
@@ -6172,7 +6174,7 @@ export default function App() {
                 title="Sequencer Settings"
               >
                 <Zap className="w-3 h-3 opacity-70" />
-                <span className="text-[8px] font-black uppercase tracking-widest">Seq</span>
+                <span className="text-[10px] font-black uppercase tracking-widest">Seq</span>
               </button>
             </div>
 
@@ -6195,7 +6197,7 @@ export default function App() {
                 title="Visual Settings"
               >
                 <Sparkles className="w-3 h-3 opacity-70" />
-                <span className="text-[8px] font-black uppercase tracking-widest">Visuals</span>
+                <span className="text-[10px] font-black uppercase tracking-widest">Visuals</span>
               </button>
             </div>
 
@@ -6216,7 +6218,7 @@ export default function App() {
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all duration-300 bg-white/5 text-white/40 hover:bg-white/10"
             >
               <Activity className="w-3 h-3" />
-              <span className="text-[8px] font-black uppercase tracking-widest">Perf</span>
+              <span className="text-[10px] font-black uppercase tracking-widest">Perf</span>
             </motion.button>
 
             {isPerformanceMode && (
@@ -6230,7 +6232,7 @@ export default function App() {
                 title="Close All Panels"
               >
                 <XCircle className="w-3 h-3" />
-                <span className="text-[8px] font-black uppercase tracking-widest">Close All</span>
+                <span className="text-[10px] font-black uppercase tracking-widest">Close All</span>
               </motion.button>
             )}
 
@@ -6246,7 +6248,7 @@ export default function App() {
               }`}
             >
               <Sliders className="w-3 h-3" />
-              <span className="text-[8px] font-black uppercase tracking-widest">Mixer</span>
+              <span className="text-[10px] font-black uppercase tracking-widest">Mixer</span>
             </motion.button>
           </div>
         </div>
@@ -6495,32 +6497,32 @@ export default function App() {
             initial={isPerformanceMode ? { opacity: 0, x: 100 } : { opacity: 0, y: 100 }}
             animate={isPerformanceMode ? { opacity: 1, x: 0 } : { opacity: 1, y: 0 }}
             exit={isPerformanceMode ? { opacity: 0, x: 100 } : { opacity: 0, y: 100 }}
-            className={`fixed top-0 right-0 bottom-0 sm:top-4 sm:right-4 sm:bottom-4 w-full sm:w-[480px] lg:w-[500px] max-w-full bg-[#0f172a] sm:squircle p-4 sm:p-5 z-50 shadow-2xl flex flex-col border-l sm:border border-white/10 text-white ${isPerformanceMode ? 'sm:w-[260px] lg:w-[260px] !p-4' : ''}`}
+            className={`menu-panel fixed top-0 right-0 bottom-0 sm:top-[calc(var(--header-h,0px)+8px)] sm:right-4 sm:bottom-4 w-full sm:w-[480px] lg:w-[500px] max-w-full bg-[#0f172a] sm:squircle p-4 sm:p-5 z-50 shadow-2xl flex flex-col border-l sm:border border-white/10 text-white ${isPerformanceMode ? 'sm:w-[260px] lg:w-[260px] !p-4' : ''}`}
             style={getPerfOffset(0)}
           >
-            <div className={`flex justify-between items-center ${isPerformanceMode ? 'mb-3' : 'mb-4 sm:mb-5'}`}>
-              <div className="flex items-center gap-4">
+            <div className={`flex justify-between items-center gap-2 ${isPerformanceMode ? 'mb-3' : 'mb-4 @sm:mb-5'}`}>
+              <div className="flex items-center gap-3 @sm:gap-4 min-w-0">
                 <div className={`${isPerformanceMode ? 'w-8 h-8' : 'w-10 h-10'} bg-emerald-500 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-500/20`}>
                   <Sliders className={`text-white ${isPerformanceMode ? 'w-4 h-4' : 'w-6 h-6'}`} />
                 </div>
                 <div>
-                  <h2 className={`${isPerformanceMode ? 'text-sm' : 'text-xl sm:text-2xl'} font-black uppercase tracking-tighter text-white`}>Master Mixer</h2>
-                  <p className="text-[9px] text-emerald-400 uppercase tracking-[0.4em] font-bold">Signal Balance</p>
+                  <h2 className={`${isPerformanceMode ? 'text-sm' : 'text-xl @sm:text-2xl'} font-black uppercase tracking-tighter text-white`}>Master Mixer</h2>
+                  <p className={`text-[10px] text-emerald-400 uppercase font-bold ${isPerformanceMode ? 'tracking-[0.2em]' : 'tracking-[0.4em]'}`}>Signal Balance</p>
                 </div>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 shrink-0">
                 <button 
                   onClick={async () => {
                     await initAudio();
                     setIsPlaying(!isPlaying);
                   }}
-                  className={`w-8 h-4 rounded-full relative transition-colors ${isPlaying ? 'bg-emerald-500' : 'bg-white/10'}`}
+                  className={`menu-switch w-11 h-6 shrink-0 rounded-full relative transition-colors ${isPlaying ? 'bg-emerald-500' : 'bg-white/10'}`}
                 >
-                  <div className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all ${isPlaying ? 'left-4.5' : 'left-0.5'}`} />
+                  <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${isPlaying ? 'left-6' : 'left-1'}`} />
                 </button>
                 <button 
                   onClick={autoMix}
-                  className={`bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-400 rounded-full font-black uppercase tracking-widest border border-emerald-500/30 transition-all ${isPerformanceMode ? 'px-2 py-1 text-[7px]' : 'px-3 py-1.5 text-[9px]'}`}
+                  className={`bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-400 rounded-full font-black uppercase tracking-widest border border-emerald-500/30 transition-all ${isPerformanceMode ? 'px-2 py-1 text-[10px]' : 'px-3 py-1.5 text-[10px]'}`}
                 >
                   Auto
                 </button>
@@ -6528,7 +6530,7 @@ export default function App() {
               </div>
             </div>
 
-            <div className={`flex-1 overflow-y-auto pr-2 sm:pr-4 custom-scrollbar ${isPerformanceMode ? 'space-y-4' : 'space-y-6'}`}>
+            <div className={`flex-1 overflow-y-auto pr-2 @sm:pr-4 custom-scrollbar ${isPerformanceMode ? 'space-y-4' : 'space-y-6'}`}>
               {/* Master Section */}
               <section className="grid grid-cols-1 gap-6">
                 <div className={`bg-white/5 border border-white/10 space-y-6 ${isPerformanceMode ? 'p-6 rounded-2xl' : 'p-8 rounded-[32px]'}`}>
@@ -6565,7 +6567,7 @@ export default function App() {
                   </div>
                   <div className="space-y-4">
                     <div className="space-y-2">
-                      <div className="flex justify-between text-[9px] uppercase tracking-widest font-black text-white/30">
+                      <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/30">
                         <span>Reverb</span>
                         <span className="text-purple-400">{(masterReverbSend * 100).toFixed(0)}%</span>
                       </div>
@@ -6576,7 +6578,7 @@ export default function App() {
                       />
                     </div>
                     <div className="space-y-2">
-                      <div className="flex justify-between text-[9px] uppercase tracking-widest font-black text-white/30">
+                      <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/30">
                         <span>Glue Compression</span>
                         <span className="text-purple-400">{(masterCompression * 100).toFixed(0)}%</span>
                       </div>
@@ -6587,7 +6589,7 @@ export default function App() {
                       />
                     </div>
                     <div className="space-y-2">
-                      <div className="flex justify-between text-[9px] uppercase tracking-widest font-black text-white/30">
+                      <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/30">
                         <span>Saturation</span>
                         <span className="text-purple-400">{(masterSaturation * 100).toFixed(0)}%</span>
                       </div>
@@ -6598,7 +6600,7 @@ export default function App() {
                       />
                     </div>
                     <div className="space-y-2">
-                      <div className="flex justify-between text-[9px] uppercase tracking-widest font-black text-white/30">
+                      <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/30">
                         <span>Filter Cutoff</span>
                         <span className="text-purple-400">
                           {masterFilterCutoff >= 0.99 ? 'Open' : `${Math.round(200 * Math.pow(100, masterFilterCutoff))}Hz`}
@@ -6651,7 +6653,7 @@ export default function App() {
                     
                     <div className="grid grid-cols-1 gap-4 pt-4 border-t border-white/5">
                       <div className="space-y-2">
-                        <div className="flex justify-between text-[9px] uppercase tracking-widest font-black text-white/30">
+                        <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/30">
                           <span>Saturation</span>
                           <span className="text-emerald-400">{(droneSaturation * 100).toFixed(0)}%</span>
                         </div>
@@ -6662,7 +6664,7 @@ export default function App() {
                         />
                       </div>
                       <div className="space-y-2">
-                        <div className="flex justify-between text-[9px] uppercase tracking-widest font-black text-white/30">
+                        <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/30">
                           <span>Reverb Send</span>
                           <span className="text-emerald-400">{(droneReverbSend * 100).toFixed(0)}%</span>
                         </div>
@@ -6673,7 +6675,7 @@ export default function App() {
                         />
                       </div>
                       <div className="space-y-2">
-                        <div className="flex justify-between text-[9px] uppercase tracking-widest font-black text-white/30">
+                        <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/30">
                           <span>Sub-Harmonic</span>
                           <span className="text-emerald-400">{(droneSubAmount * 100).toFixed(0)}%</span>
                         </div>
@@ -6714,21 +6716,21 @@ export default function App() {
                     <span className="text-[10px] font-black uppercase tracking-widest text-white/40">Master Evolution</span>
                     <button 
                       onClick={() => setIsVisualsEvolving(!isVisualsEvolving)}
-                      className={`w-10 h-5 rounded-full relative transition-colors ${isVisualsEvolving ? 'bg-emerald-500' : 'bg-white/10'}`}
+                      className={`menu-switch w-11 h-6 shrink-0 rounded-full relative transition-colors ${isVisualsEvolving ? 'bg-emerald-500' : 'bg-white/10'}`}
                     >
-                      <div className={`absolute top-1 w-3 h-3 rounded-full bg-white transition-all ${isVisualsEvolving ? 'left-6' : 'left-1'}`} />
+                      <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${isVisualsEvolving ? 'left-6' : 'left-1'}`} />
                     </button>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-black uppercase tracking-widest text-white/40">Link All Evolution</span>
                     <button 
                       onClick={() => setIsEvolutionLinked(!isEvolutionLinked)}
-                      className={`w-10 h-5 rounded-full relative transition-colors ${isEvolutionLinked ? 'bg-emerald-500' : 'bg-white/10'}`}
+                      className={`menu-switch w-11 h-6 shrink-0 rounded-full relative transition-colors ${isEvolutionLinked ? 'bg-emerald-500' : 'bg-white/10'}`}
                     >
-                      <div className={`absolute top-1 w-3 h-3 rounded-full bg-white transition-all ${isEvolutionLinked ? 'left-6' : 'left-1'}`} />
+                      <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${isEvolutionLinked ? 'left-6' : 'left-1'}`} />
                     </button>
                   </div>
-                  <p className="text-[8px] text-white/20 uppercase tracking-widest font-black leading-relaxed">
+                  <p className="text-[10px] text-white/20 uppercase tracking-widest font-black leading-relaxed">
                     When linked, all modules evolve together based on the visuals evolution state.
                   </p>
                 </div>
@@ -6740,7 +6742,7 @@ export default function App() {
                   <h3 className="text-[12px] font-black uppercase tracking-[0.3em] text-white/40">Drone Voices</h3>
                   <div className="flex-1 h-px bg-white/5" />
                 </div>
-                <div className={`grid gap-6 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2 lg:grid-cols-4'}`}>
+                <div className={`grid gap-6 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2'}`}>
                   {droneVoices.map((voice, i) => (
                     <div key={i} className={`bg-white/5 border border-white/10 space-y-4 ${isPerformanceMode ? 'p-4 rounded-2xl' : 'p-6 rounded-3xl'}`}>
                       <div className="flex justify-between items-center">
@@ -6756,7 +6758,7 @@ export default function App() {
                         }}
                         className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-emerald-500"
                       />
-                      <div className="flex justify-between text-[8px] uppercase tracking-tighter text-white/20">
+                      <div className="flex justify-between text-[10px] uppercase tracking-tighter text-white/20">
                         <span>{voice.type}</span>
                         <span>{Math.round(voice.freq)}Hz</span>
                       </div>
@@ -6771,7 +6773,7 @@ export default function App() {
                   <h3 className="text-[12px] font-black uppercase tracking-[0.3em] text-white/40">Sequencer Voices</h3>
                   <div className="flex-1 h-px bg-white/5" />
                 </div>
-                <div className={`grid gap-6 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2 lg:grid-cols-4'}`}>
+                <div className={`grid gap-6 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2'}`}>
                   {droneSequencerVoices.map((voice, i) => (
                     <div key={i} className={`bg-white/5 border border-white/10 space-y-4 ${isPerformanceMode ? 'p-4 rounded-2xl' : 'p-6 rounded-3xl'}`}>
                       <div className="flex justify-between items-center">
@@ -6787,7 +6789,7 @@ export default function App() {
                         }}
                         className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-emerald-500"
                       />
-                      <div className="flex justify-between text-[8px] uppercase tracking-tighter text-white/20">
+                      <div className="flex justify-between text-[10px] uppercase tracking-tighter text-white/20">
                         <span>{voice.type}</span>
                         <span>{voice.pitch.length} Steps</span>
                       </div>
@@ -6805,35 +6807,35 @@ export default function App() {
             initial={{ opacity: 0, x: 400 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 400 }}
-            className={`fixed top-0 right-0 bottom-0 sm:top-4 sm:right-4 sm:bottom-4 w-full sm:w-[480px] lg:w-[500px] max-w-full bg-[#0f172a] sm:squircle p-4 sm:p-5 z-50 shadow-2xl flex flex-col border-l sm:border border-white/10 text-white ${isPerformanceMode ? 'sm:w-[260px] lg:w-[260px] !p-4' : ''}`}
+            className={`menu-panel fixed top-0 right-0 bottom-0 sm:top-[calc(var(--header-h,0px)+8px)] sm:right-4 sm:bottom-4 w-full sm:w-[480px] lg:w-[500px] max-w-full bg-[#0f172a] sm:squircle p-4 sm:p-5 z-50 shadow-2xl flex flex-col border-l sm:border border-white/10 text-white ${isPerformanceMode ? 'sm:w-[260px] lg:w-[260px] !p-4' : ''}`}
             style={getPerfOffset(2)}
           >
-            <div className={`flex justify-between items-center ${isPerformanceMode ? 'mb-3' : 'mb-4 sm:mb-5'}`}>
-              <div className="flex items-center gap-4">
+            <div className={`flex justify-between items-center gap-2 ${isPerformanceMode ? 'mb-3' : 'mb-4 @sm:mb-5'}`}>
+              <div className="flex items-center gap-3 @sm:gap-4 min-w-0">
                 <div className={`${isPerformanceMode ? 'w-8 h-8' : 'w-10 h-10'} bg-emerald-500 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-500/20`}>
                   <Layers className={`text-white ${isPerformanceMode ? 'w-4 h-4' : 'w-6 h-6'}`} />
                 </div>
                 <div>
-                  <h2 className={`${isPerformanceMode ? 'text-sm' : 'text-xl sm:text-2xl'} font-black uppercase tracking-tighter text-white`}>Drone Unit</h2>
-                  <p className="text-[9px] text-emerald-400 uppercase tracking-[0.3em] font-bold">Independent Signal Path</p>
+                  <h2 className={`${isPerformanceMode ? 'text-sm' : 'text-xl @sm:text-2xl'} font-black uppercase tracking-tighter text-white`}>Drone Unit</h2>
+                  <p className="text-[10px] text-emerald-400 uppercase tracking-[0.3em] font-bold">Independent Signal Path</p>
                 </div>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 shrink-0">
                 <button 
                   onClick={() => {
                     const nextState = !isDroneEnabled;
                     setIsDroneEnabled(nextState);
                     if (!nextState) setIsDroneSequencerEnabled(false);
                   }}
-                  className={`w-8 h-4 rounded-full relative transition-colors ${isDroneEnabled ? 'bg-emerald-500' : 'bg-white/10'}`}
+                  className={`menu-switch w-11 h-6 shrink-0 rounded-full relative transition-colors ${isDroneEnabled ? 'bg-emerald-500' : 'bg-white/10'}`}
                 >
-                  <div className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all ${isDroneEnabled ? 'left-4.5' : 'left-0.5'}`} />
+                  <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${isDroneEnabled ? 'left-6' : 'left-1'}`} />
                 </button>
                 <button onClick={() => setShowDroneModule(false)} className="text-white/40 hover:text-white p-2 transition-colors">✕</button>
               </div>
             </div>
             
-            <div className={`flex-1 overflow-y-auto pr-2 sm:pr-4 custom-scrollbar ${isPerformanceMode ? 'space-y-4' : 'space-y-5 sm:space-y-6'}`}>
+            <div className={`flex-1 overflow-y-auto pr-2 @sm:pr-4 custom-scrollbar ${isPerformanceMode ? 'space-y-4' : 'space-y-5 @sm:space-y-6'}`}>
               {/* Master Controls */}
               <section className={`bg-white/5 rounded-3xl border border-white/10 ${isPerformanceMode ? 'p-4' : 'p-6'}`}>
                 <div className={`flex items-center justify-between ${isPerformanceMode ? 'mb-4' : 'mb-6'}`}>
@@ -6849,7 +6851,7 @@ export default function App() {
                           setIsPlaying(true);
                         }
                       }}
-                      className={`${isPerformanceMode ? 'px-4 py-2 text-[9px]' : 'px-8 py-3 text-[11px]'} rounded-full font-black uppercase tracking-widest transition-all flex items-center gap-3 ${isDroneEnabled ? 'bg-emerald-500 text-white shadow-[0_0_20px_rgba(16,185,129,0.5)]' : 'bg-white/10 text-white/40'}`}
+                      className={`${isPerformanceMode ? 'px-4 py-2 text-[10px]' : 'px-8 py-3 text-[11px]'} rounded-full font-black uppercase tracking-widest transition-all flex items-center gap-3 ${isDroneEnabled ? 'bg-emerald-500 text-white shadow-[0_0_20px_rgba(16,185,129,0.5)]' : 'bg-white/10 text-white/40'}`}
                     >
                       {isDroneEnabled ? <Square className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
                       {isDroneEnabled ? 'Stop' : 'Start'}
@@ -6857,9 +6859,9 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className={`grid gap-4 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2 sm:gap-6'} mb-6`}>
+                <div className={`grid gap-4 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2 @sm:gap-6'} mb-6`}>
                   <div className="space-y-3">
-                    <div className="flex justify-between text-[9px] uppercase tracking-widest font-black text-white/60">
+                    <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/60">
                       <span>Cutoff</span>
                       <span className="text-emerald-400">{Math.round(droneFilterCutoff)}Hz</span>
                     </div>
@@ -6870,7 +6872,7 @@ export default function App() {
                     />
                   </div>
                   <div className="space-y-3">
-                    <div className="flex justify-between text-[9px] uppercase tracking-widest font-black text-white/60">
+                    <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/60">
                       <span>Res</span>
                       <span className="text-emerald-400">{Math.round(droneFilterResonance * 10) / 10}</span>
                     </div>
@@ -6882,9 +6884,9 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className={`grid gap-4 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2 sm:gap-6'}`}>
+                <div className={`grid gap-4 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2 @sm:gap-6'}`}>
                   <div className="space-y-3">
-                    <div className="flex justify-between text-[9px] uppercase tracking-widest font-black text-white/60">
+                    <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/60">
                       <span>Voice Spread</span>
                       <span className="text-emerald-400">{(droneSpread * 100).toFixed(0)}%</span>
                     </div>
@@ -6895,7 +6897,7 @@ export default function App() {
                     />
                   </div>
                   <div className="space-y-3">
-                    <div className="flex justify-between text-[9px] uppercase tracking-widest font-black text-white/60">
+                    <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/60">
                       <span>LFO Freq</span>
                       <span className="text-emerald-400">{Math.round(droneLfoFreq * 10) / 10}Hz</span>
                     </div>
@@ -6909,7 +6911,7 @@ export default function App() {
 
                 <div className={`grid gap-4 ${isPerformanceMode ? 'grid-cols-1 mt-4' : 'grid-cols-2 gap-6 mt-6'}`}>
                   <div className="space-y-3">
-                    <div className="flex justify-between text-[9px] uppercase tracking-widest font-black text-white/60">
+                    <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/60">
                       <span>LFO Depth</span>
                       <span className="text-emerald-400">{LFO_RANGES[droneLfoTarget].format(lfoDepth(droneLfoTarget, droneLfoAmount))}</span>
                     </div>
@@ -6920,7 +6922,7 @@ export default function App() {
                     />
                   </div>
                   <div className="space-y-3">
-                    <div className="flex justify-between text-[9px] uppercase tracking-widest font-black text-white/60">
+                    <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/60">
                       <span>LFO Target</span>
                       <span className="text-emerald-400 uppercase">{droneLfoTarget}</span>
                     </div>
@@ -6940,7 +6942,7 @@ export default function App() {
 
                 <div className={`grid gap-4 ${isPerformanceMode ? 'grid-cols-1 mt-4' : 'grid-cols-2 gap-6 mt-6'}`}>
                   <div className="space-y-3">
-                    <div className="flex justify-between text-[9px] uppercase tracking-widest font-black text-white/60">
+                    <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/60">
                       <span>Drone Saturation</span>
                       <span className="text-emerald-400">{(droneSaturation * 100).toFixed(0)}%</span>
                     </div>
@@ -6951,7 +6953,7 @@ export default function App() {
                     />
                   </div>
                   <div className="space-y-3">
-                    <div className="flex justify-between text-[9px] uppercase tracking-widest font-black text-white/60">
+                    <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/60">
                       <span>Reverb Send</span>
                       <span className="text-emerald-400">{(droneReverbSend * 100).toFixed(0)}%</span>
                     </div>
@@ -6965,7 +6967,7 @@ export default function App() {
 
                 <div className="grid grid-cols-1 gap-6 mt-6">
                   <div className="space-y-3">
-                    <div className="flex justify-between text-[9px] uppercase tracking-widest font-black text-white/60">
+                    <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/60">
                       <span>Sub-Harmonic Mix</span>
                       <span className="text-emerald-400">{(droneSubAmount * 100).toFixed(0)}%</span>
                     </div>
@@ -6977,9 +6979,9 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-6 mt-8 pt-8 border-t border-white/5">
+                <div className="grid grid-cols-1 @sm:grid-cols-2 gap-6 mt-8 pt-8 border-t border-white/5">
                   <div className="space-y-3">
-                    <label className="text-[9px] text-white/60 uppercase tracking-widest font-black">Generative Evolution</label>
+                    <label className="text-[10px] text-white/60 uppercase tracking-widest font-black">Generative Evolution</label>
                     <button 
                       onClick={() => setIsDroneEvolving(!isDroneEvolving)}
                       className={`w-full py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border ${isDroneEvolving ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg' : 'bg-white/5 text-white/40 border-white/10'}`}
@@ -6988,7 +6990,7 @@ export default function App() {
                     </button>
                   </div>
                   <div className="space-y-3">
-                    <div className="flex justify-between text-[9px] uppercase tracking-widest font-black text-white/60">
+                    <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/60">
                       <span>Evol. Rate</span>
                       <span className="text-emerald-400">{Math.round(droneEvolutionAmount * 100)}%</span>
                     </div>
@@ -7027,7 +7029,7 @@ export default function App() {
                         )}
                         {activeDronePreset === idx && <Zap className="w-3 h-3 text-white animate-pulse" />}
                       </div>
-                      <p className={`text-[8px] line-clamp-1 transition-colors ${activeDronePreset === idx ? 'text-white/60' : 'text-white/30 group-hover:text-white/50'}`}>
+                      <p className={`text-[10px] leading-snug transition-colors ${activeDronePreset === idx ? 'text-white/60' : 'text-white/30 group-hover:text-white/50'}`}>
                         {preset.description}
                       </p>
                     </button>
@@ -7040,14 +7042,14 @@ export default function App() {
                 <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] block mb-6 font-black">Drone Oscillators</label>
                 <div className="grid grid-cols-1 gap-4">
                   {droneVoices.map((voice, idx) => (
-                    <div key={idx} className="bg-white/5 p-5 rounded-2xl border border-white/10 flex items-center gap-6">
+                    <div key={idx} className={`bg-white/5 rounded-2xl border border-white/10 flex ${isPerformanceMode ? 'flex-col items-stretch gap-3 p-4' : 'items-center gap-4 @sm:gap-6 p-5'}`}>
                       <div className="w-8 h-8 rounded-lg bg-emerald-500/20 flex items-center justify-center text-[10px] font-black text-emerald-400 border border-emerald-500/30">
                         {idx + 1}
                       </div>
-                      <div className="flex-1 space-y-4">
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                      <div className="flex-1 min-w-0 space-y-4">
+                        <div className={`grid gap-4 ${isPerformanceMode ? 'grid-cols-2' : 'grid-cols-2 @sm:grid-cols-3'}`}>
                           <div className="space-y-2">
-                            <span className="text-[8px] uppercase tracking-widest font-black text-white/30">Wave</span>
+                            <span className="text-[10px] uppercase tracking-widest font-black text-white/30">Wave</span>
                             <select 
                               value={voice.type}
                               onChange={(e) => {
@@ -7055,7 +7057,7 @@ export default function App() {
                                 newVoices[idx].type = e.target.value as WaveOption;
                                 setDroneVoices(newVoices);
                               }}
-                              className="w-full bg-black/40 text-[10px] p-1 rounded border border-white/10 text-white"
+                              className="w-full bg-black/40 text-[12px] px-2 py-1 rounded border border-white/10 text-white"
                             >
                               <option value="sine">Sine</option>
                               <option value="triangle">Triangle</option>
@@ -7064,7 +7066,7 @@ export default function App() {
                             </select>
                           </div>
                           <div className="space-y-2">
-                            <span className="text-[8px] uppercase tracking-widest font-black text-white/30">Freq</span>
+                            <span className="text-[10px] uppercase tracking-widest font-black text-white/30">Freq</span>
                             <input 
                               type="number" value={voice.freq}
                               onChange={(e) => {
@@ -7072,11 +7074,11 @@ export default function App() {
                                 newVoices[idx].freq = parseFloat(e.target.value);
                                 setDroneVoices(newVoices);
                               }}
-                              className="w-full bg-black/40 text-[10px] p-1 rounded border border-white/10 text-white"
+                              className="w-full bg-black/40 text-[12px] px-2 py-1 rounded border border-white/10 text-white"
                             />
                           </div>
-                          <div className="space-y-2">
-                            <span className="text-[8px] uppercase tracking-widest font-black text-white/30">Detune</span>
+                          <div className={`space-y-2 ${isPerformanceMode ? 'col-span-2' : 'col-span-2 @sm:col-span-1'}`}>
+                            <span className="text-[10px] uppercase tracking-widest font-black text-white/30">Detune</span>
                             <input 
                               type="range" min="-50" max="50" value={voice.detune}
                               onChange={(e) => {
@@ -7089,11 +7091,11 @@ export default function App() {
                           </div>
                         </div>
                         
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-2 border-t border-white/5">
+                        <div className={`grid gap-x-6 gap-y-3 pt-2 border-t border-white/5 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2'}`}>
                           {['attack', 'decay', 'sustain', 'release'].map((param) => (
                             <div key={param} className="space-y-1">
-                              <div className="flex justify-between text-[7px] uppercase tracking-widest font-black text-white/20">
-                                <span>{param.slice(0, 1)}</span>
+                              <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/50">
+                                <span>{param}</span>
                                 <span>{Math.round(voice.adsr[param as keyof typeof voice.adsr] * 10) / 10}</span>
                               </div>
                               <input 
@@ -7131,7 +7133,7 @@ export default function App() {
                       </div>
                       <div>
                         <h3 className="text-[11px] font-black uppercase tracking-widest text-white leading-none mb-1">Character</h3>
-                        <p className="text-[9px] text-white/40 uppercase tracking-tighter font-bold leading-none">Drive & Saturation</p>
+                        <p className="text-[10px] text-white/40 uppercase tracking-tighter font-bold leading-none">Drive & Saturation</p>
                       </div>
                     </div>
 
@@ -7140,7 +7142,7 @@ export default function App() {
                         <button
                           key={eff.id}
                           onClick={() => { setDroneCharacterEffect(eff.id as any); trackEffectChange('drone', 'character', eff.id); }}
-                          className={`px-2 py-3 rounded-xl text-[9px] font-black uppercase tracking-tighter transition-all border ${
+                          className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
                             droneCharacterEffect === eff.id
                               ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg'
                               : 'bg-white/5 text-white/40 border-transparent hover:border-white/10'
@@ -7154,7 +7156,7 @@ export default function App() {
                     {droneCharacterEffect !== 'none' && (EFFECT_PARAMS[droneCharacterEffect] || []).map(paramDef => (
                       <div key={paramDef.id} className="space-y-2">
                         <div className="flex justify-between items-baseline">
-                          <span className="text-[9px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
+                          <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
                           <span className="font-mono text-[10px] font-black text-white">{Math.round((droneCharacterParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
                         </div>
                         <input
@@ -7175,7 +7177,7 @@ export default function App() {
                       </div>
                       <div>
                         <h3 className="text-[11px] font-black uppercase tracking-widest text-white leading-none mb-1">Movement</h3>
-                        <p className="text-[9px] text-white/40 uppercase tracking-tighter font-bold leading-none">Modulation & Warp</p>
+                        <p className="text-[10px] text-white/40 uppercase tracking-tighter font-bold leading-none">Modulation & Warp</p>
                       </div>
                     </div>
 
@@ -7184,7 +7186,7 @@ export default function App() {
                         <button
                           key={eff.id}
                           onClick={() => { setDroneMovementEffect(eff.id as any); trackEffectChange('drone', 'movement', eff.id); }}
-                          className={`px-2 py-3 rounded-xl text-[9px] font-black uppercase tracking-tighter transition-all border ${
+                          className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
                             droneMovementEffect === eff.id
                               ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg'
                               : 'bg-white/5 text-white/40 border-transparent hover:border-white/10'
@@ -7198,7 +7200,7 @@ export default function App() {
                     {droneMovementEffect !== 'none' && (EFFECT_PARAMS[droneMovementEffect] || []).map(paramDef => (
                       <div key={paramDef.id} className="space-y-2">
                         <div className="flex justify-between items-baseline">
-                          <span className="text-[9px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
+                          <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
                           <span className="font-mono text-[10px] font-black text-white">{Math.round((droneMovementParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
                         </div>
                         <input
@@ -7219,7 +7221,7 @@ export default function App() {
                       </div>
                       <div>
                         <h3 className="text-[11px] font-black uppercase tracking-widest text-white leading-none mb-1">Diffusion</h3>
-                        <p className="text-[9px] text-white/40 uppercase tracking-tighter font-bold leading-none">Time & Space</p>
+                        <p className="text-[10px] text-white/40 uppercase tracking-tighter font-bold leading-none">Time & Space</p>
                       </div>
                     </div>
 
@@ -7228,7 +7230,7 @@ export default function App() {
                         <button
                           key={eff.id}
                           onClick={() => { setDroneDiffusionEffect(eff.id as any); trackEffectChange('drone', 'diffusion', eff.id); }}
-                          className={`px-2 py-3 rounded-xl text-[9px] font-black uppercase tracking-tighter transition-all border ${
+                          className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
                             droneDiffusionEffect === eff.id
                               ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg'
                               : 'bg-white/5 text-white/40 border-transparent hover:border-white/10'
@@ -7242,7 +7244,7 @@ export default function App() {
                     {droneDiffusionEffect !== 'none' && (EFFECT_PARAMS[droneDiffusionEffect] || []).map(paramDef => (
                       <div key={paramDef.id} className="space-y-2">
                         <div className="flex justify-between items-baseline">
-                          <span className="text-[9px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
+                          <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
                           <span className="font-mono text-[10px] font-black text-white">{Math.round((droneDiffusionParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
                         </div>
                         <input
@@ -7263,7 +7265,7 @@ export default function App() {
                       </div>
                       <div>
                         <h3 className="text-[11px] font-black uppercase tracking-widest text-white leading-none mb-1">Texture</h3>
-                        <p className="text-[9px] text-white/40 uppercase tracking-tighter font-bold leading-none">Grit & Noise</p>
+                        <p className="text-[10px] text-white/40 uppercase tracking-tighter font-bold leading-none">Grit & Noise</p>
                       </div>
                     </div>
 
@@ -7272,7 +7274,7 @@ export default function App() {
                         <button
                           key={eff.id}
                           onClick={() => { setDroneTextureEffect(eff.id as any); trackEffectChange('drone', 'texture', eff.id); }}
-                          className={`px-2 py-3 rounded-xl text-[9px] font-black uppercase tracking-tighter transition-all border ${
+                          className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
                             droneTextureEffect === eff.id
                               ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg'
                               : 'bg-white/5 text-white/40 border-transparent hover:border-white/10'
@@ -7286,7 +7288,7 @@ export default function App() {
                     {droneTextureEffect !== 'none' && (EFFECT_PARAMS[droneTextureEffect] || []).map(paramDef => (
                       <div key={paramDef.id} className="space-y-2">
                         <div className="flex justify-between items-baseline">
-                          <span className="text-[9px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
+                          <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
                           <span className="font-mono text-[10px] font-black text-white">{Math.round((droneTextureParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
                         </div>
                         <input
@@ -7311,31 +7313,31 @@ export default function App() {
             initial={{ opacity: 0, x: 400 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 400 }}
-            className={`fixed top-0 right-0 bottom-0 sm:top-4 sm:right-4 sm:bottom-4 w-full sm:w-[480px] lg:w-[500px] max-w-full bg-[#0f172a] sm:squircle p-4 sm:p-5 z-50 shadow-2xl flex flex-col border-l sm:border border-white/10 text-white ${isPerformanceMode ? 'sm:w-[260px] lg:w-[260px] !p-4' : ''}`}
+            className={`menu-panel fixed top-0 right-0 bottom-0 sm:top-[calc(var(--header-h,0px)+8px)] sm:right-4 sm:bottom-4 w-full sm:w-[480px] lg:w-[500px] max-w-full bg-[#0f172a] sm:squircle p-4 sm:p-5 z-50 shadow-2xl flex flex-col border-l sm:border border-white/10 text-white ${isPerformanceMode ? 'sm:w-[260px] lg:w-[260px] !p-4' : ''}`}
             style={getPerfOffset(3)}
           >
-            <div className={`flex justify-between items-center ${isPerformanceMode ? 'mb-3' : 'mb-4 sm:mb-5'}`}>
-              <div className="flex items-center gap-4">
+            <div className={`flex justify-between items-center gap-2 ${isPerformanceMode ? 'mb-3' : 'mb-4 @sm:mb-5'}`}>
+              <div className="flex items-center gap-3 @sm:gap-4 min-w-0">
                 <div className={`${isPerformanceMode ? 'w-8 h-8' : 'w-10 h-10'} bg-emerald-500 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-500/20`}>
                   <Zap className={`text-white ${isPerformanceMode ? 'w-4 h-4' : 'w-6 h-6'}`} />
                 </div>
                 <div>
-                  <h2 className={`${isPerformanceMode ? 'text-sm' : 'text-xl sm:text-2xl'} font-black uppercase tracking-tighter text-white`}>Poly Sequencer</h2>
-                  <p className="text-[9px] text-emerald-400 uppercase tracking-[0.3em] font-bold">Rhythmic Engine</p>
+                  <h2 className={`${isPerformanceMode ? 'text-sm' : 'text-xl @sm:text-2xl'} font-black uppercase tracking-tighter text-white`}>Poly Sequencer</h2>
+                  <p className="text-[10px] text-emerald-400 uppercase tracking-[0.3em] font-bold">Rhythmic Engine</p>
                 </div>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 shrink-0">
                 <button 
                   onClick={() => setIsDroneSequencerEnabled(!isDroneSequencerEnabled)}
-                  className={`w-8 h-4 rounded-full relative transition-colors ${isDroneSequencerEnabled ? 'bg-emerald-500' : 'bg-white/10'}`}
+                  className={`menu-switch w-11 h-6 shrink-0 rounded-full relative transition-colors ${isDroneSequencerEnabled ? 'bg-emerald-500' : 'bg-white/10'}`}
                 >
-                  <div className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all ${isDroneSequencerEnabled ? 'left-4.5' : 'left-0.5'}`} />
+                  <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${isDroneSequencerEnabled ? 'left-6' : 'left-1'}`} />
                 </button>
                 <button onClick={() => setShowSequencerModule(false)} className="text-white/40 hover:text-white p-2 transition-colors">✕</button>
               </div>
             </div>
             
-            <div className={`flex-1 overflow-y-auto pr-2 sm:pr-4 custom-scrollbar ${isPerformanceMode ? 'space-y-4' : 'space-y-5 sm:space-y-6'}`}>
+            <div className={`flex-1 overflow-y-auto pr-2 @sm:pr-4 custom-scrollbar ${isPerformanceMode ? 'space-y-4' : 'space-y-5 @sm:space-y-6'}`}>
               <section className={`bg-white/5 rounded-3xl border border-white/10 ${isPerformanceMode ? 'p-4' : 'p-6'}`}>
                 <div className="flex items-center justify-between gap-4">
                   <button 
@@ -7347,14 +7349,14 @@ export default function App() {
                         setIsPlaying(true);
                       }
                     }}
-                    className={`flex-1 ${isPerformanceMode ? 'py-2 text-[9px]' : 'py-3 text-[11px]'} rounded-full font-black uppercase tracking-widest transition-all flex items-center justify-center gap-3 ${isDroneSequencerEnabled ? 'bg-emerald-500 text-white shadow-[0_0_20px_rgba(16,185,129,0.5)]' : 'bg-white/10 text-white/40'}`}
+                    className={`flex-1 ${isPerformanceMode ? 'py-2 text-[10px]' : 'py-3 text-[11px]'} rounded-full font-black uppercase tracking-widest transition-all flex items-center justify-center gap-3 ${isDroneSequencerEnabled ? 'bg-emerald-500 text-white shadow-[0_0_20px_rgba(16,185,129,0.5)]' : 'bg-white/10 text-white/40'}`}
                   >
                     {isDroneSequencerEnabled ? <Square className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
                     {isDroneSequencerEnabled ? 'Stop' : 'Start'}
                   </button>
                   <button 
                     onClick={() => setDroneSequencerSyncToGlobal(!droneSequencerSyncToGlobal)}
-                    className={`${isPerformanceMode ? 'px-3 py-2 text-[8px]' : 'px-6 py-3 text-[10px]'} rounded-full font-black uppercase tracking-widest transition-all border ${droneSequencerSyncToGlobal ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg' : 'bg-white/5 text-white/40 border-white/10'}`}
+                    className={`${isPerformanceMode ? 'px-3 py-2 text-[10px]' : 'px-6 py-3 text-[10px]'} rounded-full font-black uppercase tracking-widest transition-all border ${droneSequencerSyncToGlobal ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg' : 'bg-white/5 text-white/40 border-white/10'}`}
                   >
                     {droneSequencerSyncToGlobal ? 'Synced' : 'Free'}
                   </button>
@@ -7387,7 +7389,7 @@ export default function App() {
                         </span>
                         {activeSequencerPreset === idx && <Zap className="w-3 h-3 text-emerald-400 animate-pulse" />}
                       </div>
-                      <p className="text-[8px] text-white/30 uppercase tracking-widest font-bold relative z-10">{preset.description}</p>
+                      <p className="text-[10px] text-white/30 uppercase tracking-widest font-bold relative z-10">{preset.description}</p>
                     </button>
                   ))}
                 </div>
@@ -7399,13 +7401,13 @@ export default function App() {
                   <div className="flex items-center gap-4">
                     <button 
                       onClick={() => setIsSequencerGenerative(!isSequencerGenerative)}
-                      className={`${isPerformanceMode ? 'px-3 py-1.5 text-[8px]' : 'px-6 py-2 text-[10px]'} rounded-full font-black uppercase tracking-widest transition-all ${isSequencerGenerative ? 'bg-emerald-500 text-white shadow-[0_0_15px_rgba(16,185,129,0.5)]' : 'bg-white/10 text-white/40'}`}
+                      className={`${isPerformanceMode ? 'px-3 py-1.5 text-[10px]' : 'px-6 py-2 text-[10px]'} rounded-full font-black uppercase tracking-widest transition-all ${isSequencerGenerative ? 'bg-emerald-500 text-white shadow-[0_0_15px_rgba(16,185,129,0.5)]' : 'bg-white/10 text-white/40'}`}
                     >
                       Gen {isSequencerGenerative ? 'ON' : 'OFF'}
                     </button>
                   </div>
                   <div className={`flex flex-col items-end gap-1 flex-1 ${isPerformanceMode ? 'ml-4' : 'ml-8'}`}>
-                    <div className="flex justify-between w-full text-[9px] text-white/40 uppercase tracking-widest font-black">
+                    <div className="flex justify-between w-full text-[10px] text-white/40 uppercase tracking-widest font-black">
                       <span>Evolution</span>
                       <span className="text-emerald-400">{(sequencerMutationRate * 100).toFixed(0)}%</span>
                     </div>
@@ -7416,28 +7418,28 @@ export default function App() {
                     />
                   </div>
                 </div>
-                <p className="text-[8px] text-white/20 uppercase tracking-widest font-black text-center">Melodies mutate over time</p>
+                <p className="text-[10px] text-white/20 uppercase tracking-widest font-black text-center">Melodies mutate over time</p>
               </section>
 
               {/* Sequencer Section */}
               <section className={`border-t border-white/10 ${isPerformanceMode ? 'pt-6' : 'pt-10'}`}>
-                <div className={`flex flex-col justify-between gap-6 ${isPerformanceMode ? 'mb-3' : 'mb-4 sm:mb-5'}`}>
+                <div className={`flex flex-col justify-between gap-6 ${isPerformanceMode ? 'mb-3' : 'mb-4 @sm:mb-5'}`}>
                   <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] font-black">Sequencer</label>
-                  <div className={`flex flex-wrap items-center ${isPerformanceMode ? 'gap-2' : 'gap-4 sm:gap-6'}`}>
+                  <div className={`flex flex-wrap items-center ${isPerformanceMode ? 'gap-2' : 'gap-4 @sm:gap-6'}`}>
                     <div className="flex items-center gap-2">
-                      <span className="text-[9px] text-white/40 uppercase tracking-widest font-black">BPM</span>
+                      <span className="text-[10px] text-white/40 uppercase tracking-widest font-black">BPM</span>
                       <input 
                         type="number" value={droneSequencerBpm}
                         onChange={(e) => setDroneSequencerBpm(parseInt(e.target.value))}
-                        className="w-10 bg-black/40 text-[10px] p-1 rounded border border-white/10 text-white text-center"
+                        className="w-14 bg-black/40 text-[12px] p-1 rounded border border-white/10 text-white text-center"
                       />
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="text-[9px] text-white/40 uppercase tracking-widest font-black">Swing</span>
+                      <span className="text-[10px] text-white/40 uppercase tracking-widest font-black">Swing</span>
                       <input 
                         type="range" min="0" max="0.5" step="0.01" value={droneSequencerSwing}
                         onChange={(e) => setDroneSequencerSwing(parseFloat(e.target.value))}
-                        className={`${isPerformanceMode ? 'w-10' : 'w-16 sm:w-20'} accent-emerald-500`}
+                        className={`${isPerformanceMode ? 'w-24' : 'w-28 @sm:w-32'} accent-emerald-500`}
                       />
                     </div>
                     <div className="flex items-center gap-2">
@@ -7456,13 +7458,13 @@ export default function App() {
                           }));
                           setDroneSequencerVoices(newVoices);
                         }}
-                        className={`${isPerformanceMode ? 'px-2 py-1 text-[8px]' : 'px-3 py-1.5 text-[9px]'} bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-400 rounded-full font-black uppercase tracking-widest border border-emerald-500/30 transition-all`}
+                        className={`${isPerformanceMode ? 'px-2 py-1 text-[10px]' : 'px-3 py-1.5 text-[10px]'} bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-400 rounded-full font-black uppercase tracking-widest border border-emerald-500/30 transition-all`}
                       >
                         Rand
                       </button>
                       <button 
                         onClick={() => setDroneSequencerLinkToMatrix(!droneSequencerLinkToMatrix)}
-                        className={`flex items-center gap-2 ${isPerformanceMode ? 'px-2 py-1 text-[8px]' : 'px-4 py-1.5 text-[9px]'} rounded-full font-black uppercase tracking-widest transition-all ${droneSequencerLinkToMatrix ? 'bg-emerald-500 text-white' : 'bg-white/5 text-white/30 border border-white/10'}`}
+                        className={`flex items-center gap-2 ${isPerformanceMode ? 'px-2 py-1 text-[10px]' : 'px-4 py-1.5 text-[10px]'} rounded-full font-black uppercase tracking-widest transition-all ${droneSequencerLinkToMatrix ? 'bg-emerald-500 text-white' : 'bg-white/5 text-white/30 border border-white/10'}`}
                       >
                         <Zap className="w-3 h-3" />
                         {isPerformanceMode ? 'Link' : 'Link to Optical'}
@@ -7472,8 +7474,8 @@ export default function App() {
                                 <div className={isPerformanceMode ? 'space-y-3' : 'space-y-5'}>
                   {droneSequencerVoices.map((v, vIdx) => (
                     <div key={vIdx} className={isPerformanceMode ? 'space-y-2' : 'space-y-4'}>
-                      <div className={`flex ${isPerformanceMode ? 'flex-col items-start gap-1' : 'items-center gap-4'} min-w-0`}>
-                        <div className="flex-shrink-0 relative">
+                      <div className={`flex ${isPerformanceMode ? 'flex-col items-start gap-1' : 'flex-col items-start gap-1 @sm:flex-row @sm:items-center @sm:gap-4'} min-w-0`}>
+                        <div className={`flex-shrink-0 relative ${isPerformanceMode ? '' : '@sm:w-24'}`}>
                           <button 
                             onClick={() => setSelectedDroneSequencerVoice(vIdx)}
                             className={`text-[10px] font-black uppercase tracking-widest transition-all ${selectedDroneSequencerVoice === vIdx ? 'text-emerald-400' : 'text-white/40 hover:text-white/60'}`}
@@ -7487,7 +7489,7 @@ export default function App() {
                             />
                           )}
                         </div>
-                        <div className={`w-full grid grid-cols-8 gap-2 min-w-0 py-3`}>
+                        <div className={`w-full grid grid-cols-8 gap-1 @sm:gap-2 min-w-0 py-1 @sm:py-3`}>
                           {v.steps.map((active, sIdx) => (
                             <button
                               key={sIdx}
@@ -7545,7 +7547,7 @@ export default function App() {
 
                 <div className="grid grid-cols-1 gap-8">
                   {/* Step Editor */}
-                  <div className="bg-white/5 p-4 sm:p-5 rounded-3xl border border-white/10">
+                  <div className="bg-white/5 p-4 @sm:p-5 rounded-3xl border border-white/10">
                     <div className="flex flex-col gap-6">
                       <div className="flex items-center justify-between border-b border-white/5 pb-4">
                         <div className="flex flex-col gap-1">
@@ -7667,9 +7669,9 @@ export default function App() {
                   </div>
 
                   {/* Voice Sonic Editor */}
-                  <div className="bg-white/5 border border-white/10 rounded-3xl p-4 sm:p-8">
+                  <div className="bg-white/5 border border-white/10 rounded-3xl p-4 @sm:p-8">
                     <div className="flex flex-col gap-8">
-                      <div className="flex items-center justify-between border-b border-white/5 pb-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/5 pb-4">
                         <div className="flex flex-col gap-1">
                           <span className="text-[10px] text-white/40 uppercase tracking-widest font-black">Voice Sonic Editor</span>
                           <span className="text-[12px] text-emerald-400 font-black uppercase tracking-widest">
@@ -7677,7 +7679,7 @@ export default function App() {
                           </span>
                         </div>
                         <div className="flex items-center gap-3">
-                          <span className="text-[9px] text-white/30 uppercase tracking-widest font-black">Waveform</span>
+                          <span className="text-[10px] text-white/30 uppercase tracking-widest font-black">Waveform</span>
                           <select 
                             value={droneSequencerVoices[selectedDroneSequencerVoice].type}
                             onChange={(e) => {
@@ -7787,7 +7789,7 @@ export default function App() {
                         </div>
                         <div>
                           <h3 className="text-[11px] font-black uppercase tracking-widest text-white leading-none mb-1">Character</h3>
-                          <p className="text-[9px] text-white/40 uppercase tracking-tighter font-bold leading-none">Drive & Saturation</p>
+                          <p className="text-[10px] text-white/40 uppercase tracking-tighter font-bold leading-none">Drive & Saturation</p>
                         </div>
                       </div>
 
@@ -7796,7 +7798,7 @@ export default function App() {
                           <button
                             key={eff.id}
                             onClick={() => { setSeqCharacterEffect(eff.id as any); trackEffectChange('sequencer', 'character', eff.id); }}
-                            className={`px-2 py-3 rounded-xl text-[9px] font-black uppercase tracking-tighter transition-all border ${
+                            className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
                               seqCharacterEffect === eff.id
                                 ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-500/20'
                                 : 'bg-white/5 text-white/40 border-transparent hover:border-white/10'
@@ -7810,7 +7812,7 @@ export default function App() {
                       {seqCharacterEffect !== 'none' && (EFFECT_PARAMS[seqCharacterEffect] || []).map(paramDef => (
                         <div key={paramDef.id} className="space-y-2">
                           <div className="flex justify-between items-baseline">
-                            <span className="text-[9px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
+                            <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
                             <span className="font-mono text-[10px] font-black text-emerald-400">{Math.round((seqCharacterParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
                           </div>
                           <input
@@ -7831,7 +7833,7 @@ export default function App() {
                         </div>
                         <div>
                           <h3 className="text-[11px] font-black uppercase tracking-widest text-white leading-none mb-1">Movement</h3>
-                          <p className="text-[9px] text-white/40 uppercase tracking-tighter font-bold leading-none">Modulation & Warp</p>
+                          <p className="text-[10px] text-white/40 uppercase tracking-tighter font-bold leading-none">Modulation & Warp</p>
                         </div>
                       </div>
 
@@ -7840,7 +7842,7 @@ export default function App() {
                           <button
                             key={eff.id}
                             onClick={() => { setSeqMovementEffect(eff.id as any); trackEffectChange('sequencer', 'movement', eff.id); }}
-                            className={`px-2 py-3 rounded-xl text-[9px] font-black uppercase tracking-tighter transition-all border ${
+                            className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
                               seqMovementEffect === eff.id
                                 ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-500/20'
                                 : 'bg-white/5 text-white/40 border-transparent hover:border-white/10'
@@ -7854,7 +7856,7 @@ export default function App() {
                       {seqMovementEffect !== 'none' && (EFFECT_PARAMS[seqMovementEffect] || []).map(paramDef => (
                         <div key={paramDef.id} className="space-y-2">
                           <div className="flex justify-between items-baseline">
-                            <span className="text-[9px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
+                            <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
                             <span className="font-mono text-[10px] font-black text-emerald-400">{Math.round((seqMovementParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
                           </div>
                           <input
@@ -7875,7 +7877,7 @@ export default function App() {
                         </div>
                         <div>
                           <h3 className="text-[11px] font-black uppercase tracking-widest text-white leading-none mb-1">Diffusion</h3>
-                          <p className="text-[9px] text-white/40 uppercase tracking-tighter font-bold leading-none">Time & Space</p>
+                          <p className="text-[10px] text-white/40 uppercase tracking-tighter font-bold leading-none">Time & Space</p>
                         </div>
                       </div>
 
@@ -7884,7 +7886,7 @@ export default function App() {
                           <button
                             key={eff.id}
                             onClick={() => { setSeqDiffusionEffect(eff.id as any); trackEffectChange('sequencer', 'diffusion', eff.id); }}
-                            className={`px-2 py-3 rounded-xl text-[9px] font-black uppercase tracking-tighter transition-all border ${
+                            className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
                               seqDiffusionEffect === eff.id
                                 ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-500/20'
                                 : 'bg-white/5 text-white/40 border-transparent hover:border-white/10'
@@ -7898,7 +7900,7 @@ export default function App() {
                       {seqDiffusionEffect !== 'none' && (EFFECT_PARAMS[seqDiffusionEffect] || []).map(paramDef => (
                         <div key={paramDef.id} className="space-y-2">
                           <div className="flex justify-between items-baseline">
-                            <span className="text-[9px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
+                            <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
                             <span className="font-mono text-[10px] font-black text-emerald-400">{Math.round((seqDiffusionParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
                           </div>
                           <input
@@ -7919,7 +7921,7 @@ export default function App() {
                         </div>
                         <div>
                           <h3 className="text-[11px] font-black uppercase tracking-widest text-white leading-none mb-1">Texture</h3>
-                          <p className="text-[9px] text-white/40 uppercase tracking-tighter font-bold leading-none">Grit & Noise</p>
+                          <p className="text-[10px] text-white/40 uppercase tracking-tighter font-bold leading-none">Grit & Noise</p>
                         </div>
                       </div>
 
@@ -7928,7 +7930,7 @@ export default function App() {
                           <button
                             key={eff.id}
                             onClick={() => { setSeqTextureEffect(eff.id as any); trackEffectChange('sequencer', 'texture', eff.id); }}
-                            className={`px-2 py-3 rounded-xl text-[9px] font-black uppercase tracking-tighter transition-all border ${
+                            className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
                               seqTextureEffect === eff.id
                                 ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg'
                                 : 'bg-white/5 text-white/40 border-transparent hover:border-white/10'
@@ -7942,7 +7944,7 @@ export default function App() {
                       {seqTextureEffect !== 'none' && (EFFECT_PARAMS[seqTextureEffect] || []).map(paramDef => (
                         <div key={paramDef.id} className="space-y-2">
                           <div className="flex justify-between items-baseline">
-                            <span className="text-[9px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
+                            <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
                             <span className="font-mono text-[10px] font-black text-white">{Math.round((seqTextureParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
                           </div>
                           <input
@@ -7956,7 +7958,7 @@ export default function App() {
                     </div>
                   </div>
                 </section>
-                <p className="text-[8px] text-white/20 uppercase tracking-widest font-black mt-4 text-center">Shift+Click steps to toggle quickly</p>
+                <p className="text-[10px] text-white/20 uppercase tracking-widest font-black mt-4 text-center">Shift+Click steps to toggle quickly</p>
               </div>
             </section>
           </div>
@@ -7971,31 +7973,31 @@ export default function App() {
             initial={{ opacity: 0, x: 400 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 400 }}
-            className={`fixed top-0 right-0 bottom-0 sm:top-4 sm:right-4 sm:bottom-4 w-full sm:w-[480px] lg:w-[500px] max-w-full bg-[#0f172a] sm:squircle p-4 sm:p-5 z-50 shadow-2xl flex flex-col border-l sm:border border-white/10 text-white ${isPerformanceMode ? 'sm:w-[260px] lg:w-[260px] !p-4' : ''}`}
+            className={`menu-panel fixed top-0 right-0 bottom-0 sm:top-[calc(var(--header-h,0px)+8px)] sm:right-4 sm:bottom-4 w-full sm:w-[480px] lg:w-[500px] max-w-full bg-[#0f172a] sm:squircle p-4 sm:p-5 z-50 shadow-2xl flex flex-col border-l sm:border border-white/10 text-white ${isPerformanceMode ? 'sm:w-[260px] lg:w-[260px] !p-4' : ''}`}
             style={getPerfOffset(4)}
           >
-            <div className={`flex justify-between items-center ${isPerformanceMode ? 'mb-3' : 'mb-4 sm:mb-5'}`}>
-              <div className="flex items-center gap-4">
+            <div className={`flex justify-between items-center gap-2 ${isPerformanceMode ? 'mb-3' : 'mb-4 @sm:mb-5'}`}>
+              <div className="flex items-center gap-3 @sm:gap-4 min-w-0">
                 <div className={`${isPerformanceMode ? 'w-8 h-8' : 'w-10 h-10'} bg-emerald-500 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-500/20`}>
                   <Sparkles className={`text-white ${isPerformanceMode ? 'w-4 h-4' : 'w-6 h-6'}`} />
                 </div>
                 <div>
-                  <h2 className={`${isPerformanceMode ? 'text-sm' : 'text-xl sm:text-2xl'} font-black uppercase tracking-tighter text-white`}>Visual Engine</h2>
-                  <p className="text-[9px] text-emerald-400 uppercase tracking-[0.3em] font-bold">Scanning Visualization</p>
+                  <h2 className={`${isPerformanceMode ? 'text-sm' : 'text-xl @sm:text-2xl'} font-black uppercase tracking-tighter text-white`}>Visual Engine</h2>
+                  <p className="text-[10px] text-emerald-400 uppercase tracking-[0.3em] font-bold">Scanning Visualization</p>
                 </div>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 shrink-0">
                 <button 
                   onClick={() => setIsVisualsEnabled(!isVisualsEnabled)}
-                  className={`w-8 h-4 rounded-full relative transition-colors ${isVisualsEnabled ? 'bg-emerald-500' : 'bg-white/10'}`}
+                  className={`menu-switch w-11 h-6 shrink-0 rounded-full relative transition-colors ${isVisualsEnabled ? 'bg-emerald-500' : 'bg-white/10'}`}
                 >
-                  <div className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all ${isVisualsEnabled ? 'left-4.5' : 'left-0.5'}`} />
+                  <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${isVisualsEnabled ? 'left-6' : 'left-1'}`} />
                 </button>
                 <button onClick={() => setShowVisualsModule(false)} className="text-white/40 hover:text-white p-2 transition-colors">✕</button>
               </div>
             </div>
             
-            <div className={`flex-1 overflow-y-auto pr-2 sm:pr-4 custom-scrollbar ${isPerformanceMode ? 'space-y-4' : 'space-y-5 sm:space-y-6'}`}>
+            <div className={`flex-1 overflow-y-auto pr-2 @sm:pr-4 custom-scrollbar ${isPerformanceMode ? 'space-y-4' : 'space-y-5 @sm:space-y-6'}`}>
               {/* Active Mode Indicator */}
               <section className={`bg-white/5 rounded-3xl border border-white/10 ${isPerformanceMode ? 'p-4' : 'p-6'}`}>
                 <div className={`flex items-center justify-between ${isPerformanceMode ? 'mb-4' : 'mb-6'}`}>
@@ -8014,7 +8016,7 @@ export default function App() {
                     <button
                       key={mode.id}
                       onClick={() => setVisualColorMode(mode.id as any)}
-                      className={`py-2 rounded-xl transition-all text-[9px] font-black uppercase tracking-widest ${
+                      className={`py-2 rounded-xl transition-all text-[10px] font-black uppercase tracking-widest ${
                         visualColorMode === mode.id 
                           ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20' 
                           : 'text-white/40 hover:text-white/60'
@@ -8048,7 +8050,7 @@ export default function App() {
                             : 'bg-white/5 border-white/5 hover:border-white/10'
                         }`}
                       >
-                        <span className={`text-[9px] font-black uppercase tracking-widest transition-colors ${
+                        <span className={`text-[10px] font-black uppercase tracking-widest transition-colors ${
                           visualPaletteName === p.name ? 'text-white' : 'text-white/40 group-hover:text-white/60'
                         }`}>{p.name}</span>
                         <div className="flex h-2 w-full rounded-full overflow-hidden shadow-inner">
@@ -8074,10 +8076,10 @@ export default function App() {
                       {autoPalette.length > 0 ? autoPalette.map((c, i) => (
                         <div key={i} className="flex-1" style={{ backgroundColor: c }} />
                       )) : (
-                        <div className="w-full flex items-center justify-center bg-white/5 text-[9px] text-white/20 uppercase font-black tracking-widest">Sampling Media...</div>
+                        <div className="w-full flex items-center justify-center bg-white/5 text-[10px] text-white/20 uppercase font-black tracking-widest">Sampling Media...</div>
                       )}
                     </div>
-                    <p className="text-[8px] text-white/30 uppercase font-bold tracking-widest mt-4 text-center">Colors extracted from background</p>
+                    <p className="text-[10px] text-white/30 uppercase font-bold tracking-widest mt-4 text-center">Colors extracted from background</p>
                   </div>
                 </section>
               )}
@@ -8091,7 +8093,7 @@ export default function App() {
                   </div>
                   <button 
                     onClick={() => setIsVisualsEvolving(!isVisualsEvolving)}
-                    className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-widest transition-all ${isVisualsEvolving ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20' : 'bg-white/10 text-white/40 border border-white/10'}`}
+                    className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest transition-all ${isVisualsEvolving ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20' : 'bg-white/10 text-white/40 border border-white/10'}`}
                   >
                     {isVisualsEvolving ? 'Active' : 'Static'}
                   </button>
@@ -8117,9 +8119,9 @@ export default function App() {
                     </div>
                     <button 
                       onClick={() => setIsEvolutionLinked(!isEvolutionLinked)}
-                      className={`w-8 h-4 rounded-full relative transition-colors ${isEvolutionLinked ? 'bg-emerald-500' : 'bg-white/10'}`}
+                      className={`menu-switch w-11 h-6 shrink-0 rounded-full relative transition-colors ${isEvolutionLinked ? 'bg-emerald-500' : 'bg-white/10'}`}
                     >
-                      <div className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all ${isEvolutionLinked ? 'left-4.5' : 'left-0.5'}`} />
+                      <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${isEvolutionLinked ? 'left-6' : 'left-1'}`} />
                     </button>
                   </div>
                 </div>
@@ -8129,7 +8131,7 @@ export default function App() {
               <section className={isPerformanceMode ? 'space-y-4' : 'space-y-6'}>
                 <div className="flex items-center justify-between">
                   <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] font-black">Filters</label>
-                  <span className="text-[9px] text-white/20 uppercase tracking-widest font-black">Post-Process</span>
+                  <span className="text-[10px] text-white/20 uppercase tracking-widest font-black">Post-Process</span>
                 </div>
                 <div className={`grid gap-3 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2'}`}>
                   {[
@@ -8143,7 +8145,7 @@ export default function App() {
                     <button
                       key={filter.id}
                       onClick={() => setVisualBackgroundFilter(filter.id as any)}
-                      className={`py-2 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all border ${
+                      className={`py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border ${
                         visualBackgroundFilter === filter.id 
                           ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg' 
                           : 'bg-white/5 text-white/40 border-transparent hover:border-white/10'
@@ -8166,7 +8168,7 @@ export default function App() {
             initial={{ opacity: 0, scale: 0.95, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 10 }}
-            className="fixed top-20 right-4 w-72 max-h-[80vh] bg-[#0f172a]/95 backdrop-blur-xl rounded-2xl shadow-2xl border border-white/10 z-50 overflow-hidden flex flex-col"
+            className="menu-panel fixed top-[calc(var(--header-h,72px)+8px)] right-4 left-4 sm:left-auto sm:w-80 max-h-[calc(100dvh-var(--header-h,72px)-24px)] bg-[#0f172a]/95 backdrop-blur-xl rounded-2xl shadow-2xl border border-white/10 z-50 overflow-hidden flex flex-col"
           >
             <div className="p-4 border-b border-white/10 bg-white/5 flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -8201,7 +8203,7 @@ export default function App() {
                       }`}
                     >
                       <mode.icon className="w-3.5 h-3.5" />
-                      <span className="text-[8px] font-bold uppercase">{mode.label}</span>
+                      <span className="text-[10px] font-bold uppercase">{mode.label}</span>
                     </button>
                   ))}
                 </div>
@@ -8281,12 +8283,12 @@ export default function App() {
                             : 'text-white/40 hover:text-white/60'
                         }`}
                       >
-                        <span className="text-[8px] font-bold uppercase">{mode.label}</span>
+                        <span className="text-[10px] font-bold uppercase">{mode.label}</span>
                       </button>
                     ))}
                   </div>
                   {recordingCapture === 'full' && (
-                    <p className="text-[8px] text-white/40 italic">Your browser will ask you to select a tab or window to capture.</p>
+                    <p className="text-[10px] text-white/40 italic">Your browser will ask you to select a tab or window to capture.</p>
                   )}
                 </div>
               )}
@@ -8305,7 +8307,7 @@ export default function App() {
                       <button
                         key={res.id}
                         onClick={() => setRecordingResolution(res.id as any)}
-                        className={`py-2 rounded-md transition-all text-[8px] font-bold uppercase ${
+                        className={`py-2 rounded-md transition-all text-[10px] font-bold uppercase ${
                           recordingResolution === res.id
                             ? 'bg-emerald-500 text-white shadow-lg'
                             : 'text-white/40 hover:text-white/60'
@@ -8330,8 +8332,8 @@ export default function App() {
                             : 'text-white/40 hover:text-white/60'
                         }`}
                       >
-                        <span className="text-[8px] font-bold uppercase block">{res.label}</span>
-                        <span className="text-[7px] opacity-60 block">{res.desc}</span>
+                        <span className="text-[10px] font-bold uppercase block">{res.label}</span>
+                        <span className="text-[10px] opacity-60 block">{res.desc}</span>
                       </button>
                     ))}
                   </div>
@@ -8363,7 +8365,7 @@ export default function App() {
                         </span>
                         {recordingQuality === q.id && <div className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
                       </div>
-                      <p className="text-[8px] text-white/40 mt-0.5">{q.desc}</p>
+                      <p className="text-[10px] text-white/40 mt-0.5">{q.desc}</p>
                     </button>
                   ))}
                 </div>
@@ -8373,9 +8375,9 @@ export default function App() {
               <div className="p-3 bg-emerald-500/10 rounded-xl border border-emerald-500/20">
                 <div className="flex items-center gap-2 mb-1.5">
                   <Info className="w-3 h-3 text-emerald-400" />
-                  <span className="text-[9px] font-black uppercase tracking-widest text-emerald-400">Compatibility Tip</span>
+                  <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Compatibility Tip</span>
                 </div>
-                <p className="text-[8px] text-white/60 leading-relaxed">
+                <p className="text-[10px] text-white/60 leading-relaxed">
                   For <b>QuickTime Player</b>, <b>TikTok</b>, and <b>Instagram</b>, use <b>MP4 (H.264)</b>.
                   YouTube handles <b>WebM (VP9)</b> perfectly and often processes it faster.
                   <br /><span className="opacity-60 italic">Note: MP4 support depends on your browser (Chrome/Safari recommended). For audio, <b>MP3</b> is most compatible.</span>
@@ -8405,47 +8407,47 @@ export default function App() {
             initial={{ opacity: 0, x: 400 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 400 }}
-            className={`fixed top-0 right-0 bottom-0 sm:top-4 sm:right-4 sm:bottom-4 w-full sm:w-[480px] lg:w-[500px] max-w-full bg-[#0f172a] sm:squircle p-4 sm:p-5 z-50 shadow-2xl flex flex-col border-l sm:border border-white/10 text-white ${isPerformanceMode ? 'sm:w-[260px] lg:w-[260px] !p-4' : ''}`}
+            className={`menu-panel fixed top-0 right-0 bottom-0 sm:top-[calc(var(--header-h,0px)+8px)] sm:right-4 sm:bottom-4 w-full sm:w-[480px] lg:w-[500px] max-w-full bg-[#0f172a] sm:squircle p-4 sm:p-5 z-50 shadow-2xl flex flex-col border-l sm:border border-white/10 text-white ${isPerformanceMode ? 'sm:w-[260px] lg:w-[260px] !p-4' : ''}`}
             style={getPerfOffset(1)}
           >
-            <div className={`flex justify-between items-center ${isPerformanceMode ? 'mb-3' : 'mb-4 sm:mb-5'}`}>
-              <div className="flex items-center gap-4">
+            <div className={`flex justify-between items-center gap-2 ${isPerformanceMode ? 'mb-3' : 'mb-4 @sm:mb-5'}`}>
+              <div className="flex items-center gap-3 @sm:gap-4 min-w-0">
                 <div className={`${isPerformanceMode ? 'w-8 h-8' : 'w-10 h-10'} bg-emerald-500 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-500/20`}>
                   <Zap className={`text-white ${isPerformanceMode ? 'w-4 h-4' : 'w-6 h-6'}`} />
                 </div>
                 <div>
-                  <h2 className={`${isPerformanceMode ? 'text-sm' : 'text-xl sm:text-2xl'} font-black uppercase tracking-tighter text-white`}>Optical Scanning Synth</h2>
-                  <p className="text-[9px] text-emerald-400 uppercase tracking-[0.3em] font-bold">Optical Engine</p>
+                  <h2 className={`${isPerformanceMode ? 'text-sm' : 'text-xl @sm:text-2xl'} font-black uppercase tracking-tighter text-white`}>Optical Scanning Synth</h2>
+                  <p className="text-[10px] text-emerald-400 uppercase tracking-[0.3em] font-bold">Optical Engine</p>
                 </div>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 shrink-0">
                 <button 
                   onClick={() => setIsSynthMatrixEnabled(!isSynthMatrixEnabled)}
-                  className={`w-8 h-4 rounded-full relative transition-colors ${isSynthMatrixEnabled ? 'bg-emerald-500' : 'bg-white/10'}`}
+                  className={`menu-switch w-11 h-6 shrink-0 rounded-full relative transition-colors ${isSynthMatrixEnabled ? 'bg-emerald-500' : 'bg-white/10'}`}
                 >
-                  <div className={`absolute top-0.5 w-3 h-3 rounded-full bg-white transition-all ${isSynthMatrixEnabled ? 'left-4.5' : 'left-0.5'}`} />
+                  <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${isSynthMatrixEnabled ? 'left-6' : 'left-1'}`} />
                 </button>
                 <button onClick={() => setShowSettings(false)} className="text-white/40 hover:text-white p-2 transition-colors">✕</button>
               </div>
             </div>
             
-            <div className={`flex-1 overflow-y-auto pr-2 sm:pr-4 custom-scrollbar ${isPerformanceMode ? 'space-y-3' : 'space-y-5 sm:space-y-6'}`}>
+            <div className={`flex-1 overflow-y-auto pr-2 @sm:pr-4 custom-scrollbar ${isPerformanceMode ? 'space-y-3' : 'space-y-5 @sm:space-y-6'}`}>
               {/* Patches — fastest way to change everything */}
               <section>
                 <div className={`flex items-center justify-between ${isPerformanceMode ? 'mb-4' : 'mb-6'}`}>
                   <label className="text-[10px] text-white/40 uppercase tracking-[0.3em] font-black">Patches</label>
-                  <span className="text-[8px] text-white/20 uppercase tracking-widest font-black">Presets</span>
+                  <span className="text-[10px] text-white/20 uppercase tracking-widest font-black">Presets</span>
                 </div>
                 <div className="relative">
                   <select
                     value={activePatch ?? ''}
                     onChange={(e) => applyPatch(Number(e.target.value))}
-                    className="w-full bg-white/5 border border-white/10 rounded-2xl px-4 py-4 text-[10px] text-white outline-none focus:border-emerald-500/50 font-mono appearance-none cursor-pointer hover:bg-white/10 transition-all"
+                    className="w-full bg-white/5 border border-white/10 rounded-2xl pl-4 pr-10 py-4 text-[12px] text-white outline-none focus:border-emerald-500/50 font-mono appearance-none cursor-pointer hover:bg-white/10 transition-all"
                   >
                     <option value="" disabled className="bg-[#0a0a0a]">Select a Patch Preset...</option>
                     {PATCHES.map((patch, idx) => (
                       <option key={patch.name} value={idx} className="bg-[#0a0a0a]">
-                        {patch.name} — {patch.description}
+                        {patch.name}
                       </option>
                     ))}
                   </select>
@@ -8453,13 +8455,16 @@ export default function App() {
                     <ChevronDown className="w-4 h-4" />
                   </div>
                 </div>
+                {activePatch != null && PATCHES[activePatch] && (
+                  <p className="text-[11px] leading-snug text-white/55 px-1">{PATCHES[activePatch].description}</p>
+                )}
               </section>
 
               {/* Signal Sources */}
               <section className={isPerformanceMode ? 'space-y-3' : 'space-y-6'}>
                 <div className="flex items-center justify-between">
                   <label className="text-[10px] text-white/40 uppercase tracking-[0.3em] font-black">Signal Sources</label>
-                  <span className="text-[8px] text-white/20 uppercase tracking-widest font-black">Inputs</span>
+                  <span className="text-[10px] text-white/20 uppercase tracking-widest font-black">Inputs</span>
                 </div>
                 <div className="grid grid-cols-1 gap-3">
                   {/* File Upload */}
@@ -8474,7 +8479,7 @@ export default function App() {
                     </div>
                     <div>
                       <p className="text-[10px] font-black uppercase tracking-widest text-white">Upload Local File</p>
-                      <p className="text-[8px] text-white/40 font-bold uppercase tracking-widest">Image or Video</p>
+                      <p className="text-[10px] text-white/40 font-bold uppercase tracking-widest">Image or Video</p>
                     </div>
                     <input id="image-input-settings" type="file" accept="image/*,video/*" className="hidden" onClick={() => { void initAudio(); }} onChange={handleMediaUpload} />
                   </motion.div>
@@ -8491,7 +8496,7 @@ export default function App() {
                     </div>
                     <div>
                       <p className="text-[11px] font-black uppercase tracking-widest text-white">Live Camera</p>
-                      <p className="text-[9px] text-white/40 font-bold uppercase tracking-widest">{isWebcamActive ? 'Active' : 'Stream'}</p>
+                      <p className="text-[10px] text-white/40 font-bold uppercase tracking-widest">{isWebcamActive ? 'Active' : 'Stream'}</p>
                     </div>
                   </motion.div>
 
@@ -8535,11 +8540,11 @@ export default function App() {
               <section>
                 <label className={`text-[10px] text-white/40 uppercase tracking-[0.3em] block font-black ${isPerformanceMode ? 'mb-4' : 'mb-6'}`}>Engine Parameters</label>
                 <div className={`bg-white/5 rounded-3xl border border-white/10 shadow-inner ${isPerformanceMode ? 'p-3 space-y-3' : 'p-5 space-y-5'}`}>
-                  <div className={`grid gap-4 ${isPerformanceMode ? 'grid-cols-1' : 'sm:grid-cols-2 sm:gap-8'}`}>
+                  <div className={`grid gap-4 ${isPerformanceMode ? 'grid-cols-1' : '@sm:grid-cols-2 @sm:gap-8'}`}>
                     {/* Frequency Range */}
                     <div className="space-y-3">
                       <div className="flex justify-between items-baseline">
-                        <span className="text-[9px] text-white/80 uppercase font-black tracking-widest">Base Freq</span>
+                        <span className="text-[10px] text-white/80 uppercase font-black tracking-widest">Base Freq</span>
                         <span className="font-mono text-[10px] font-black text-emerald-400">{Math.round(baseFreq)}Hz</span>
                       </div>
                       <input 
@@ -8553,7 +8558,7 @@ export default function App() {
                     </div>
                     <div className="space-y-3">
                       <div className="flex justify-between items-baseline">
-                        <span className="text-[9px] text-white/80 uppercase font-black tracking-widest">Freq Spread</span>
+                        <span className="text-[10px] text-white/80 uppercase font-black tracking-widest">Freq Spread</span>
                         <span className="font-mono text-[10px] font-black text-emerald-400">{Math.round(freqRange)}Hz{pitchMode === 'octaves' ? ` · ${Math.round(voiceSpacingSemis(SAMPLE_POINTS, baseFreq, freqRange) * (SAMPLE_POINTS - 1))} st` : ''}</span>
                       </div>
                       <input 
@@ -8568,7 +8573,7 @@ export default function App() {
                     {pitchMode === 'octaves' ? (
                     <div className="space-y-3">
                       <div className="flex justify-between items-baseline">
-                        <span className="text-[9px] text-white/80 uppercase font-black tracking-widest">Pitch Mod</span>
+                        <span className="text-[10px] text-white/80 uppercase font-black tracking-widest">Pitch Mod</span>
                         <span className="font-mono text-[10px] font-black text-emerald-400">{pitchModSemis} st</span>
                       </div>
                       <input
@@ -8584,7 +8589,7 @@ export default function App() {
                     ) : (
                     <div className="space-y-3">
                       <div className="flex justify-between items-baseline">
-                        <span className="text-[9px] text-white/80 uppercase font-black tracking-widest">Freq Mod</span>
+                        <span className="text-[10px] text-white/80 uppercase font-black tracking-widest">Freq Mod</span>
                         <span className="font-mono text-[10px] font-black text-emerald-400">{Math.round(freqMod)}Hz</span>
                       </div>
                       <input 
@@ -8645,14 +8650,14 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 pt-8 border-t border-white/10">
+                  <div className="grid grid-cols-1 @sm:grid-cols-2 gap-8 pt-8 border-t border-white/10">
                     <div className="space-y-4">
                       <div className="flex justify-between items-baseline">
                         <div className="flex items-center gap-2">
                           <span className="text-[10px] text-white/60 uppercase font-black tracking-widest">Temporal Speed</span>
                           <button 
                             onClick={() => setIsScanSpeedSynced(!isScanSpeedSynced)}
-                            className={`px-2 py-0.5 rounded text-[7px] font-black uppercase tracking-tighter transition-all ${isScanSpeedSynced ? 'bg-emerald-500 text-white' : 'bg-white/10 text-white/30'}`}
+                            className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-tighter transition-all ${isScanSpeedSynced ? 'bg-emerald-500 text-white' : 'bg-white/10 text-white/30'}`}
                           >
                             {isScanSpeedSynced ? 'Synced' : 'Free'}
                           </button>
@@ -8686,7 +8691,7 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 pt-8 border-t border-white/10">
+                  <div className="grid grid-cols-1 @sm:grid-cols-2 gap-8 pt-8 border-t border-white/10">
                     <div className="space-y-4">
                       <div className="flex justify-between items-baseline">
                         <span className="text-[10px] text-white/60 uppercase font-black tracking-widest">Point Size</span>
@@ -8701,11 +8706,11 @@ export default function App() {
                         onChange={(e) => setScanPointSize(parseInt(e.target.value))}
                         className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer"
                       />
-                      <p className="text-[9px] text-white/30 mt-1">Larger sizes average more pixels for spatial smoothing</p>
+                      <p className="text-[10px] text-white/30 mt-1">Larger sizes average more pixels for spatial smoothing</p>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 pt-8 border-t border-white/10">
+                  <div className="grid grid-cols-1 @sm:grid-cols-2 gap-8 pt-8 border-t border-white/10">
                     <div className="space-y-4">
                       <div className="flex justify-between items-baseline">
                         <span className="text-[10px] text-white/60 uppercase font-black tracking-widest">Center X</span>
@@ -8759,19 +8764,19 @@ export default function App() {
                   <div className="flex gap-3">
                     <button 
                       onClick={() => setEnabledVoices(new Array(SAMPLE_POINTS).fill(true))}
-                      className="text-[9px] text-white/40 hover:text-white uppercase tracking-widest font-black transition-colors"
+                      className="text-[10px] text-white/40 hover:text-white uppercase tracking-widest font-black transition-colors"
                     >
                       All On
                     </button>
                     <button 
                       onClick={() => setEnabledVoices(new Array(SAMPLE_POINTS).fill(false))}
-                      className="text-[9px] text-white/40 hover:text-white uppercase tracking-widest font-black transition-colors"
+                      className="text-[10px] text-white/40 hover:text-white uppercase tracking-widest font-black transition-colors"
                     >
                       All Off
                     </button>
                   </div>
                 </div>
-                <div className="grid grid-cols-8 gap-3">
+                <div className="grid grid-cols-4 @sm:grid-cols-8 gap-2 @sm:gap-3">
                   {enabledVoices.map((isEnabled, idx) => (
                     <button
                       key={idx}
@@ -8782,7 +8787,7 @@ export default function App() {
                         // Also select the voice for editing when toggling
                         setSelectedVoice(idx);
                       }}
-                      className={`aspect-square rounded-xl flex items-center justify-center text-[10px] font-black transition-all duration-300 border ${
+                      className={`h-11 @sm:h-auto @sm:aspect-square rounded-xl flex items-center justify-center text-[11px] font-black transition-all duration-300 border ${
                         isEnabled 
                           ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg' 
                           : 'bg-white/5 text-white/20 border-white/5'
@@ -8792,7 +8797,7 @@ export default function App() {
                     </button>
                   ))}
                 </div>
-                <p className="text-[9px] text-white/20 mt-4 uppercase tracking-widest text-center font-black">
+                <p className="text-[10px] text-white/20 mt-4 uppercase tracking-widest text-center font-black">
                   Toggle individual oscillators (1-16)
                 </p>
               </section>
@@ -8809,7 +8814,7 @@ export default function App() {
                         setIsPlaying(true);
                       }
                     }}
-                    className={`px-4 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest transition-all ${isSequencerEnabled ? 'bg-emerald-500 text-white shadow-lg' : 'bg-white/10 text-white/40 border border-white/10'}`}
+                    className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest transition-all ${isSequencerEnabled ? 'bg-emerald-500 text-white shadow-lg' : 'bg-white/10 text-white/40 border border-white/10'}`}
                   >
                     {isSequencerEnabled ? 'Enabled' : 'Disabled'}
                   </button>
@@ -8838,7 +8843,7 @@ export default function App() {
 
                     <div className="grid grid-cols-2 gap-6">
                       <div className="space-y-3">
-                        <label className="text-[9px] text-white/40 uppercase tracking-widest font-black">Sequence Length</label>
+                        <label className="text-[10px] text-white/40 uppercase tracking-widest font-black">Sequence Length</label>
                         <select 
                           value={sequenceLength}
                           onChange={(e) => setSequenceLength(parseInt(e.target.value))}
@@ -8850,7 +8855,7 @@ export default function App() {
                         </select>
                       </div>
                       <div className="space-y-3">
-                        <label className="text-[9px] text-white/40 uppercase tracking-widest font-black">Evolution</label>
+                        <label className="text-[10px] text-white/40 uppercase tracking-widest font-black">Evolution</label>
                         <button 
                           onClick={() => setIsEvolving(!isEvolving)}
                           className={`w-full py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border ${isEvolving ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg' : 'bg-white/5 text-white/40 border-white/10'}`}
@@ -8923,7 +8928,7 @@ export default function App() {
 
               <section className="border-t border-white/10 pt-10">
                 <label className="text-[11px] text-white/60 uppercase tracking-[0.3em] block mb-6 font-black">Voice Activity</label>
-                <div className="grid grid-cols-4 sm:grid-cols-8 gap-3 bg-white/5 p-6 rounded-2xl border border-white/10">
+                <div className="grid grid-cols-4 @sm:grid-cols-8 gap-3 bg-white/5 p-6 rounded-2xl border border-white/10">
                   {new Array(SAMPLE_POINTS).fill(0).map((_, i) => (
                     <div 
                       key={i}
@@ -8943,7 +8948,7 @@ export default function App() {
 
               <section className="border-t border-white/10 pt-10">
                 <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] block mb-6 font-black">Voice Selection</label>
-                <div className="grid grid-cols-4 sm:grid-cols-8 gap-2 bg-white/5 p-4 rounded-3xl border border-white/10">
+                <div className="grid grid-cols-4 @sm:grid-cols-8 gap-2 bg-white/5 p-4 rounded-3xl border border-white/10">
                   {new Array(SAMPLE_POINTS).fill(0).map((_, i) => (
                     <button
                       key={i}
@@ -8960,11 +8965,11 @@ export default function App() {
                     </button>
                   ))}
                 </div>
-                <p className="text-[9px] text-white/40 mt-4 text-center uppercase tracking-wider font-black">Select a voice to customize its individual synthesis parameters</p>
+                <p className="text-[10px] text-white/40 mt-4 text-center uppercase tracking-wider font-black">Select a voice to customize its individual synthesis parameters</p>
               </section>
 
               <section className="border-t border-white/10 pt-10">
-                <div className="flex items-center justify-between mb-6">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
                   <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] font-black">Voice {selectedVoice + 1} Configuration</label>
                   <div className="flex gap-2">
                     <button 
@@ -8976,7 +8981,7 @@ export default function App() {
                         setAdsr(newAdsr);
                         setVoiceMappings(newMappings);
                       }}
-                      className="bg-white/5 hover:bg-white/10 text-[8px] text-white/40 uppercase tracking-widest px-3 py-1.5 rounded-lg transition-all font-black border border-white/10"
+                      className="bg-white/5 hover:bg-white/10 text-[10px] text-white/40 uppercase tracking-widest px-3 py-1.5 rounded-lg transition-all font-black border border-white/10"
                     >
                       Apply to All
                     </button>
@@ -8992,7 +8997,7 @@ export default function App() {
                         setAdsr(newAdsr);
                         setVoiceWaveShapes(newShapes);
                       }}
-                      className="bg-white/5 hover:bg-white/10 text-[8px] text-white/40 uppercase tracking-widest px-3 py-1.5 rounded-lg transition-all font-black border border-white/10"
+                      className="bg-white/5 hover:bg-white/10 text-[10px] text-white/40 uppercase tracking-widest px-3 py-1.5 rounded-lg transition-all font-black border border-white/10"
                     >
                       Reset
                     </button>
@@ -9001,7 +9006,7 @@ export default function App() {
 
                 <div className="space-y-5">
                   {/* Timbre & Envelope Row */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                  <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
                     {/* Timbre */}
                     <div className="bg-white/5 p-5 rounded-3xl border border-white/10 space-y-5 flex flex-col justify-between">
                       <div className="space-y-4">
@@ -9048,7 +9053,7 @@ export default function App() {
                     </div>
 
                     {/* Envelope */}
-                    <div className="bg-white/5 p-8 rounded-3xl border border-white/10 space-y-6">
+                    <div className="bg-white/5 p-5 @sm:p-8 rounded-3xl border border-white/10 space-y-6">
                       <div className="h-20 w-full bg-[#020617] rounded-2xl border border-white/10 relative overflow-hidden shadow-inner">
                         <svg className="w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none">
                           <path 
@@ -9064,12 +9069,12 @@ export default function App() {
                           />
                         </svg>
                       </div>
-                      <div className="grid grid-cols-2 gap-x-4 sm:gap-x-6 gap-y-4">
+                      <div className={`grid gap-x-4 @sm:gap-x-6 gap-y-4 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2'}`}>
                         {(['attack', 'decay', 'sustain', 'release'] as const).map((param) => (
                           <div key={param}>
                             <div className="flex justify-between items-baseline mb-1.5">
-                              <span className="text-[8px] sm:text-[10px] text-white/40 uppercase font-mono font-black tracking-[0.2em]">{param}</span>
-                              <span className="text-[8px] sm:text-[10px] font-mono font-black text-white bg-white/5 px-2 py-0.5 rounded">{Math.round(adsr[selectedVoice][param] * 10) / 10}</span>
+                              <span className="text-[10px] @sm:text-[10px] text-white/40 uppercase font-mono font-black tracking-[0.2em]">{param}</span>
+                              <span className="text-[10px] @sm:text-[10px] font-mono font-black text-white bg-white/5 px-2 py-0.5 rounded">{Math.round(adsr[selectedVoice][param] * 10) / 10}</span>
                             </div>
                             <input 
                               type="range" 
@@ -9093,10 +9098,10 @@ export default function App() {
                   {/* Modular Mapping */}
                   <div className="bg-white/5 p-8 rounded-3xl border border-white/10">
                     <label className="text-[10px] text-white/40 uppercase tracking-wider block mb-4 font-black">Modular Mapping</label>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-8">
+                    <div className="grid grid-cols-1 @sm:grid-cols-2 gap-x-6 gap-y-6">
                       {(['frequency', 'amplitude', 'cutoff', 'q', 'pan', 'attack', 'decay', 'sustain', 'release'] as SoundParam[]).map((param) => (
                         <div key={param} className="flex flex-col gap-3">
-                          <span className="text-[9px] text-white/40 uppercase font-black tracking-wider">{param}</span>
+                          <span className="text-[10px] text-white/40 uppercase font-black tracking-wider">{param}</span>
                           <select 
                             value={voiceMappings[selectedVoice][param]}
                             onChange={(e) => {
@@ -9107,7 +9112,7 @@ export default function App() {
                               };
                               setVoiceMappings(newMappings);
                             }}
-                            className="bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-[9px] uppercase font-black outline-none focus:border-emerald-500/50 text-white tracking-wider w-full appearance-none cursor-pointer"
+                            className="bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-[10px] uppercase font-black outline-none focus:border-emerald-500/50 text-white tracking-wider w-full appearance-none cursor-pointer"
                           >
                             <option value="brightness">Brightness</option>
                             <option value="hue">Hue</option>
@@ -9135,7 +9140,7 @@ export default function App() {
                       </div>
                       <div>
                         <h3 className="text-[11px] font-black uppercase tracking-widest text-white leading-none mb-1">Character</h3>
-                        <p className="text-[9px] text-white/40 uppercase tracking-tighter font-bold leading-none">Drive & Saturation</p>
+                        <p className="text-[10px] text-white/40 uppercase tracking-tighter font-bold leading-none">Drive & Saturation</p>
                       </div>
                     </div>
 
@@ -9144,7 +9149,7 @@ export default function App() {
                         <button
                           key={eff.id}
                           onClick={() => { setCharacterEffect(eff.id as any); trackEffectChange('main', 'character', eff.id); }}
-                          className={`px-2 py-3 rounded-xl text-[9px] font-black uppercase tracking-tighter transition-all border ${
+                          className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
                             characterEffect === eff.id
                               ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-500/20'
                               : 'bg-white/5 text-white/40 border-transparent hover:border-white/10'
@@ -9158,7 +9163,7 @@ export default function App() {
                     {characterEffect !== 'none' && (EFFECT_PARAMS[characterEffect] || []).map(paramDef => (
                       <div key={paramDef.id} className="space-y-2">
                         <div className="flex justify-between items-baseline">
-                          <span className="text-[9px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
+                          <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
                           <span className="font-mono text-[10px] font-black text-white">{Math.round((characterParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
                         </div>
                         <input
@@ -9179,7 +9184,7 @@ export default function App() {
                       </div>
                       <div>
                         <h3 className="text-[11px] font-black uppercase tracking-widest text-white leading-none mb-1">Movement</h3>
-                        <p className="text-[9px] text-white/40 uppercase tracking-tighter font-bold leading-none">Modulation & Warp</p>
+                        <p className="text-[10px] text-white/40 uppercase tracking-tighter font-bold leading-none">Modulation & Warp</p>
                       </div>
                     </div>
 
@@ -9188,7 +9193,7 @@ export default function App() {
                         <button
                           key={eff.id}
                           onClick={() => { setMovementEffect(eff.id as any); trackEffectChange('main', 'movement', eff.id); }}
-                          className={`px-2 py-3 rounded-xl text-[9px] font-black uppercase tracking-tighter transition-all border ${
+                          className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
                             movementEffect === eff.id
                               ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-500/20'
                               : 'bg-white/5 text-white/40 border-transparent hover:border-white/10'
@@ -9202,7 +9207,7 @@ export default function App() {
                     {movementEffect !== 'none' && (EFFECT_PARAMS[movementEffect] || []).map(paramDef => (
                       <div key={paramDef.id} className="space-y-2">
                         <div className="flex justify-between items-baseline">
-                          <span className="text-[9px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
+                          <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
                           <span className="font-mono text-[10px] font-black text-white">{Math.round((movementParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
                         </div>
                         <input
@@ -9223,7 +9228,7 @@ export default function App() {
                       </div>
                       <div>
                         <h3 className="text-[11px] font-black uppercase tracking-widest text-white leading-none mb-1">Diffusion</h3>
-                        <p className="text-[9px] text-white/40 uppercase tracking-tighter font-bold leading-none">Time & Space</p>
+                        <p className="text-[10px] text-white/40 uppercase tracking-tighter font-bold leading-none">Time & Space</p>
                       </div>
                     </div>
 
@@ -9232,7 +9237,7 @@ export default function App() {
                         <button
                           key={eff.id}
                           onClick={() => { setDiffusionEffect(eff.id as any); trackEffectChange('main', 'diffusion', eff.id); }}
-                          className={`px-2 py-3 rounded-xl text-[9px] font-black uppercase tracking-tighter transition-all border ${
+                          className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
                             diffusionEffect === eff.id
                               ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-500/20'
                               : 'bg-white/5 text-white/40 border-transparent hover:border-white/10'
@@ -9246,7 +9251,7 @@ export default function App() {
                     {diffusionEffect !== 'none' && (EFFECT_PARAMS[diffusionEffect] || []).map(paramDef => (
                       <div key={paramDef.id} className="space-y-2">
                         <div className="flex justify-between items-baseline">
-                          <span className="text-[9px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
+                          <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
                           <span className="font-mono text-[10px] font-black text-white">{Math.round((diffusionParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
                         </div>
                         <input
@@ -9267,7 +9272,7 @@ export default function App() {
                       </div>
                       <div>
                         <h3 className="text-[11px] font-black uppercase tracking-widest text-white leading-none mb-1">Texture</h3>
-                        <p className="text-[9px] text-white/40 uppercase tracking-tighter font-bold leading-none">Filter & Grit</p>
+                        <p className="text-[10px] text-white/40 uppercase tracking-tighter font-bold leading-none">Filter & Grit</p>
                       </div>
                     </div>
 
@@ -9276,7 +9281,7 @@ export default function App() {
                         <button
                           key={eff.id}
                           onClick={() => { setTextureEffect(eff.id as any); trackEffectChange('main', 'texture', eff.id); }}
-                          className={`px-2 py-3 rounded-xl text-[9px] font-black uppercase tracking-tighter transition-all border ${
+                          className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
                             textureEffect === eff.id
                               ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-500/20'
                               : 'bg-white/5 text-white/40 border-transparent hover:border-white/10'
@@ -9290,7 +9295,7 @@ export default function App() {
                     {textureEffect !== 'none' && (EFFECT_PARAMS[textureEffect] || []).map(paramDef => (
                       <div key={paramDef.id} className="space-y-2">
                         <div className="flex justify-between items-baseline">
-                          <span className="text-[9px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
+                          <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
                           <span className="font-mono text-[10px] font-black text-white">{Math.round((textureParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
                         </div>
                         <input
