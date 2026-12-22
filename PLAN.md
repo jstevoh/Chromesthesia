@@ -58,7 +58,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 
 | | PR | From |
 |---|---|---|
-| 1.13 | One CI job on pull requests: install, typecheck, build, and every `check:*` script; delete `npm-publish.yml` | 12 |
+| 1.13 | One CI job on pull requests: install, typecheck, build, and every `check:*` script; delete `npm-publish.yml` (shipped 2026-12-22) | 12 |
 | 1.14 | Deploy hardened: `permissions: contents: read`, pinned `firebase-tools`, Node 22, deploy only after the CI job; service-account auth if the owner sets one up | 12 |
 | 1.15 | Delete `server.ts` and its packages; `dev` is plain `vite`; tidy dependencies and the React chunk; keep `console.error` in production | 11, 13 |
 | 1.16 | Install the React type packages and fix what they find | 13 |
@@ -531,8 +531,9 @@ click's activation for five seconds; Safari's one second is why it now starts fi
 *Found:* `check:ui`'s phone test, "header buttons under 44 px", fails about one run in
 five on main as well (1 of 4 there, 1 of 6 on this branch): the five transport buttons
 sometimes measure a fraction under 44 px (they round to 44) when it measures, 1.5 s after
-load, while the header is still animating in. Left for 1.35 (phone pass), which should
-make the targets at least 44 px at every frame rather than relax the test.
+load. *Fixed 2026-12-22 with 1.13:* the header drifts up and down by a pixel for ever,
+and mid-drift a 44 px button measures 43.999996 px. The header's buttons are 45 px on a
+touch screen now; the check is unchanged.
 
 ## 9. Recordings named for a format they are not
 
@@ -599,9 +600,20 @@ key, and one source per element.
 
 ## 12. The workflows
 
+**Checks on every pull request, shipped 2026-12-22 (roadmap 1.13).** `checks.yml` runs
+one job: install, `npm run lint`, build, then `npm run check` (`scripts/check-all.mjs`),
+which reads the `check:*` lines from `package.json` and runs each in turn. **To add a
+check, add its `check:*` line; nothing else.** A `scripts/*-check.mjs` that no line runs
+fails the job. One failure doesn't stop the rest, the job's summary has a table, and a
+check that hangs is stopped after 6 minutes. They run one at a time because the timing
+checks drift when another runs beside them. Playwright is pinned in the workflow to the
+cloud sessions' version (1.63.0), and Google Analytics is blocked there so the checks
+don't count as visitors. `npm-publish.yml` is deleted. Left for the owner: delete the
+unused `npm_token` secret, if it exists. Left for 1.14: deploying only after this job.
+
 **Read in the code.**
 
-- `npm-publish.yml` runs `npm test`, which does not exist, and then `npm publish` on a
+- *(Deleted 2026-12-22.)* `npm-publish.yml` runs `npm test`, which does not exist, and then `npm publish` on a
   package marked `"private": true`, which npm refuses. It can never succeed, and an app
   is not an npm package. *Do:* delete it and the `npm_token` secret.
 - `firebase-hosting-merge.yml` has no `permissions:` block, uses a `FIREBASE_TOKEN` from
@@ -946,7 +958,7 @@ fields under 24 px (mouse) or 40 px (finger; a range counts its height); sliders
 
 *Found:* the footer's "I'm Feeling Lucky" wraps to three lines at 768 px (part of 1.35).
 Sequencer step buttons can't reach 44 px in 8 columns on a 390 px phone (40 px with 4 px
-gaps); 44 px would need 4 columns. The check is not in CI yet (1.13).
+gaps); 44 px would need 4 columns. The check runs on every pull request since 1.13.
 
 ## Beside ChromaGlass
 
