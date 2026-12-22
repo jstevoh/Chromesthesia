@@ -27,6 +27,12 @@ asked for phase 1 one PR at a time, in the order below (1.01 and 1.02 shipped; i
 and 6 shipped before the roadmap). Nothing in phase 2 starts before phase 1's exit bar is met, unless
 the owner says so.
 
+**Pace and order, 2026-12-22.** The owner started all of phase 1, one PR at a time at
+about one a day. The order changes: after the 1A sound bugs comes 1.26 (first run), then
+1.23 (the safe formula parser), then 1.33 (share links, which need 1.23), so the web
+version can be shown to people sooner; then the rest of 1B and 1C in the order listed.
+The numbers stay as they are.
+
 ### Phase 1: fix and polish
 
 **1A. What a player hears first.** One PR each, in this order.
@@ -35,7 +41,7 @@ the owner says so.
 |---|---|---|
 | 1.01 | Sequencer on the audio clock with a lookahead (shipped 2026-11-29, PR #29) | 7 |
 | 1.02 | One `ensureAudio()` in every gesture; resume iOS's `'interrupted'` context; audio state shown (shipped 2026-11-29) | 8 |
-| 1.03 | Reset no longer leaves the app silent | 1 |
+| 1.03 | Reset no longer leaves the app silent (shipped 2026-12-22) | 1 |
 | 1.04 | A bad formula can't stop the scanner: try before swapping, keep the last good one, show the error | 2 |
 | 1.05 | Patches keep their effects' settings | 4 |
 | 1.06 | Drone saturation as a gentle shaper with a mix, bypassed at 0; the drone's trim set again | 5, 6 |
@@ -48,7 +54,7 @@ the owner says so.
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
 native core needs one audio boundary to stand behind, and it cannot run `new Function`.
-1.13 goes first, because every check written above then runs on every PR.
+1.13 goes first of these (after 1.26, 1.23 and 1.33, see the 2026-12-22 order), because every check written above then runs on every PR.
 
 | | PR | From |
 |---|---|---|
@@ -194,7 +200,7 @@ above.
 
 | | Item | State |
 |---|---|---|
-| 1 | Reset leaves the app silent | Open |
+| 1 | Reset leaves the app silent | Shipped 2026-12-22 |
 | 2 | One bad formula stops the scanner | Open |
 | 3 | The sequencer's envelopes throw, and notes never release | Shipped 2026-11-29 |
 | 4 | Patches play their effects' defaults, not their settings | Open |
@@ -234,6 +240,26 @@ Reset nothing sounds until the page is reloaded.
 *Fix:* either fade the gains and suspend without stopping, or `close()` the context and
 clear every ref so that `initAudio` builds the graph again. *Measure:* a Playwright
 script: Play, Reset, Play, and the output's RMS is above silence.
+
+**Shipped 2026-12-22 (roadmap 1.03).** `stopAllAudio` now does what the Stop button does:
+it sets `isPlaying` to false, and the effects that watch it fade the master, the drone and
+the sequencer to 0. Nothing is stopped or suspended, so the oscillators are still there
+for the next Play.
+
+Check: `npm run check:reset` (built app). It starts the scanner, the drone and the
+sequencer in turn, presses Reset, listens for silence and starts again, twice; the scanner
+on a 1440 px desktop and by touch on a 390 px phone. RMS of what reaches the speakers:
+
+| | first start | started again after Reset, main | started again after Reset, this fix |
+|---|---|---|---|
+| Scanner, desktop | −27 to −31 dB | −61 dB | −25 to −27 dB |
+| Scanner, phone | −29 to −30 dB | −61 dB | −26 to −28 dB |
+| Drone | −16 dB | −61 dB | −16 to −18 dB |
+| Sequencer | −42 to −45 dB | −61 to −64 dB | −40 to −41 dB |
+
+A second after Reset the output is digital silence in every case. The scanner's few dB
+between starts are where the scan path has got to: a plain Stop and Play moves it by up to
+4 dB too.
 
 ## 2. One bad formula stops the scanner
 

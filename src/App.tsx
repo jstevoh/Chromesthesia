@@ -3198,26 +3198,11 @@ export default function App() {
   }, []);
   const initAudio = ensureAudio;
 
+  // Stops the sound the way the Stop button does: the effects that watch isPlaying fade
+  // the master, the drone and the sequencer out. The oscillators keep running at gain 0,
+  // because a stopped OscillatorNode can never start again and the graph is built only
+  // once, with the context (PLAN 1, roadmap 1.03).
   const stopAllAudio = useCallback(() => {
-    if (audioContextRef.current) {
-      // Stop all oscillators
-      oscillatorsRef.current.forEach(o => {
-        try { o.osc.stop(); } catch(e) {}
-        if (o.noiseSource) try { o.noiseSource.stop(); } catch(e) {}
-      });
-      droneOscillatorsRef.current.forEach(o => {
-        try { o.osc.stop(); } catch(e) {}
-      });
-      droneSequencerVoicesRef.current.forEach(o => {
-        try { o.osc.stop(); } catch(e) {}
-      });
-      droneSubOscillatorsRef.current.forEach(o => {
-        try { o.osc.stop(); } catch(e) {}
-      });
-      
-      // Suspend context to be absolutely sure
-      audioContextRef.current.suspend();
-    }
     trackPlaybackStop();
     setIsPlaying(false);
   }, []);
