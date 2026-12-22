@@ -93,13 +93,16 @@ export function voiceCountGain(sounding: number, autoLevel: boolean, voices = 16
 }
 
 /**
- * Peak budgets per bus, at their own sliders' maximum and before the master volume:
- * together they come to about full scale, so only a coincidence of peaks reaches the
- * limiter. The scanner's is held by SCANNER_LEVEL and voiceCountGain.
+ * Fixed trims per bus, before the master volume. At the default master volume (50 %) the
+ * drone and the sequencer at their own sliders' maximum stay under full scale together;
+ * past that the limiter takes the peaks. The scanner's level is held by SCANNER_LEVEL and
+ * voiceCountGain.
  */
 export const BUS_BUDGET = {
-  // The drone's shaper puts out up to full scale (PLAN 5), so its trim sits after it.
-  drone: 0.35,
+  // After the drone's saturation (PLAN 5): at their own settings the drone presets and
+  // patches average the loudness of the scanner patches, and none peaks over 0.71 with
+  // Drone Gain at 100 %. It was 0.35 when the shaper put out a full-scale square.
+  drone: 0.65,
   // Four sequencer voices of up to 0.8 each, one of them square: 0.35 keeps all four
   // at full step volume under full scale (they peaked at 3.06 through the old 1.2).
   sequencer: 0.35,
