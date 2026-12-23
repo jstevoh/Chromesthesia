@@ -1,42 +1,35 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import path from 'path';
 import {defineConfig} from 'vite';
 
-export default defineConfig(() => {
-  return {
-    plugins: [react(), tailwindcss()],
-    resolve: {
-      alias: {
-        '@': path.resolve(__dirname, '.'),
+export default defineConfig({
+  plugins: [react(), tailwindcss()],
+  server: {
+    // HMR can be disabled via DISABLE_HMR env var to prevent flickering during automated edits.
+    hmr: process.env.DISABLE_HMR !== 'true',
+  },
+  build: {
+    target: 'es2020',
+    minify: 'terser',
+    terserOptions: {
+      compress: {
+        // Errors stay in production so a fault can be diagnosed; the rest is stripped.
+        drop_console: ['log', 'info', 'debug', 'warn'],
+        drop_debugger: true,
+        passes: 2,
       },
     },
-    server: {
-      // HMR can be disabled via DISABLE_HMR env var to prevent flickering during automated edits.
-      hmr: process.env.DISABLE_HMR !== 'true',
-    },
-    build: {
-      target: 'es2020',
-      minify: 'terser' as const,
-      terserOptions: {
-        compress: {
-          drop_console: true,
-          drop_debugger: true,
-          passes: 2,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          // react-dom/client by name: it is what main.tsx imports, and 'react-dom' alone misses it.
+          'vendor-react': ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client'],
+          'vendor-motion': ['motion'],
+          'vendor-icons': ['lucide-react'],
+          'vendor-firebase': ['firebase/app', 'firebase/analytics'],
         },
       },
-      rollupOptions: {
-        output: {
-          manualChunks: {
-            'vendor-react': ['react', 'react-dom'],
-            'vendor-motion': ['motion'],
-            'vendor-icons': ['lucide-react'],
-            'vendor-firebase': ['firebase/app', 'firebase/analytics'],
-          },
-        },
-      },
-      chunkSizeWarningLimit: 800,
-      sourcemap: false,
     },
-  };
+    sourcemap: false,
+  },
 });
