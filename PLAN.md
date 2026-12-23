@@ -165,7 +165,7 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.44 | The Rack in the core: its voices, cables, bed, strum and space; its eleven patches appear in the app (`check:native-rack`) | | shipped, section 36 |
 | 2.45 | The twenty-four effects in the core, and each patch's trim (`levels.ts`), which was measured through them | | shipped, section 36; their menus and sliders on the screen are still to come |
 | 2.46 | The drone in the core and its presets: shipped, section 36. Left: its screen, and its effects' menus and sliders on it | | in part |
-| 2.47 | The drone sequencer in the core, its presets and its screen | 2.46 | |
+| 2.47 | The drone sequencer in the core and its presets: shipped, section 36. Left: its screen, with the step grid, and its effects' menus and sliders | 2.46 | in part |
 | 2.48 | The master bus in the core: filter, saturation, glue, reverb | | shipped, section 36; its sliders on the screen are still to come |
 | 2.52 | Camera and video as the picture, live | | |
 | 2.53 | The patch browser as on the web, patches saved by name, opened from and shared as files and links, iCloud | | shipped, section 38 |
@@ -2650,6 +2650,27 @@ A setting that stands still is now copied, not worked out for each sample, in th
 engine with nothing on took 7.7 % of a core here and takes 3.0, a drone 12.5 and 7.6, and every
 sample is the same.
 
+**The drone sequencer (2.47)** is `core/src/sequencer.*`: sixteen steps in four voices, counted in
+samples, with swing, chance, the scale link, Generative mode, its effects and the Rack's
+instruments. `check:native-sequencer` plays the 20 sequences, the 14 scenes' and 31 settings and
+moves through the web's modules and through the core: the difference is at least 42 dB under the
+sound, and a 2 % change of swing shows as -27 dB. The four voices in full use take under 13 % of a
+core of the check's machine, with four effects.
+
+- Synced, there is one grid, as on the web: the scanner plays on the sequencer's steps, swing
+  included, and a sequencer that starts second starts on the scanner's next step. Both are held
+  to `scannerClock.ts` within a buffer of 64 samples.
+- Generative mode changes the engine's own settings (`chroma_get` has them), so the grid on the
+  screen and a saved patch show what plays. A step moved by hand meanwhile stays as it was put.
+- `chroma_step` tells the step played last, for the grid; `chroma_play_step` plays a tapped one.
+- A step takes the settings of its own moment; the web schedules it 100 ms ahead. After Stop the
+  core goes on from the step last heard, the web from the last one scheduled.
+- The sequences are in ChromaKit as `sequences.json`. Techno Pulse, whose bass line the web draws
+  at random on each visit, has one fixed line there.
+- Found while comparing: the constant that the web's saturation curves add (above) also keeps the
+  room of its Rack awake, so that under an effect that bends the sound the room sways from
+  another moment than the core's. It can't be heard as such; the check has no such case.
+
 Swift is compiled and tried only on GitHub's Macs (`.github/workflows/apple.yml`): the kit's
 tests, the Mac app opened, and the app used on an iPhone and an iPad simulator, with pictures.
 Macs are few: on 2026-12-23 four of six arm64 jobs waited 20 to 38 minutes and never got
@@ -2688,7 +2709,7 @@ app shows its eleven patches. `RackSection` is the same voices for the drone and
   the held sound's sharpest, 0.13 times now). Measured and fixed on the web since (37). The native
   bank still cuts one instrument off for another; the web's now fades that too.
 
-Not there yet, and said so in the roadmap: the drone's screen, the sequencer, the sliders of the effects and the master bus on the screen,
+Not there yet, and said so in the roadmap: the screens of the drone and its sequencer, the sliders of the effects and the master bus on the screen,
 camera, video, recording. Evolution moves the points but doesn't yet
 drift the base pitch and range.
 

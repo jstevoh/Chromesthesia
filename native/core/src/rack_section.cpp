@@ -9,6 +9,18 @@ constexpr double FADE = 0.03;
 constexpr RackBank::Models NONE = {RackModel::none, RackModel::none, RackModel::none, RackModel::none};
 } // namespace
 
+RackSettings sectionDials(const Settings &s, int first) {
+  const auto at = [first](int droneId) { return first + droneId - CHROMA_DRONE_RACK_TIMBRE; };
+  static_assert(CHROMA_SEQ_RACK_CABLE_AMOUNT - CHROMA_SEQ_RACK_TIMBRE == CHROMA_DRONE_RACK_CABLE_AMOUNT - CHROMA_DRONE_RACK_TIMBRE);
+  RackSettings r;
+  r.timbre = s.get(at(CHROMA_DRONE_RACK_TIMBRE)); r.tone = s.get(at(CHROMA_DRONE_RACK_TONE)); r.decay = s.get(at(CHROMA_DRONE_RACK_DECAY)); r.hold = s.get(at(CHROMA_DRONE_RACK_HOLD));
+  r.body = s.get(at(CHROMA_DRONE_RACK_BODY)); r.drift = s.get(at(CHROMA_DRONE_RACK_DRIFT)); r.space = s.get(at(CHROMA_DRONE_RACK_SPACE)); r.size = s.get(at(CHROMA_DRONE_RACK_SIZE));
+  r.shimmer = s.get(at(CHROMA_DRONE_RACK_SHIMMER)); r.echo = s.get(at(CHROMA_DRONE_RACK_ECHO)); r.echoTime = s.get(at(CHROMA_DRONE_RACK_ECHO_TIME)); r.echoFeedback = s.get(at(CHROMA_DRONE_RACK_ECHO_FEEDBACK));
+  r.rate = s.get(at(CHROMA_DRONE_RACK_RATE));
+  for (int i = 0; i < MAX_CABLES; i++) r.cables[static_cast<size_t>(i)] = {s.choice<CableFrom>(at(CHROMA_DRONE_RACK_CABLE_FROM), i), s.choice<CableTo>(at(CHROMA_DRONE_RACK_CABLE_TO), i), s.get(at(CHROMA_DRONE_RACK_CABLE_AMOUNT), i)};
+  return r;
+}
+
 // ---------- Four voices ----------
 
 RackBank::RackBank(double r) : rate(r), models(NONE), bay(r, VOICES, 211) {

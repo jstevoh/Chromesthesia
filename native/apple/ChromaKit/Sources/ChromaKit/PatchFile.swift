@@ -10,6 +10,7 @@ struct PatchFormat: Decodable, Sendable {
   let order: [String]
   /// The names inside a setting that is a group, or a list of groups, in a link's order.
   let nested: [String: [String]]
+  /// By the engine's name for them: a voice's steps are "droneSequencerVoices.steps".
   let switches: Set<String>
   /// The settings that may be null: "no Rack", "no preset chosen".
   let nullable: Set<String>

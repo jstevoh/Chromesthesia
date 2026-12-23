@@ -54,7 +54,8 @@ const RACK = ['fold', 'ladder', 'string', 'bell'], racked = (steps) => steps.som
 const SWELL = effects({ Character: 'swell' }, [0.3, 0.8]);
 // Each is [second, settings] in turn; `playing` false is Stop.
 const cases = {
-  ...Object.fromEntries(shipped.map(d => [d.name, [[0, { ...REST, ...d.data, droneTrim: d.trim, isDroneEnabled: true }]]])),
+  // Without a scene's sequence, which is native-sequencer-check.mjs's.
+  ...Object.fromEntries(shipped.map(d => [d.name, [[0, { ...REST, ...d.data, droneTrim: d.trim, isDroneEnabled: true, isDroneSequencerEnabled: false }]]])),
   'as Reset leaves it': [[0, REST]],
   ...Object.fromEntries(['sine', 'triangle', 'square', 'sawtooth'].map(type => [`all ${type}`, [[0, voices(SAWS, { type })]]])),
   ...Object.fromEntries(Object.entries(LFO_RANGES).map(([t, r]) => [`LFO on ${t}, all of it`, [[0, lfo(t, r.max)]]])),

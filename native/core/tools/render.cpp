@@ -2,6 +2,9 @@
 //   chroma-render sound <score> <picture.rgba> <width> <height> <out.f32>
 // The score is one command a line, in time order:
 //   set <key> <index> <value or choice>   formula <0|1> <text>   begin   end   fresh   play   stop
+//   tap <voice> <step>, of the drone sequencer
+//   watch                                 from here on, tells when its steps and the scans fall: the end of the buffer
+//   tell <key>                            tells the setting's values as they are now
 //   run <samples>                         block <samples>, the size of the buffers asked for
 //   chroma-render rack <score> <out.f32>
 // The Rack's parts alone (scripts/native-rack-check.mjs), for the score's
@@ -110,7 +113,7 @@ struct Cost {
     memoryCalls += memory - before;
     spent += took; worst = std::max(worst, took / (frames / 48000.0)); total += frames;
   }
-  void tell() const { std::printf("{\"load\": %.5f, \"worst\": %.4f, \"memory\": %ld}\n", total ? spent / (static_cast<double>(total) / 48000) : 0, worst, memoryCalls); }
+  void tell(const std::string &more = "") const { std::printf("{\"load\": %.5f, \"worst\": %.4f, \"memory\": %ld%s}\n", total ? spent / (static_cast<double>(total) / 48000) : 0, worst, memoryCalls, more.c_str()); }
 };
 
 static int effects(char **argv) {
@@ -304,6 +307,12 @@ int main(int argc, char **argv) {
   std::vector<float> left(48000), right(48000), both(96000);
   int block = 512;
   Cost cost;
+  bool watching = false;
+  long clock = 0;
+  int step = -1;
+  float place = -1;
+  std::ostringstream steps, scans, told; // JSON lists, each with a comma in front of every item
+  for (std::ostringstream *list : {&steps, &scans, &told}) list->precision(12);
   for (std::string line; std::getline(score, line);) {
     std::istringstream in(line);
     std::string what, key, value;
@@ -315,6 +324,14 @@ int main(int argc, char **argv) {
     else if (what == "fresh") chroma_end(engine, true);
     else if (what == "play") chroma_set_playing(engine, true);
     else if (what == "stop") chroma_set_playing(engine, false);
+    else if (what == "tap") { int voice, nth; in >> voice >> nth; chroma_play_step(engine, voice, nth); }
+    else if (what == "watch") { ChromaPoint points[CHROMA_POINTS]; chroma_read(engine, points); place = points[0].x; watching = true; }
+    else if (what == "tell") {
+      in >> key;
+      const ChromaParamInfo info = chroma_param_info(idOf(key));
+      for (int k = 0; k < info.count; k++) told << (k ? "," : ",[") << chroma_get(engine, info.id, k);
+      told << "]";
+    }
     else if (what == "wait") { int ms; in >> ms; std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
     else if (what == "block") in >> block;
     else if (what == "run") {
@@ -322,11 +339,19 @@ int main(int argc, char **argv) {
       for (long k = 0; k < n; k += block) {
         const int m = static_cast<int>(std::min<long>(block, n - k));
         cost.time(m, [&] { chroma_render(engine, left.data(), right.data(), m); });
+        clock += m;
+        if (watching) {
+          ChromaPoint points[CHROMA_POINTS];
+          chroma_read(engine, points);
+          if (points[0].x != place) scans << ",[" << clock << "," << (place = points[0].x) << "]";
+          if (chroma_step(engine) != step) steps << ",[" << clock << "," << (step = chroma_step(engine)) << "]";
+        }
         for (int j = 0; j < m; j++) { both[2 * static_cast<size_t>(j)] = left[static_cast<size_t>(j)]; both[2 * static_cast<size_t>(j) + 1] = right[static_cast<size_t>(j)]; }
         out.write(reinterpret_cast<const char *>(both.data()), static_cast<std::streamsize>(static_cast<size_t>(m) * 2 * sizeof(float)));
       }
     } else if (!what.empty()) { std::cerr << "no command " << what << "\n"; return 2; }
   }
-  cost.tell();
+  const auto listed = [](const std::ostringstream &list) { return "[" + (list.str().empty() ? "" : list.str().substr(1)) + "]"; };
+  cost.tell(", \"steps\": " + listed(steps) + ", \"scans\": " + listed(scans) + ", \"told\": " + listed(told));
   chroma_destroy(engine);
 }

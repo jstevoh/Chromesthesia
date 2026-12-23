@@ -14,6 +14,7 @@
 #include "rack_settings.hpp"
 #include "rack_space.hpp"
 #include "rack_voice.hpp"
+#include "settings.hpp"
 
 namespace chroma {
 
@@ -31,6 +32,14 @@ inline RackSettings sequencerDials() {
   s.space = 0.3; s.size = 0.55; s.shimmer = 0; s.echo = 0.25; s.echoTime = 0.36; s.echoFeedback = 0.4;
   return s;
 }
+
+/// A section's dials from the engine's parameters, which stand in one order for the drone and the
+/// sequencer, from the timbre to the cables' amounts.
+RackSettings sectionDials(const Settings &s, int first);
+/// The first Rack instrument among the waves of those voices (params.cpp's HELD_WAVE_NAMES), which
+/// has them in RackModel's order.
+constexpr int FIRST_RACK_WAVE = 9;
+constexpr RackModel heldModel(int wave) { return wave < FIRST_RACK_WAVE ? RackModel::none : static_cast<RackModel>(wave - FIRST_RACK_WAVE); }
 
 /// Four Rack voices, each with an output of its own.
 class RackBank {

@@ -18,18 +18,7 @@ constexpr double LFO_MOST[] = {2000, 1, 1, 100, 10}; // by target: Hz, pan, shar
 
 constexpr int FIRST_ID = CHROMA_DRONE_ENABLED, LAST_ID = CHROMA_DRONE_RACK_CABLE_AMOUNT;
 
-constexpr int FIRST_RACK_WAVE = 9; // in params.cpp's HELD_WAVE_NAMES, in RackModel's order
 constexpr double STOP_HOLD = 3;    // s a Rack voice is held on for when playback stops, while the master fades
-
-RackSettings dialsOf(const Settings &s) {
-  RackSettings r = droneDials();
-  r.timbre = s.get(CHROMA_DRONE_RACK_TIMBRE); r.tone = s.get(CHROMA_DRONE_RACK_TONE); r.decay = s.get(CHROMA_DRONE_RACK_DECAY); r.hold = s.get(CHROMA_DRONE_RACK_HOLD);
-  r.body = s.get(CHROMA_DRONE_RACK_BODY); r.drift = s.get(CHROMA_DRONE_RACK_DRIFT); r.space = s.get(CHROMA_DRONE_RACK_SPACE); r.size = s.get(CHROMA_DRONE_RACK_SIZE);
-  r.shimmer = s.get(CHROMA_DRONE_RACK_SHIMMER); r.echo = s.get(CHROMA_DRONE_RACK_ECHO); r.echoTime = s.get(CHROMA_DRONE_RACK_ECHO_TIME); r.echoFeedback = s.get(CHROMA_DRONE_RACK_ECHO_FEEDBACK);
-  r.rate = s.get(CHROMA_DRONE_RACK_RATE);
-  for (int i = 0; i < MAX_CABLES; i++) r.cables[static_cast<size_t>(i)] = {s.choice<CableFrom>(CHROMA_DRONE_RACK_CABLE_FROM, i), s.choice<CableTo>(CHROMA_DRONE_RACK_CABLE_TO, i), s.get(CHROMA_DRONE_RACK_CABLE_AMOUNT, i)};
-  return r;
-}
 
 /// droneSaturation.ts's curve, worked out for each sample; it is held past ±8 as a shaper is.
 struct Saturation {
@@ -90,8 +79,8 @@ void Drone::set(const Settings &s, bool plays, Sample at) {
   glide(send, s.get(CHROMA_DRONE_REVERB_SEND), false);
 
   RackSection::Models models;
-  for (int i = 0; i < VOICES; i++) { const int wave = s.choice(CHROMA_DRONE_WAVE, i); models[static_cast<size_t>(i)] = wave < FIRST_RACK_WAVE ? RackModel::none : static_cast<RackModel>(wave - FIRST_RACK_WAVE); }
-  rack.set(models, dialsOf(s), at);
+  for (int i = 0; i < VOICES; i++) models[static_cast<size_t>(i)] = heldModel(s.choice(CHROMA_DRONE_WAVE, i));
+  rack.set(models, sectionDials(s, CHROMA_DRONE_RACK_TIMBRE), at);
   rack.bend(s.get(CHROMA_DRONE_LFO_FREQ), target == SPREAD ? depth : 0);
 
   for (int i = 0; i < VOICES; i++) {
