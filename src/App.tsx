@@ -29,12 +29,10 @@ import HeadroomPanel from './components/HeadroomPanel';
 import VoicesPanel from './components/VoicesPanel';
 import { FEW_MAX, bandSemis, filterOctaves, fixedLevelLift, pathPlace, pitchOf, rackVoiceOf, toneName, toneWaves, type VoiceCount } from './voices/voices';
 import { CHANGE_RANGE, ChangeGate } from './voices/onChange';
-import { buildDroneOutput, DRONE_DRIVE, type DroneOutput } from './audio/droneSaturation';
+import { buildDrone, type Drone, type DroneSettings } from './audio/drone';
 import { DRONE_DEFAULTS, defaultDroneVoices } from './audio/droneDefaults';
-import { DroneEnvelope, buildDroneReverb, type DroneReverb } from './audio/droneEnvelope';
 import { buildMasterBus, type MasterBus } from './audio/masterBus';
-import { generateReverbIR } from './audio/reverbIR';
-import { loudnessWeight, voiceCountGain, lfoDepth, tremolo, LFO_RANGES, BUS_BUDGET, CEILING_DB_DEFAULT, LOUDNESS_CONTOUR_DEFAULT, type LfoTarget } from './audio/headroom';
+import { loudnessWeight, voiceCountGain, lfoDepth, LFO_RANGES, BUS_BUDGET, CEILING_DB_DEFAULT, LOUDNESS_CONTOUR_DEFAULT, type LfoTarget } from './audio/headroom';
 import { SCALES, quantizeFrequency, rgbToHsl, readColour, voiceFrequency, voiceSpacingSemis, unisonCents, evolveBaseFreq, evolveFreqRange, type PitchMode, type ColourMode } from './lib/perceptual';
 import {
   CHARACTER_EFFECTS, MOVEMENT_EFFECTS, DIFFUSION_EFFECTS, TEXTURE_EFFECTS, WAVE_TABLES,
@@ -945,17 +943,10 @@ export default function App() {
   const lfoGainRef = useRef<GainNode | null>(null);
 
     // Drone & Sequence Module Refs
-    const droneOscillatorsRef = useRef<{ osc: OscillatorNode; gain: GainNode; envelope: DroneEnvelope; filter: BiquadFilterNode; panner: StereoPannerNode }[]>([]);
-    const droneLfoRef = useRef<OscillatorNode | null>(null);
-    const droneLfoGainRef = useRef<GainNode | null>(null);
     const droneSequencerVoicesRef = useRef<{ osc: OscillatorNode; gain: GainNode; filter: BiquadFilterNode; panner: StereoPannerNode }[]>([]);
-    const droneUnitGainRef = useRef<GainNode | null>(null);
+    const droneRef = useRef<Drone | null>(null);
     const droneSeqGainRef = useRef<GainNode | null>(null);
-    const droneOutputRef = useRef<DroneOutput | null>(null);
-    const droneReverbRef = useRef<DroneReverb | null>(null);
-    const droneRackRef = useRef<RackSection | null>(null);
     const seqRackRef = useRef<RackSection | null>(null);
-    const droneSubOscillatorsRef = useRef<{ osc: OscillatorNode; gain: GainNode }[]>([]);
   const droneSequencerClockRef = useRef<number>(0);
   const droneSequencerLastStepRef = useRef<number>(-1);
   const droneSequencerSchedulerRef = useRef<StepScheduler | null>(null);
@@ -965,6 +956,13 @@ export default function App() {
   const buildAudioGraphRef = useRef<(ctx: AudioContext) => void>(() => {});
   const isPlayingRef = useRef(false);
   isPlayingRef.current = isPlaying;
+
+  const droneSettings: DroneSettings = {
+    enabled: isDroneEnabled, playing: isPlaying, voices: droneVoices, level: droneLevel,
+    cutoff: droneFilterCutoff, resonance: droneFilterResonance, spread: droneSpread,
+    lfoFreq: droneLfoFreq, lfoAmount: droneLfoAmount, lfoTarget: droneLfoTarget,
+    saturation: droneSaturation, reverbSend: droneReverbSend, subAmount: droneSubAmount, rack: droneRack,
+  };
 
   // Builds the audio graph on a new context. It is a plain function made on every render
   // and kept in a ref, so it reads this render's settings: it used to be a useCallback
@@ -1040,27 +1038,15 @@ export default function App() {
     }
     oscillatorsRef.current = newOscillators;
 
-    // Initialize Drone Module
-    const droneUnitGain = ctx.createGain();
+    // Drone and sequencer
     const droneSeqGain = ctx.createGain();
-    
-    droneUnitGain.gain.value = DRONE_DRIVE;
     droneSeqGain.gain.value = droneSequencerOverallVolumeRef.current;
-    // The drone's saturation, then its volume and budget (PLAN 5).
-    const droneOutput = buildDroneOutput(ctx, droneSaturation, droneLevel);
     // Bus budgets (PLAN 6): fixed trims so each bus's sliders keep their 0-100 % meaning.
     const seqTrim = ctx.createGain();
     seqTrim.gain.value = BUS_BUDGET.sequencer;
 
-    // Drone Chain Connections
-    droneUnitGain.connect(effects.drone.input);
-    effects.drone.output.connect(droneOutput.input);
-    const droneRackSection = new RackSection(ctx);
-    droneRackSection.output(droneOutput.output, masterBus.input);
-    // Drone Reverb: a send after the drone's volume, so the tail follows it (PLAN 10).
-    const droneReverb = buildDroneReverb(ctx, droneOutput.output, () => generateReverbIR(ctx, 4, 1.2, 0.4));
-    droneReverb.output.connect(masterBus.input);
-    droneReverb.setSend(droneReverbSend, ctx.currentTime);
+    // The drone
+    droneRef.current = buildDrone(ctx, { settings: droneSettings, effects: effects.drone, to: masterBus.input });
 
     // Sequencer Chain Connections
     droneSeqGain.connect(seqTrim);
@@ -1068,73 +1054,8 @@ export default function App() {
     const seqRackSection = new RackSection(ctx);
     seqRackSection.output(effects.sequencer.output, masterBus.input);
 
-    droneUnitGainRef.current = droneUnitGain;
     droneSeqGainRef.current = droneSeqGain;
-    droneOutputRef.current = droneOutput;
-    droneReverbRef.current = droneReverb;
-    droneRackRef.current = droneRackSection;
     seqRackRef.current = seqRackSection;
-
-    const newDroneOscillators = [];
-    const subEnvGains: GainNode[] = [];
-    for (let i = 0; i < 4; i++) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      const filter = ctx.createBiquadFilter();
-      const panner = ctx.createStereoPanner();
-      // The voice's ADSR, shared by its sub-oscillator (PLAN 10).
-      const envGain = ctx.createGain();
-      const subEnvGain = ctx.createGain();
-      const envelope = new DroneEnvelope([envGain.gain, subEnvGain.gain]);
-
-      osc.type = oscillatorWave(droneVoices[i].type);
-      osc.frequency.value = droneVoices[i].freq;
-      osc.detune.value = droneVoices[i].detune;
-      gain.gain.value = 0; // the voice's volume, set as it opens
-      filter.type = 'lowpass';
-      filter.frequency.value = droneFilterCutoff;
-      filter.Q.value = droneFilterResonance;
-      panner.pan.value = droneVoices[i].pan;
-
-      droneRackSection.voice(i, osc, filter);
-      filter.connect(gain);
-      gain.connect(envGain);
-      envGain.connect(panner);
-      panner.connect(droneUnitGain);
-
-      osc.start();
-      newDroneOscillators.push({ osc, gain, envelope, filter, panner });
-      subEnvGains.push(subEnvGain);
-    }
-    droneOscillatorsRef.current = newDroneOscillators;
-
-    const newDroneSubOscillators = [];
-    for (let i = 0; i < 4; i++) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      
-      osc.type = 'square';
-      osc.frequency.value = droneVoices[i].freq / 2;
-      gain.gain.value = 0;
-      
-      osc.connect(gain);
-      gain.connect(subEnvGains[i]);
-      subEnvGains[i].connect(droneUnitGain);
-      osc.start();
-      newDroneSubOscillators.push({ osc, gain });
-    }
-    droneSubOscillatorsRef.current = newDroneSubOscillators;
-    
-    // Initialize Drone LFO
-    const droneLfo = ctx.createOscillator();
-    const droneLfoGain = ctx.createGain();
-    droneLfo.type = 'sine';
-    droneLfo.frequency.value = droneLfoFreq;
-    droneLfoGain.gain.value = droneLfoAmount;
-    droneLfo.connect(droneLfoGain);
-    droneLfo.start();
-    droneLfoRef.current = droneLfo;
-    droneLfoGainRef.current = droneLfoGain;
 
     // Initialize Drone Sequencer Voices
     const newSequencerVoices = [];
@@ -1588,9 +1509,7 @@ export default function App() {
     graphRefs: [
       audioContextRef, masterBusRef, synthMatrixGainRef, effectsRef, audioStreamDestRef,
       scannerLevelGainRef, rackRef, oscillatorsRef,
-      droneUnitGainRef, droneSeqGainRef, droneOutputRef, droneReverbRef, droneOscillatorsRef,
-      droneSubOscillatorsRef, droneLfoRef, droneLfoGainRef, droneSequencerVoicesRef,
-      droneRackRef, seqRackRef,
+      droneRef, droneSeqGainRef, droneSequencerVoicesRef, seqRackRef,
     ],
     startRefs: [
       [periodicWavesRef, () => ({})],
@@ -2747,75 +2666,8 @@ export default function App() {
 
   // Update Drone Module Parameters
   useEffect(() => {
-    if (!audioContextRef.current || droneOscillatorsRef.current.length === 0) return;
-    const now = audioContextRef.current.currentTime;
-
-    // Update LFO. Its depth is in its target's units (PLAN 6): it used to be 0 to 1000 raw
-    // on every target, so on Volume it swung each voice's gain by up to ±1000.
-    const lfoD = lfoDepth(droneLfoTarget, droneLfoAmount);
-    const trem = tremolo(DRONE_DRIVE, droneLfoTarget === 'volume' ? lfoD : 0);
-    if (droneLfoRef.current && droneLfoGainRef.current) {
-      droneLfoRef.current.frequency.setTargetAtTime(droneLfoFreq, now, 0.1);
-      const lfoGain = droneLfoTarget === 'volume' ? trem.swing : lfoD;
-      droneLfoGainRef.current.gain.setTargetAtTime(lfoGain, now, 0.1);
-
-      // Disconnect from all possible targets first
-      try {
-        droneLfoGainRef.current.disconnect();
-      } catch (e) {}
-
-      // Connect to new target. Volume is a tremolo on the gain the voices share, which never
-      // rises above DRONE_DRIVE or falls below zero.
-      if (lfoD > 0 && droneLfoTarget === 'volume' && droneUnitGainRef.current) {
-        droneLfoGainRef.current.connect(droneUnitGainRef.current.gain);
-      } else if (lfoD > 0) {
-        droneOscillatorsRef.current.forEach((voice) => {
-          if (droneLfoTarget === 'cutoff') {
-            droneLfoGainRef.current?.connect(voice.filter.frequency);
-          } else if (droneLfoTarget === 'pan') {
-            droneLfoGainRef.current?.connect(voice.panner.pan);
-          } else if (droneLfoTarget === 'spread') {
-            droneLfoGainRef.current?.connect(voice.osc.detune);
-          } else if (droneLfoTarget === 'resonance') {
-            droneLfoGainRef.current?.connect(voice.filter.Q);
-          }
-        });
-      }
-    }
-
-    droneOutputRef.current?.setSaturation(droneSaturation);
-    droneOutputRef.current?.setVolume(droneLevel, now);
-    droneReverbRef.current?.setSend(droneReverbSend, now);
-
-    droneRackRef.current?.set(droneVoices.map(v => v.type), droneRack);
-    droneRackRef.current?.bend(droneLfoFreq, droneLfoTarget === 'spread' ? lfoD : 0);
-    // The voices' settings apply through a release too, so its tail follows the sliders. A
-    // voice starting from silence starts on them; one sounding glides there.
-    droneOscillatorsRef.current.forEach((voice, i) => {
-      const settings = droneVoices[i];
-      const subVoice = droneSubOscillatorsRef.current[i];
-      const fresh = voice.envelope.gate(now, isDroneEnabled, isPlaying, settings.adsr);
-      const glide = (param: AudioParam, value: number) => {
-        if (fresh) param.setValueAtTime(value, now); else param.setTargetAtTime(value, now, 0.1);
-      };
-
-      voice.osc.type = oscillatorWave(settings.type);
-      glide(voice.osc.frequency, settings.freq);
-      const cents = settings.detune + (i - 1.5) * droneSpread * 100; // spread across voices
-      glide(voice.osc.detune, cents);
-      droneRackRef.current?.hold(i, isDroneEnabled && isPlaying, settings.freq * 2 ** (cents / 1200), isPlaying ? settings.adsr.release : 3);
-      glide(voice.gain.gain, settings.volume);
-      glide(voice.panner.pan, settings.pan);
-      glide(voice.filter.frequency, droneFilterCutoff);
-      glide(voice.filter.Q, droneFilterResonance);
-      if (subVoice) {
-        glide(subVoice.osc.frequency, settings.freq / 2);
-        glide(subVoice.gain.gain, settings.volume * DRONE_DRIVE * droneSubAmount);
-      }
-    });
-
-    // The gain the voices share only carries the tremolo: the envelopes open and close them.
-    droneUnitGainRef.current?.gain.setTargetAtTime(trem.base, now, 0.1);
+    if (!audioContextRef.current) return;
+    droneRef.current?.set(droneSettings, audioContextRef.current.currentTime);
   }, [isDroneEnabled, droneVoices, droneLevel, droneFilterCutoff, droneFilterResonance, isPlaying, droneSpread, droneLfoFreq, droneLfoAmount, droneLfoTarget, droneSaturation, droneReverbSend, droneSubAmount, droneRack]);
 
   useEffect(() => {
