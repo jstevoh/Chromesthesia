@@ -1661,7 +1661,7 @@ demo picked in the built app at 1440 px and on a 390 px phone.
 | A video, when picked | | 424 to 629 KB |
 | Different notes in a minute, each demo | | 9 to 22 |
 | Longest silence | | 2.8 s (Koi Pond, wide) |
-| Level once picked, desktop and phone | | -18 to -38 dB, peak 0.38 |
+| Loudness of each, 30 s through Export WAV, upright and wide (presets aim at -22 LUFS) | | -26.0 to -19.2 LUFS, peak 0.48 |
 
 *Found:* on a phone the points' light trails cover much of a bright picture within a few
 seconds (seen in a headless browser at a few frames a second; not yet checked on a real one).
