@@ -141,7 +141,7 @@ side had room for almost no menu, and a video's loop range sat across the middle
 ### Phase 2: the apps
 
 The owner chose on 2026-11-29 to sell native apps, and on 2026-12-23 started phase 2 with a
-full native rebuild on Apple first: **no web view**, SwiftUI over a C++ engine (section 35).
+full native rebuild on Apple first: **no web view**, SwiftUI over a C++ engine (section 36).
 That replaces the plan of the time, wrapped web apps first (the old 2A) and the web UI kept
 inside each app. "Apple" is read as iPhone, iPad and Mac from one project, iPhone first, then
 the AUv3 plug-in. Android follows on the same engine. Pricing ideas: iOS $9.99, Mac with the
@@ -152,11 +152,11 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 
 | | PR | Needs | |
 |---|---|---|---|
-| 2.40 | Choose the core's language. C++20: Xcode builds it with nothing added, an AUv3 and Android take it as it is | | shipped, section 35 |
-| 2.41 | The native sound measured against the web's (`check:native-sound`, `check:native-patches`) | | shipped, section 35 |
-| 2.42 | The formula parser in the core (`check:native-formula`) | | shipped, section 35 |
-| 2.43 | The scanner's sixteen voices, the picture and its clock, the limiter | | shipped, section 35 |
-| 2.49 | The app for iPhone, iPad and Mac: picture, points and notes, patches, controls, sound in the background and with the silent switch on | | shipped, section 35 |
+| 2.40 | Choose the core's language. C++20: Xcode builds it with nothing added, an AUv3 and Android take it as it is | | shipped, section 36 |
+| 2.41 | The native sound measured against the web's (`check:native-sound`, `check:native-patches`) | | shipped, section 36 |
+| 2.42 | The formula parser in the core (`check:native-formula`) | | shipped, section 36 |
+| 2.43 | The scanner's sixteen voices, the picture and its clock, the limiter | | shipped, section 36 |
+| 2.49 | The app for iPhone, iPad and Mac: picture, points and notes, patches, controls, sound in the background and with the silent switch on | | shipped, section 36 |
 | 2.44 | The Rack in the core: its voices, cables, bed, strum and space; its eleven patches appear in the app | | |
 | 2.45 | The twenty-four effects in the core, and each patch's trim (`levels.ts`), which was measured through them | | |
 | 2.46 | The drone in the core, its presets and its screen | 2.45 for its effects | |
@@ -228,12 +228,12 @@ Not scheduled. Each is still one PR when it comes up.
 - **Free web against paid apps.** If the web version has every pack free, the apps sell
   only convenience. *Decided by the owner on 2026-11-29:* the packs (2B) are app-only,
   and the free web version shows a short preview of each.
-- **Store review.** Apple rejects a thin web wrapper (guideline 4.2). 2A's apps need
-  native touches: the audio session, files and camera, purchases, offline. That is
-  why 2.02 to 2.05 are their own PRs.
-- **Web Audio in a web view stops in the background** on iOS. 2A is fine for playing,
-  not as an instrument in the background or in a DAW; that is what 2C is for.
-- **The native core is 15 to 25 PRs.** 2A comes first so there is income before it.
+- **Store review.** Apple rejects a thin web wrapper (guideline 4.2). The app is native, so
+  this no longer applies.
+- **No income until the engine is whole.** Skipping the wrapped apps means the first sale waits
+  for 2.44 to 2.48. *The owner's choice, 2026-12-23.* They can be built side by side.
+- **Two engines.** A sound changed on the web has to change in `native/core` too;
+  `check:native-sound` fails until it does.
 - **No server, no cloud costs.** Purchases are checked on the device; share links
   carry the patch in the URL; nothing needs a database.
 - **Demo media rights.** A store listing and the bundled demo need pictures the owner
@@ -1781,7 +1781,7 @@ says so. Everything here keeps the app static and free.
 ## 21. Native apps (started 2026-12-23)
 
 Proposed by the owner on 2026-11-29, to be sold as paid apps, and started on 2026-12-23 as a
-full native rebuild on Apple. The order is the roadmap's 2A; what is built is in section 35.
+full native rebuild on Apple. The order is the roadmap's 2A; what is built is in section 36.
 
 - **One native audio core** in C++, shared by the iPhone, iPad and Mac apps, the AUv3 plug-in
   and later Android, with the same behaviour the Web Audio checks measure today.
@@ -2519,7 +2519,7 @@ silent mode, so the check plays WebKit's rule: sound is heard only in a `'playba
 
 Not covered: a real iPhone, and Safari before 16.4, which silent mode still mutes.
 
-## 35. The Apple app: a native engine and native screens (started 2026-12-23)
+## 36. The Apple app: a native engine and native screens (started 2026-12-23)
 
 Roadmap 2.40 to 2.43, 2.49. Nothing of the web app runs in it: `native/README.md` has the map.
 
