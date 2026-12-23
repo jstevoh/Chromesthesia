@@ -33,18 +33,23 @@ const hook = () => {
   window.__meter = { ss: 0, n: 0 };
   // The recording's true length: from the recorder's own start to the page getting the
   // press of Stop, however long a busy machine took over the presses and the redraw.
+  // By the audio's own clock, which falls behind the wall clock when the machine is too busy
+  // to play in time: nothing can record sound that was never played.
   window.__press = {};
+  let audio = null;
+  const clock = () => (audio ? audio.currentTime * 1000 : performance.now());
   addEventListener('click', (e) => {
     const t = e.target.closest?.('button'); if (!t) return;
-    if (t.title === 'Stop Recording') window.__press.stop = performance.now();
+    if (t.title === 'Stop Recording') window.__press.stop = clock();
   }, true);
   const begin = MediaRecorder.prototype.start;
-  MediaRecorder.prototype.start = function (...a) { window.__press.start = performance.now(); return begin.apply(this, a); };
-  window.AudioWorkletNode = class extends AudioWorkletNode { constructor(...a) { super(...a); window.__press.start = performance.now(); } };
+  MediaRecorder.prototype.start = function (...a) { window.__press.start = clock(); return begin.apply(this, a); };
+  window.AudioWorkletNode = class extends AudioWorkletNode { constructor(...a) { super(...a); window.__press.start = clock(); } };
   window.__clicked = {}; window.__revoked = {};
   const conn = AudioNode.prototype.connect, taps = new WeakMap();
   AudioNode.prototype.connect = function (dst, ...rest) {
     const r = conn.call(this, dst, ...rest);
+    if (dst instanceof AudioDestinationNode) audio = dst.context;
     if (dst instanceof AudioDestinationNode && !(this instanceof AudioWorkletNode)) {
       let t = taps.get(dst);
       if (!t) {

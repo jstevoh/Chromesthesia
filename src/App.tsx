@@ -29,6 +29,7 @@ import { moveEffect, dropEffect, filterCutoff, filterMode, reverseImpulse } from
 import { ScannerClock, type ScannerStep } from './audio/scannerClock';
 import { createAudioContext, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
 import { routeVideoSound } from './audio/videoSound';
+import { drawShownPart, pointsRect, viewfinder } from './lib/shownPart';
 import { useObjectUrlCleanup } from './lib/useObjectUrlCleanup';
 import { useReleaseOnUnmount } from './crash/useReleaseOnUnmount';
 import { audioFormats, videoFormats, pickFormat, downloadRecording } from './audio/recordingFormats';
@@ -2654,6 +2655,7 @@ export default function App() {
   const [videoCurrentTime, setVideoCurrentTime] = useState(0);
   const [videoRange, setVideoRange] = useState<[number, number]>([0, 100]); // percentage
   const [isRecording, setIsRecording] = useState(false);
+  const [recordingFrame, setRecordingFrame] = useState<{ w: number; h: number } | null>(null); // the shape being recorded, visuals only
   const [recordingMode, setRecordingMode] = useState<'audio' | 'video' | 'both'>('video');
   // Ids from recordingFormats.ts; a browser without the chosen one uses its first.
   const [audioFormat, setAudioFormat] = useState('wav');
@@ -4137,8 +4139,9 @@ export default function App() {
       ctx.fillRect(0, 0, cw, ch);
 
       // Draw media source — use object-fit cover style for vertical recordings
-      let source: CanvasImageSource | null = null;
+      let source: HTMLImageElement | HTMLVideoElement | null = null;
       let srcW = 0, srcH = 0;
+      let points = { x: 0, y: 0, w: cw, h: ch };
       if (mediaType === 'image' && imageRef.current) {
         source = imageRef.current;
         srcW = imageRef.current.naturalWidth || imageRef.current.width;
@@ -4161,11 +4164,12 @@ export default function App() {
         const offsetX = (cw - drawW) / 2;
         const offsetY = (ch - drawH) / 2;
         ctx.drawImage(source, offsetX, offsetY, drawW, drawH);
+        points = pointsRect(source, srcW, srcH, { x: offsetX, y: offsetY, w: drawW, h: drawH });
       }
 
       // Overlay scan visuals
       if (visualsCanvasRef.current) {
-        ctx.drawImage(visualsCanvasRef.current, 0, 0, cw, ch);
+        ctx.drawImage(visualsCanvasRef.current, points.x, points.y, points.w, points.h);
       }
     };
     animationFrameId = requestAnimationFrame(draw);
@@ -4296,6 +4300,7 @@ export default function App() {
       stopTimer();
       captureRef.current = null;
       setIsRecording(false);
+      setRecordingFrame(null);
       setRecordingElapsed(0);
       // Stop any display media tracks
       stream.getTracks().forEach(t => { if (t.readyState === 'live' && t.kind === 'video') t.stop(); });
@@ -4314,6 +4319,7 @@ export default function App() {
           }, finish);
       if (!isPlaying) setIsPlaying(true);
       setIsRecording(true);
+      setRecordingFrame(isVideo && !isFullCapture ? { w: recW, h: recH } : null);
       trackRecordingStart(recordingMode, recordingQuality, recordingResolution, recordingCapture);
       startTimer();
     } catch (err) {
@@ -4822,7 +4828,7 @@ export default function App() {
           samplingCtxRef.current = null;
           return false;
         }
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        drawShownPart(ctx, video);
       }
     } else if (mediaType === 'video' && videoRef.current) {
       const video = videoRef.current;
@@ -4833,13 +4839,13 @@ export default function App() {
           samplingCtxRef.current = null;
           return false;
         }
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        drawShownPart(ctx, video);
       }
     } else if (mediaType === 'image' && imageRef.current) {
-      // For static images, only redraw when image or resolution changes; cache pixel data
+      // For static images, only redraw when the image, its size on screen or the resolution changes; cache pixel data
       const img = imageRef.current;
       if (img.naturalWidth > 0) {
-        const cacheKey = `${imageLoadsRef.current}|${sampleW}x${sampleH}`;
+        const cacheKey = `${imageLoadsRef.current}|${sampleW}x${sampleH}|${img.clientWidth}x${img.clientHeight}`;
         if (cacheKey !== cachedImageKeyRef.current || !cachedImageDataRef.current) {
           if (canvas.width !== sampleW || canvas.height !== sampleH) {
             canvas.width = sampleW;
@@ -4847,7 +4853,7 @@ export default function App() {
             samplingCtxRef.current = null;
             return false;
           }
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          drawShownPart(ctx, img);
           cachedImageDataRef.current = ctx.getImageData(0, 0, sampleW, sampleH).data.slice();
           cachedImageKeyRef.current = cacheKey;
         }
@@ -5708,7 +5714,7 @@ export default function App() {
 
       <div className="relative z-10 flex flex-col min-h-screen">
         {/* Background Media - Layered (no AnimatePresence to avoid remounting canvases) */}
-        <div className={`fixed inset-0 z-[5] ${!(image || videoUrl || isWebcamActive) ? 'pointer-events-none' : ''}`}>
+        <div className={`fixed inset-0 z-[5] ${!(image || videoUrl || isWebcamActive) ? 'pointer-events-none' : ''}`} style={recordingFrame ? viewfinder(recordingFrame.w, recordingFrame.h) : undefined}>
             {/* Webcam layer - rendered on top when active */}
             {isWebcamActive && (
               <video
@@ -5782,7 +5788,7 @@ export default function App() {
                   imageLoadsRef.current++;
                   const img = e.currentTarget;
                   const canvas = canvasRef.current;
-                  if (canvas) {
+                  if (canvas && !isRecording) { // it is the recording's canvas, which must keep its shape
                     canvas.width = img.naturalWidth;
                     canvas.height = img.naturalHeight;
                     const ctx = canvas.getContext('2d');
