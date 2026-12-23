@@ -20,9 +20,12 @@ import {
 import { applyFields, readSaved, SETTINGS, PATCH, type Patch, type Settings } from './patch/patchFormat';
 import { PATCH_KEY, SETTINGS_KEY, readStored, useAutosave } from './patch/deviceStore';
 import { scheduleStepEnvelope, fadeOutStep } from './lib/stepEnvelope';
+import { BACKGROUND_FILTERS, backgroundFilterCss, type BackgroundFilterId } from './lib/backgroundFilters';
 import { StepScheduler, startTicker, swungStepDuration } from './lib/stepScheduler';
 import { GateEnvelope, envelopeTimes, setVoiceLevel, ENVELOPE_LEAD } from './audio/scannerEnvelope';
 import { createAudioContext, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
+import { routeVideoSound } from './audio/videoSound';
+import { useObjectUrlCleanup } from './lib/useObjectUrlCleanup';
 import { audioFormats, videoFormats, pickFormat, downloadRecording } from './audio/recordingFormats';
 import { startWavCapture, type Capture } from './audio/wavCapture';
 import { startMediaCapture } from './audio/mediaCapture';
@@ -2248,6 +2251,8 @@ export default function App() {
   // State
   const [image, setImage] = useState<string | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  useObjectUrlCleanup(image);
+  useObjectUrlCleanup(videoUrl);
   const [mediaType, setMediaType] = useState<'image' | 'video'>('image');
   const [isPlaying, setIsPlaying] = useState(false);
   // The audio context's state, shown when it stops behind the player's back (PLAN 8).
@@ -2310,27 +2315,9 @@ export default function App() {
   const [visualColorMode, setVisualColorMode] = useState<'preset' | 'auto'>('preset');
   const [visualPalette, setVisualPalette] = useState<string[]>(['#ff3b30', '#ffffff', '#007aff']);
   const [visualPaletteName, setVisualPaletteName] = useState<string>('');
-  const [visualBackgroundFilter, setVisualBackgroundFilter] = useState<'none' | 'lens-flare' | 'trippy' | 'subtle'>('none');
+  const [visualBackgroundFilter, setVisualBackgroundFilter] = useState<BackgroundFilterId>('none');
   const [autoPalette, setAutoPalette] = useState<string[]>([]);
   const autoPaletteFrameCountRef = useRef(0);
-
-  // Helper for background filters
-  const getBackgroundFilter = () => {
-    switch (visualBackgroundFilter) {
-      case 'lens-flare':
-        return 'brightness(0.9) contrast(1.1) saturate(1.2)';
-      case 'trippy':
-        return 'hue-rotate(45deg) saturate(2) brightness(0.8)';
-      case 'subtle-blur':
-        return 'blur(2px) brightness(0.7)';
-      case 'high-contrast':
-        return 'contrast(1.5) brightness(0.6) saturate(0.5)';
-      case 'dreamy':
-        return 'brightness(0.8) saturate(1.2) sepia(0.2) blur(1px)';
-      default:
-        return 'brightness(0.7) grayscale(0)';
-    }
-  };
 
   const [enabledVoices, setEnabledVoices] = useState<boolean[]>(new Array(SAMPLE_POINTS).fill(true));
   const [error, setError] = useState<string | null>(null);
@@ -2464,6 +2451,8 @@ export default function App() {
   // Sequencer State
   const [isSequencerEnabled, setIsSequencerEnabled] = useState(false);
   const [bpm, setBpm] = useState(120);
+  // The tempo the drone sequencer runs at, for its loop and for the step preview.
+  const effectiveBpm = droneSequencerSyncToGlobal ? bpm : droneSequencerBpm;
   const [scaleName, setScaleName] = useState<keyof typeof SCALES>('Pentatonic Major');
   const [rootNoteIndex, setRootNoteIndex] = useState(0); // 0 = C
   const adjustedScale = useMemo(
@@ -2589,6 +2578,7 @@ export default function App() {
   const samplingCtxRef = useRef<CanvasRenderingContext2D | null>(null);
   const cachedImageDataRef = useRef<Uint8ClampedArray | null>(null);
   const cachedImageKeyRef = useRef<string | null>(null);
+  const imageLoadsRef = useRef(0); // counts <img> loads: the cache key, in place of its address
   const voiceWaveStateRef = useRef<string[]>(new Array(SAMPLE_POINTS).fill(''));
   const visualsCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -2625,7 +2615,6 @@ export default function App() {
     limiterCeilingRef.current = limiterCeiling;
     outputStageRef.current?.setCeiling(limiterCeiling);
   }, [limiterCeiling]);
-  const videoAudioSourceRef = useRef<MediaElementAudioSourceNode | null>(null);
   const periodicWavesRef = useRef<Record<string, PeriodicWave>>({});
   const webcamVideoRef = useRef<HTMLVideoElement | null>(null);
   const webcamStreamRef = useRef<MediaStream | null>(null);
@@ -4054,7 +4043,7 @@ export default function App() {
 
   // Handle Media Upload
   const handleMediaUpload = (e: ChangeEvent<HTMLInputElement>) => {
-    // Start the audio here, while the gesture may still count, not in onload (PLAN 8).
+    // Start the audio here, while the gesture may still count (PLAN 8).
     void initAudio();
     if (isWebcamActive) {
       toggleWebcam();
@@ -4062,26 +4051,23 @@ export default function App() {
     const file = e.target.files?.[0];
     if (file) {
       const isVideo = file.type.startsWith('video/');
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const result = event.target?.result as string;
-        if (isVideo) {
-          setVideoUrl(result);
-          setImage(null);
-          setMediaType('video');
-        } else {
-          setImage(result);
-          setVideoUrl(null);
-          setMediaType('image');
-        }
-        setVideoRange([0, 100]);
-        setScanTime(0);
-        scanTimeRef.current = 0;
-        setIsPlaying(false);
-        setIsLoaded(true);
-        trackMediaLoaded(mediaType === 'video' ? 'video' : 'image', 'upload');
-      };
-      reader.readAsDataURL(file);
+      // An address for the file, not its contents as text (PLAN 10).
+      const result = URL.createObjectURL(file);
+      if (isVideo) {
+        setVideoUrl(result);
+        setImage(null);
+        setMediaType('video');
+      } else {
+        setImage(result);
+        setVideoUrl(null);
+        setMediaType('image');
+      }
+      setVideoRange([0, 100]);
+      setScanTime(0);
+      scanTimeRef.current = 0;
+      setIsPlaying(false);
+      setIsLoaded(true);
+      trackMediaLoaded(isVideo ? 'video' : 'image', 'upload');
     }
   };
 
@@ -4646,7 +4632,7 @@ export default function App() {
     masterSaturation: setMasterSaturation, masterFilterCutoff: setMasterFilterCutoff,
     visualColorMode: setVisualColorMode, visualPalette: setVisualPalette,
     visualPaletteName: setVisualPaletteName,
-    visualBackgroundFilter: setVisualBackgroundFilter as (id: string) => void,
+    visualBackgroundFilter: setVisualBackgroundFilter,
     isVisualsEvolving: setIsVisualsEvolving, visualsEvolutionAmount: setVisualsEvolutionAmount,
     isEvolutionLinked: setIsEvolutionLinked,
     scanPreset: name => setActivePreset(byName(SCAN_PRESETS, name) ?? 0),
@@ -4798,7 +4784,7 @@ export default function App() {
     const stepVol = vSettings.volume[sIdx] * droneSequencerMasterVolumesRef.current[vIdx];
     const adsr = vSettings.adsr;
     const duration = vSettings.duration[sIdx] ?? 0.5;
-    const baseStepDuration = 60 / (bpm * 4); // 16th notes
+    const baseStepDuration = 60 / (effectiveBpm * 4); // 16th notes
     const noteDuration = baseStepDuration * duration;
     
     voice.osc.type = vSettings.type === 'auto' ? (vIdx === 3 ? 'square' : 'sine') : vSettings.type as OscillatorType;
@@ -4806,7 +4792,7 @@ export default function App() {
     
     // Trigger ADSR (src/lib/stepEnvelope.ts, PLAN item 3)
     scheduleStepEnvelope(voice.gain.gain, audioNow, stepVol, noteDuration, adsr);
-  }, [droneSequencerVoices, droneSequencerMasterVolumes, droneSequencerLinkToMatrix, scaleName, rootNoteIndex, adjustedScale, bpm]);
+  }, [droneSequencerVoices, droneSequencerMasterVolumes, droneSequencerLinkToMatrix, scaleName, rootNoteIndex, adjustedScale, effectiveBpm]);
 
   const formulaXRef = useRef<Function | null>(null);
   const formulaYRef = useRef<Function | null>(null);
@@ -4916,7 +4902,7 @@ export default function App() {
       // For static images, only redraw when image or resolution changes; cache pixel data
       const img = imageRef.current;
       if (img.naturalWidth > 0) {
-        const cacheKey = `${img.src}|${sampleW}x${sampleH}`;
+        const cacheKey = `${imageLoadsRef.current}|${sampleW}x${sampleH}`;
         if (cacheKey !== cachedImageKeyRef.current || !cachedImageDataRef.current) {
           if (canvas.width !== sampleW || canvas.height !== sampleH) {
             canvas.width = sampleW;
@@ -5404,7 +5390,6 @@ export default function App() {
     // Steps run on the audio clock with a lookahead (src/lib/stepScheduler.ts, PLAN
     // item 7): a Worker timer schedules each step about 100 ms ahead at its grid time,
     // and the step grid's highlight follows from a queue in the animation frame.
-    const effectiveBpm = droneSequencerSyncToGlobal ? bpm : droneSequencerBpm;
     const stepLength = (step: number) => swungStepDuration(effectiveBpm, droneSequencerSwing, step);
     const baseStepDuration = 60 / (effectiveBpm * 4); // 16th notes
     const uiQueue: { step: number; time: number }[] = [];
@@ -5606,8 +5591,7 @@ export default function App() {
 
       // Occasionally cycle background filter
       if (Math.random() < 0.1 * visualsEvolutionAmount) {
-        const filters: ('none' | 'lens-flare' | 'trippy' | 'subtle')[] = ['none', 'lens-flare', 'trippy', 'subtle'];
-        setVisualBackgroundFilter(filters[Math.floor(Math.random() * filters.length)]);
+        setVisualBackgroundFilter(BACKGROUND_FILTERS[Math.floor(Math.random() * BACKGROUND_FILTERS.length)].id);
       }
     }, 3000);
 
@@ -5628,31 +5612,13 @@ export default function App() {
     setSequencerMutationRate(visualsEvolutionAmount);
   }, [isEvolutionLinked, isVisualsEvolving, visualsEvolutionAmount]);
 
-  // Handle Video Audio Routing
+  // Every video plays through the master bus; the toggle puts the scanner's effects first (PLAN 10)
   useEffect(() => {
-    if (!audioContextRef.current || !videoRef.current || !masterGainRef.current) return;
-    
-    const ctx = audioContextRef.current;
-    const video = videoRef.current;
-    
-    if (!videoAudioSourceRef.current) {
-      try {
-        videoAudioSourceRef.current = ctx.createMediaElementSource(video);
-      } catch (e) {
-        console.warn("Could not create media element source:", e);
-      }
-    }
-    
-    if (videoAudioSourceRef.current) {
-      videoAudioSourceRef.current.disconnect();
-      video.muted = false;
-      if (isVideoAudioRouted) {
-        videoAudioSourceRef.current.connect(masterGainRef.current);
-      } else {
-        videoAudioSourceRef.current.connect(ctx.destination);
-      }
-    }
-  }, [isVideoAudioRouted, videoUrl, isLoaded]);
+    const ctx = audioContextRef.current, video = videoRef.current;
+    const target = isVideoAudioRouted ? characterNodesRef.current?.input : masterGainRef.current;
+    if (!ctx || !video || !target) return;
+    return routeVideoSound(ctx, video, target);
+  }, [isVideoAudioRouted, videoUrl, mediaType, isWebcamActive, isLoaded]);
 
   // Draw Visualizer
   useEffect(() => {
@@ -5791,8 +5757,8 @@ export default function App() {
                 autoPlay
                 playsInline
                 muted
-                className={`absolute inset-0 w-full h-full object-cover opacity-90 grayscale-0 brightness-[0.9] cursor-crosshair transition-opacity duration-300 ${isWebcamReady ? 'opacity-90' : 'opacity-0'}`}
-                style={{ zIndex: 2 }}
+                className={`absolute inset-0 w-full h-full object-cover opacity-90 cursor-crosshair transition-opacity duration-300 ${isWebcamReady ? 'opacity-90' : 'opacity-0'}`}
+                style={{ filter: backgroundFilterCss(visualBackgroundFilter, 'webcam'), zIndex: 2 }}
                 onPlaying={() => {
                   // Webcam is producing frames — now safe to show it and clear old media
                   setIsWebcamReady(true);
@@ -5826,7 +5792,7 @@ export default function App() {
                 alt="Background"
                 referrerPolicy="no-referrer"
                 className="absolute inset-0 w-full h-full object-cover opacity-80 cursor-crosshair"
-                style={{ filter: getBackgroundFilter(), zIndex: 1 }}
+                style={{ filter: backgroundFilterCss(visualBackgroundFilter), zIndex: 1 }}
                 onMouseMove={(e) => {
                   if (isWebcamReady) return; // Don't handle mouse when webcam is covering
                   const rect = e.currentTarget.getBoundingClientRect();
@@ -5847,6 +5813,7 @@ export default function App() {
                   setScanCenterY(y);
                 }}
                 onLoad={(e) => {
+                  imageLoadsRef.current++;
                   const img = e.currentTarget;
                   const canvas = canvasRef.current;
                   if (canvas) {
@@ -5868,7 +5835,7 @@ export default function App() {
                 autoPlay
                 crossOrigin="anonymous"
                 className="absolute inset-0 w-full h-full object-cover opacity-80 cursor-crosshair"
-                style={{ filter: getBackgroundFilter(), zIndex: 1 }}
+                style={{ filter: backgroundFilterCss(visualBackgroundFilter), zIndex: 1 }}
                 onMouseMove={(e) => {
                   const rect = e.currentTarget.getBoundingClientRect();
                   mousePosRef.current = {
@@ -8140,17 +8107,10 @@ export default function App() {
                   <span className="text-[10px] text-white/20 uppercase tracking-widest font-black">Post-Process</span>
                 </div>
                 <div className={`grid gap-3 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2'}`}>
-                  {[
-                    { id: 'none', label: 'Clean' },
-                    { id: 'lens-flare', label: 'Lens Flare' },
-                    { id: 'trippy', label: 'Psychedelic' },
-                    { id: 'subtle-blur', label: 'Soft Focus' },
-                    { id: 'high-contrast', label: 'Noir' },
-                    { id: 'dreamy', label: 'Dreamy' }
-                  ].map((filter) => (
+                  {BACKGROUND_FILTERS.map((filter) => (
                     <button
                       key={filter.id}
-                      onClick={() => setVisualBackgroundFilter(filter.id as any)}
+                      onClick={() => setVisualBackgroundFilter(filter.id)}
                       className={`py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border ${
                         visualBackgroundFilter === filter.id 
                           ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg' 

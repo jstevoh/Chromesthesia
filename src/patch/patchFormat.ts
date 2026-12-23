@@ -1,4 +1,5 @@
 import { CEILING_RANGE, type LfoTarget } from '../audio/headroom';
+import { BACKGROUND_FILTERS } from '../lib/backgroundFilters';
 import { SCALES, type ColourMode, type PitchMode } from '../lib/perceptual';
 import { CHARACTER_EFFECTS, DIFFUSION_EFFECTS, MOVEMENT_EFFECTS, TEXTURE_EFFECTS, WAVE_TABLES, type EffectParams, type ImageTrait, type SoundParam, type WaveOption } from '../lib/choices';
 
@@ -103,7 +104,7 @@ export const PATCH = {
   masterReverbSend: unit, masterCompression: unit, masterSaturation: unit, masterFilterCutoff: unit,
   // Look
   visualColorMode: oneOf<'preset' | 'auto'>(['preset', 'auto']), visualPalette: list(colour, 1, 8), visualPaletteName: text(80),
-  visualBackgroundFilter: text(40), isVisualsEvolving: flag, visualsEvolutionAmount: unit, isEvolutionLinked: flag,
+  visualBackgroundFilter: oneOf(BACKGROUND_FILTERS.map(f => f.id)), isVisualsEvolving: flag, visualsEvolutionAmount: unit, isEvolutionLinked: flag,
   // What the menus show as chosen
   scanPreset: name, patchName: name, dronePatch: name, dronePreset: name, sequencerPreset: name,
 };

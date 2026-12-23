@@ -1,0 +1,34 @@
+name: Checks
+# Typecheck, build and every check:* script in package.json, on each pull request.
+# A new check needs only its check:* line there; see scripts/check-all.mjs.
+on: pull_request
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      # The version the cloud sessions have, so a check measures the same browser in both.
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save playwright@1.63.0
+          npx playwright install --with-deps --only-shell chromium
+      # The checks load the real app hundreds of times; keep them out of its visitor numbers.
+      - name: Block analytics
+        run: |
+          for h in www.googletagmanager.com www.google-analytics.com region1.google-analytics.com firebase.googleapis.com firebaseinstallations.googleapis.com; do
+            echo "127.0.0.1 $h" | sudo tee -a /etc/hosts
+          done
+      - run: npm run check
