@@ -165,7 +165,7 @@ await Promise.all([
     await box.fill(GOOD); await pg.waitForTimeout(900);
     const r = { before: await count() };
     if (text === null) {
-      // The scanner's first three reads of a new picture throw. It is read while playing (1.63);
+      // The scanner's first three reads of a new picture throw. It is read while playing (1.64);
       // a build that stops for a new picture reads it at Play.
       await pg.evaluate(() => { window.__scan.failNext = 3; });
       await pg.setInputFiles('#image-input-settings', { name: 'card2.png', mimeType: 'image/png', buffer: await picture(60) });

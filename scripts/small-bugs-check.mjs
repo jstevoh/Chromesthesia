@@ -1,4 +1,4 @@
-// In-app check for roadmap 1.56 to 1.60 and 1.63, small bugs the other checks came across. Serves a
+// In-app check for roadmap 1.56 to 1.60 and 1.64, small bugs the other checks came across. Serves a
 // built dist/ to headless Chromium, on a 1440 px desktop and by touch on a 390 px phone:
 //   reset    - after a drone patch with an effect on it, Reset brings back the plain drone (its
 //              four sines and nothing else), and leaves the scanner's sliders where the panel's
@@ -14,6 +14,7 @@
 //   node scripts/small-bugs-check.mjs [distDir] [--only part] [--shots dir]
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
+import { switchDrone } from './drone-switch.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -135,7 +136,7 @@ const parts = {
     await panel('Optical Settings');
     await press(title('Reset Optical Synth')); await pg.waitForTimeout(500);
 
-    await press(title('Toggle Drone')); await pg.waitForTimeout(3500);
+    await switchDrone(pg, screens[name].hasTouch); await pg.waitForTimeout(3500);
     const tone = await pg.evaluate(() => {
       const n = window.__heard, x = new Float32Array(n.frequencyBinCount); n.getFloatFrequencyData(x);
       const hz = n.context.sampleRate / n.fftSize, near = [55, 110, 165, 220].map((f) => [f / 1.03 - 4, f * 1.03 + 4]);
@@ -147,7 +148,7 @@ const parts = {
     ok(db(all) > -70, `reset ${name}: the drone is silent (the check is broken)`);
     ok(db(tone.rest / all) < -30, `reset ${name}: the drone after Reset is not four sines, ${db(tone.rest / all).toFixed(1)} dB of something else`);
     ok(db(even) < 3, `reset ${name}: the drone's four sines are ${db(even).toFixed(1)} dB apart after Reset`);
-    await press(title('Toggle Drone')); await pg.waitForTimeout(300);
+    await switchDrone(pg, screens[name].hasTouch); await pg.waitForTimeout(300);
     if (plain) {
       await panel('Drone Settings'); await rackButton('Bell');
       const now = await dials();

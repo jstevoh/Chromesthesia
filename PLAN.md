@@ -63,7 +63,8 @@ The numbers stay as they are.
 | 1.60 | The background holds still behind a picture, and for anyone who asks their system for less motion (shipped 2026-12-22) | 23, 29 (found), 31 |
 | 1.61 | Drive, Fuzz and Crush no longer hollow out notes with Mix under 100% (shipped 2026-12-22; called 1.54 until then) | 1.49 (found), 31 |
 | 1.62 | An iPhone in silent mode plays the app, and a "No sound?" card says why it is silent (shipped 2026-12-23) | 8, 33 |
-| 1.63 | A picture uploaded while playing is heard at once, and the Scanning Presets menu says when a patch has a path of its own (shipped 2026-12-23) | 24 (found), 31 |
+| 1.63 | A phone's own layout: menus as tabs under the thumb, one slim top bar, round points, trails that fade (shipped 2026-12-23) | 23 |
+| 1.64 | A picture uploaded while playing is heard at once, and the Scanning Presets menu says when a patch has a path of its own (shipped 2026-12-23) | 24 (found), 31 |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
 native core needs one audio boundary to stand behind, and it cannot run `new Function`.
@@ -112,8 +113,8 @@ check in CI and green, `check:ui` clean at 390, 768 and 1440 px, and a first-tim
 visitor hears sound after one tap.
 
 **Where the exit bar stands (tested 2026-12-23): not met.** On a real iPhone the live app made
-no sound and its menus could not be used, while every check was green. Both have a fix now (1.62
-and section 23), and neither fix has been confirmed on that phone yet. All the checks run in
+no sound and its menus could not be used, while every check was green. Both have a fix now (1.62,
+and 1.63 with section 23), and neither fix has been confirmed on that phone yet. All the checks run in
 headless Chromium on Linux, and "phone" in them is Chromium in a 390 px window with touch
 turned on. That is not Safari and not a phone.
 
@@ -131,12 +132,9 @@ files (30, 34); the camera, uploaded videos and their first frame (10, 31); MIDI
 content security policy (11); speed and frame rate (13); the crash screen (26); the preset
 browser (32). No screen reader has been tried (29).
 
-*Found while testing, still open:* the points' light trails never fade. The canvas is drawn onto
-itself without being cleared, so the picture goes under a pale haze: at 390 px 57 % of it is
-covered after 77 frames and all of it after about 300, some 5 s at 60 frames a second. That canvas
-is always 640 by 360, so on an upright phone the round points are drawn as tall ovals. On a phone on
-its side the header takes half the height and a panel gets about 170 px. A video's loop range
-sits across the middle of the picture. These are with the iPhone layout work.
+*Found while testing, since fixed (1.63, section 23), to confirm on the phone:* the light trails never
+faded and covered the whole picture in about 300 frames, the points were tall ovals, a phone on its
+side had room for almost no menu, and a video's loop range sat across the middle of the picture.
 
 ### Phase 2: the apps
 
@@ -1860,7 +1858,33 @@ iPhone. `check:menus`' iPad and iPhone now do, and it counts panels off the scre
 | Text cut off | 29 | 0 |
 | Controls too small to hit | 128 | 0 |
 
-The phone's layout itself (header height, tabs, stretched points) is the next PR.
+**A phone's own layout (2026-12-23, roadmap 1.63).** `src/phone.css`, for a screen under 640 px and for
+a phone on its side (under 1024 by 500 px). One slim top bar with the transport; the six menus as
+tabs along the bottom (on its side, in the top bar); the footer's buttons float on the picture. A menu
+opens between the bars, so Stop and the tabs stay in reach, and under 1024 px opening one closes the
+others, which used to pile up in the same place. A tab shows a dot while its part is on; the switch
+is in its menu. Dynamic screen height and the notch's safe areas are respected.
+
+The scan's canvas takes the shape it is shown at (it was 640x360 stretched over the screen, so
+every point on a phone was an oval), and its trails are replaced by a fainter copy of
+themselves, by the clock (they were drawn over themselves, which only ever added up). The video loop
+bar sits at the foot of the picture, with the cards above it.
+
+`npm run check:phone` (about 45 s) works the built app as an iPhone, with real taps and drags, at
+393x660, 320x568 and 844x390: every menu opened by its tab, alone and whole, one control
+tapped, scrolled, closed. Before is the app of 2026-12-22:
+
+| | before | after |
+|---|---:|---:|
+| Menus that pass, of 21 | 0 | 21 |
+| Screen under the bars, upright / small / sideways | 39 / 46 / 67 % | 18 / 21 / 15 % |
+| A point's height over its width, upright / small | 2.99 / 3.16 | 1 / 1 |
+| Picture under the trails after 6 s | 18 % | 5 to 7 % |
+| Loop bar above the footer, upright | 174 px | 12 px |
+
+Pictures: https://claude.ai/artifact/MTGbe5gAy7PGhVTJQHYceU
+
+*Not covered:* a real iPhone. The check runs in Chromium that says it is Safari.
 
 ## 24. The first visit: one tap to sound (shipped 2026-12-22)
 
@@ -1903,7 +1927,7 @@ times the first sound). Desktop 1440 px and phone 390 px:
 of another shape the points are drawn away from the colours they play, worst on a phone
 (54% of a square picture is off the screen). The demo avoids it by its shape. Fixed below.
 Uploading from the Optical panel stopped the player, so the new picture was silent until
-Play (fixed with 1.63, section 31).
+Play (fixed with 1.64, section 31).
 
 **Demo pictures and videos, shipped 2026-12-22 (roadmap 1.41).** The app's own art was already
 drawn by its code (the first visit's lake, the art behind I'm Feeling Lucky), so there was
@@ -1945,7 +1969,7 @@ demo picked in the built app at 1440 px and on a 390 px phone.
 | Loudness of each, 30 s through Export WAV, upright and wide (presets aim at -22 LUFS) | | -26.0 to -19.2 LUFS, peak 0.48 |
 
 *Found:* on a phone the points' light trails cover much of a bright picture within a few
-seconds. Seen on a real iPhone since; they never fade ("Where the exit bar stands", above).
+seconds. Seen on a real iPhone since; they never faded (fixed with 1.63, section 23).
 
 **The colour under each point, shipped 2026-12-22 (roadmap 1.50).** The scan reads only the
 part of the picture that `object-cover` leaves on the screen (`src/lib/shownPart.ts`), for
@@ -2330,7 +2354,7 @@ Check: `npm run check:small-bugs` (built app, 1440 px and by touch at 390 px, ab
 
 Pictures: https://claude.ai/artifact/SR28jjt83nPuTq7rPomRgw
 
-**From testing phase 1 as a whole, shipped 2026-12-23 (roadmap 1.63).**
+**From testing phase 1 as a whole, shipped 2026-12-23 (roadmap 1.64).**
 
 - *A picture uploaded while playing* from the Optical panel stopped the player. It is played at
   once now, as a demo is. Uploaded while stopped it waits, and a video still waits for Play (1.58).
