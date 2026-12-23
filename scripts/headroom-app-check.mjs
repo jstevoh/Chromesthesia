@@ -6,7 +6,10 @@
 // K-weighted loudness, the peak and the samples over full scale. The same script runs on
 // a build of main for the "before" numbers. It also checks the Loudness & Headroom panel
 // fits a 390 px phone and a 1440 px desktop.
-//   node scripts/headroom-app-check.mjs [distDir] [--json out.json] [--quick] [--shots dir]
+//   node scripts/headroom-app-check.mjs [distDir] [--part name] [--json out.json] [--quick] [--shots dir]
+// It takes over 6 minutes, so CI runs its three parts as three checks: `scanner` (each patch
+// at its own settings, and the panel's layout), `max` (each patch at the maxima) and `drone`.
+// Without --part it runs all three.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 import http from 'node:http';
@@ -16,7 +19,10 @@ import path from 'node:path';
 const args = process.argv.slice(2);
 const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
 const jsonOut = opt('--json'), shots = opt('--shots'), quick = args.includes('--quick');
-const dir = path.resolve(args.find((a, i) => !a.startsWith('--') && !['--json', '--shots'].includes(args[i - 1])) || 'dist');
+const PARTS = ['scanner', 'max', 'drone'], only = opt('--part');
+if (args.includes('--part') && !PARTS.includes(only)) { console.error(`--part is one of ${PARTS.join(', ')}`); process.exit(1); }
+const part = n => !only || only === n;
+const dir = path.resolve(args.find((a, i) => !a.startsWith('--') && !['--json', '--shots', '--part'].includes(args[i - 1])) || 'dist');
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
 const srv = http.createServer((q, s) => {
   let p = path.join(dir, decodeURIComponent(q.url.split('?')[0]));
@@ -117,7 +123,7 @@ const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-requ
 const out = { scanner: {}, scannerMax: {}, droneSeqMax: {}, layout: {} };
 
 // Layout: the panel on a phone and on a desktop (only where it exists).
-for (const [name, o] of [['desktop', { viewport: { width: 1440, height: 900 } }], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]]) {
+if (part('scanner')) for (const [name, o] of [['desktop', { viewport: { width: 1440, height: 900 } }], ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]]) {
   const ctx = await b.newContext({ ...o, deviceScaleFactor: shots ? 2 : 1 });
   const pg = await ctx.newPage();
   await pg.goto(url, { waitUntil: 'networkidle' }); await pg.waitForTimeout(1000);
@@ -150,7 +156,7 @@ await pg.waitForTimeout(800);
 let patches = (await page.names(pg, 'patches'));
 if (quick) patches = patches.filter(n => /Colour Wheel|Deep to Bright|Highlights|Plasma|Moonlit/.test(n));
 const HOLD = 2500;
-for (const n of patches) {
+if (part('scanner')) for (const n of patches) {
   await page.select(pg, n); await pg.waitForTimeout(700);
   out.scanner[n] = await measure(pg, HOLD);
 }
@@ -158,10 +164,11 @@ for (const n of patches) {
 await page.tab(pg, 'Mixer'); await pg.waitForTimeout(600);
 out.set = { master: await page.range(pg, 'Master Volume', 'max'), optical: await page.range(pg, 'Optical Gain', 'max') };
 await page.tab(pg, 'Mixer'); await pg.waitForTimeout(400);
-for (const n of patches) {
+// The drones play over the last patch at its maximum, so their part sets that one too.
+if (only !== 'scanner') for (const n of only === 'drone' ? patches.slice(-1) : patches) {
   await page.select(pg, n); await pg.waitForTimeout(500);
   out.set.ampMod = await page.range(pg, 'Amp Mod', 'max'); await pg.waitForTimeout(300);
-  out.scannerMax[n] = await measure(pg, HOLD);
+  if (part('max')) out.scannerMax[n] = await measure(pg, HOLD);
 }
 
 // Drone presets with sequencer presets, every slider of theirs at its maximum. A preset
@@ -169,7 +176,7 @@ for (const n of patches) {
 const DRONE = ['Deep Space', 'Industrial Hum', 'Angelic Choir', 'Vortex', 'Subterranean', 'Crystal Caves', 'Dark Matter', 'Solar Wind', 'Tibetan Bowl', 'Machine Room', 'Northern Lights', 'Tectonic Plates', 'Tremolo Choir'];
 const SEQ = ['Minimal Pulse', 'Dreamy Arp', 'Glitch Hop', 'Solar Winds', 'Acid Rain', 'Cyber Jazz', 'Ambient Drift', 'Techno Pulse', 'Gentle Cascade', 'Crystalline Arp', 'Twilight Waltz', 'Peaceful Meadow', 'Music Box', 'Starlight Drift'];
 const droneList = quick ? DRONE.filter(n => /Tremolo|Deep Space/.test(n)) : DRONE;
-for (let k = 0; k < droneList.length; k++) {
+if (part('drone')) for (let k = 0; k < droneList.length; k++) {
   await page.tab(pg, 'Drone'); await pg.waitForTimeout(500);
   if (!(await page.button(pg, droneList[k]))) { await page.tab(pg, 'Drone'); continue; }
   await pg.waitForTimeout(300);
@@ -208,7 +215,9 @@ for (const [n, l] of Object.entries(out.layout)) {
   if (l.pageWiderThanScreen) fails.push(`${n}: page scrolls sideways`);
   if (n === 'phone' && l.under40) fails.push(`phone: ${l.under40} panel buttons under 40 px`);
 }
+const ran = { scanner: part('scanner'), scannerMax: part('max'), droneSeqMax: part('drone') };
 for (const [k, s] of Object.entries(out.summary)) {
+  if (!ran[k]) continue;
   if (!s) { fails.push(`${k}: nothing ran`); continue; }
   if (s.overs) fails.push(`${k}: ${s.withOvers} of ${s.runs} runs went over full scale (${s.overs} samples, peak ${s.maxPeak.toFixed(3)})`);
 }
