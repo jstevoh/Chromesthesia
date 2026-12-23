@@ -32,9 +32,9 @@ const bundle = esbuild.buildSync({
 }).outputFiles[0].text;
 
 const app = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
-const pStart = app.indexOf('const SEQUENCER_PRESETS = [');
+const pStart = app.search(/^const SEQUENCER_PRESETS\b/m);
 const pEnd = app.indexOf('\n];', pStart);
-const presetSrc = app.slice(pStart + 'const SEQUENCER_PRESETS = '.length, pEnd + 2);
+const presetSrc = app.slice(app.indexOf('= [', pStart) + 2, pEnd + 2);
 
 const b = await chromium.launch();
 const pg = await b.newPage();
