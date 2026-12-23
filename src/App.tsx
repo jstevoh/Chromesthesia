@@ -32,8 +32,9 @@ import { CHANGE_RANGE, ChangeGate } from './voices/onChange';
 import { buildDroneOutput, DRONE_DRIVE, type DroneOutput } from './audio/droneSaturation';
 import { DRONE_DEFAULTS, defaultDroneVoices } from './audio/droneDefaults';
 import { DroneEnvelope, buildDroneReverb, type DroneReverb } from './audio/droneEnvelope';
+import { buildMasterBus, type MasterBus } from './audio/masterBus';
 import { generateReverbIR } from './audio/reverbIR';
-import { buildOutputStage, loudnessWeight, voiceCountGain, lfoDepth, tremolo, LFO_RANGES, BUS_BUDGET, CEILING_DB_DEFAULT, LOUDNESS_CONTOUR_DEFAULT, type OutputStage, type LfoTarget } from './audio/headroom';
+import { loudnessWeight, voiceCountGain, lfoDepth, tremolo, LFO_RANGES, BUS_BUDGET, CEILING_DB_DEFAULT, LOUDNESS_CONTOUR_DEFAULT, type LfoTarget } from './audio/headroom';
 import { SCALES, quantizeFrequency, rgbToHsl, readColour, voiceFrequency, voiceSpacingSemis, unisonCents, evolveBaseFreq, evolveFreqRange, type PitchMode, type ColourMode } from './lib/perceptual';
 import {
   CHARACTER_EFFECTS, MOVEMENT_EFFECTS, DIFFUSION_EFFECTS, TEXTURE_EFFECTS, WAVE_TABLES,
@@ -724,8 +725,7 @@ export default function App() {
 
   // Refs
   const audioContextRef = useRef<AudioContext | null>(null);
-  const masterGainRef = useRef<GainNode | null>(null);
-  const analyserRef = useRef<AnalyserNode | null>(null);
+  const masterBusRef = useRef<MasterBus | null>(null);
   const oscillatorsRef = useRef<{ osc: OscillatorNode; gain: GainNode; envelope: GateEnvelope; filter: BiquadFilterNode; panner: StereoPannerNode; heard: boolean }[]>([]);
   const noiseBufferRef = useRef<AudioBuffer | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -745,20 +745,11 @@ export default function App() {
   const startingCaptureRef = useRef(false);
   const audioStreamDestRef = useRef<MediaStreamAudioDestinationNode | null>(null);
   const recordingStartTimeRef = useRef<number>(0);
-  const masterBusReverbRef = useRef<ConvolverNode | null>(null);
-  const masterBusReverbWetRef = useRef<GainNode | null>(null);
-  const masterBusReverbDryRef = useRef<GainNode | null>(null);
-  const masterBusCompRef = useRef<DynamicsCompressorNode | null>(null);
-  const masterBusSatRef = useRef<WaveShaperNode | null>(null);
-  const masterBusSatGainRef = useRef<GainNode | null>(null);
-  const masterBusFilterRef = useRef<BiquadFilterNode | null>(null);
   const recordingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const appContainerRef = useRef<HTMLDivElement | null>(null);
   const fullCaptureCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const finalGainRef = useRef<GainNode | null>(null);
   const synthMatrixGainRef = useRef<GainNode | null>(null);
   // Headroom and loudness (PLAN 6, research S4)
-  const outputStageRef = useRef<OutputStage | null>(null);
   const scannerLevelGainRef = useRef<GainNode | null>(null);
   const scannerLevelRef = useRef(0);
   const [loudnessContour, setLoudnessContour] = useState(LOUDNESS_CONTOUR_DEFAULT);
@@ -781,7 +772,7 @@ export default function App() {
   const limiterCeilingRef = useRef(limiterCeiling);
   useEffect(() => {
     limiterCeilingRef.current = limiterCeiling;
-    outputStageRef.current?.setCeiling(limiterCeiling);
+    masterBusRef.current?.setCeiling(limiterCeiling);
   }, [limiterCeiling]);
   const periodicWavesRef = useRef<Record<string, PeriodicWave>>({});
   const webcamVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -1003,10 +994,14 @@ export default function App() {
   buildAudioGraphRef.current = (ctx: AudioContext) => {
     if (!isBouncing()) trackSessionConfig(isPerformanceMode, SAMPLE_POINTS);
 
-    const masterGain = ctx.createGain();
+    // An export can't move the reverb's send, so it goes without the reverb when that is off.
+    const masterBus = buildMasterBus(ctx, {
+      volume: volumeRef.current, playing: isPlaying, ceilingDb: limiterCeilingRef.current,
+      reverb: !isBouncing() || masterReverbSend > 0,
+    });
+    masterBus.output.connect(ctx.destination);
+    masterBusRef.current = masterBus;
     const synthMatrixGain = ctx.createGain();
-    const finalGain = ctx.createGain();
-    const analyser = ctx.createAnalyser();
     
     // Chroma Console Chain
     const charIn = ctx.createGain();
@@ -1027,71 +1022,7 @@ export default function App() {
     diffOut.connect(textIn);
     textIn.connect(textOut);
     textOut.gain.value = patchTrim;
-    textOut.connect(masterGain);
-    // Output stage (PLAN 6): a real limiter, then a soft clip that never passes the ceiling.
-    const outputStage = buildOutputStage(ctx, limiterCeilingRef.current);
-    outputStageRef.current = outputStage;
-
-    // === Master Bus Effects Chain ===
-    // masterGain → busFilter → busSat → busComp → [reverbSend+dry] → finalGain
-
-    // Master bus filter (lowpass, fully open by default)
-    const busFilter = ctx.createBiquadFilter();
-    busFilter.type = 'lowpass';
-    busFilter.frequency.value = 20000; // fully open
-    busFilter.Q.value = 0.7; // gentle slope
-    masterBusFilterRef.current = busFilter;
-
-    // Master bus saturation (bypass by default — tanh(1) = identity)
-    const busSat = ctx.createWaveShaper();
-    busSat.curve = makeDistortionCurve(1);
-    busSat.oversample = '4x';
-    const busSatPostGain = ctx.createGain();
-    busSatPostGain.gain.value = 1;
-    masterBusSatRef.current = busSat;
-    masterBusSatGainRef.current = busSatPostGain;
-
-    // Master bus glue compression (transparent by default)
-    const busComp = ctx.createDynamicsCompressor();
-    busComp.threshold.value = 0; // no compression by default
-    busComp.knee.value = 30;
-    busComp.ratio.value = 1; // 1:1 = no compression
-    busComp.attack.value = 0.003;
-    busComp.release.value = 0.25;
-    masterBusCompRef.current = busComp;
-
-    // Master bus reverb (convolution, silent by default)
-    const busReverb = ctx.createConvolver();
-    busReverb.buffer = generateReverbIR(ctx, 4, 1.2, 0.4); // 4s spacey reverb
-    const busReverbWet = ctx.createGain();
-    busReverbWet.gain.value = 0; // off by default
-    const busReverbDry = ctx.createGain();
-    busReverbDry.gain.value = 1;
-    masterBusReverbRef.current = busReverb;
-    masterBusReverbWetRef.current = busReverbWet;
-    masterBusReverbDryRef.current = busReverbDry;
-
-    // Wire: masterGain → busFilter → busSat → busSatPostGain → busComp → [reverb wet + dry] → finalGain
-    masterGain.connect(busFilter);
-    busFilter.connect(busSat);
-    busSat.connect(busSatPostGain);
-    busSatPostGain.connect(busComp);
-    // Dry path
-    busComp.connect(busReverbDry);
-    busReverbDry.connect(finalGain);
-    // Reverb send (parallel)
-    // It is most of a bounce's work, and its send can't move during one: left out when off.
-    if (!isBouncing() || masterReverbSend > 0) busComp.connect(busReverb);
-    busReverb.connect(busReverbWet);
-    busReverbWet.connect(finalGain);
-
-    finalGain.connect(analyser);
-    analyser.connect(outputStage.input);
-    outputStage.output.connect(ctx.destination);
-
-    analyser.fftSize = 256;
-    masterGain.gain.value = volumeRef.current;
-    finalGain.gain.value = isPlaying ? 1 : 0;
+    textOut.connect(masterBus.input);
 
     // Drone Effects Chain
     const dCharIn = ctx.createGain();
@@ -1140,14 +1071,11 @@ export default function App() {
     // An offline context has none, and nobody to record it (src/bounce).
     if (!isBouncing()) {
       const dest = ctx.createMediaStreamDestination();
-      outputStage.output.connect(dest);
+      masterBus.output.connect(dest);
       audioStreamDestRef.current = dest;
     }
 
-    masterGainRef.current = masterGain;
     synthMatrixGainRef.current = synthMatrixGain;
-    finalGainRef.current = finalGain;
-    analyserRef.current = analyser;
 
     // Create noise buffer
     const bufferSize = ctx.sampleRate * 2;
@@ -1216,10 +1144,10 @@ export default function App() {
     dTextIn.connect(dTextOut);
     dTextOut.connect(droneOutput.input);
     const droneRackSection = new RackSection(ctx);
-    droneRackSection.output(droneOutput.output, masterGain);
+    droneRackSection.output(droneOutput.output, masterBus.input);
     // Drone Reverb: a send after the drone's volume, so the tail follows it (PLAN 10).
     const droneReverb = buildDroneReverb(ctx, droneOutput.output, () => generateReverbIR(ctx, 4, 1.2, 0.4));
-    droneReverb.output.connect(masterGain);
+    droneReverb.output.connect(masterBus.input);
     droneReverb.setSend(droneReverbSend, ctx.currentTime);
 
     // Sequencer Chain Connections
@@ -1233,7 +1161,7 @@ export default function App() {
     sDiffOut.connect(sTextIn);
     sTextIn.connect(sTextOut);
     const seqRackSection = new RackSection(ctx);
-    seqRackSection.output(sTextOut, masterGain);
+    seqRackSection.output(sTextOut, masterBus.input);
 
     droneUnitGainRef.current = droneUnitGain;
     droneSeqGainRef.current = droneSeqGain;
@@ -2243,7 +2171,7 @@ export default function App() {
     startingCaptureRef.current = true;
     try {
       captureRef.current = recordingFormat.mimeType === null
-        ? await startWavCapture(audioContextRef.current!, outputStageRef.current!.output, finish)
+        ? await startWavCapture(audioContextRef.current!, masterBusRef.current!.output, finish)
         : startMediaCapture(stream, {
             mimeType: recordingFormat.mimeType,
             audioBitsPerSecond: audioBitrate,
@@ -2276,9 +2204,7 @@ export default function App() {
   // the live app is left holding a finished render's node; check:bounce compares the two.
   const bounce = useBounce({
     graphRefs: [
-      audioContextRef, outputStageRef, masterGainRef, synthMatrixGainRef, finalGainRef, analyserRef,
-      masterBusFilterRef, masterBusSatRef, masterBusSatGainRef, masterBusCompRef, masterBusReverbRef,
-      masterBusReverbWetRef, masterBusReverbDryRef, characterNodesRef, movementNodesRef, diffusionNodesRef,
+      audioContextRef, masterBusRef, synthMatrixGainRef, characterNodesRef, movementNodesRef, diffusionNodesRef,
       textureNodesRef, droneCharacterNodesRef, droneMovementNodesRef, droneDiffusionNodesRef,
       droneTextureNodesRef, seqCharacterNodesRef, seqMovementNodesRef, seqDiffusionNodesRef,
       seqTextureNodesRef, audioStreamDestRef, noiseBufferRef, scannerLevelGainRef, rackRef, oscillatorsRef,
@@ -3421,14 +3347,11 @@ export default function App() {
 
   // Handle Master Volume
   useEffect(() => {
-    if (masterGainRef.current && finalGainRef.current && synthMatrixGainRef.current && audioContextRef.current) {
-      const targetVolume = (!isPlaying || isMuted) ? 0 : volume;
-      const synthVolume = (!isPlaying || isMuted) ? 0 : synthMatrixVolume;
-      const finalTarget = (!isPlaying || isMuted) ? 0 : 1;
-      
-      masterGainRef.current.gain.setTargetAtTime(targetVolume, audioContextRef.current.currentTime, 0.05);
-      synthMatrixGainRef.current.gain.setTargetAtTime(synthVolume, audioContextRef.current.currentTime, 0.05);
-      finalGainRef.current.gain.setTargetAtTime(finalTarget, audioContextRef.current.currentTime, 0.05);
+    if (masterBusRef.current && synthMatrixGainRef.current && audioContextRef.current) {
+      const audible = isPlaying && !isMuted;
+      const now = audioContextRef.current.currentTime;
+      masterBusRef.current.setLevel(volume, audible, now);
+      synthMatrixGainRef.current.gain.setTargetAtTime(audible ? synthMatrixVolume : 0, now, 0.05);
     }
   }, [volume, synthMatrixVolume, isMuted, isPlaying]);
 
@@ -3441,34 +3364,9 @@ export default function App() {
   // Update Master Bus Effects
   useEffect(() => {
     if (!audioContextRef.current) return;
-    const now = audioContextRef.current.currentTime;
-
-    // Master Reverb — wet/dry crossfade
-    if (masterBusReverbWetRef.current && masterBusReverbDryRef.current) {
-      masterBusReverbWetRef.current.gain.setTargetAtTime(masterReverbSend * 0.7, now, 0.05);
-      masterBusReverbDryRef.current.gain.setTargetAtTime(1 - masterReverbSend * 0.3, now, 0.05);
-    }
-
-    // Master Compression — from transparent (0) to heavy glue (1)
-    if (masterBusCompRef.current) {
-      masterBusCompRef.current.threshold.value = masterCompression > 0 ? -6 - masterCompression * 24 : 0; // -6 to -30
-      masterBusCompRef.current.ratio.value = 1 + masterCompression * 5; // 1:1 to 6:1
-      masterBusCompRef.current.knee.value = 30 - masterCompression * 20; // soft to hard
-    }
-
-    // Master Saturation — from clean (0) to warm tape (1)
-    if (masterBusSatRef.current && masterBusSatGainRef.current) {
-      masterBusSatRef.current.curve = makeDistortionCurve(1 + masterSaturation * 6); // tanh(1-7)
-      // Compensate for volume boost from saturation
-      masterBusSatGainRef.current.gain.setTargetAtTime(1 / (1 + masterSaturation * 0.5), now, 0.05);
-    }
-
-    // Master Filter — LP sweep from 200Hz to 20kHz
-    if (masterBusFilterRef.current) {
-      // Exponential mapping: 0 = 200Hz, 1 = 20000Hz
-      const freq = 200 * Math.pow(100, masterFilterCutoff);
-      masterBusFilterRef.current.frequency.setTargetAtTime(Math.min(freq, 20000), now, 0.05);
-    }
+    masterBusRef.current?.setEffects({
+      reverbSend: masterReverbSend, compression: masterCompression, saturation: masterSaturation, filterCutoff: masterFilterCutoff,
+    }, audioContextRef.current.currentTime);
   }, [masterReverbSend, masterCompression, masterSaturation, masterFilterCutoff, isPlaying]); // isPlaying: a new graph starts without them
 
   // Update Drone Module Parameters
@@ -3792,7 +3690,7 @@ export default function App() {
   // Every video plays through the master bus; the toggle puts the scanner's effects first (PLAN 10)
   useEffect(() => {
     const ctx = audioContextRef.current, video = videoRef.current;
-    const target = isVideoAudioRouted ? characterNodesRef.current?.input : masterGainRef.current;
+    const target = isVideoAudioRouted ? characterNodesRef.current?.input : masterBusRef.current?.input;
     if (!ctx || !video || !target) return;
     return routeVideoSound(ctx, video, target, isVideoAudioRouted ? 1 / patchTrim : 1);
   }, [isVideoAudioRouted, patchTrim, videoUrl, mediaType, isWebcamActive, isLoaded]);
@@ -3800,12 +3698,12 @@ export default function App() {
   // Draw Visualizer
   useEffect(() => {
     const visualizerCanvas = visualizerCanvasRef.current;
-    if (!visualizerCanvas || !analyserRef.current) return;
+    if (!visualizerCanvas || !masterBusRef.current) return;
 
     const ctx = visualizerCanvas.getContext('2d');
     if (!ctx) return;
 
-    const bufferLength = analyserRef.current.frequencyBinCount;
+    const bufferLength = masterBusRef.current.analyser.frequencyBinCount;
     const dataArray = new Uint8Array(bufferLength);
 
     let animationFrameId: number;
@@ -3815,7 +3713,7 @@ export default function App() {
         ctx.clearRect(0, 0, visualizerCanvas.width, visualizerCanvas.height);
         return;
       }
-      analyserRef.current!.getByteFrequencyData(dataArray);
+      masterBusRef.current!.analyser.getByteFrequencyData(dataArray);
 
       ctx.clearRect(0, 0, visualizerCanvas.width, visualizerCanvas.height);
       const barWidth = (visualizerCanvas.width / bufferLength) * 2.5;
@@ -4647,7 +4545,7 @@ export default function App() {
                   loudnessContour={loudnessContour} setLoudnessContour={setLoudnessContour}
                   autoLevel={autoLevel} setAutoLevel={setAutoLevel}
                   ceiling={limiterCeiling} setCeiling={setLimiterCeiling}
-                  readReduction={() => outputStageRef.current && audioContextRef.current?.state === 'running' ? outputStageRef.current.reduction() : null}
+                  readReduction={() => masterBusRef.current && audioContextRef.current?.state === 'running' ? masterBusRef.current.reduction() : null}
                   readSounding={() => voiceStatesRef.current.filter(Boolean).length}
                   compact={isPerformanceMode}
                 />

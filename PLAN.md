@@ -74,7 +74,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.15 | Delete `server.ts` and its packages; `dev` is plain `vite`; tidy dependencies and the React chunk; keep `console.error` in production (shipped 2026-12-22) | 11, 13 |
 | 1.16 | Install the React type packages and fix what they find (shipped 2026-12-22) | 13 |
 | 1.17 | Preset data out of `App.tsx` into `src/presets/`, in a chunk of its own (shipped 2026-12-22) | 13 |
-| 1.18 to 1.22 | The audio graph into `src/audio/`, one module a PR: master bus, effects, drone, sequencer, scanner, each with an offline check | 13 |
+| 1.18 to 1.22 | The audio graph into `src/audio/`, one module a PR: master bus (1.18, shipped 2026-12-22), effects, drone, sequencer, scanner, each with an offline check | 13 |
 | 1.23 | A safe expression parser for the formulas, replacing `new Function`, with a grammar written down so the native core can implement the same one (shipped 2026-12-22: `docs/formula-grammar.md`) | 2, 14a |
 | 1.24 | An error boundary and a small crash log, so a render error shows a message instead of a blank page (shipped 2026-12-22) | 26 |
 | 1.25 | `strict`, for the whole app at once (shipped 2026-12-22) | 13 |
@@ -1161,6 +1161,25 @@ exists, a value that may be missing, and a parameter with no type.
 - *Left:* `any` written by hand still hides mistakes, mostly the effects' node lists in
   `App.tsx` and `effectSettings.ts`; 1.18 to 1.22 can type those as they move.
   `noUncheckedIndexedAccess`, which is not part of `strict`, gives 491 errors.
+
+**The master bus in a module of its own, shipped 2026-12-22 (roadmap 1.18).** The volume,
+filter, saturation, glue compressor, reverb, analyser and limiter that everything goes through
+are built by `buildMasterBus` in `src/audio/masterBus.ts`, for the live app and for Export WAV.
+`App.tsx` holds one ref to it instead of eleven to its nodes, and calls `setLevel`, `setEffects`
+and `setCeiling`. The sound is the same:
+
+- `check:master-bus` (8 s) plays one buffer through the bus and through a copy of the one that
+  was in `App.tsx`, at 17 settings, some moved while it sounds: the largest difference between
+  any two samples is 0. A volume 0.1 dB out differs by 0.005, so the comparison would see it. It
+  also measures what each setting does, so two silent buses can't pass.
+- Ten-second exports from the whole app before and after: Ladder Steps is the same to the last
+  bit; Midnight Synthwave with the master reverb, saturation and filter at 60 % differs by at
+  most -87 dB, where two exports from the same build differ by -89 dB.
+- `check:bounce` now knows it read the whole builder by the first and last ref in it, not by
+  finding more than 30: each module that leaves takes refs along.
+- *Pattern for 1.19 to 1.22:* one `build…(ctx, start)` that takes any `BaseAudioContext` and
+  returns an object of verbs, one ref to that in `App.tsx` and in `useBounce`'s `graphRefs`,
+  a `disconnect()` for a cancelled export, and a check that nulls it against the old code.
 
 **The presets in files of their own, shipped 2026-12-22 (roadmap 1.17).** The scan patterns,
 scanner patches, drone scenes, drone presets and sequencer presets are in `src/presets/`, one
