@@ -16,7 +16,7 @@ export function ConsentCard() {
     >
       <p className="flex-1 px-1 text-sm leading-snug text-white">
         May we count your visit, using Google Analytics? Your pictures and sound never leave this device.{' '}
-        <a href="/privacy.html" target="_blank" rel="noopener" className="underline underline-offset-2">Privacy</a>
+        <a href="/privacy.html" target="_blank" rel="noopener" className="relative underline underline-offset-2 after:absolute after:-inset-3">Privacy</a>
       </p>
       <div className="flex gap-2">
         <button type="button" onClick={() => giveAnswer('no')} className={BUTTON}>No</button>

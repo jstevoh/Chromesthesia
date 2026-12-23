@@ -91,6 +91,8 @@ const jobs = Object.entries(screens).map(([name, o]) => async () => { // ask, no
   }
   const link = await pg.evaluate(() => { const e = document.querySelector('footer a[href="/privacy.html"]'), r = e?.getBoundingClientRect(); return r ? { w: r.width, h: r.height, on: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight + 3, wide: document.documentElement.scrollWidth > innerWidth } : null; });
   f(link?.on && link.w > 0 && link.h >= 43.9 && !link.wide, `the privacy link in the footer: ${JSON.stringify(link)}`);
+  const crowded = await pg.evaluate(() => { const at = [...document.querySelectorAll('footer > div:first-child > button > span, footer > div:first-child > div > button, footer a')].map(e => { const g = document.createRange(); g.selectNodeContents(e); const b = (e.matches('span') ? g : e).getBoundingClientRect(); return [b.left, b.right]; }); return at.slice(1).some((b, i) => b[0] < at[i][1] + 4); });
+  f(!crowded, 'the footer has no room for the privacy link');
   await press(pg, 'No'); await pg.waitForTimeout(500);
   f(!await card(pg), 'the question stays after No');
   await pg.reload(); await pg.waitForTimeout(1500);

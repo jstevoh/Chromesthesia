@@ -83,7 +83,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.32 | Fewer, clearer voices: 4, 8 or 16 (S10) | 14m |
 | 1.33 | Share a patch by link (after 1.23) | 14a |
 | 1.34 | Installable and offline (PWA, the build precached, the fonts shipped with it (28)); also the bundle the apps will wrap | 14h |
-| 1.35 | Phone pass: zoom allowed, 44 px targets everywhere, iPad width (768 px) added to `check:ui`. *Menus part shipped 2026-12-06 (section 23): every panel at 768 px and 390 px in `check:menus`, 40 px targets under a finger. Left: zoom, 44 px in the panels, the header's animation frames, the footer.* | 11, 15, 23 |
+| 1.35 | Phone pass: zoom allowed, 44 px targets everywhere, iPad width (768 px) added to `check:ui`. *Menus part shipped 2026-12-06 (section 23): every panel at 768 px and 390 px in `check:menus`, 40 px targets under a finger. The rest shipped 2026-12-22 (section 23, "The rest of the phone pass").* | 11, 15, 23 |
 | 1.36 | Accessibility pass: labels (2 of 83 buttons have one today), keyboard focus, contrast. *Panel text contrast and the 10 px floor shipped with section 23.* | new, 23 |
 | 1.37 | Speed: no whole-tree re-render on every sequencer step or palette frame | 13 |
 | 1.38 | Page metadata: title, description (still says "AI-powered"), a share image, so links look right (shipped 2026-12-22) | 11 |
@@ -859,8 +859,8 @@ those needs firebase 13, a breaking release: see *Found* in 13.
 - `src/lib/firebase.ts` holds the Firebase web config. That is public by design; restrict
   the key by HTTP referrer and API in Google Cloud.
 - GA4 started with no consent prompt until 1.39 (28); there is no CSP (and `new Function`
-  would need `'unsafe-eval'` under one); `index.html` sets `user-scalable=no,
-  maximum-scale=1.0`, which stops zoom. The page's description said "AI-powered" until
+  would need `'unsafe-eval'` under one); `index.html` stopped zoom until
+  1.35 (section 23). The page's description said "AI-powered" until
   1.38, below.
 - `npm audit` reports 14 issues (2 critical, 6 high), mostly through firebase and the
   build tools; the direct one is vite 6.4.1's dev-server file read, and the dev server
@@ -1319,10 +1319,42 @@ fields under 24 px (mouse) or 40 px (finger; a range counts its height); sliders
   descriptions are no longer clamped to one line; the drone oscillators' ADSR is two to a
   row with full names; panel headers wrap their title and keep their buttons inside.
 
-*Found:* the footer's "I'm Feeling Lucky" wraps to three lines at 768 px (part of 1.35).
-Sequencer step buttons can't reach 44 px in 8 columns on a 390 px phone (40 px with 4 px
-gaps); 44 px would need 4 columns. The check runs on every pull request since 1.13.
+*Found:* the footer's "I'm Feeling Lucky" wraps to three lines at 768 px (fixed below).
+The check runs on every pull request since 1.13.
 
+**The rest of the phone pass (roadmap 1.35, shipped 2026-12-22).** `check:ui` now also
+measures a 768x1024 iPad, a real two-finger pinch, every control outside the panels on
+both touch screens, the footer's lines and overlaps (also at 1024 and 1280 px), and
+whether the header and footer keep moving. `check:menus` asks for 44 px instead of 40 on
+touch, sliders included (they were let off at 32), and for fields of 16 px.
+
+| | main | this |
+|---|---:|---:|
+| A pinch that spreads the fingers three times as wide | page stays at 1x | zooms (to the browser's 5x limit) |
+| Panel controls under 44 px, iPad and phone | 686 | 0 |
+| Fields an iPhone would zoom in on (under 16 px) | 54 | 0 |
+| Controls outside the panels under 44 px, iPad / phone | 2 / 1 | 0 / 0 |
+| Lines in the longest footer label at 768 px | 3 | 1 |
+| Header and footer style writes in 2 s, nobody touching (desktop / iPad / phone) | 18 / 32 / 74 | 0 / 0 / 0 |
+
+- Zoom: `index.html` no longer forbids it. Two quick taps on a button stay two taps
+  (`touch-action: manipulation`). Fields are 16 px on touch, because an iPhone zooms in on
+  a smaller one and stays there.
+- Sequencer steps are drawn 40 px on a phone, eight to a row as before, and each also takes
+  the taps in the gap around it, so a finger has 44 px and no dead space. The check
+  measures that by asking the page what is under each point. On a tablet the track's name
+  sits above its steps, as on a phone.
+- The header and footer drifted by a pixel or two for ever, which redrew their blur on
+  every frame. They stay still now.
+- The footer's credits give way under 1280 px, so its two buttons fit on one row.
+
+Pictures: https://claude.ai/artifact/6gLJrF6kWh6uS1SF59T1j3
+
+Not covered: a real iPhone or iPad. *Found, not fixed here:* `<main>` breathes by half a
+percent and three blurred background layers turn behind the picture, for ever, even when a
+picture hides them; stopping them would save a phone's battery. In a video's loop range the
+end slider lies over the start one, so the start can't be dragged. Optical's Voice Activity
+bars can be tapped but are 12 px tall; Voice Selection below them does the same at 44 px.
 ## 24. The first visit: one tap to sound (shipped 2026-12-22)
 
 A newcomer used to land on random art with a random patch, silent, and the only way to
