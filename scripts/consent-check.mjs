@@ -9,7 +9,8 @@
 //          and the next visit asks Google for nothing; "Allow counting" starts it again
 //   gpc  - a browser that sends Global Privacy Control is not asked
 //   blocked - with storage refused, no question and no counting
-//   page - the privacy page is linked from the app, fits, and names nobody
+//   page - the privacy page is linked from the app, fits, says who makes the app and
+//          how to reach them, and holds no other address
 // The same script runs on a build of main for the "before" numbers.
 //   node scripts/consent-check.mjs [distDir] [--shots dir]        (about 30 s)
 import { createRequire } from 'node:module';
@@ -157,7 +158,8 @@ jobs.push(async () => { // The privacy page itself, on a phone and a desktop.
     const m = await pg.evaluate(() => ({ h1: document.querySelector('h1')?.textContent, words: document.body.innerText.split(/\s+/).length, text: document.documentElement.innerHTML, wide: document.documentElement.scrollWidth > innerWidth, button: document.getElementById('change')?.getBoundingClientRect().height ?? 0 }));
     ok(m.h1 === 'Privacy' && !m.wide && m.button >= 44 && !errs.length, `privacy page, ${name}: heading ${m.h1}, sideways ${m.wide}, button ${m.button} px, ${errs}`);
     ok(m.words < 500, `privacy page is ${m.words} words, not short`);
-    ok(!/[\w.]+@[\w-]+\.\w/.test(m.text), 'privacy page has an email address in it');
+    const addresses = new Set(m.text.match(/[\w.+-]+@[\w-]+(\.\w+)+/g));
+    ok([...addresses].join() === 'support@chromaglass.art' && /href="mailto:support@chromaglass\.art"/.test(m.text) && m.text.includes('Plum Tree Art LLC'), `privacy page: maker or contact missing, or another address: ${[...addresses].join() || 'none'}`);
     if (name === 'phone') console.log(`page     ${m.h1 === 'Privacy' ? `${m.words} words` : 'none'}`);
     await ctx.close();
   }
