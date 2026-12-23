@@ -41,7 +41,7 @@ async function pictures() {
   await pg.screenshot({ path: path.join(icons, 'icon-1024.png') });
   // The Mac draws an icon as it is given, so its corners and margin are part of the picture.
   const face = `data:image/png;base64,${fs.readFileSync(path.join(icons, 'icon-1024.png')).toString('base64')}`;
-  for (const px of [16, 32, 64, 256, 512, 1024]) {
+  for (const px of [16, 32, 64, 128, 256, 512, 1024]) {
     await pg.setViewportSize({ width: px, height: px });
     await pg.setContent(`<!doctype html><body style="margin:0"><img src="${face}" style="position:absolute;left:9.8vw;top:9.8vw;width:80.4vw;border-radius:18vw">`);
     await pg.waitForFunction(() => document.images[0].complete);

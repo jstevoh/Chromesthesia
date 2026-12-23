@@ -24,8 +24,8 @@ further down keep the findings, fixes and measurements; a roadmap line names the
 section it comes from, and its PR marks the line shipped here and in that section.
 
 **What runs now.** The owner decides when each phase starts. Every line of phase 1 has shipped
-(2026-12-23); what is left is the owner trying it on a real phone (the exit bar, below). Nothing in phase 2 starts before phase 1's exit bar is met, unless
-the owner says so.
+(2026-12-23); what is left is the owner trying it on a real phone (the exit bar, below).
+The owner started phase 2 the same day, with the native Apple app.
 
 **Pace and order, 2026-12-22.** The owner started all of phase 1, one PR at a time at
 about one a day. The order changes: after the 1A sound bugs comes 1.26 (first run), then
@@ -140,26 +140,40 @@ side had room for almost no menu, and a video's loop range sat across the middle
 
 ### Phase 2: the apps
 
-The owner chose on 2026-11-29 to sell native apps: a shared C++ or Rust audio core,
-AUv3 on Mac and iPad, the web UI kept (section 21). Pricing ideas: iOS $9.99, Mac with
-the AU $29 to $49, Android $4.99 to $6.99. The paid parts live in a private repository;
-the web version stays free.
+The owner chose on 2026-11-29 to sell native apps, and on 2026-12-23 started phase 2 with a
+full native rebuild on Apple first: **no web view**, SwiftUI over a C++ engine (section 35).
+That replaces the plan of the time, wrapped web apps first (the old 2A) and the web UI kept
+inside each app. "Apple" is read as iPhone, iPad and Mac from one project, iPhone first, then
+the AUv3 plug-in. Android follows on the same engine. Pricing ideas: iOS $9.99, Mac with the
+AU $29 to $49, Android $4.99 to $6.99. The app's code lives in this repository while it is
+public (the owner's choice, 2026-12-23); the paid packs do not. The web version stays free.
 
-**2A. The apps on today's engine.** Each app wraps the phase 1 bundle (1.34) in a web
-view and plays through Web Audio, so there is something to sell before the native
-core is done.
+**2A. The Apple app.** Parts with nothing unshipped under "Needs" can be built side by side.
 
-| | PR | |
-|---|---|---|
-| 2.01 | Private apps repository: the shell, the web bundle copied in at build time, a version number | |
-| 2.02 | iOS and iPadOS app: audio session (plays with the silent switch on, recovers from calls and locks), photo and camera access, safe areas | |
-| 2.03 | Android app: the same, with the back button and permissions | |
-| 2.04 | Mac app: a window, a menu, open a file, drag and drop | |
-| 2.05 | In-app purchases on the device only (StoreKit 2, Play Billing), no server: the pack list, restore, and the UI that shows a locked pack | |
-| 2.06 | Store listings: names, descriptions, keywords, screenshots and preview video from the bounce (1.42), privacy labels, age rating | |
-| 2.07 | TestFlight and Play internal testing builds | |
+| | PR | Needs | |
+|---|---|---|---|
+| 2.40 | Choose the core's language. C++20: Xcode builds it with nothing added, an AUv3 and Android take it as it is | | shipped, section 35 |
+| 2.41 | The native sound measured against the web's (`check:native-sound`, `check:native-patches`) | | shipped, section 35 |
+| 2.42 | The formula parser in the core (`check:native-formula`) | | shipped, section 35 |
+| 2.43 | The scanner's sixteen voices, the picture and its clock, the limiter | | shipped, section 35 |
+| 2.49 | The app for iPhone, iPad and Mac: picture, points and notes, patches, controls, sound in the background and with the silent switch on | | shipped, section 35 |
+| 2.44 | The Rack in the core: its voices, cables, bed, strum and space; its eleven patches appear in the app | | |
+| 2.45 | The twenty-four effects in the core, and each patch's trim (`levels.ts`), which was measured through them | | |
+| 2.46 | The drone in the core, its presets and its screen | 2.45 for its effects | |
+| 2.47 | The drone sequencer in the core, its presets and its screen | 2.46 | |
+| 2.48 | The master bus in the core: filter, saturation, glue, reverb | 2.45 for the reverb | |
+| 2.52 | Camera and video as the picture, live | | |
+| 2.53 | The patch browser as on the web, patches saved by name, opened from and shared as files and links, iCloud | | |
+| 2.54 | Record and export: audio, and video of the picture with the points | 2.45 | |
+| 2.55 | MIDI in and out, Ableton Link, tempo from a clock | | |
+| 2.56 | The rest of the look: palettes, background filters, visuals, generated art, first visit, the legend, an About screen with `native/THIRD-PARTY.md` | | |
+| 2.50 | AUv3 on Mac and iPad: parameter tree, saved state, MIDI in, host tempo; `auval` passes; tried in GarageBand and Logic | 2.44 to 2.48 | |
+| 2.05 | In-app purchases on the device only (StoreKit 2): the pack list, restore, a locked pack | | |
+| 2.06 | Store listing: name, words, pictures, a preview video, privacy label, age rating | 2.44 to 2.48 | |
+| 2.07 | TestFlight | the owner's sign-in | |
+| 2.51 | Android on the core (Oboe), with a native screen of its own | 2.44 to 2.48 | |
 
-**2B. The packs** (the in-app purchases). Built in the web code, unlocked only in the
+**2B. The packs** (the in-app purchases). Built in the native engine, sold only in the
 apps; the free web version shows a short preview of each (the owner's decision, 2026-11-29).
 
 | | PR | From |
@@ -171,19 +185,6 @@ apps; the free web version shows a short preview of each (the owner's decision, 
 | 2.12 onward | **Illusions pack:** S18 first, then the order in section 19, one illusion a PR, each with its paired picture as its showcase preset | 19 |
 | | **Preset and scan-art packs:** patches with pictures drawn for them | new |
 | | **Pro I/O:** MIDI out to a DAW (1.43), a mixer with stems (14g), tempo and MIDI clock (14f) | 14b, 14f, 14g |
-
-**2C. The native core and AUv3** (section 21), one PR each.
-
-| | PR | |
-|---|---|---|
-| 2.40 | Choose C++ or Rust with a spike: one scanner voice rendered in the core matches the Web Audio render | |
-| 2.41 | Golden renders: today's offline checks write reference audio, and the core must match it | |
-| 2.42 | The formula parser in the core, to 1.23's grammar (`docs/formula-grammar.md`; it must pass `scripts/fixtures/formula-cases.json`) | |
-| 2.43 to 2.47 | Scanner, drone, sequencer, effects, master bus in the core | |
-| 2.48 | The bridge: the web UI drives the core through one message protocol with fixed parameter ids | |
-| 2.49 | iOS and Mac apps on the core, with background audio | |
-| 2.50 | AUv3 on Mac and iPad: parameter tree, saved state, MIDI in, host tempo; `auval` passes; tried in GarageBand and Logic | |
-| 2.51 | Android on the core (Oboe) | |
 
 ### Phase 3: marketing and sharing
 
@@ -1777,21 +1778,17 @@ says so. Everything here keeps the app static and free.
 - **A dataset, later.** Once the illusion pairs (S25 to S30) ship, publish their clips
   and presets as a small Hugging Face dataset.
 
-## 21. Native apps (on hold)
+## 21. Native apps (started 2026-12-23)
 
-Proposed by the owner on 2026-11-29 and on hold: write nothing for it until the owner
-says so. The owner plans to sell these as paid apps.
+Proposed by the owner on 2026-11-29, to be sold as paid apps, and started on 2026-12-23 as a
+full native rebuild on Apple. The order is the roadmap's 2A; what is built is in section 35.
 
-- **One native audio core** in C++ or Rust, shared by the Mac, iOS and Android apps:
-  the scanner's sixteen voices, the drone, the sequencer, the effects and the master
-  bus, with the same behaviour the Web Audio checks measure today.
+- **One native audio core** in C++, shared by the iPhone, iPad and Mac apps, the AUv3 plug-in
+  and later Android, with the same behaviour the Web Audio checks measure today.
 - **AUv3 on Mac and iPad**, so it plays inside a DAW or GarageBand as an instrument.
-- **The web UI is kept**, inside each app's web view, driving the native core in place
-  of Web Audio. The browser version keeps running on Web Audio.
+- **Native screens**, SwiftUI on Apple. The web UI is no longer kept inside the apps; the
+  browser version goes on as it is, on Web Audio.
 - **Size:** roughly 15 to 25 PRs.
-- **Before it can start:** the audio bugs fixed (items 1 to 13 that touch sound), and
-  `App.tsx` split into modules (item 13), so the audio engine has one boundary the
-  native core can stand behind.
 - **Licence:** decided 2026-11-29: the whole repository is BSL 1.1 (item 22), which
   reserves selling it as a product to the owner. Code up to `412902d` stays MIT for
   anyone who already has it.
@@ -2290,7 +2287,7 @@ panels in `check:rack-app` and `check:rack-sections-app`.
 *Overlaps:* 1.29 (the preset browser) should group patches by Rack instrument; the menu has
 the two groups Rack and Classic until then. 1.32 (fewer, clearer voices): the Rack patches
 already use 2 to 7 of the 16 points, so that line is mostly about the Classic patches; the
-control works on both. 2C's native core has the Rack's DSP free of Web Audio to start from.
+control works on both. 2.44 has the Rack's DSP free of Web Audio to start from.
 
 ## 28. Nothing is counted without a yes, and a privacy page (shipped 2026-12-22)
 
@@ -2521,6 +2518,38 @@ silent mode, so the check plays WebKit's rule: sound is heard only in a `'playba
 | Camera refused under `'playback'` | not applicable | opens on the second ask, session back to `'playback'` |
 
 Not covered: a real iPhone, and Safari before 16.4, which silent mode still mutes.
+
+## 35. The Apple app: a native engine and native screens (started 2026-12-23)
+
+Roadmap 2.40 to 2.43, 2.49. Nothing of the web app runs in it: `native/README.md` has the map.
+
+- **`native/core`, C++20 behind a C interface** (`chroma_core.h`). C++ and not Rust: Xcode,
+  the AUv3 and Android's tools all build it with nothing to install. It scans on the audio
+  thread by counting samples, so the timing is exact whatever the screen does, and the same
+  settings always make the same samples. The audio thread takes no lock and no memory.
+- **`native/apple`**: ChromaKit (the engine in Swift, patches, reading a picture; the plug-in
+  will share it) and the app (SwiftUI). A patch is the web's saved format, field for field, so
+  a patch file made on the web will open in the app.
+- **`chroma_params.h` lists every number once**, with an id that never changes, because a host
+  saves the ids with a song. `check:native-patches` holds the ids, ranges and names.
+- **It sounds the same.** `check:native-sound` plays all fifty patches and twenty settings
+  through the web's own modules in Chromium and through the core, and compares their spectra
+  every 21 ms: all are 38 dB or more under the sound, most 50 to 60. A level 0.5 dB out shows as -25 dB, 2 cents as -8 dB. The formula check compares
+  141 shipped formulas at 38,916 places (0 differ) and 151 refusals, word for word.
+- **It takes about 5 %** of one core of the check's machine at sixteen voices.
+
+What the web does and the core doesn't, on purpose: a browser rounds a gliding pitch to a
+float, so its waves drift from the true ones by a hundredth of a turn in 3 s; and it can swap a
+voice's wave only between blocks, up to 2.7 ms late on a step.
+
+Found on the way: a float is not enough for the engine's settings. With `scanScale` 0.8 as a
+float, points that fall on a pixel's very edge read its neighbour, and six patches played other
+notes (Neon Pulse was -6 dB from the web). The interface takes doubles.
+
+Not there yet, and said so in the roadmap: effects, drone, sequencer, Rack, master bus sliders,
+camera, video, saving, recording. The Rack's eleven patches are hidden until 2.44, and the
+patches are at their untrimmed levels until 2.45. Evolution moves the points but doesn't yet
+drift the base pitch and range.
 
 ## Beside ChromaGlass
 
