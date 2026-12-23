@@ -1,10 +1,11 @@
 // "Your patches" in the Optical panel (PLAN 30, roadmap 1.28): keep the whole sound by name
-// on this device, or as a file to back up or send.
-import { useState, type ChangeEvent } from 'react';
-import { Download, FolderOpen, Trash2 } from 'lucide-react';
+// on this device, as a file to back up or send, or as a link (1.33).
+import { useEffect, useState, type ChangeEvent } from 'react';
+import { Download, FolderOpen, Link, Trash2 } from 'lucide-react';
 import { downloadFile } from '../audio/recordingFormats';
 import { useLibrary } from './library';
 import { MAX_FILE_BYTES, MAX_NAME, cleanName, patchFileName, readPatch, writePatch, type Opened, type OpenedPatch } from './patchFile';
+import { linkCode } from './useLinkedPatch';
 import type { Patch } from './patchFormat';
 
 type Props = {
@@ -27,6 +28,11 @@ export default function YourPatches({ patchNow, picture, hasPicture, onOpen, com
   const [withPicture, setWithPicture] = useState(false);
   const [said, setSaid] = useState<{ text: string; bad?: boolean; undo?: () => void } | null>(null);
 
+  const [link, setLink] = useState<string | null>(null); // shown only when it couldn't be copied
+
+  // Ready before the tap: a browser only copies or shares soon after one.
+  useEffect(() => { linkCode().catch(() => { /* the tap tries again */ }); }, []);
+
   const nextName = () => {
     for (let n = 1; ; n++) if (!library.names.includes(`My patch ${n}`)) return `My patch ${n}`;
   };
@@ -47,6 +53,20 @@ export default function YourPatches({ patchNow, picture, hasPicture, onOpen, com
   const remove = (n: string) => {
     const putBack = library.remove(n);
     setSaid({ text: `Deleted “${n}”.`, undo: () => { putBack(); setSaid({ text: `“${n}” is back.` }); } });
+  };
+  const toLink = async () => {
+    const as = typed || nextName();
+    setLink(null);
+    if (typeof CompressionStream !== 'function') return setSaid({ text: 'This browser is too old to make a link. Save it to a file instead.', bad: true });
+    const url = await linkCode().then(m => m.patchLink(as, patchNow, location.origin + location.pathname)).catch(() => null);
+    if (!url) return setSaid({ text: "The link couldn't be made: part of the app didn't load. Try again, or save it to a file.", bad: true });
+    // A phone's own share sheet, or the clipboard.
+    if (matchMedia('(pointer: coarse)').matches && navigator.share) {
+      try { await navigator.share({ title: `${as} · Chromesthesia`, url }); return setSaid({ text: `Shared a link to “${as}”.` }); }
+      catch (e) { if (e instanceof DOMException && e.name === 'AbortError') return setSaid(null); }
+    }
+    try { await navigator.clipboard.writeText(url); setSaid({ text: `Copied a link to “${as}”. It carries the sound and the look, not your picture.` }); }
+    catch { setLink(url); setSaid({ text: `Here is the link to “${as}”. The browser wouldn't copy it, so copy it from the box.` }); }
   };
   const toFile = () => {
     const as = typed || nextName(), sent = withPicture && hasPicture ? picture() : null;
@@ -92,6 +112,9 @@ export default function YourPatches({ patchNow, picture, hasPicture, onOpen, com
         </ul>
       )}
 
+      {link && <input type="text" readOnly value={link} aria-label="Link to this patch" onFocus={e => e.target.select()} className="w-full py-3 bg-white/5 border border-white/10 rounded-xl px-4 text-[12px] font-mono text-white outline-none focus:border-emerald-500" />}
+
+      <button type="button" onClick={() => void toLink()} className={`${plain} w-full`}><Link className="w-4 h-4 shrink-0" aria-hidden="true" />Share a link</button>
       <div className={`grid gap-2 ${compact ? 'grid-cols-1' : 'grid-cols-2'}`}>
         <button type="button" onClick={toFile} className={plain}><Download className="w-4 h-4 shrink-0" aria-hidden="true" />Save to a file</button>
         <label className={`${plain} cursor-pointer focus-within:ring-2 focus-within:ring-inset focus-within:ring-white`}>

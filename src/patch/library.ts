@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { readStored } from './deviceStore';
-import { readPatch, writePatch, type Opened } from './patchFile';
+import { cleanName, readPatchObject, writePatch, type Opened } from './patchFile';
 import type { Patch } from './patchFormat';
 
 // The patches saved by name on this device (roadmap 1.28): a list of patch files, newest
@@ -9,7 +9,7 @@ import type { Patch } from './patchFormat';
 export const LIBRARY_KEY = 'chromesthesia.patches';
 const MOST = 200;
 
-type Entry = { name: string };
+type Entry = { name: string; data?: unknown };
 const read = (): Entry[] => {
   try {
     const all: unknown = JSON.parse(readStored(LIBRARY_KEY) ?? '[]');
@@ -20,6 +20,27 @@ const write = (all: Entry[]): boolean => {
   try { localStorage.setItem(LIBRARY_KEY, JSON.stringify(all)); return true; } catch { return false; }
 };
 
+const changed = new EventTarget();
+
+/** Saves over a patch of the same name. Returns what went wrong, or null. */
+function savePatch(name: string, patch: Patch): string | null {
+  const others = read().filter(e => e.name !== name);
+  if (others.length >= MOST) return `There is room for ${MOST} patches. Delete one first.`;
+  const ok = write([JSON.parse(writePatch(name, patch)), ...others]);
+  changed.dispatchEvent(new Event('change'));
+  return ok ? null : "This browser won't keep it: its storage is full or switched off. Save it to a file instead.";
+}
+
+/** Keeps a patch under a name nothing has yet, unless it is in the list already. Returns the
+ *  name it is under, or null if it couldn't be kept. */
+export function keepPatch(name: string, patch: Patch): string | null {
+  const all = read(), data = JSON.stringify(patch), same = all.find(e => JSON.stringify(e.data) === data);
+  if (same) return same.name;
+  let as = cleanName(name);
+  for (let n = 2; all.some(e => e.name === as); n++) as = `${cleanName(name)} ${n}`;
+  return savePatch(as, patch) === null ? as : null;
+}
+
 export function useLibrary() {
   const [names, setNames] = useState<string[]>(() => read().map(e => e.name));
   const refresh = useCallback(() => setNames(read().map(e => e.name)), []);
@@ -27,18 +48,11 @@ export function useLibrary() {
   useEffect(() => {
     const onStorage = (e: StorageEvent) => { if (e.key === LIBRARY_KEY || e.key === null) refresh(); };
     window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
+    changed.addEventListener('change', refresh);
+    return () => { window.removeEventListener('storage', onStorage); changed.removeEventListener('change', refresh); };
   }, [refresh]);
 
-  /** Saves over a patch of the same name. Returns what went wrong, or null. */
-  const save = (name: string, patch: Patch): string | null => {
-    const others = read().filter(e => e.name !== name);
-    if (others.length >= MOST) return `There is room for ${MOST} patches. Delete one first.`;
-    const ok = write([JSON.parse(writePatch(name, patch)), ...others]);
-    refresh();
-    return ok ? null : "This browser won't keep it: its storage is full or switched off. Save it to a file instead.";
-  };
-  const open = (name: string): Opened => readPatch(JSON.stringify(read().find(e => e.name === name) ?? null));
+  const open = (name: string): Opened => readPatchObject(read().find(e => e.name === name));
   /** Returns a way to put it back. */
   const remove = (name: string): (() => void) => {
     const all = read(), at = all.findIndex(e => e.name === name);
@@ -52,5 +66,5 @@ export function useLibrary() {
       refresh();
     };
   };
-  return { names, save, open, remove };
+  return { names, save: savePatch, open, remove };
 }

@@ -85,8 +85,8 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.30 | Mapping presets with their sources named, and better defaults (S3) (shipped 2026-12-22) | 14d |
 | 1.31 | A legend on the canvas and each point's note name, so the sound reads (S11) (shipped 2026-12-22) | 14n |
 | 1.32 | Fewer, clearer voices: 4, 8 or 16 (S10) (shipped 2026-12-22) | 14m |
-| 1.33 | Share a patch by link (after 1.23) | 14a |
-| 1.34 | Installable and offline (PWA, the build precached, the fonts shipped with it (28)); also the bundle the apps will wrap | 14h |
+| 1.33 | Share a patch by link (shipped 2026-12-22) | 14a, 31 |
+| 1.34 | Installable and offline (PWA, the build precached, the fonts shipped with it (28)); also the bundle the apps will wrap (shipped 2026-12-22) | 14h |
 | 1.35 | Phone pass: zoom allowed, 44 px targets everywhere, iPad width (768 px) added to `check:ui`. *Menus part shipped 2026-12-06 (section 23): every panel at 768 px and 390 px in `check:menus`, 40 px targets under a finger. The rest shipped 2026-12-22 (section 23, "The rest of the phone pass").* | 11, 15, 23 |
 | 1.36 | Accessibility pass: labels, keyboard focus, contrast (shipped 2026-12-22). *Panel text contrast and the 10 px floor shipped with section 23.* | 29, 23 |
 | 1.37 | Speed: no whole-tree re-render on every sequencer step or palette frame (shipped 2026-12-22) | 13 |
@@ -1035,7 +1035,7 @@ does): problems 15 to 0; share tags 0 to 11; title 13 to 40 characters; descript
 152, no "AI"; picture none to 1200 x 630, 84 KB (some apps drop one over 300 KB).
 
 *For later:* crawlers keep a picture by its address, so a redrawn one needs a new name
-(`share-2.jpg`). Patch links (1.33) should carry the patch after a `#`: `og:url` is the bare
+(`share-2.jpg`). Patch links (1.33) carry the patch after a `#`: `og:url` is the bare
 address, so a patch in a `?query` could be dropped when the link is shared. All links show
 the same picture, as hosting is static.
 
@@ -1254,7 +1254,7 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
 - **14a. Save and share a patch.** JSON import and export, `localStorage`, and a link
   that carries the patch, with the formulas run through a safe expression parser rather
   than `new Function` (item 2). `localStorage` shipped as 1.27 (item 25) and files as 1.28
-  (item 30); links (1.33) reuse the format.
+  (item 30), and links as 1.33 (item 31).
 - **14b. Web MIDI.** CCs to the scan's speed, centre and scale and to the effects; a
   keyboard that sets the root and the scale; and the sixteen scan voices sent out as MIDI
   notes to a DAW, which makes the image a MIDI sequencer.
@@ -1914,6 +1914,39 @@ moved, saved, moved again, then opened. Main could do none of this, so there is 
 
 All 154 shipped formulas open. Nine damaged, oversized, other-version or hostile files are
 refused or lose only the bad parts, and call nothing outside. Not tried on a real phone.
+
+## 31. A patch in a link (shipped 2026-12-22)
+
+Roadmap 1.33. "Share a link" in Your patches opens a phone's share sheet, or copies the link;
+where the browser allows neither it shows the link to copy. Whoever opens it gets the sound
+and the look on the demo picture, behind one "Tap to play".
+
+- `src/patch/patchLink.ts`: `#patch=1.<letters>z`, the values of item 25's format in a fixed
+  order without their names, deflated. It is all after the `#`, which a browser does not send
+  to the server. **Links live for years: `ORDER` and `NESTED` only grow at their ends.** A
+  setting added to `PATCH` and not to `ORDER` fails the typecheck, and
+  `scripts/fixtures/patch-link-1.json` is a link from the first day that must open the same.
+- A link may come from anyone, so it goes through item 30's readers, with 16,000 letters in
+  and 64 KB out at most. The final `z` shows that it arrived whole.
+- `src/patch/useLinkedPatch.ts`: the address keeps the patch until the sound is being
+  remembered, then turns plain, so a reload opens what the player left. The sound a returning
+  player had goes to Your patches as "Before ..." first.
+- The picture doesn't travel; a file (item 30) can carry one.
+- Safari before 16.4 can neither make nor open a link, and says so.
+
+Check: `npm run check:patch-link` (built app, about 45 s). Main has no links, so there is no
+"before", but for the letters, which a link of the plain format would need:
+
+| | desktop 1440 px | phone 390 px, a Rack patch |
+|---|---|---|
+| Letters in the link, every slider moved (plain format, deflated: about 2,200; a chat message holds 2,000) | 1,276 | 1,108 |
+| Controls that read as they were sent, in a browser that never saw the app | 413 of 413 | 411 of 411 |
+| Taps to sound | 1 | 1 |
+| Requests that carried any of the patch | 0 | 0 |
+
+Nine cut, damaged, oversized or other-version links are refused with a reason, one of them
+unfolding into 50 MB; a hostile one keeps only the values that make sense. Not tried on a real
+phone or through a real chat app.
 
 ## 26. A crash leaves a message, not a blank page with the sound on (shipped 2026-12-22)
 
