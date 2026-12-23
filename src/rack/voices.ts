@@ -62,6 +62,10 @@ export class RackVoice {
   hz = 220; level = 0; bright = 0.5; pan = 0; open = false;
   /** Rough output level, for skipping silent voices. */
   energy = 0;
+  /** Cents added to the pitch from outside: the drone's LFO. */
+  bend = 0;
+  /** Bells follow a moving pitch as they ring, not only when struck. */
+  follow = false;
   private freq = 220;
   private noise: Noise;
   private wanderPitch: Wander; private wanderTone: Wander; private wanderPhase: Wander;
@@ -82,7 +86,7 @@ export class RackVoice {
   private re = new Float64Array(MODES); private im = new Float64Array(MODES);
   private cr = new Float64Array(MODES); private ci = new Float64Array(MODES);
   private kick = new Float64Array(MODES); private kickLeft = 0; private kickLen = 1;
-  private count = 0;
+  private count = 0; private tuned = 220;
 
   constructor(private sr: number, index: number) {
     this.noise = new Noise(index + 11);
@@ -111,7 +115,7 @@ export class RackVoice {
       this.burstLen = this.burst = Math.max(16, Math.round(this.sr / Math.max(60, this.hz)));
     } else if (s.model === 'bell') {
       this.freq = this.hz;
-      this.tuneModes(s);
+      this.tuneModes(s, this.freq);
       // The mallet: a harder one touches for less time and wakes more of the high modes. It
       // never rests longer than half a cycle, or a high bell would be damped as it is hit.
       this.kickLen = this.kickLeft = Math.max(8, Math.round(this.sr * Math.min(0.5 / this.hz, 0.0035 - 0.003 * hard)));
@@ -128,7 +132,8 @@ export class RackVoice {
     }
   }
 
-  private tuneModes(s: RackSettings) {
+  private tuneModes(s: RackSettings, hz: number) {
+    this.tuned = hz;
     // 0: a string's whole-number partials. 1: a struck plate's, spread and off the harmonics.
     const skew = Math.max(0, s.timbre) ** 1.5;
     const t60 = 0.5 + 9 * s.decay * s.decay;
@@ -137,7 +142,7 @@ export class RackVoice {
       const plate = PLATE[k];
       const ratio = n * Math.sqrt(1 + 0.0006 * n * n) * (1 - skew) + plate * skew;
       const pair = 1 + (k & 1 ? 1 : -1) * 0.0008 * s.body;
-      const f = this.freq * ratio * pair;
+      const f = hz * ratio * pair;
       if (f > this.sr * 0.42) { this.cr[k] = this.ci[k] = 0; continue; }
       // High modes die first, faster on a dark setting.
       const t = t60 / (1 + (0.08 + 0.55 * (1 - s.tone)) * k * (0.4 + f / 4000));
@@ -149,13 +154,14 @@ export class RackVoice {
 
   private control(s: RackSettings) {
     const dt = CONTROL / this.sr;
-    const cents = this.wanderPitch.step(dt) * 10 * s.drift;
+    const cents = this.wanderPitch.step(dt) * 10 * s.drift + this.bend;
     this.driftTone = this.wanderTone.step(dt) * s.drift;
     this.driftFold = this.wanderPhase.step(dt) * s.drift;
     // Pitch slides over about 12 ms; strings and bells are retuned only when struck.
-    this.freq += (this.hz - this.freq) * (s.model === 'bell' ? 0 : 1 - Math.exp(-dt / 0.012));
+    this.freq += (this.hz - this.freq) * (s.model === 'bell' && !this.follow ? 0 : 1 - Math.exp(-dt / 0.012));
     const f = this.freq * Math.pow(2, cents / 1200);
     this.inc = f / this.sr;
+    if (s.model === 'bell' && this.follow && Math.abs(f / this.tuned - 1) > 0.0001) this.tuneModes(s, f);
     if (s.hold > 0 && this.open) this.vel += (this.level - this.vel) * 0.004;
     this.foldTo = 8 * s.timbre * (0.45 + 0.55 * this.bright);
     const lift = 0.35 + 0.65 * this.bright;
