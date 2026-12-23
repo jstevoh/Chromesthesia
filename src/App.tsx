@@ -9,6 +9,10 @@ import { motion, AnimatePresence } from 'motion/react';
 import ScanningVisuals from './components/ScanningVisuals';
 import { errorOnce } from './lib/errorOnce';
 import PitchColourPanel from './components/PitchColourPanel';
+import RackPanel from './components/RackPanel';
+import { Rack } from './rack/rack';
+import { RACK_PATCHES } from './rack/patches';
+import { RACK_VOICE_LEVEL, type RackSettings } from './rack/settings';
 import HeadroomPanel from './components/HeadroomPanel';
 import { buildDroneOutput, DRONE_DRIVE, type DroneOutput } from './audio/droneSaturation';
 import { DroneEnvelope, buildDroneReverb, type DroneReverb } from './audio/droneEnvelope';
@@ -1435,6 +1439,7 @@ const PATCHES = [
       adsr: { attack: 0.08, decay: 0.3, sustain: 0.7, release: 1.0 }
     }
   },
+  ...RACK_PATCHES,
   FIRST_LIGHT
 ];
 
@@ -2544,6 +2549,7 @@ export default function App() {
     setIsScaleLocked(false);
     setGlide(0.05);
     setPitchModSemis(12);
+    setRack(null);
     setAmpMod(1.0);
     setCutoffMod(4000);
     setQMod(15);
@@ -2638,6 +2644,17 @@ export default function App() {
   const scannerLevelRef = useRef(0);
   const [loudnessContour, setLoudnessContour] = useState(LOUDNESS_CONTOUR_DEFAULT);
   const [autoLevel, setAutoLevel] = useState(true);
+  // The Rack (PLAN 27): the scan points' second set of voices; null plays the oscillators.
+  const [rack, setRack] = useState<RackSettings | null>(null);
+  const rackRef = useRef<Rack | null>(null);
+  const rackSettingsRef = useRef(rack);
+  useEffect(() => {
+    rackSettingsRef.current = rack;
+    rackRef.current?.set(rack);
+  }, [rack]);
+  useEffect(() => {
+    if (!isPlaying || !isSynthMatrixEnabled) rackRef.current?.release();
+  }, [isPlaying, isSynthMatrixEnabled]);
   const [limiterCeiling, setLimiterCeiling] = useState(CEILING_DB_DEFAULT);
   const limiterCeilingRef = useRef(limiterCeiling);
   useEffect(() => {
@@ -2690,6 +2707,7 @@ export default function App() {
     setLoudnessContour(hs.loudnessContour ?? LOUDNESS_CONTOUR_DEFAULT);
     setAutoLevel(hs.autoLevel ?? true);
     setTriggerThreshold(hs.triggerThreshold ?? 0.1);
+    setRack((s as { rack?: RackSettings }).rack ?? null);
     hueStateRef.current.fill(null);
     pitchOffsetRef.current.fill(null);
     // Build the scanner's effects afresh. Two patches can share an effect type, and the
@@ -2987,7 +3005,10 @@ export default function App() {
     // The scanner's level (S4): SCANNER_LEVEL / sqrt(voices sounding), set by the scan loop.
     const scannerLevelGain = ctx.createGain();
     scannerLevelGain.gain.value = voiceCountGain(1, true);
-    scannerLevelGain.connect(synthMatrixGain);
+    const rack = new Rack(ctx, synthMatrixGain);
+    rack.set(rackSettingsRef.current);
+    rackRef.current = rack;
+    scannerLevelGain.connect(rack.oscillators);
     scannerLevelGainRef.current = scannerLevelGain;
 
     // Create a bank of oscillators
@@ -5032,7 +5053,8 @@ export default function App() {
     const audioNow = step ? envAt : clockNow;
     // Evolution drifts by the frame; a step makes up the 60ths of a second it covers.
     const evolveKeep = step ? Math.pow(0.95, step.seconds * 60) : 0.95;
-    const voiceStep = isPerformanceMode ? 2 : 1; // Skip alternate voices in perf mode
+    const rackVoices = rackRef.current?.playing ? rackRef.current : null;
+    const voiceStep = isPerformanceMode && !rackVoices ? 2 : 1; // Skip alternate voices in perf mode
     let weightSum = 0, weightCount = 0;
     const setLevels: ((norm: number) => void)[] = []; // once every voice's weight is known
     for (let i = 0; i < SAMPLE_POINTS; i += voiceStep) {
@@ -5073,6 +5095,7 @@ export default function App() {
 
         if (!enabledVoices[i]) {
           envelope.fade(envAt, 0.05);
+          rackVoices?.off(i, audioNow);
           voiceStatesRef.current[i] = false;
           continue;
         }
@@ -5176,6 +5199,10 @@ export default function App() {
             envelope.close(envAt, times.release);
           }
           voiceStatesRef.current[i] = isTriggered;
+          rackVoices?.voice(i, audioNow, {
+            hz: freq, level: Math.min(1, ampTrait * rawWeight * ampMod * RACK_VOICE_LEVEL) * (isMuted ? 0 : 1),
+            bright: traits[voiceMapping.cutoff], pan: traits[voiceMapping.pan] * 2 - 1, open: isTriggered,
+          });
           if (isTriggered) newPoints[newPoints.length - 1].freq = freq; // its name on the picture
 
           const cutoffTrait = traits[voiceMapping.cutoff];
@@ -5225,6 +5252,8 @@ export default function App() {
       }
     }
     whenHeard(() => { scanPointsRef.current = newPoints; });
+
+    rackVoices?.flush();
 
     if (weightCount) {
       const norm = Math.sqrt(weightSum / weightCount);
@@ -5960,15 +5989,7 @@ export default function App() {
         </div>
 
       {/* Header */}
-      <motion.header 
-        animate={{ 
-          y: [0, -1, 0],
-        }}
-        transition={{ 
-          duration: 10, 
-          repeat: Infinity, 
-          ease: "easeInOut" 
-        }}
+      <header
         className="px-4 py-2 flex flex-col lg:flex-row justify-between items-center gap-3 border-b border-white/10 bg-[#0f172a]/80 backdrop-blur-xl z-20 relative"
       >
         <div className="flex items-center gap-3 w-full lg:w-auto justify-between lg:justify-start">
@@ -6253,7 +6274,7 @@ export default function App() {
             </motion.button>
           </div>
         </div>
-      </motion.header>
+      </header>
 
       {/* Main Content */}
       <motion.main 
@@ -6327,7 +6348,7 @@ export default function App() {
                             videoRef.current.currentTime = (val / 100) * videoDuration;
                           }
                         }}
-                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"
+                        className="absolute inset-0 my-auto w-full h-full opacity-0 cursor-pointer z-20"
                       />
                       
                       {/* End Handle */}
@@ -6340,7 +6361,7 @@ export default function App() {
                           const val = Math.max(parseFloat(e.target.value), videoRange[0] + 1);
                           setVideoRange([videoRange[0], val]);
                         }}
-                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"
+                        className="absolute inset-0 my-auto w-full h-full opacity-0 cursor-pointer z-20"
                       />
                       
                       {/* Visual Handles */}
@@ -6474,15 +6495,7 @@ export default function App() {
             </motion.div>
           )}
         </AnimatePresence>
-        <motion.footer 
-          animate={{ 
-            y: [0, 2, 0],
-          }}
-          transition={{ 
-            duration: 8, 
-            repeat: Infinity, 
-            ease: "easeInOut" 
-          }}
+        <footer
           className="p-8 flex justify-between items-center text-[10px] text-white/40 uppercase tracking-[0.3em] font-black border-t border-white/10 bg-[#0f172a]/80 backdrop-blur-xl relative"
         >
           <div className="flex items-center gap-8">
@@ -6517,7 +6530,7 @@ export default function App() {
             <span>Chromesthesia v2.5</span>
             <span>Optical Scanning Synthesizer</span>
           </div>
-        </motion.footer>
+        </footer>
       </div>
 
       {/* Mixer Console Overlay */}
@@ -7504,7 +7517,7 @@ export default function App() {
                                 <div className={isPerformanceMode ? 'space-y-3' : 'space-y-5'}>
                   {droneSequencerVoices.map((v, vIdx) => (
                     <div key={vIdx} className={isPerformanceMode ? 'space-y-2' : 'space-y-4'}>
-                      <div className={`flex ${isPerformanceMode ? 'flex-col items-start gap-1' : 'flex-col items-start gap-1 @sm:flex-row @sm:items-center @sm:gap-4'} min-w-0`}>
+                      <div className={`seq-row flex ${isPerformanceMode ? 'flex-col items-start gap-1' : 'flex-col items-start gap-1 @sm:flex-row @sm:items-center @sm:gap-4'} min-w-0`}>
                         <div className={`flex-shrink-0 relative ${isPerformanceMode ? '' : '@sm:w-24'}`}>
                           <button 
                             onClick={() => setSelectedDroneSequencerVoice(vIdx)}
@@ -7519,7 +7532,7 @@ export default function App() {
                             />
                           )}
                         </div>
-                        <div className={`w-full grid grid-cols-8 gap-1 @sm:gap-2 min-w-0 py-1 @sm:py-3`}>
+                        <div className={`seq-grid w-full grid grid-cols-8 gap-1 @sm:gap-2 min-w-0 py-1 @sm:py-3`}>
                           {v.steps.map((active, sIdx) => (
                             <button
                               key={sIdx}
@@ -7555,7 +7568,7 @@ export default function App() {
                                   }
                                 }
                               }}
-                              className={`w-full aspect-square rounded-md transition-all border relative ${
+                              className={`seq-step w-full aspect-square rounded-md transition-all border relative ${
                                 active 
                                   ? 'bg-emerald-500 border-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.4)]' 
                                   : 'bg-white/5 border-white/5 hover:bg-white/10'
@@ -8427,10 +8440,12 @@ export default function App() {
                     className="w-full bg-white/5 border border-white/10 rounded-2xl pl-4 pr-10 py-4 text-[12px] text-white outline-none focus:border-emerald-500/50 font-mono appearance-none cursor-pointer hover:bg-white/10 transition-all"
                   >
                     <option value="" disabled className="bg-[#0a0a0a]">Select a Patch Preset...</option>
-                    {PATCHES.map((patch, idx) => (
-                      <option key={patch.name} value={idx} className="bg-[#0a0a0a]">
-                        {patch.name}
-                      </option>
+                    {([['Rack', true], ['Classic', false]] as const).map(([group, isRack]) => (
+                      <optgroup key={group} label={group} className="bg-[#0a0a0a]">
+                        {PATCHES.map((patch, idx) => 'rack' in patch.settings === isRack && (
+                          <option key={patch.name} value={idx} className="bg-[#0a0a0a]">{patch.name}</option>
+                        ))}
+                      </optgroup>
                     ))}
                   </select>
                   <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-white/40">
@@ -8727,6 +8742,8 @@ export default function App() {
                 </div>
               </section>
 
+              <RackPanel rack={rack} setRack={setRack} compact={isPerformanceMode} />
+
               <PitchColourPanel
                 pitchMode={pitchMode} setPitchMode={setPitchMode}
                 colourMode={colourMode} setColourMode={(m) => { hueStateRef.current.fill(null); setColourMode(m); }}
@@ -8758,7 +8775,7 @@ export default function App() {
                     </button>
                   </div>
                 </div>
-                <div className="grid grid-cols-4 @sm:grid-cols-8 gap-2 @sm:gap-3">
+                <div className="grid grid-cols-4 @sm:grid-cols-8 gap-2">
                   {enabledVoices.map((isEnabled, idx) => (
                     <button
                       key={idx}
@@ -8930,7 +8947,7 @@ export default function App() {
 
               <section className="border-t border-white/10 pt-10">
                 <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] block mb-6 font-black">Voice Selection</label>
-                <div className="grid grid-cols-4 @sm:grid-cols-8 gap-2 bg-white/5 p-4 rounded-3xl border border-white/10">
+                <div className="grid grid-cols-4 @sm:grid-cols-8 gap-2 @sm:gap-1 bg-white/5 p-4 rounded-3xl border border-white/10">
                   {new Array(SAMPLE_POINTS).fill(0).map((_, i) => (
                     <button
                       key={i}

@@ -10,22 +10,36 @@
 .menu-panel .text-white\/30:not(:hover) { color: rgb(255 255 255 / .55); }
 .menu-panel .text-white\/40:not(:hover) { color: rgb(255 255 255 / .62); }
 
-/* Targets: 24 px with a mouse (WCAG 2.2 AA), 40 px under a finger. */
+/* Targets: 24 px with a mouse (WCAG 2.2 AA), 44 px under a finger. */
 .menu-panel :where(button, select, textarea, input:not([type=range], [type=checkbox], [type=radio], [type=color], [type=hidden])) {
   min-height: 24px;
   min-width: 24px;
 }
 @media (pointer: coarse) {
   .menu-panel :where(button, select, textarea, input:not([type=range], [type=checkbox], [type=radio], [type=color], [type=hidden])) {
-    min-height: 40px;
-    min-width: 40px;
+    min-height: 44px;
+    min-width: 44px;
   }
-  /* A switch stays 44x24 to look at; a transparent border makes it 40 px tall to touch. */
+  /* iPhones zoom the page in on any field set under 16 px, and leave it zoomed. */
+  .menu-panel :is(select, textarea, input:not([type=range], [type=checkbox], [type=radio], [type=color], [type=hidden])) {
+    font-size: 16px;
+    letter-spacing: normal;
+  }
+  /* Eight steps to a row leave 40 px each on a phone: each step also takes the taps in
+     the gap around it, so there is no dead space and 44 px to hit. The track's name goes
+     above its steps on a tablet too, the row keeps 2 px of its own at each end for the
+     outer steps' taps, and the chosen step keeps its white ring but doesn't grow over
+     its neighbours. */
+  .menu-panel .seq-row { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .menu-panel .seq-grid { width: calc(100% + 4px); padding-inline: 2px; }
+  .menu-panel .seq-step { min-width: 0; min-height: 0; scale: none; z-index: auto; }
+  .menu-panel .seq-step::before { content: ""; position: absolute; inset: -3px; }
+  /* A switch stays 44x24 to look at; a transparent border makes it 44 px tall to touch. */
   .menu-panel .menu-switch {
     box-sizing: content-box;
-    border: 8px solid transparent;
+    border: 10px solid transparent;
     background-clip: padding-box;
-    margin: -8px;
+    margin: -10px;
     min-height: 24px;
   }
 }

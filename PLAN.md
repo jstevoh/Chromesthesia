@@ -83,7 +83,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.32 | Fewer, clearer voices: 4, 8 or 16 (S10) | 14m |
 | 1.33 | Share a patch by link (after 1.23) | 14a |
 | 1.34 | Installable and offline (PWA, the build precached); also the bundle the apps will wrap | 14h |
-| 1.35 | Phone pass: zoom allowed, 44 px targets everywhere, iPad width (768 px) added to `check:ui`. *Menus part shipped 2026-12-06 (section 23): every panel at 768 px and 390 px in `check:menus`, 40 px targets under a finger. Left: zoom, 44 px in the panels, the header's animation frames, the footer.* | 11, 15, 23 |
+| 1.35 | Phone pass: zoom allowed, 44 px targets everywhere, iPad width (768 px) added to `check:ui`. *Menus part shipped 2026-12-06 (section 23): every panel at 768 px and 390 px in `check:menus`, 40 px targets under a finger. The rest shipped 2026-12-22 (section 23, "The rest of the phone pass").* | 11, 15, 23 |
 | 1.36 | Accessibility pass: labels (2 of 83 buttons have one today), keyboard focus, contrast. *Panel text contrast and the 10 px floor shipped with section 23.* | new, 23 |
 | 1.37 | Speed: no whole-tree re-render on every sequencer step or palette frame | 13 |
 | 1.38 | Page metadata: title, description (still says "AI-powered"), a share image, so links look right (shipped 2026-12-22) | 11 |
@@ -92,6 +92,9 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.41 | Demo pictures and videos the app ships with, each one the owner's or with a licence noted | new |
 | 1.42 | An offline bounce to WAV, faster than real time (14e); doubles as the way to make demo clips | 14e |
 | 1.43 | Web MIDI: CCs in, notes out (14b) | 14b |
+| 1.51 | The Rack: a second set of voices for the scan points, built like modular ones (wavefolder and low pass gate, ladder filter, strings, bells, tape echo, moving reverb), with eight showcase patches (shipped 2026-12-22) | 27 |
+| 1.52 | The drone and the sequencer can play the Rack's voices too, and share its space; showcase drone and sequencer presets for them | 27 |
+| 1.53 | Rack modulation: the picture, a slow random or a clocked random patched to any Rack dial, like cables | 27 |
 
 **Exit bar for phase 1:** no open item in sections 1 to 13 that touches sound, every
 check in CI and green, `check:ui` clean at 390, 768 and 1440 px, and a first-time
@@ -855,8 +858,8 @@ those needs firebase 13, a breaking release: see *Found* in 13.
 - `src/lib/firebase.ts` holds the Firebase web config. That is public by design; restrict
   the key by HTTP referrer and API in Google Cloud.
 - GA4 starts with no consent prompt (`main.tsx`); there is no CSP (and `new Function`
-  would need `'unsafe-eval'` under one); `index.html` sets `user-scalable=no,
-  maximum-scale=1.0`, which stops zoom. The page's description said "AI-powered" until
+  would need `'unsafe-eval'` under one); `index.html` stopped zoom until
+  1.35 (section 23). The page's description said "AI-powered" until
   1.38, below.
 - `npm audit` reports 14 issues (2 critical, 6 high), mostly through firebase and the
   build tools; the direct one is vite 6.4.1's dev-server file read, and the dev server
@@ -1316,10 +1319,42 @@ fields under 24 px (mouse) or 40 px (finger; a range counts its height); sliders
   descriptions are no longer clamped to one line; the drone oscillators' ADSR is two to a
   row with full names; panel headers wrap their title and keep their buttons inside.
 
-*Found:* the footer's "I'm Feeling Lucky" wraps to three lines at 768 px (part of 1.35).
-Sequencer step buttons can't reach 44 px in 8 columns on a 390 px phone (40 px with 4 px
-gaps); 44 px would need 4 columns. The check runs on every pull request since 1.13.
+*Found:* the footer's "I'm Feeling Lucky" wraps to three lines at 768 px (fixed below).
+The check runs on every pull request since 1.13.
 
+**The rest of the phone pass (roadmap 1.35, shipped 2026-12-22).** `check:ui` now also
+measures a 768x1024 iPad, a real two-finger pinch, every control outside the panels on
+both touch screens, the footer's lines and overlaps (also at 1024 and 1280 px), and
+whether the header and footer keep moving. `check:menus` asks for 44 px instead of 40 on
+touch, sliders included (they were let off at 32), and for fields of 16 px.
+
+| | main | this |
+|---|---:|---:|
+| A pinch that spreads the fingers three times as wide | page stays at 1x | zooms (to the browser's 5x limit) |
+| Panel controls under 44 px, iPad and phone | 686 | 0 |
+| Fields an iPhone would zoom in on (under 16 px) | 54 | 0 |
+| Controls outside the panels under 44 px, iPad / phone | 2 / 1 | 0 / 0 |
+| Lines in the longest footer label at 768 px | 3 | 1 |
+| Header and footer style writes in 2 s, nobody touching (desktop / iPad / phone) | 18 / 32 / 74 | 0 / 0 / 0 |
+
+- Zoom: `index.html` no longer forbids it. Two quick taps on a button stay two taps
+  (`touch-action: manipulation`). Fields are 16 px on touch, because an iPhone zooms in on
+  a smaller one and stays there.
+- Sequencer steps are drawn 40 px on a phone, eight to a row as before, and each also takes
+  the taps in the gap around it, so a finger has 44 px and no dead space. The check
+  measures that by asking the page what is under each point. On a tablet the track's name
+  sits above its steps, as on a phone.
+- The header and footer drifted by a pixel or two for ever, which redrew their blur on
+  every frame. They stay still now.
+- The footer's credits give way under 1280 px, so its two buttons fit on one row.
+
+Pictures: https://claude.ai/artifact/6gLJrF6kWh6uS1SF59T1j3
+
+Not covered: a real iPhone or iPad. *Found, not fixed here:* `<main>` breathes by half a
+percent and three blurred background layers turn behind the picture, for ever, even when a
+picture hides them; stopping them would save a phone's battery. In a video's loop range the
+end slider lies over the start one, so the start can't be dragged. Optical's Voice Activity
+bars can be tapped but are 12 px tall; Voice Selection below them does the same at 44 px.
 ## 24. The first visit: one tap to sound (shipped 2026-12-22)
 
 A newcomer used to land on random art with a random patch, silent, and the only way to
@@ -1428,6 +1463,43 @@ the Mixer's render throw and opens it, at 1440 px and by touch at 390 px:
 
 *Found, open:* a recording in progress is lost in a crash (read in the code, not run). The
 take could be stopped and saved as the app goes.
+
+## 27. The Rack: voices built like modular ones (shipped 2026-12-22)
+
+The owner asked for sounds that can rival a Eurorack. Every scan point was one oscillator
+through one filter, whose tone never moved during a note, so the character had to come from
+the effects. The Rack (roadmap 1.51) is a second set of voices for the same sixteen points.
+A patch chooses it; every older patch plays its oscillators as before.
+
+- `src/rack/voices.ts`: four instruments. **Fold**, a sine with FM folded over on itself,
+  closed by a low pass gate whose level and tone fall together. **Ladder**, two saws and a
+  sub through a four-pole filter that saturates inside. **String**, plucked, or bowed with
+  Hold. **Bell**, twelve modes from harmonic bars to plate metal. Each voice drifts slowly.
+- `space.ts`: a tape-like echo and an eight-line reverb that moves, with an octave shimmer.
+- `striker.ts` decides when a point plays a note: when its gate opens or its note changes.
+  Notes that land together can roll (Strum).
+- A second instrument can hold a **bed** under the others, played by the four lowest points.
+- It is plain TypeScript in one audio worklet (`rack.worklet.ts`), loaded when a patch first
+  asks for it. Where it can't load, the oscillators play.
+- `patches.ts`: eight showcase patches, first in the patch menu. The panel is Optical
+  Settings, Rack.
+
+Checks: `npm run check:rack` (Node, about 20 s) and `npm run check:rack-app` (built app,
+about 65 s).
+
+| | measured | limit |
+|---|---|---|
+| Tuning, 55 to 880 Hz, every instrument | 5 cents off at most | 6 |
+| Start of a note against when it was asked for | 0 samples | 1 |
+| Loudness of the eight patches | 4.3 LU apart | 7 |
+| Sixteen held voices with all effects | 7 to 12% of a core | 50% |
+| Crackle over 12 kHz in the held patches, against the sound | -62 dB or lower | -60 dB |
+| In the app, against First Light | from level to 8 dB quieter | 9 dB |
+
+*Overlaps:* 1.29 (the preset browser) should group patches by Rack instrument; the menu has
+the two groups Rack and Classic until then. 1.32 (fewer, clearer voices): the Rack patches
+already use 2 to 7 of the 16 points, so that line is now about the Classic patches and the
+control itself. 2C's native core has the Rack's DSP free of Web Audio to start from.
 
 ## Beside ChromaGlass
 
