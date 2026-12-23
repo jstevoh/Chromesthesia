@@ -67,7 +67,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.17 | Preset data out of `App.tsx` into `src/presets/` | 13 |
 | 1.18 to 1.22 | The audio graph into `src/audio/`, one module a PR: master bus, effects, drone, sequencer, scanner, each with an offline check | 13 |
 | 1.23 | A safe expression parser for the formulas, replacing `new Function`, with a grammar written down so the native core can implement the same one | 2, 14a |
-| 1.24 | An error boundary and a small crash log, so a render error shows a message instead of a blank page (shipped 2026-12-22) | 25 |
+| 1.24 | An error boundary and a small crash log, so a render error shows a message instead of a blank page (shipped 2026-12-22) | 26 |
 | 1.25 | `strict`, one directory at a time (can run alongside the rest) | 13 |
 
 **1C. What makes it worth paying for.** In this order; S numbers are the sound research.
@@ -225,7 +225,7 @@ above.
 | 21 | Native apps (on hold) | Proposed, on hold |
 | 22 | Licence: MIT to the Business Source License | Shipped 2026-11-29 |
 | 23 | Menus: cut-off text and hard-to-use controls | Shipped 2026-12-06 |
-| 25 | A crash leaves a message, not a blank page with the sound on | Shipped 2026-12-22 |
+| 26 | A crash leaves a message, not a blank page with the sound on | Shipped 2026-12-22 |
 
 Items 1 to 5 are what someone playing it hears first. Item 13 makes every later fix
 safer, so it can be taken in small steps alongside them rather than all at once.
@@ -1206,7 +1206,7 @@ of another shape the points are drawn away from the colours they play, worst on 
 sample the part that is shown, in `updateSound`. Uploading from the Optical panel still
 stops the player, so the new picture is silent until Play.
 
-## 25. A crash leaves a message, not a blank page with the sound on (shipped 2026-12-22)
+## 26. A crash leaves a message, not a blank page with the sound on (shipped 2026-12-22)
 
 Roadmap 1.24. *Measured on main:* an error in a render removed the whole page, and with it
 the Stop button, but the oscillators held their last chord at full level and the camera
@@ -1221,8 +1221,10 @@ stayed on until the tab was closed.
   promise. The same error again only adds to its count, up to 50, so a broken loop can't
   push the others out. Analytics gets an `app_crash` event with the kind and the error's
   type, never its message, which may quote a formula.
+- Once the app keeps its sound between visits (1.27), a saved sound could crash it on every
+  load. When there is one, the message also has Start fresh, which forgets it and the settings.
 
-Check: `npm run check:crash` (built app, about 12 s). It plays, turns a fake camera on, makes
+Check: `npm run check:crash` (built app, about 15 s). It plays, turns a fake camera on, makes
 the Mixer's render throw and opens it, at 1440 px and by touch at 390 px:
 
 | | main | this |
@@ -1233,6 +1235,7 @@ the Mixer's render throw and opens it, at 1440 px and by touch at 390 px:
 | Reload from the message | n/a | the app is back, the log still there |
 | Errors outside a render logged | 0 of 3 | 3 of 3, the app stays up |
 | Storage refused | blank page | the message |
+| With a saved sound | n/a | Start fresh forgets it, and the app is back |
 
 *Found, open:* a recording in progress is lost in a crash (read in the code, not run). The
 take could be stopped and saved as the app goes.

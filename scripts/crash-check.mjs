@@ -7,6 +7,8 @@
 //   reload  - the message's button brings a working app back; the log is still there
 //   errors  - errors outside a render are logged without taking the app down, and an endless
 //             stream of them neither fills the log nor pushes the others out
+//   fresh   - with a saved sound (roadmap 1.27), which may be what crashes the app each time,
+//             "Start fresh" forgets it; without one there is no such button
 //   blocked - with storage refused, the message still shows
 // The same script runs on a build of main for the "before" numbers.
 //   node scripts/crash-check.mjs [distDir] [--shots dir]
@@ -136,6 +138,27 @@ await Promise.all([
   const size = await pg.evaluate((k) => (localStorage.getItem(k) ?? '').length, KEY), n = (await log(pg)).length;
   ok(n === 5 && size < 20000, `errors: the log is ${n} crashes and ${size} characters`);
   console.log(`errors   ${kept.length} of 3 logged, app still up ${up}; after 20 more, ${n} kept in ${size} characters`);
+  await ctx.close();
+})(),
+
+(async () => { // A saved sound.
+  const { ctx, pg } = await open(screens.phone);
+  const saved = () => pg.evaluate(() => ['chromesthesia.patch', 'chromesthesia.settings'].filter(k => localStorage.getItem(k) !== null).length);
+  await pg.evaluate(() => { localStorage.setItem('chromesthesia.patch', '{}'); localStorage.setItem('chromesthesia.settings', '{}'); });
+  await pg.evaluate(() => { window.__break = true; [...document.querySelectorAll('button')].find(b => /mixer/i.test(b.title + b.textContent)).click(); });
+  await pg.waitForTimeout(800);
+  const msg = await message(pg), before = await saved();
+  if (shots) await pg.screenshot({ path: path.join(shots, 'fresh.png') });
+  ok(msg?.buttons.length === 3 && msg.buttons.every(x => x.h >= 44 && x.on && !x.cut), `fresh: not three good buttons: ${JSON.stringify(msg?.buttons)}`);
+  const loaded = pg.waitForEvent('load', { timeout: 5000 }).catch(() => {});
+  await pg.evaluate(() => [...document.querySelectorAll('[data-testid="crash-screen"] button')].find(b => b.textContent === 'Start fresh')?.click());
+  await loaded;
+  // Counted as soon as the new page is there: the app may save its new sound a second later.
+  const after = await pg.evaluate(() => localStorage.getItem('chromesthesia.patch') === '{}');
+  await pg.waitForTimeout(2500);
+  const back = await appUp(pg) && !await message(pg);
+  ok(before === 2 && !after && back, `fresh: saved ${before} of 2 before, old sound still there ${after}, app back ${back}`);
+  console.log(`fresh    ${msg?.buttons.length ?? 0} buttons; old sound still there ${after}; app back ${back}`);
   await ctx.close();
 })(),
 
