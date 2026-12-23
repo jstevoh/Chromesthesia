@@ -72,7 +72,10 @@ r.swingWas = await pg.evaluate(() => {
 await pg.waitForTimeout(300);
 const before = await pg.evaluate(() => ({ ...window.__seq }));
 // Picking a preset switches the sequencer on; Play starts the audio clock from 0.
-r.started = await click('button[title="Play"]');
+// A real press: Safari keeps the audio clock at 0 until there is one, and plays one step.
+const play = await pg.evaluate(() => { const q = document.querySelector('button[title="Play"]')?.getBoundingClientRect(); return q && { x: q.x + q.width / 2, y: q.y + q.height / 2 }; });
+if (play) await pg.mouse.click(play.x, play.y);
+r.started = await pg.waitForSelector('button[title="Stop"]', { timeout: 15000 }).then(() => true, () => false);
 await pg.waitForTimeout(5000);
 const played = await pg.evaluate(() => ({ ...window.__seq, times: [...window.__seq.times] }));
 r.stopped = await click('button[title="Toggle Sequencer"]');

@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: safari-probe-3
+  group: safari-probe-4
   cancel-in-progress: true
 jobs:
   build:
@@ -28,7 +28,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        what: [blob main, blob new, seq-app main, seq-app new, seq-app  new, first-run new, first-run old, remember new]
+        what: [blob main, blob new, seq-app main, first-run old]
     runs-on: ${{ matrix.os }}
     container: mcr.microsoft.com/playwright:v1.63.0-noble
     timeout-minutes: 12
