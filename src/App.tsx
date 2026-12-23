@@ -763,8 +763,12 @@ export default function App() {
   const [droneRack, setDroneRack] = useState<RackDials>(DRONE_DIALS);
   const [seqRack, setSeqRack] = useState<RackDials>(SEQ_DIALS);
   useEffect(() => { scannerRef.current?.setRack(rack); }, [rack]);
+  // Stopped or switched off, the scan loop stands still, so the notes it held are let go here.
   useEffect(() => {
-    if (!isPlaying || !isSynthMatrixEnabled) scannerRef.current?.releaseRack();
+    if (isPlaying && isSynthMatrixEnabled) return;
+    scannerClock.clear();
+    scannerRef.current?.releaseRack();
+    if (audioContextRef.current) scannerRef.current?.stop(audioContextRef.current.currentTime);
   }, [isPlaying, isSynthMatrixEnabled]);
   const [limiterCeiling, setLimiterCeiling] = useState(CEILING_DB_DEFAULT);
   const limiterCeilingRef = useRef(limiterCeiling);
@@ -2358,7 +2362,7 @@ export default function App() {
     if (seen) seen.width = seen.width; // empties it
   }, [image, videoUrl, isWebcamActive]);
 
-  // Play/pause side effects (video play/pause, oscillator fade-out)
+  // Play/pause side effects (video play/pause)
   useEffect(() => {
     if (isPlaying) {
       if (videoRef.current) {
@@ -2368,9 +2372,6 @@ export default function App() {
       if (videoRef.current) {
         videoRef.current.pause();
       }
-      scannerClock.clear();
-      // Fade out all oscillators
-      if (audioContextRef.current) scannerRef.current?.stop(audioContextRef.current.currentTime);
     }
   }, [isPlaying]);
 
