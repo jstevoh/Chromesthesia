@@ -82,7 +82,7 @@ function sendSessionConfig() {
 
 // ─── Media Input ──────────────────────────────────────────────────
 
-export function trackMediaLoaded(mediaType: 'image' | 'video' | 'webcam' | 'procedural', source: 'upload' | 'generated' | 'webcam' | 'youtube') {
+export function trackMediaLoaded(mediaType: 'image' | 'video' | 'webcam' | 'procedural', source: 'upload' | 'generated' | 'webcam' | 'youtube' | 'demo') {
   track('media_loaded', { media_type: mediaType, source });
 }
 

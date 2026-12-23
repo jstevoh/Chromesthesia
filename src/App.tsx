@@ -41,6 +41,8 @@ import { watchHeaderHeight } from './lib/headerHeight';
 import { useMidi } from './midi/useMidi';
 import { whileHidden } from './midi/whileHidden';
 import MidiPanel from './components/MidiPanel';
+import { DemoGallery } from './demos/DemoGallery';
+import type { Demo } from './demos/demos';
 import { FIRST_LIGHT, FIRST_LIGHT_COMPANIONS, FIRST_LIGHT_PALETTE } from './firstRun/firstLight';
 import { useFirstRun } from './firstRun/useFirstRun';
 import { TapToPlay, FirstHints } from './firstRun/FirstRun';
@@ -4022,6 +4024,25 @@ export default function App() {
       setIsLoaded(true);
       trackMediaLoaded(isVideo ? 'video' : 'image', 'upload');
     }
+  };
+
+  // One of the pictures or videos the app ships with (src/demos), and the patch made for it.
+  const showDemo = (demo: Demo, url: string) => {
+    if (isWebcamActive) void toggleWebcam();
+    setImage(demo.clip ? null : url);
+    setVideoUrl(demo.clip ? url : null);
+    setMediaType(demo.clip ? 'video' : 'image');
+    setVideoRange([0, 100]);
+    applyPatch(PATCHES.findIndex(p => p.name === demo.patch));
+    setVisualPalette(demo.palette);
+    setScanTime(0);
+    scanTimeRef.current = 0;
+    setIsLoaded(true);
+    setIsSynthMatrixEnabled(true);
+    setIsPlaying(true);
+    // The panel covers a phone's whole screen; step aside to show the picture.
+    if (window.innerWidth < 640) setShowSettings(false);
+    trackMediaLoaded(demo.clip ? 'video' : 'image', 'demo');
   };
 
   // Recording Compositing Loop — throttled to target FPS to avoid GPU overload
@@ -8324,6 +8345,7 @@ export default function App() {
                   </motion.div>
 
                 </div>
+                <DemoGallery onPick={() => { void initAudio(); }} onShow={showDemo} />
               </section>
 
               {/* Scanning Presets — choose scan pattern */}
