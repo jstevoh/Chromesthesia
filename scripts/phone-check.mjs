@@ -115,6 +115,8 @@ const run = async (name, [width, height]) => {
   await shot('start');
   const start = await spot('css', '[data-testid=tap-to-play]');
   if (start) await tap(start); else wrong.push('Tap to play is covered');
+  // From the first points drawn: a machine with no graphics card can take seconds to get there.
+  await pg.waitForFunction(() => window.__t.light().haze > 0, null, { timeout: 30000 }).catch(() => {});
   await pg.waitForTimeout(6000);
   const { haze, oval } = await pg.evaluate(() => window.__t.light());
   r.haze = +haze.toFixed(3); r.oval = +oval.toFixed(2);
@@ -198,7 +200,9 @@ const run = async (name, [width, height]) => {
   return { ...r, wrong };
 };
 const out = {};
-await Promise.all(Object.entries(SCREENS).map(async ([n, size]) => { out[n] = await run(n, size); }));
+// One at a time in WebKit: it draws without a graphics card there, too slowly for three at once.
+if (webkit) for (const [n, size] of Object.entries(SCREENS)) out[n] = await run(n, size);
+else await Promise.all(Object.entries(SCREENS).map(async ([n, size]) => { out[n] = await run(n, size); }));
 await b.close(); srv.close();
 console.log(JSON.stringify(out, null, 1));
 

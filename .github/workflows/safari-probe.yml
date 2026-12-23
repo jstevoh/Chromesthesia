@@ -17,6 +17,7 @@ jobs:
       - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm }
       - run: npm ci && npx vite build --outDir dist-new
+      - run: git worktree add /tmp/main 4ad5906 && cd /tmp/main && npm ci && npx vite build --outDir $GITHUB_WORKSPACE/dist-main
       - run: git worktree add /tmp/old ebadf67 && cd /tmp/old && npm ci && npx vite build --outDir $GITHUB_WORKSPACE/dist-old
       - uses: actions/upload-artifact@v7
         with: { name: dists, path: "dist-*", include-hidden-files: true, retention-days: 1 }
@@ -27,14 +28,13 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        what: [engine, phone new, phone old, first-run new, first-run old, silent-mode new, menu new, patch-link new, patch-file new, csp new, crash new, remember new, legend new, video new, recording-app new, offline new, a11y new, browser new, rack-app new, small-bugs new]
+        what: [engine, engine2, seq-app main, seq-app new, phone new, phone old, first-run new, patch-link new, legend new]
         include:
           - { os: macos-latest, what: engine }
           - { os: macos-latest, what: phone new }
-          - { os: macos-latest, what: first-run new }
-          - { os: macos-latest, what: silent-mode new }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -52,9 +52,9 @@ jobs:
           for h in www.googletagmanager.com www.google-analytics.com region1.google-analytics.com firebase.googleapis.com firebaseinstallations.googleapis.com; do echo "127.0.0.1 $h" | sudo tee -a /etc/hosts >/dev/null; done
           set -- $WHAT
           export NODE_OPTIONS="--import=file://$PWD/scripts/live-headers.mjs"
-          if [ "$1" = engine ]; then node probe/engine.mjs; exit; fi
+          case $1 in engine*) NODE_OPTIONS= node probe/engine.mjs; exit;; esac
           case $1 in
-            phone|first-run) x=--webkit;; *) x=; export NODE_OPTIONS="$NODE_OPTIONS --require=$PWD/probe/webkit.cjs";;
+            phone|first-run|seq-app) x=--webkit;; *) x=; export NODE_OPTIONS="$NODE_OPTIONS --require=$PWD/probe/webkit.cjs";;
           esac
           mkdir -p shots
           case $1 in phone|first-run|silent-mode) x="$x --shots shots";; esac

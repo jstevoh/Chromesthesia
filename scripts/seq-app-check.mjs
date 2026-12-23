@@ -7,9 +7,10 @@
 // for, against the 16th-note grid of Dreamy Arp's tempo (read from src/presets). Headless
 // Chromium gives animation frames only a few times a second, which is what a loop on
 // frames sounds like on a slow or busy device.
-//   node scripts/seq-app-check.mjs [distDir]
+// With --webkit the same runs in WebKit, Safari's engine (check:safari-seq, PLAN 35).
+//   node scripts/seq-app-check.mjs [distDir] [--webkit]
 import { createRequire } from 'node:module';
-const { chromium } = createRequire(import.meta.url)('playwright');
+const playwright = createRequire(import.meta.url)('playwright');
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,7 +18,8 @@ import { load } from './patch-app.mjs';
 
 const bpm = load('presets/index.ts').SEQUENCER_PRESETS.find(p => p.name === 'Dreamy Arp').bpm;
 
-const dir = path.resolve(process.argv[2] || 'dist');
+const args = process.argv.slice(2), webkit = args.includes('--webkit');
+const dir = path.resolve(args.find(a => !a.startsWith('--')) || 'dist');
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const srv = http.createServer((q, s) => {
   let p = path.join(dir, decodeURIComponent(q.url.split('?')[0]));
@@ -41,7 +43,7 @@ const hook = () => {
   }
 };
 
-const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+const b = webkit ? await playwright.webkit.launch() : await playwright.chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
 await ctx.addInitScript(hook);
 const pg = await ctx.newPage();
