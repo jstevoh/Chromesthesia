@@ -6427,6 +6427,7 @@ export default function App() {
             </div>
           )}
         </AnimatePresence>
+        {!firstRun.isFirstRun && !firstRun.showHints && !isPlaying && !isRecording && <UpdateCard />}
         {firstRun.showStart && (
           <TapToPlay
             onPlay={async () => {
@@ -6436,7 +6437,6 @@ export default function App() {
             }}
           />
         )}
-        {!firstRun.isFirstRun && !firstRun.showHints && !isPlaying && !isRecording && <UpdateCard />}
         {firstRun.showHints && (
           <FirstHints
             onClose={() => firstRun.closeHints('closed')}
