@@ -5,6 +5,8 @@ struct PatchList: View {
   @Environment(Synth.self) private var synth
   @Environment(\.dismiss) private var dismiss
   @State private var search = ""
+  /// On an iPad the sheet is a card, and half of one shows four patches.
+  let isWide: Bool
 
   private var found: [Patch] {
     search.isEmpty ? Synth.patches : Synth.patches.filter { $0.name.localizedStandardContains(search) || $0.about.localizedStandardContains(search) }
@@ -26,7 +28,9 @@ struct PatchList: View {
             .contentShape(Rectangle())
           }
           .buttonStyle(.plain)
+          .listRowBackground(Color.row)
         }
+        .scrollContentBackground(.hidden).background(Color.panel)
         .onAppear { scroll.scrollTo(synth.patch.id, anchor: .center) }
         .overlay { if found.isEmpty { ContentUnavailableView.search(text: search) } }
       }
@@ -34,10 +38,12 @@ struct PatchList: View {
       .navigationTitle("Patches")
       .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
     }
+    .tint(.lilac)
     #if os(macOS)
     .frame(width: 460, height: 520)
     #else
-    .presentationDetents([.medium, .large])
+    .presentationDetents(isWide ? [.large] : [.medium, .large])
+    .presentationBackground(Color.panel)
     #endif
   }
 }

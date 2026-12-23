@@ -2595,6 +2595,11 @@ tests, the Mac app opened, and the app used on an iPhone and an iPad simulator, 
 Macs are few: on 2026-12-23 four of six arm64 jobs waited 20 to 38 minutes and never got
 one, so one job does it all, on an Intel Mac. `scripts/native/pictures.mjs` fetches its pictures.
 
+Seen in the first pictures, and fixed: SwiftUI's inspector lay over 31 to 41 % of the iPad's
+picture and hid points that were playing, so the controls now stand beside the picture, and
+the UI test measures that they do. Small words on glass had a contrast of 1.7 to 3.3; the
+panels are now solid (5.8). On an iPhone the sound sheet hid Stop, so it has its own.
+
 Not there yet, and said so in the roadmap: effects, drone, sequencer, Rack, master bus sliders,
 camera, video, saving, recording. The Rack's eleven patches are hidden until 2.44, and the
 patches are at their untrimmed levels until 2.45. Evolution moves the points but doesn't yet

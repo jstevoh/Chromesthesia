@@ -26,6 +26,7 @@ struct StageView: View {
     .ignoresSafeArea()
     .accessibilityElement()
     .accessibilityLabel("Picture: \(synth.picture.name)")
+    .accessibilityIdentifier("stage")
     .accessibilityHint("Drag to move the scan, pinch to size it")
   }
 

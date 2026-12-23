@@ -33,13 +33,13 @@ final class PlayTests: XCTestCase {
   func testChoosesAPatchAndAPicture() {
     app.buttons["play"].tap()
     app.buttons["patches"].tap()
-    let patch = app.staticTexts["Solar Flare"] // the seventh: far enough to scroll, and each swipe takes seconds in a simulator
+    let patch = app.staticTexts["Crystal Lattice"] // the eighth: far enough to scroll, and each swipe takes seconds in a simulator
     for _ in 0..<8 where !patch.isHittable { app.swipeUp(velocity: .slow) }
     XCTAssertTrue(patch.isHittable, "the patch is not in the list")
     keep("3-patches")
     patch.tap()
     app.buttons["Done"].tap()
-    XCTAssertTrue(app.buttons["Patch: Solar Flare"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Patch: Crystal Lattice"].waitForExistence(timeout: 5))
     app.buttons["picture"].tap()
     app.buttons["Night City"].tap()
     sleep(2)
@@ -49,12 +49,21 @@ final class PlayTests: XCTestCase {
   func testMovesAControl() {
     app.buttons["play"].tap()
     let volume = app.sliders["volume"]
-    if !volume.exists { app.buttons["sound"].tap() } // open from the start on a wide screen
+    let isWide = volume.exists // open from the start on a wide screen
+    if !isWide { app.buttons["sound"].tap() }
     XCTAssertTrue(volume.waitForExistence(timeout: 5))
-    let before = volume.value as? String
+    let stage = app.descendants(matching: .any)["stage"].firstMatch
+    if isWide { XCTAssertLessThanOrEqual(stage.frame.maxX, volume.frame.minX, "the controls lie over the picture") }
+    let before = volume.value as? String ?? ""
     volume.adjust(toNormalizedSliderPosition: 0.8)
-    XCTAssertNotEqual(volume.value as? String, before)
+    let moved = expectation(for: NSPredicate(format: "value != %@", before), evaluatedWith: volume)
+    wait(for: [moved], timeout: 10) // a slow Mac's simulator shows it a moment later
     sleep(1)
     keep("5-sound")
+    if !isWide { // the sheet covers the bar, so Stop is on the sheet too
+      app.buttons["sheet-play"].tap()
+      let stopped = expectation(for: NSPredicate(format: "label == 'Play'"), evaluatedWith: app.buttons["sheet-play"])
+      wait(for: [stopped], timeout: 10)
+    }
   }
 }

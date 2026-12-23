@@ -18,21 +18,31 @@ struct MainView: View {
   #endif
 
   var body: some View {
-    StageView()
-      .overlay(alignment: .top) { TroubleView() }
-      .overlay(alignment: .bottom) {
-        Transport(showPatches: { sheet = .patches }, showSound: { if isWide { showsControls.toggle() } else { sheet = .sound } })
-          .padding(.horizontal, 12).padding(.bottom, 8)
-      }
-      .inspector(isPresented: Binding { isWide && showsControls } set: { if isWide { showsControls = $0 } }) {
-        SoundControls().inspectorColumnWidth(min: 280, ideal: 320, max: 400)
-      }
-      .sheet(item: $sheet) { which in
-        switch which {
-        case .patches: PatchList()
-        case .sound: SoundControls().presentationDetents([.fraction(0.45), .large]).presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.45)))
+    // Side by side, not SwiftUI's inspector: on an iPad that lies over the picture and hides points.
+    HStack(spacing: 0) {
+      StageView()
+        .overlay(alignment: .top) { TroubleView() }
+        .overlay(alignment: .bottom) {
+          Transport(showPatches: { sheet = .patches }, showSound: { if isWide { withAnimation { showsControls.toggle() } } else { sheet = .sound } })
+            .padding(.horizontal, 12).padding(.bottom, 8)
         }
+      if isWide && showsControls { SoundControls().frame(width: 320).transition(.move(edge: .trailing)) }
+    }
+    .background(Color.panel)
+    .sheet(item: $sheet) { which in
+      switch which {
+      case .patches: PatchList(isWide: isWide)
+      case .sound:
+        // The bar with Stop is behind this sheet, so it has its own.
+        SoundControls()
+          .safeAreaInset(edge: .top, spacing: 0) {
+            HStack { Text("Sound controls").font(.headline); Spacer(); PlayButton(size: 44).accessibilityIdentifier("sheet-play") }
+              .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 8).background(Color.panel)
+          }
+          .presentationDetents([.fraction(0.5), .large]).presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.5)))
+          .presentationBackground(Color.panel)
       }
+    }
   }
 }
 
@@ -43,15 +53,11 @@ private struct Transport: View {
 
   var body: some View {
     HStack(spacing: 6) {
-      Button { synth.toggle() } label: {
-        Image(systemName: synth.isPlaying ? "stop.fill" : "play.fill").font(.title2).frame(width: 52, height: 52)
-          .background(synth.isPlaying ? AnyShapeStyle(.white.opacity(0.16)) : AnyShapeStyle(Color(red: 0.486, green: 0.302, blue: 0.922)), in: Circle())
-      }
-      .accessibilityLabel(synth.isPlaying ? "Stop" : "Play").accessibilityIdentifier("play")
+      PlayButton().accessibilityIdentifier("play")
       Button(action: showPatches) {
         VStack(alignment: .leading, spacing: 1) {
           Text(synth.patch.name).font(.headline).lineLimit(1)
-          Text(synth.picture.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+          Text(synth.picture.name).font(.caption).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
         }
         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).padding(.leading, 6).contentShape(Rectangle())
       }
@@ -61,6 +67,7 @@ private struct Transport: View {
         .accessibilityLabel("Sound controls").accessibilityIdentifier("sound")
     }
     .buttonStyle(.plain)
+    .foregroundStyle(.white)
     .padding(8)
     .frame(maxWidth: 560)
     .modifier(Glass())
@@ -70,8 +77,8 @@ private struct Transport: View {
 /// The system's glass where there is one, its older blur elsewhere.
 private struct Glass: ViewModifier {
   func body(content: Content) -> some View {
-    if #available(iOS 26, macOS 26, *) { content.glassEffect(.regular, in: .capsule) }
-    else { content.background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().strokeBorder(.white.opacity(0.14))) }
+    if #available(iOS 26, macOS 26, *) { content.glassEffect(.regular.tint(.black.opacity(0.45)), in: .capsule) }
+    else { content.background(.black.opacity(0.35), in: Capsule()).background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().strokeBorder(.white.opacity(0.14))) }
   }
 }
 
