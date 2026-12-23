@@ -1,0 +1,56 @@
+name: Apple
+# The native app: the kit's tests, the iPhone and iPad apps opened and used in a simulator, and
+# the Mac app built. It runs only when the native code or what it ships from changes. GitHub's
+# Macs are free while the repository is public, and count ten times over once it is private.
+on:
+  pull_request:
+    paths: ['native/**', '.github/workflows/apple.yml']
+permissions:
+  contents: read
+concurrency:
+  group: apple-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+defaults:
+  run:
+    working-directory: native/apple
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift test --package-path ChromaKit
+      - run: set -o pipefail; xcodebuild build -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet
+      - name: Open it and keep a picture
+        run: |
+          mkdir -p shots
+          open build/Build/Products/Debug/Chromesthesia.app
+          sleep 8
+          pgrep -x Chromesthesia
+          screencapture -x shots/mac.png
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with: { name: shots-mac, path: native/apple/shots, retention-days: 7 }
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Use the app
+        run: |
+          set -o pipefail
+          id=$(xcrun simctl list devices available -j | jq -r --arg d "$DEVICE" '[.devices | to_entries | sort_by(.key | capture("iOS-(?<a>[0-9]+)-(?<b>[0-9]+)") // {a:"0",b:"0"} | [(.a|tonumber), (.b|tonumber)]) | reverse | .[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith($d))][0].udid')
+          xcrun simctl list devices | grep "$id"
+          xcodebuild test -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination "id=$id" -derivedDataPath build -resultBundlePath result.xcresult -quiet
+        env:
+          DEVICE: ${{ matrix.device }}
+      - name: Keep the pictures
+        if: ${{ !cancelled() }}
+        run: xcrun xcresulttool export attachments --path result.xcresult --output-path shots
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with: { name: 'shots-${{ matrix.device }}', path: native/apple/shots, retention-days: 7 }

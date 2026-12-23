@@ -1,0 +1,101 @@
+import ChromaKit
+import SwiftUI
+
+/// The scanner's controls. Each one's name is the web app's, and its key the saved patch's.
+struct SoundControls: View {
+  @Environment(Synth.self) private var synth
+
+  var body: some View {
+    Form {
+      Section("Sound") {
+        Dial("Volume", "volume", 0...1, .percent)
+        Dial("Glide", "glide", 0.005...1, .seconds)
+        Dial("Brightness", "cutoffMod", 0...8000, .hertz)
+        Dial("Resonance", "qMod", 0...30, .plain)
+        Dial("Light needed for a note", "triggerThreshold", 0...1, .percent)
+      }
+      Section("Pitch") {
+        Dial("Lowest", "baseFreq", 20...1000, .hertz)
+        Dial("Range", "freqRange", 0...2000, .hertz)
+        Toggle("Keep to a scale", isOn: synth.toggle("isScaleLocked"))
+        Choice("Scale", "scaleName")
+        Picker("Root", selection: synth.choice("rootNoteIndex")) { ForEach(Note.names.indices, id: \.self) { Text(Note.names[$0]).tag($0) } }
+        Choice("Spacing", "pitchMode")
+      }
+      Section("Voices") {
+        Picker("Voices", selection: synth.choice("voiceCount")) { Text("4").tag(0); Text("8").tag(1); Text("16").tag(2) }.pickerStyle(.segmented)
+        Choice("Wave", "voiceWaveShapes")
+        Toggle("Play on change", isOn: synth.toggle("playOnChange"))
+        Dial("Attack", "adsr.attack", 0...1, .seconds)
+        Dial("Release", "adsr.release", 0...4, .seconds)
+      }
+      Section("Scan") {
+        Dial("Speed", "scanSpeed", 0...5, .times)
+        Dial("Size", "scanScale", 0.1...3, .times)
+        Toggle("On the beat", isOn: synth.toggle("isSequencerEnabled"))
+        Dial("Tempo", "bpm", 40...240, .beats)
+        Path("Across (x)", .x)
+        Path("Down (y)", .y)
+      }
+    }
+    .formStyle(.grouped)
+  }
+}
+
+private struct Dial: View {
+  enum Unit { case percent, seconds, hertz, times, beats, plain }
+  @Environment(Synth.self) private var synth
+  let name: String, key: String, range: ClosedRange<Double>, unit: Unit
+  init(_ name: String, _ key: String, _ range: ClosedRange<Double>, _ unit: Unit) { self.name = name; self.key = key; self.range = range; self.unit = unit }
+
+  var body: some View {
+    let value = synth.binding(key), shown = words(value.wrappedValue)
+    VStack(alignment: .leading, spacing: 4) {
+      HStack { Text(name); Spacer(); Text(shown).foregroundStyle(.secondary).monospacedDigit() }.accessibilityHidden(true)
+      // A patch may hold more than the slider's end; the slider shows its end then.
+      Slider(value: Binding { min(range.upperBound, max(range.lowerBound, value.wrappedValue)) } set: { value.wrappedValue = $0 }, in: range) { Text(name) }
+        .labelsHidden().accessibilityValue(shown).accessibilityIdentifier(key)
+    }
+  }
+  private func words(_ v: Double) -> String {
+    switch unit {
+    case .percent: "\(Int((v * 100).rounded())) %"
+    case .seconds: v < 0.1 ? "\(Int((v * 1000).rounded())) ms" : String(format: "%.2f s", v)
+    case .hertz: "\(Int(v.rounded())) Hz"
+    case .times: String(format: "%.2f×", v)
+    case .beats: "\(Int(v.rounded())) BPM"
+    case .plain: String(format: "%.1f", v)
+    }
+  }
+}
+
+private struct Choice: View {
+  @Environment(Synth.self) private var synth
+  let name: String, key: String
+  init(_ name: String, _ key: String) { self.name = name; self.key = key }
+
+  var body: some View {
+    Picker(name, selection: synth.choice(key)) {
+      ForEach(Array(Parameter.named(key).choices.enumerated()), id: \.offset) { Text($1.prefix(1).uppercased() + $1.dropFirst()).tag($0) }
+    }
+  }
+}
+
+private struct Path: View {
+  @Environment(Synth.self) private var synth
+  let name: String, axis: Engine.Axis
+  init(_ name: String, _ axis: Engine.Axis) { self.name = name; self.axis = axis }
+
+  var body: some View {
+    let i = Int(axis.rawValue)
+    VStack(alignment: .leading, spacing: 4) {
+      Text(name)
+      TextField(name, text: Binding { synth.formulas[i] } set: { synth.setFormula($0, axis: axis) }, axis: .vertical)
+        .labelsHidden().font(.callout.monospaced()).autocorrectionDisabled()
+        #if os(iOS)
+        .textInputAutocapitalization(.never).keyboardType(.asciiCapable)
+        #endif
+      if let trouble = synth.formulaTrouble[i] { Text(trouble).font(.caption).foregroundStyle(.orange) }
+    }
+  }
+}

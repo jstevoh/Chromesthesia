@@ -1,0 +1,54 @@
+// The native apps' patches and parameters against the web's, no browser, seconds:
+//   patches     native/apple's file is what scripts/native/resources.mjs makes of src today
+//   parameters  each one of the engine's is a field of the saved format, and takes the values
+//               the format takes: both its ends and what lies past them
+//   choices     every name a menu offers is one the engine knows, and the other way round
+//   ids         no parameter has moved since the first release (scripts/fixtures/native-params.json)
+//   node scripts/native-patches-check.mjs
+import fs from 'node:fs';
+import path from 'node:path';
+import { load, root } from './patch-app.mjs';
+import { PATCH_FILE, patchFile } from './native/resources.mjs';
+
+const { PATCH, SETTINGS } = load('patch/patchFormat.ts'), fails = [], need = (ok, what) => { if (!ok) fails.push(what); };
+need(fs.readFileSync(PATCH_FILE, 'utf8') === patchFile(), 'the native patches are not today\'s: run node scripts/native/resources.mjs patches');
+console.log(`patches     ${JSON.parse(fs.readFileSync(PATCH_FILE)).length}`);
+
+const header = fs.readFileSync(path.join(root, 'native/core/include/chroma_params.h'), 'utf8');
+const params = [...header.matchAll(/ P\((\d+),\s*(\w+),\s*"([\w.]+)",\s*(\d+), ([-\d.]+), ([-\d.]+), ([-\d.]+)\)/g)].map(([, id, NAME, key, count, min, max, usual]) => ({ id: +id, NAME, key, count: +count, min: +min, max: +max, usual: +usual }));
+need(params.length === (header.match(/ P\(\d/g) ?? []).length && params.length > 40, 'the parameter table was not read');
+const fields = { ...PATCH, ...SETTINGS }, source = fs.readFileSync(path.join(root, 'native/core/src/params.cpp'), 'utf8');
+const listed = (name) => [...(new RegExp(`${name}\\[\\] = \\{([^}]*)\\}`).exec(source)?.[1] ?? '').matchAll(/"([^"]*)"/g)].map(m => m[1]);
+const { SCALES } = load('lib/perceptual.ts');
+const choices = {
+  pitchMode: listed('PITCH_MODES'), hueWheel: listed('HUE_WHEELS'), colourMode: listed('COLOUR_MODES'), voiceCount: listed('VOICE_COUNT_NAMES').map(Number), voiceWaveShapes: listed('WAVE_NAMES'),
+  scaleName: [...fs.readFileSync(path.join(root, 'native/core/src/pitch.cpp'), 'utf8').matchAll(/^ {2}\{"([^"]+)", \d+, \{([\d, ]+)\}\}/gm)].map(m => { need(`${SCALES[m[1]]}` === m[2].replaceAll(' ', ''), `the scale ${m[1]} has other notes`); return m[1]; }),
+};
+const readable = JSON.parse(fs.readFileSync(PATCH_FILE))[0].data;
+for (const p of params) {
+  const [key, part] = p.key.split('.'), field = fields[key];
+  need(field, `${p.key} is no field of the saved format`);
+  if (!field) continue;
+  // One value of the parameter, read by the saved format.
+  const read = (v) => {
+    if (part) return field(readable[key].map(one => ({ ...one, [part]: v })))?.[0][part];
+    const out = field(p.count > 1 ? new Array(p.count).fill(v) : v);
+    return p.count > 1 ? out?.[0] : out;
+  };
+  const names = key === 'voiceMappings' ? listed('TRAIT_NAMES') : choices[key];
+  if (names) {
+    need(names.length === p.max + 1, `${p.key} has ${names.length} names for 0 to ${p.max}`);
+    for (const n of names) need(read(n) === n, `${p.key}: the saved format doesn't know "${n}"`);
+  } else if (read(true) === true) need(p.min === 0 && p.max === 1, `${p.key} is a switch`);
+  else { need(read(p.min) === p.min && read(p.max) === p.max, `${p.key} runs past the saved format's range`); need(read(p.min - 1e4) === p.min && read(p.max + 1e5) === p.max, `${p.key} stops short of the saved format's range`); }
+}
+need(Object.keys(SCALES).length === choices.scaleName.length, 'a scale is missing');
+const waves = [...load('lib/choices.ts').WAVE_TABLES ? Object.keys(load('lib/choices.ts').WAVE_TABLES) : []];
+need(waves.length && waves.every(w => choices.voiceWaveShapes.includes(w)), 'a wave is missing');
+console.log(`parameters  ${params.length}, choices in ${Object.keys(choices).length + 9}`);
+
+const kept = JSON.parse(fs.readFileSync(path.join(root, 'scripts/fixtures/native-params.json')));
+for (const [key, id] of Object.entries(kept)) need(params.find(p => p.key === key)?.id === id, `${key} was parameter ${id} and has moved: songs saved in a host would load wrong`);
+for (const p of params) need(p.key in kept, `${p.key} is new: add it to scripts/fixtures/native-params.json as ${p.id}`);
+if (fails.length) { console.error(`\nFAIL\n- ${fails.join('\n- ')}`); process.exit(1); }
+console.log('\nOK: a patch means the same in both');

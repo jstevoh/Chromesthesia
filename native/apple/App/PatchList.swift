@@ -1,0 +1,43 @@
+import ChromaKit
+import SwiftUI
+
+struct PatchList: View {
+  @Environment(Synth.self) private var synth
+  @Environment(\.dismiss) private var dismiss
+  @State private var search = ""
+
+  private var found: [Patch] {
+    search.isEmpty ? Synth.patches : Synth.patches.filter { $0.name.localizedStandardContains(search) || $0.about.localizedStandardContains(search) }
+  }
+
+  var body: some View {
+    NavigationStack {
+      ScrollViewReader { scroll in
+        List(found) { patch in
+          Button { synth.load(patch) } label: {
+            HStack {
+              VStack(alignment: .leading, spacing: 2) {
+                Text(patch.name).font(.body.weight(.medium))
+                Text(patch.about).font(.caption).foregroundStyle(.secondary)
+              }
+              Spacer()
+              if patch.id == synth.patch.id { Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("Playing") }
+            }
+            .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+        }
+        .onAppear { scroll.scrollTo(synth.patch.id, anchor: .center) }
+        .overlay { if found.isEmpty { ContentUnavailableView.search(text: search) } }
+      }
+      .searchable(text: $search, prompt: "Search patches")
+      .navigationTitle("Patches")
+      .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+    }
+    #if os(macOS)
+    .frame(width: 460, height: 520)
+    #else
+    .presentationDetents([.medium, .large])
+    #endif
+  }
+}
