@@ -14,6 +14,15 @@ Compressor::Compressor(double r) : rate(r), ahead(static_cast<size_t>(0.006 * r)
   set(settings);
 }
 
+void Compressor::clear() {
+  for (auto &d : delay) std::fill(d.begin(), d.end(), 0.0f);
+  average = taken = 0;
+  gain = speed = wanted = 1;
+  deepest = -1;
+  until = 0;
+  at = 0;
+}
+
 /// Straight to the threshold, then bending over exponentially.
 double Compressor::knee(double x, double k) const {
   return x < linearThreshold ? x : linearThreshold + (1 - std::exp(-k * (x - linearThreshold))) / k;

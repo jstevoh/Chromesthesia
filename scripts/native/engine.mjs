@@ -4,7 +4,10 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { load, root } from '../patch-app.mjs';
+
+const ts = createRequire(import.meta.url)('typescript');
 
 // clang, because it is Apple's compiler.
 export const work = fs.mkdtempSync(path.join(os.tmpdir(), 'chroma-native-'));
@@ -23,6 +26,13 @@ export function buildEngine() {
   return path.join(to, 'chroma-render');
 }
 
+/** Every effect's sliders as the app's menus have them, by effect: { id, label, default }. */
+export const SLIDERS = (() => {
+  const app = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8'), from = app.search(/^const EFFECT_PARAMS\b/m), to = app.indexOf('\n};', from);
+  if (from < 0 || to < 0) throw new Error('EFFECT_PARAMS not found in src/App.tsx');
+  return new Function(ts.transpile(`${app.slice(from, to + 3)}\nreturn EFFECT_PARAMS;`))();
+})();
+
 const { PATCHES } = load('presets/index.ts'), { CLASSIC_MAPPING } = load('mapping/presets.ts');
 const each = (x, n = 16) => Array.from({ length: n }, () => x);
 
@@ -37,6 +47,8 @@ export function savedPatch({ settings: s, mapping }) {
     adsr: each(s.adsr ?? { attack: 0.1, decay: 0.2, sustain: 0.5, release: 0.8 }), voiceMappings: each({ ...CLASSIC_MAPPING, ...mapping }),
   };
 }
+/** dB after a shipped patch's effects (src/audio/levels.ts); 0 for one without a trim. */
+export const trimOf = (name) => load('audio/levels.ts').SCANNER_TRIM[name] ?? 0;
 export { PATCHES };
 
 const KEYS = new Set([...fs.readFileSync(path.join(root, 'native/core/include/chroma_params.h'), 'utf8').matchAll(/ P\(\d+,\s*\w+,\s*"([\w.]+)"/g)].map(m => m[1]));
@@ -53,6 +65,8 @@ export function scoreOf(patch) {
   };
   for (const [key, v] of Object.entries(patch)) {
     if (key === 'formulaX' || key === 'formulaY') lines.push(`formula ${+(key === 'formulaY')} ${v}`);
+    // An effect's sliders go by number: their order in the app's menus.
+    else if (KEYS.has(key) && key.endsWith('Params')) SLIDERS[patch[key.replace('Params', 'Effect')]].forEach((slider, i) => lines.push(`set ${key} ${i} ${v[slider.id] ?? slider.default}`));
     else put(key, v, 0);
   }
   return lines;

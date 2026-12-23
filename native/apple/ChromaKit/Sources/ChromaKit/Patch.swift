@@ -6,11 +6,15 @@ public struct Patch: Identifiable, @unchecked Sendable { // `fields` is JSON, ma
   public var id: String { name }
   public let name: String
   public let about: String
+  /// What brings it to the level of the other patches, in dB (src/audio/levels.ts). It isn't
+  /// in a saved patch, which has the name of the shipped one it was made from in `patchName`.
+  public let trim: Double
   public let fields: [String: Any]
 
-  public init(name: String, about: String = "", fields: [String: Any]) {
+  public init(name: String, about: String = "", trim: Double = 0, fields: [String: Any]) {
     self.name = name
     self.about = about
+    self.trim = trim
     self.fields = fields
   }
 
@@ -21,7 +25,7 @@ public struct Patch: Identifiable, @unchecked Sendable { // `fields` is JSON, ma
     else { return [] }
     return list.compactMap { one in
       guard let name = one["name"] as? String, let fields = one["data"] as? [String: Any] else { return nil }
-      return Patch(name: name, about: one["description"] as? String ?? "", fields: fields)
+      return Patch(name: name, about: one["description"] as? String ?? "", trim: (one["trim"] as? NSNumber)?.doubleValue ?? 0, fields: fields)
     }
   }()
 }
@@ -37,6 +41,7 @@ extension Engine {
       for p in Parameter.all where !Self.deviceKeys.contains(p.key) {
         for voice in 0..<p.count { self[p, voice] = value(of: p, voice: voice, in: patch) ?? p.usual }
       }
+      self[.named("scannerTrim")] = patch.trim
       for (key, axis) in [("formulaX", Axis.x), ("formulaY", .y)] {
         if let text = patch.fields[key] as? String { try? setFormula(text, for: axis) }
       }
@@ -44,6 +49,12 @@ extension Engine {
   }
 
   private func value(of p: Parameter, voice: Int, in patch: Patch) -> Double? {
+    if let chooser = p.effect {
+      // An effect's sliders have names in a patch and numbers in the engine.
+      let effect = Int(value(of: chooser, voice: 0, in: patch) ?? chooser.usual)
+      guard let slider = p.slider(voice, of: effect) else { return nil }
+      return ((patch.fields[p.key] as? [String: Any])?[slider.key] as? NSNumber)?.doubleValue ?? slider.usual
+    }
     var found: Any? = patch.fields
     for part in p.key.split(separator: ".") { // "rack.cables.from" is in each of the Rack's cables
       found = (found as? [String: Any])?[String(part)]

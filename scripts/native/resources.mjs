@@ -6,19 +6,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, esbuild, load, root } from '../patch-app.mjs';
-import { PATCHES, savedPatch } from './engine.mjs';
+import { PATCHES, savedPatch, trimOf } from './engine.mjs';
 
 const apple = path.join(root, 'native/apple');
 export const PATCH_FILE = path.join(apple, 'ChromaKit/Sources/ChromaKit/Resources/patches.json');
 
-/** Every shipped patch, First Light in front, as the file holds them: one to a line. */
+/** Every shipped patch, First Light in front, as the file holds them: one to a line. `trim` is
+ *  the dB that bring it to the level of the others, which the saved format has no place for. */
 export function patchFile() {
   const { PATCH, readFields } = load('patch/patchFormat.ts');
   const all = [...PATCHES].sort((a, b) => (b.name === 'First Light') - (a.name === 'First Light')).map((p) => {
     const given = savedPatch(p), data = readFields(PATCH, given);
     const lost = Object.keys(given).filter(k => !(k in data) && given[k] !== undefined);
     if (lost.length) throw new Error(`${p.name}: the saved format can't hold ${lost}`);
-    return JSON.stringify({ name: p.name, description: p.description, data });
+    return JSON.stringify({ name: p.name, description: p.description, ...(trimOf(p.name) && { trim: trimOf(p.name) }), data });
   });
   return `[\n${all.join(',\n')}\n]\n`;
 }

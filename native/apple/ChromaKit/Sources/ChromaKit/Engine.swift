@@ -25,6 +25,19 @@ public struct Parameter: Identifiable, Hashable, Sendable {
     return found
   }
   static func find(_ key: String) -> Parameter? { byKey[key] }
+
+  /// For the sliders of a slot of effects ("characterParams"): the parameter that chooses the effect.
+  public var effect: Parameter? {
+    guard key.hasSuffix("Params") else { return nil }
+    return Self.find(String(key.dropLast("Params".count)) + "Effect")
+  }
+  /// The name in a saved patch of one of an effect's sliders, and where it is when a patch
+  /// doesn't say. nil past the effect's last.
+  public func slider(_ nth: Int, of effect: Int) -> (key: String, usual: Double)? {
+    var usual = 0.0
+    guard let key = chroma_effect_slider(Int32(id), Int32(effect), Int32(nth), &usual) else { return nil }
+    return (String(cString: key), usual)
+  }
 }
 
 public struct ScanPoint: Identifiable, Hashable, Sendable {
