@@ -33,7 +33,8 @@
     "check:scanner": "node scripts/scanner-envelope-check.mjs",
     "check:scanner-app": "node scripts/scanner-app-check.mjs dist",
     "check:patch-effects": "node scripts/patch-effects-check.mjs dist",
-    "check:share": "node scripts/share-check.mjs dist"
+    "check:share": "node scripts/share-check.mjs dist",
+    "check:patch-level": "node scripts/patch-level-check.mjs dist"
   },
   "dependencies": {
     "@distube/ytdl-core": "^4.16.12",
