@@ -65,7 +65,7 @@ The numbers stay as they are.
 | 1.62 | An iPhone in silent mode plays the app, and a "No sound?" card says why it is silent (shipped 2026-12-23) | 8, 33 |
 | 1.63 | A phone's own layout: menus as tabs under the thumb, one slim top bar, round points, trails that fade (shipped 2026-12-23) | 23 |
 | 1.64 | A picture uploaded while playing is heard at once, and the Scanning Presets menu says when a patch has a path of its own (shipped 2026-12-23) | 24 (found), 31 |
-| 1.65 | Switching Optical Synth off while something plays silences it: its held notes sound on | 13 (found) |
+| 1.65 | Switching Optical Synth off while something plays silences it: its held notes sounded on (shipped 2026-12-23) | 13 (found) |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
 native core needs one audio boundary to stand behind, and it cannot run `new Function`.
@@ -1264,8 +1264,21 @@ next, which a new graph now starts afresh by itself. When scans fall is still
 - A cancelled export now takes the voices and the Rack apart too; they used to be left running.
 - *Found on the way (1.65):* with Optical Synth switched off while playing, the scan loop stops
   and nobody closes its gates, so the held notes sound on: Deep Sea Echo alone plays at -26 dB,
-  and at -30 dB ten seconds after the switch. It was so before the move. `scanner.stop()` is
-  what the switch should call.
+  and at -30 dB ten seconds after the switch. It was so before the move.
+
+**Optical Synth's switch silences it, shipped 2026-12-23 (roadmap 1.65).** Switched off while the
+player runs, the scanner now lets its notes go the way Stop does. Only the Rack's used to be let
+go. `check:synth-switch` (65 s) measures the built app seven seconds after the switch, when the
+echoes have rung out, on a desktop and at phone size:
+
+| | On | Off, before | Off, after | Back on, after |
+|---|---|---|---|---|
+| Deep Sea Echo | -27 / -30 dB | -28 / -32 dB | -88 / -72 dB | -28 / -27 dB |
+| Solar Flare (steps) | -24 / -26 dB | -26 / -25 dB | -74 / -74 dB | -24 / -25 dB |
+| Glass Strings (the Rack) | -29 / -28 dB | -92 / -92 dB | -92 / -92 dB | -27 / -26 dB |
+
+*Seen on the way, and left:* with nothing playing, Solar Flare's Drive into Squash puts out a
+constant 0.002 (-54 dB). It doesn't move, so no speaker turns it into sound.
 
 **The drone in a module of its own, shipped 2026-12-22 (roadmap 1.20).** `buildDrone` in
 `src/audio/drone.ts` builds the four voices with their subs, the LFO, the Rack's voices, the

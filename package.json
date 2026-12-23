@@ -50,6 +50,7 @@
     "check:master-bus": "node scripts/master-bus-check.mjs",
     "check:effects": "node scripts/effects-check.mjs",
     "check:sequencer": "node scripts/sequencer-check.mjs",
+    "check:synth-switch": "node scripts/synth-switch-check.mjs dist",
     "check:scanner-voices": "node scripts/scanner-voices-check.mjs",
     "check:rack": "node scripts/rack-check.mjs",
     "check:rack-app": "node scripts/rack-app-check.mjs dist",
