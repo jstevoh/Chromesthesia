@@ -51,7 +51,8 @@ import { StepScheduler, startTicker, swungStepDuration } from './lib/stepSchedul
 import { GateEnvelope, envelopeTimes, setVoiceLevel, glideTo, startAt, ENVELOPE_LEAD } from './audio/scannerEnvelope';
 import { buildEffects, type Effects } from './audio/effectChain';
 import { ScannerClock, type ScannerStep } from './audio/scannerClock';
-import { createAudioContext, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
+import { createAudioContext, openCamera, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
+import { SoundCheck } from './components/SoundCheck';
 import { routeVideoSound } from './audio/videoSound';
 import { drawShownPart, pointsRect, viewfinder } from './lib/shownPart';
 import { AFTER_RESET, scannerTrim, droneTrim } from './audio/levels';
@@ -68,6 +69,7 @@ import { liveValue } from './live/liveValue';
 import { StepButton, SampledColours, Playhead, RecordingClock } from './live/LiveParts';
 import { BouncePanel, BounceProgress } from './bounce/BouncePanel';
 import RecordingFormatPicker from './components/RecordingFormatPicker';
+import { useMedia } from './lib/useMedia';
 import { watchHeaderHeight } from './lib/headerHeight';
 import { useMidi } from './midi/useMidi';
 import { whileHidden } from './midi/whileHidden';
@@ -140,6 +142,9 @@ import {
 
 const SCAN_SPEED = 0.02; // Time increment per frame
 const SAMPLE_POINTS = 16;
+// Perf's five slots of 270 px and a margin; its button shows from the same width.
+const PANELS_SIDE_BY_SIDE = '(min-width: 1024px)';
+const PERF_LAYOUT_FITS = '(min-width: 1366px)';
 const BASE_FREQ = 110;
 
 const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -364,8 +369,8 @@ export default function App() {
   const [masterSaturation, setMasterSaturation] = useState(0);
   const [masterFilterCutoff, setMasterFilterCutoff] = useState(1); // 0-1 normalized, 1 = fully open
   const [showVisualsModule, setShowVisualsModule] = useState(false);
-  const [isPerformanceMode, setIsPerformanceMode] = useState(() => {
-    // Auto-detect weak devices on mount
+  // A phone or a small computer scans and draws less (coarser samples, half the frames).
+  const [isWeakDevice] = useState(() => {
     if (typeof navigator !== 'undefined') {
       const cores = navigator.hardwareConcurrency || 2;
       const memory = (navigator as any).deviceMemory || 4;
@@ -374,10 +379,18 @@ export default function App() {
     }
     return false;
   });
+  // Perf lays five panels side by side, each in its own slot, so it is only for a screen with
+  // room for all five. It used to be on for every weak device: on an iPhone each panel opened
+  // in its desktop slot, mostly or wholly off the screen (PLAN 23).
+  const [isPerfLayoutChosen, setIsPerfLayoutChosen] = useState(false);
+  const hasRoomForPerf = useMedia(PERF_LAYOUT_FITS);
+  const isPerformanceMode = isPerfLayoutChosen && hasRoomForPerf;
+  const isLightMode = isWeakDevice || isPerfLayoutChosen;
   const [isVisualsEnabled, setIsVisualsEnabled] = useState(true);
   const perfFrameCountRef = useRef(0);
   
   const closeAllPanels = () => {
+    setIsPerfLayoutChosen(false); // the next panel opens at its full size again
     setShowMixer(false);
     setShowSettings(false);
     setShowDroneModule(false);
@@ -385,6 +398,14 @@ export default function App() {
     setShowVisualsModule(false);
     setBrowsing(null);
   };
+
+  // On a phone or an upright tablet the panels share one place, so opening one closes the rest.
+  const makeRoom = () => {
+    if (window.matchMedia(PANELS_SIDE_BY_SIDE).matches) return;
+    closeAllPanels();
+    setShowRecordingSettings(false);
+  };
+  const browse = (tab: Tab) => { makeRoom(); setBrowsing(tab); };
 
   // Helper for performance mode panel positioning
   useEffect(() => watchHeaderHeight(), []);
@@ -400,6 +421,7 @@ export default function App() {
   };
   const [isSynthMatrixEnabled, setIsSynthMatrixEnabled] = useState(true);
   const [showManual, setShowManual] = useState(false);
+  const [showSoundCheck, setShowSoundCheck] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isGeneratingArt, setIsGeneratingArt] = useState(false);
   
@@ -961,7 +983,7 @@ export default function App() {
   // and kept in a ref, so it reads this render's settings: it used to be a useCallback
   // with no dependencies, which built the graph from the first render's (PLAN 8).
   buildAudioGraphRef.current = (ctx: AudioContext) => {
-    if (!isBouncing()) trackSessionConfig(isPerformanceMode, SAMPLE_POINTS);
+    if (!isBouncing()) trackSessionConfig(isLightMode, SAMPLE_POINTS);
 
     // An export can't move the reverb's send, so it goes without the reverb when that is off.
     const masterBus = buildMasterBus(ctx, {
@@ -1140,7 +1162,7 @@ export default function App() {
       // Start the audio inside the click: after the camera prompt the gesture is gone.
       void initAudio();
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        const stream = await openCamera({ video: true, audio: false });
         webcamStreamRef.current = stream;
 
         // Don't clear existing media yet — keep it visible as underlay
@@ -2046,7 +2068,7 @@ export default function App() {
     scanCenterX, scanCenterY, scanScale, scanPointSize, triggerThreshold, adsr,
     isWebcamActive, mediaType, isSequencerEnabled, bpm, adjustedScale,
     quantizeAmount, mutationAmount, isEvolving, mouseInfluence, voiceCount, voicesOn, playOnChange, changeAmount,
-    isScanSpeedSynced, isPerformanceMode, visualColorMode,
+    isScanSpeedSynced, isLightMode, visualColorMode,
     pitchMode, hueWheel, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex,
     loudnessContour, autoLevel, droneSequencerSyncToGlobal
   });
@@ -2056,7 +2078,7 @@ export default function App() {
     scanCenterX, scanCenterY, scanScale, scanPointSize, triggerThreshold, adsr,
     isWebcamActive, mediaType, isSequencerEnabled, bpm, adjustedScale,
     quantizeAmount, mutationAmount, isEvolving, mouseInfluence, voiceCount, voicesOn, playOnChange, changeAmount,
-    isScanSpeedSynced, isPerformanceMode, visualColorMode,
+    isScanSpeedSynced, isLightMode, visualColorMode,
     pitchMode, hueWheel, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex,
     loudnessContour, autoLevel, droneSequencerSyncToGlobal
   };
@@ -2086,7 +2108,7 @@ export default function App() {
       setIsScaleLocked(true);
     },
     playing: isPlaying && isSynthMatrixEnabled,
-    perf: isPerformanceMode,
+    perf: isLightMode,
   });
 
   // Sound Synthesis Loop — mount-only effect, reads all params from refs
@@ -2103,7 +2125,7 @@ export default function App() {
       scanCenterX, scanCenterY, scanScale, scanPointSize, triggerThreshold, adsr,
       isWebcamActive, mediaType, isSequencerEnabled, bpm, adjustedScale,
       quantizeAmount, mutationAmount, isEvolving, mouseInfluence, voiceCount, voicesOn, playOnChange, changeAmount,
-      isScanSpeedSynced, isPerformanceMode, visualColorMode,
+      isScanSpeedSynced, isLightMode, visualColorMode,
       pitchMode, hueWheel, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex,
       loudnessContour, autoLevel
     } = synthParamsRef.current;
@@ -2113,7 +2135,7 @@ export default function App() {
     }
 
     // Performance mode: throttle to ~30fps by skipping every other frame
-    if (!step && isPerformanceMode && perfFrameCountRef.current++ % 2 !== 0) {
+    if (!step && isLightMode && perfFrameCountRef.current++ % 2 !== 0) {
       return true;
     }
 
@@ -2129,8 +2151,8 @@ export default function App() {
     }
 
     // Optimization: Limit sampling resolution for performance
-    const sampleW = isPerformanceMode ? 160 : 320;
-    const sampleH = isPerformanceMode ? 90 : 180;
+    const sampleW = isLightMode ? 160 : 320;
+    const sampleH = isLightMode ? 90 : 180;
 
     // If video or webcam, draw current frame to canvas every frame (content changes)
     if (isWebcamActive && webcamVideoRef.current) {
@@ -2230,8 +2252,8 @@ export default function App() {
     const mousePos = HAS_HOVER ? mousePosRef.current : null;
     const mouseRadius = currentW * 0.3;
     const mouseRadiusSq = mouseRadius * mouseRadius;
-    const vizW = isPerformanceMode ? 320 : 640;
-    const vizH = isPerformanceMode ? 180 : 360;
+    const vizW = isLightMode ? 320 : 640;
+    const vizH = isLightMode ? 180 : 360;
     const vizScaleX = vizW / currentW;
     const vizScaleY = vizH / currentH;
 
@@ -2242,7 +2264,7 @@ export default function App() {
     // Evolution drifts by the frame; a step makes up the 60ths of a second it covers.
     const evolveKeep = step ? Math.pow(0.95, step.seconds * 60) : 0.95;
     const rackVoices = rackRef.current?.playing ? rackRef.current : null;
-    const voiceStep = isPerformanceMode && !rackVoices && voiceCount === 16 ? 2 : 1; // Skip alternate voices in perf mode
+    const voiceStep = isLightMode && !rackVoices && voiceCount === 16 ? 2 : 1; // Skip alternate voices in perf mode
     const changes = changeGateRef.current;
     if (!playOnChange) changes.forget();
     if (scannedCountRef.current !== voiceCount) { // other registers, other places on the path
@@ -2840,7 +2862,7 @@ export default function App() {
   }, [showSettings, initAudio]);
 
   return (
-    <div ref={appContainerRef} className="min-h-screen text-white font-sans selection:bg-black selection:text-white overflow-hidden flex flex-col relative">
+    <div ref={appContainerRef} className="min-h-dvh text-white font-sans selection:bg-black selection:text-white overflow-hidden flex flex-col relative">
       {/* The audio stopped behind the player's back: iOS after a call or a lock, or a
           browser that would not start it without a tap (PLAN 8). One tap resumes it. */}
       {isPlaying && audioState !== 'running' && (
@@ -2857,7 +2879,7 @@ export default function App() {
       )}
       <Backdrop still={!!(image || videoUrl || isWebcamActive)} />
 
-      <div className="relative z-10 flex flex-col min-h-screen">
+      <div className="relative z-10 flex flex-col min-h-dvh">
         {/* Background Media - Layered (no AnimatePresence to avoid remounting canvases) */}
         <div className={`fixed inset-0 z-[5] ${!(image || videoUrl || isWebcamActive) ? 'pointer-events-none' : ''}`} style={recordingFrame ? viewfinder(recordingFrame.w, recordingFrame.h) : undefined}>
             {/* Webcam layer - rendered on top when active */}
@@ -3011,25 +3033,25 @@ export default function App() {
               <ScanningVisuals
                 pointsRef={scanPointsRef}
                 canvasRef={visualsCanvasRef}
-                width={isPerformanceMode ? 320 : 640}
-                height={isPerformanceMode ? 180 : 360}
+                width={isLightMode ? 320 : 640}
+                height={isLightMode ? 180 : 360}
                 isPlaying={isPlaying}
                 transparency={0.6}
                 palette={visualColorMode === 'auto' ? autoPalette : (visualColorMode === 'preset' ? visualPalette : [])}
                 trippy={0}
                 subtle={0}
-                performanceMode={isPerformanceMode}
+                performanceMode={isLightMode}
                 pointSize={scanPointSize}
               />
             )}
             {isVisualsEnabled && isScannerHeard && legend.names && (
-              <NoteNames pointsRef={scanPointsRef} width={isPerformanceMode ? 320 : 640} height={isPerformanceMode ? 180 : 360} />
+              <NoteNames pointsRef={scanPointsRef} width={isLightMode ? 320 : 640} height={isLightMode ? 180 : 360} />
             )}
         </div>
 
       {/* Header */}
       <header
-        className="px-4 py-2 flex flex-col lg:flex-row justify-between items-center gap-3 border-b border-white/10 bg-[#0f172a]/80 backdrop-blur-xl z-20 relative"
+        className="app-header px-4 py-2 flex flex-col lg:flex-row justify-between items-center gap-3 border-b border-white/10 bg-[#0f172a]/80 backdrop-blur-xl z-20 relative"
       >
         <div className="flex items-center gap-3 w-full lg:w-auto justify-between lg:justify-start">
           <div className="flex items-center gap-2.5">
@@ -3043,7 +3065,7 @@ export default function App() {
 
         <div className="flex flex-wrap items-center justify-center lg:justify-end gap-2 sm:gap-3 w-full lg:w-auto">
           {/* Streamlined Global Bar */}
-          <div className="flex items-center gap-1 bg-white/5 p-1 rounded-xl border border-white/10 shadow-inner">
+          <div className="transport flex items-center gap-1 bg-white/5 p-1 rounded-xl border border-white/10 shadow-inner">
             <div className="flex items-center gap-1.5 px-1.5">
               <button 
                 onClick={async () => {
@@ -3090,7 +3112,7 @@ export default function App() {
                 )}
                 <div className="w-px h-3 bg-white/10 mx-0.5" />
                 <button aria-expanded={showRecordingSettings}
-                  onClick={() => { setShowRecordingSettings(!showRecordingSettings); if (!showRecordingSettings) trackPanelOpen('recording'); }}
+                  onClick={() => { if (!showRecordingSettings) trackPanelOpen('recording'); setShowRecordingSettings(!showRecordingSettings); }}
                   className={`w-7 h-7 flex items-center justify-center rounded-full transition-all ${
                     showRecordingSettings
                       ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20'
@@ -3135,7 +3157,7 @@ export default function App() {
 
             <div className="w-px h-5 bg-white/10" />
 
-            <div className="flex flex-col items-end px-2 min-w-[44px] justify-center h-7">
+            <div className="phase flex flex-col items-end px-2 min-w-[44px] justify-center h-7">
               <span className="text-[10px] font-mono text-white/20 uppercase tracking-widest font-bold leading-none mb-0.5">Phase</span>
               <span ref={phaseRef} className="text-[10px] font-mono font-medium tabular-nums text-white leading-none">
                 {Math.floor(scanTime)}
@@ -3144,17 +3166,17 @@ export default function App() {
           </div>
 
           {/* Streamlined Module Toggles */}
-          <div className="flex items-center gap-1 bg-white/5 p-1 rounded-xl border border-white/10">
+          <div data-keep-clear className="tabs flex items-center gap-1 bg-white/5 p-1 rounded-xl border border-white/10">
             {/* First, so a phone shows it without scrolling the bar */}
             <button aria-expanded={browsing !== null} title="Browse presets"
-              onClick={() => { if (browsing === null) trackPanelOpen('presets'); setBrowsing(browsing === null ? lastTabRef.current : null); }}
-              className={`flex items-center gap-1.5 px-2.5 py-2 rounded-lg transition-colors ${browsing !== null ? 'bg-emerald-500 text-white' : 'text-white/40 hover:bg-white/10'}`}
+              onClick={() => { if (browsing === null) { trackPanelOpen('presets'); browse(lastTabRef.current); } else setBrowsing(null); }}
+              className={`tab flex items-center gap-1.5 px-2.5 py-2 rounded-lg transition-colors ${browsing !== null ? 'bg-emerald-500 text-white' : 'text-white/40 hover:bg-white/10'}`}
             >
-              <LibraryBig className="w-3 h-3 opacity-70 hidden lg:block" />
+              <LibraryBig className="tab-icon w-3 h-3 opacity-70 hidden lg:block" />
               <span className="text-[10px] font-black uppercase tracking-widest">Presets</span>
             </button>
             {/* Synth Matrix */}
-            <div className={`flex items-center rounded-lg transition-all duration-300 overflow-hidden ${
+            <div data-on={isSynthMatrixEnabled || undefined} className={`tab flex items-center rounded-lg transition-all duration-300 overflow-hidden ${
               showSettings 
                 ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20' 
                 : 'bg-transparent text-white/40'
@@ -3168,13 +3190,13 @@ export default function App() {
                     setIsPlaying(true);
                   }
                 }}
-                className={`px-2 py-2 hover:bg-white/10 transition-colors border-r ${showSettings ? 'border-white/10' : 'border-white/5'}`}
+                className={`tab-power px-2 py-2 hover:bg-white/10 transition-colors border-r ${showSettings ? 'border-white/10' : 'border-white/5'}`}
                 title="Toggle Optical Synth"
               >
                 <div className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${isSynthMatrixEnabled ? 'bg-white animate-pulse' : 'bg-white/20'}`} />
               </button>
               <button aria-expanded={showSettings} 
-                onClick={() => { setShowSettings(!showSettings); if (!showSettings) trackPanelOpen('settings'); }}
+                onClick={() => { if (!showSettings) { makeRoom(); trackPanelOpen('settings'); } setShowSettings(!showSettings); }}
                 className="px-2.5 py-2 flex items-center gap-1.5 hover:bg-white/10 transition-colors"
                 title="Optical Settings"
               >
@@ -3184,7 +3206,7 @@ export default function App() {
             </div>
 
             {/* Drone Unit */}
-            <div className={`flex items-center rounded-lg transition-all duration-300 overflow-hidden ${
+            <div data-on={isDroneEnabled || undefined} className={`tab flex items-center rounded-lg transition-all duration-300 overflow-hidden ${
               showDroneModule 
                 ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20' 
                 : 'bg-transparent text-white/40'
@@ -3200,13 +3222,13 @@ export default function App() {
                     setIsPlaying(true);
                   }
                 }}
-                className={`px-2 py-2 hover:bg-white/10 transition-colors border-r ${showDroneModule ? 'border-white/10' : 'border-white/5'}`}
+                className={`tab-power px-2 py-2 hover:bg-white/10 transition-colors border-r ${showDroneModule ? 'border-white/10' : 'border-white/5'}`}
                 title="Toggle Drone"
               >
                 <div className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${isDroneEnabled ? 'bg-white animate-pulse' : 'bg-white/20'}`} />
               </button>
               <button aria-expanded={showDroneModule} 
-                onClick={() => { setShowDroneModule(!showDroneModule); if (!showDroneModule) trackPanelOpen('drone'); }}
+                onClick={() => { if (!showDroneModule) { makeRoom(); trackPanelOpen('drone'); } setShowDroneModule(!showDroneModule); }}
                 className="px-2.5 py-2 flex items-center gap-1.5 hover:bg-white/10 transition-colors"
                 title="Drone Settings"
               >
@@ -3216,7 +3238,7 @@ export default function App() {
             </div>
 
             {/* Drone Seq */}
-            <div className={`flex items-center rounded-lg transition-all duration-300 overflow-hidden ${
+            <div data-on={isDroneSequencerEnabled || undefined} className={`tab flex items-center rounded-lg transition-all duration-300 overflow-hidden ${
               showSequencerModule 
                 ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20' 
                 : 'bg-transparent text-white/40'
@@ -3230,13 +3252,13 @@ export default function App() {
                     setIsPlaying(true);
                   }
                 }}
-                className={`px-2 py-2 hover:bg-white/10 transition-colors border-r ${showSequencerModule ? 'border-white/10' : 'border-white/5'}`}
+                className={`tab-power px-2 py-2 hover:bg-white/10 transition-colors border-r ${showSequencerModule ? 'border-white/10' : 'border-white/5'}`}
                 title="Toggle Sequencer"
               >
                 <div className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${isDroneSequencerEnabled ? 'bg-white animate-pulse' : 'bg-white/20'}`} />
               </button>
               <button aria-expanded={showSequencerModule} 
-                onClick={() => { setShowSequencerModule(!showSequencerModule); if (!showSequencerModule) trackPanelOpen('sequencer'); }}
+                onClick={() => { if (!showSequencerModule) { makeRoom(); trackPanelOpen('sequencer'); } setShowSequencerModule(!showSequencerModule); }}
                 className="px-2.5 py-2 flex items-center gap-1.5 hover:bg-white/10 transition-colors"
                 title="Sequencer Settings"
               >
@@ -3246,20 +3268,20 @@ export default function App() {
             </div>
 
             {/* Visuals Settings */}
-            <div className={`flex items-center rounded-lg transition-all duration-300 overflow-hidden ${
+            <div className={`tab flex items-center rounded-lg transition-all duration-300 overflow-hidden ${
               showVisualsModule
                 ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20'
                 : 'bg-transparent text-white/40'
             }`}>
               <button
                 onClick={() => setIsVisualsEnabled(!isVisualsEnabled)}
-                className={`px-2 py-2 hover:bg-white/10 transition-colors border-r ${showVisualsModule ? 'border-white/10' : 'border-white/5'}`}
+                className={`tab-power px-2 py-2 hover:bg-white/10 transition-colors border-r ${showVisualsModule ? 'border-white/10' : 'border-white/5'}`}
                 title={isVisualsEnabled ? 'Hide Scan Overlay' : 'Show Scan Overlay'}
               >
                 <Eye className={`w-3 h-3 transition-all duration-300 ${isVisualsEnabled ? 'opacity-100' : 'opacity-30'}`} />
               </button>
               <button aria-expanded={showVisualsModule}
-                onClick={() => { setShowVisualsModule(!showVisualsModule); if (!showVisualsModule) trackPanelOpen('visuals'); }}
+                onClick={() => { if (!showVisualsModule) { makeRoom(); trackPanelOpen('visuals'); } setShowVisualsModule(!showVisualsModule); }}
                 className="px-2.5 py-2 flex items-center gap-1.5 hover:bg-white/10 transition-colors"
                 title="Visual Settings"
               >
@@ -3275,14 +3297,14 @@ export default function App() {
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
               onClick={() => {
-                setIsPerformanceMode(true);
+                setIsPerfLayoutChosen(true);
                 setShowSettings(true);
                 setShowDroneModule(true);
                 setShowSequencerModule(true);
                 setShowVisualsModule(true);
                 setShowMixer(true);
               }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all duration-300 bg-white/5 text-white/40 hover:bg-white/10"
+              className="hidden min-[1366px]:flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all duration-300 bg-white/5 text-white/40 hover:bg-white/10"
             >
               <Activity className="w-3 h-3" />
               <span className="text-[10px] font-black uppercase tracking-widest">Perf</span>
@@ -3307,8 +3329,8 @@ export default function App() {
             <motion.button aria-expanded={showMixer} 
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
-              onClick={() => { setShowMixer(!showMixer); if (!showMixer) trackPanelOpen('mixer'); }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all duration-300 ${
+              onClick={() => { if (!showMixer) { makeRoom(); trackPanelOpen('mixer'); } setShowMixer(!showMixer); }}
+              className={`tab flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all duration-300 ${
                 showMixer 
                   ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20' 
                   : 'bg-white/10 text-white/40 hover:bg-white/20'
@@ -3327,13 +3349,13 @@ export default function App() {
       >
         <AnimatePresence mode="wait">
           {(!image && !videoUrl && !isWebcamActive) ? null : (
-            <div className="w-full h-full flex flex-col items-center justify-end pb-12">
+            <div className="loop-bar absolute inset-0 px-3 flex flex-col items-center justify-end pb-3 sm:pb-12">
               {/* Video Scrubber */}
               {mediaType === 'video' && videoUrl && (
                 <motion.div 
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="pointer-events-auto mb-6 w-full max-w-2xl bg-black/75 p-6 rounded-3xl border border-white/10"
+                  className="pointer-events-auto sm:mb-6 w-full max-w-2xl bg-black/75 p-4 sm:p-6 rounded-3xl border border-white/10"
                 >
                   <div className="flex flex-col gap-4">
                     <div className="flex justify-between items-center text-[10px] text-white/80 uppercase tracking-widest">
@@ -3347,7 +3369,7 @@ export default function App() {
                         </button>
                       </div>
                       <div className="flex items-center gap-4">
-                        <span className="font-mono">
+                        <span className="font-mono whitespace-nowrap">
                           {Math.round((videoRange[0] / 100) * videoDuration * 10) / 10}s - {Math.round((videoRange[1] / 100) * videoDuration * 10) / 10}s
                         </span>
                       </div>
@@ -3418,6 +3440,7 @@ export default function App() {
         {firstRun.showHints && (
           <FirstHints
             onClose={() => firstRun.closeHints('closed')}
+            onNoSound={() => setShowSoundCheck(true)}
             onLucky={() => { firstRun.closeHints('lucky'); void handleFeelingLucky(); }}
             onPick={() => { void initAudio(); }}
             onFile={(e) => {
@@ -3450,7 +3473,7 @@ export default function App() {
               className="overflow-hidden w-full glass-dark border-t border-white/10"
             >
               <PanelKeys onClose={() => setShowManual(false)} />
-              <div className="max-w-7xl mx-auto p-8 relative">
+              <div className="guide max-w-7xl mx-auto p-8 relative">
                 <button aria-label="Close the guide" 
                   onClick={() => setShowManual(false)}
                   className="absolute top-8 right-8 w-10 h-10 flex items-center justify-center bg-white/5 hover:bg-white/10 rounded-full transition-colors text-white/40 hover:text-white"
@@ -3530,7 +3553,7 @@ export default function App() {
           )}
         </AnimatePresence>
         <footer
-          className="p-8 flex justify-between items-center text-[10px] text-white/40 uppercase tracking-[0.3em] font-black border-t border-white/10 bg-[#0f172a]/80 backdrop-blur-xl relative"
+          className="app-footer p-8 flex justify-between items-center text-[10px] text-white/40 uppercase tracking-[0.3em] font-black border-t border-white/10 bg-[#0f172a]/80 backdrop-blur-xl relative"
         >
           <div className="flex items-center gap-8">
             <button aria-expanded={showManual} 
@@ -3538,21 +3561,23 @@ export default function App() {
               className="flex items-center gap-2 hover:text-white transition-colors group"
             >
               <BookOpen className="w-3 h-3 group-hover:text-synth-accent transition-colors" />
-              <span>Synesthchroming for beginners</span>
+              <span><span className="only-phone">Guide</span><span className="not-phone">Synesthchroming for beginners</span></span>
             </button>
             <div className="flex items-center gap-2">
               <button
                 onClick={handleFeelingLucky}
                 disabled={isGeneratingArt}
+                aria-label={isGeneratingArt ? undefined : "I'm Feeling Lucky"}
                 className="flex items-center gap-2 px-4 py-2 rounded-full transition-all group shadow-sm active:scale-95 border border-white/10 hover:shadow-md disabled:opacity-60 disabled:cursor-not-allowed bg-white/5 text-white hover:bg-white/10"
               >
                 <Sparkles className={`w-4 h-4 transition-transform ${isGeneratingArt ? 'animate-spin' : 'group-hover:rotate-12'}`} />
                 <span className="font-black uppercase tracking-widest text-[10px]">
-                  {isGeneratingArt ? 'Generating…' : "I'm Feeling Lucky"}
+                  {isGeneratingArt ? 'Generating…' : <><span className="not-phone">I'm Feeling </span>Lucky</>}
                 </span>
               </button>
             </div>
             <a href="/privacy.html" target="_blank" rel="noopener" className="min-h-11 -my-2 flex items-center hover:text-white transition-colors">Privacy</a>
+            <button type="button" aria-haspopup="dialog" onClick={() => setShowSoundCheck(true)} className="min-h-11 -my-2 flex items-center uppercase tracking-[inherit] whitespace-nowrap hover:text-white transition-colors">No sound?</button>
           </div>
           <div className="flex items-center gap-8">
             <button
@@ -3567,6 +3592,14 @@ export default function App() {
           </div>
         </footer>
       </div>
+
+      {showSoundCheck && (
+        <SoundCheck
+          context={() => audioContextRef.current} output={() => masterBusRef.current?.output ?? null}
+          playing={isPlaying} muted={isMuted} volume={volume}
+          onClose={() => setShowSoundCheck(false)}
+        />
+      )}
 
       {/* Mixer Console Overlay */}
       <AnimatePresence>
@@ -4089,7 +4122,7 @@ export default function App() {
               <section className="space-y-4">
                 <div className="flex items-center justify-between">
                   <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] block font-black">Presets</label>
-                  <BrowseButton what="drones" onClick={() => setBrowsing('drone')} />
+                  <BrowseButton what="drones" onClick={() => browse('drone')} />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   {DRONES.map((preset, idx) => (
@@ -4457,7 +4490,7 @@ export default function App() {
               <section className={`border-t border-white/10 ${isPerformanceMode ? 'pt-6' : 'pt-10'}`}>
                 <div className={`flex items-center justify-between ${isPerformanceMode ? 'mb-4' : 'mb-6'}`}>
                   <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] block font-black">Presets</label>
-                  <BrowseButton what="sequences" onClick={() => setBrowsing('sequence')} />
+                  <BrowseButton what="sequences" onClick={() => browse('sequence')} />
                 </div>
                 <div className={`grid gap-4 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2'}`}>
                   {SEQUENCES.map((preset, idx) => (
@@ -5255,7 +5288,7 @@ export default function App() {
             initial={{ opacity: 0, scale: 0.95, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 10 }}
-            className="menu-panel fixed top-[calc(var(--header-h,72px)+8px)] right-4 left-4 sm:left-auto sm:w-80 max-h-[calc(100dvh-var(--header-h,72px)-24px)] bg-[#0f172a]/95 backdrop-blur-xl rounded-2xl shadow-2xl border border-white/10 z-50 overflow-hidden flex flex-col"
+            className="menu-panel menu-popover fixed top-[calc(var(--header-h,72px)+8px)] right-4 left-4 sm:left-auto sm:w-80 max-h-[calc(100dvh-var(--header-h,72px)-24px)] bg-[#0f172a]/95 backdrop-blur-xl rounded-2xl shadow-2xl border border-white/10 z-50 overflow-hidden flex flex-col"
           >
             <PanelKeys onClose={() => setShowRecordingSettings(false)} />
             <div className="p-4 border-b border-white/10 bg-white/5 flex items-center justify-between">
@@ -5496,7 +5529,7 @@ export default function App() {
               <section>
                 <div className={`flex items-center justify-between ${isPerformanceMode ? 'mb-4' : 'mb-6'}`}>
                   <label className="text-[10px] text-white/40 uppercase tracking-[0.3em] font-black">Patches</label>
-                  <BrowseButton what="patches" onClick={() => setBrowsing('patch')} />
+                  <BrowseButton what="patches" onClick={() => browse('patch')} />
                 </div>
                 <div className="relative">
                   <select aria-label="Patch"

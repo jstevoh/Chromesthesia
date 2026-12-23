@@ -13,9 +13,12 @@
 //                page in on them and stays there
 //   sliders    - range sliders narrower than 96 px
 //   offPanel   - controls that stick out past the panel's edge
+//   outside    - a panel that is partly off the screen, or on a phone narrower than it
 //   covered    - header buttons hidden under an open panel (tablet and up;
 //                a phone's panel is full screen with its own close button)
 //   node scripts/menu-check.mjs [distDir] [--shots outDir] [--report file.json] [--no-fail]
+// The iPad and phone say they are Apple's: the app gives a phone a lighter scan by its
+// name, and until 2026-12-23 that also moved every panel off an iPhone's screen, unseen here.
 // Uses the Playwright that ships with the cloud sessions (npm i -D playwright elsewhere).
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -41,17 +44,18 @@ const srv = http.createServer((q, s) => {
 }).listen(0);
 const url = `http://localhost:${srv.address().port}/`;
 
+const apple = (device, os) => `Mozilla/5.0 (${device}; CPU ${os} like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1`;
 const DEVICES = [
   ['desktop', { viewport: { width: 1440, height: 900 } }, 24],
-  ['ipad', { viewport: { width: 768, height: 1024 }, isMobile: true, hasTouch: true }, 44],
-  ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, 44],
+  ['ipad', { viewport: { width: 768, height: 1024 }, userAgent: apple('iPad', 'OS 18_6'), isMobile: true, hasTouch: true }, 44],
+  ['phone', { viewport: { width: 390, height: 844 }, userAgent: apple('iPhone', 'iPhone OS 18_6'), isMobile: true, hasTouch: true }, 44],
 ];
 const PANELS = ['Presets', 'Optical', 'Drone', 'Seq', 'Visuals', 'Mixer', 'Recording'];
 
 // Runs in the page: measures every visible element inside the open panels.
 const measure = ({ minTarget }) => {
   const panels = [...document.querySelectorAll('div.fixed.z-50')].filter(p => p.getBoundingClientRect().width > 0);
-  const out = { panels: panels.length, truncated: [], tiny: [], faint: [], targets: [], zooms: [], sliders: [], offPanel: [], covered: [] };
+  const out = { panels: panels.length, truncated: [], tiny: [], faint: [], targets: [], zooms: [], sliders: [], offPanel: [], outside: [], covered: [] };
   if (innerWidth >= 640) for (const hb of document.querySelectorAll('header button')) {
     const r = hb.getBoundingClientRect();
     if (!r.width || r.right < 0 || r.left > innerWidth) continue;
@@ -72,6 +76,9 @@ const measure = ({ minTarget }) => {
   };
   for (const panel of panels) {
     const pr = panel.getBoundingClientRect();
+    if (pr.left < -1 || pr.right > innerWidth + 1 || pr.top < -1 || pr.bottom > innerHeight + 1 || (innerWidth < 640 && pr.width < innerWidth - 33)) {
+      out.outside.push(`"${panel.getAttribute('aria-label')}" from ${Math.round(pr.left)} to ${Math.round(pr.right)} of ${innerWidth} px`);
+    }
     for (const e of panel.querySelectorAll('*')) {
       if (!vis(e) || e.closest('svg') && e.tagName !== 'svg') continue;
       const cs = getComputedStyle(e);
@@ -175,7 +182,7 @@ for (const [dev, opts, minTarget] of DEVICES) {
 await b.close(); srv.close();
 
 const summary = {};
-for (const [k, m] of Object.entries(results)) summary[k] = m.panels ? Object.fromEntries(['truncated', 'tiny', 'faint', 'targets', 'zooms', 'sliders', 'offPanel', 'covered'].map(f => [f, m[f].length])) : 'unreachable';
+for (const [k, m] of Object.entries(results)) summary[k] = m.panels ? Object.fromEntries(['truncated', 'tiny', 'faint', 'targets', 'zooms', 'sliders', 'offPanel', 'outside', 'covered'].map(f => [f, m[f].length])) : 'unreachable';
 console.log(JSON.stringify(summary, null, 1));
 const totals = {};
 for (const s of Object.values(summary)) if (typeof s === 'object') for (const [f, n] of Object.entries(s)) totals[f] = (totals[f] || 0) + n;

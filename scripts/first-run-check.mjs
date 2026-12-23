@@ -31,7 +31,7 @@ const url = `http://localhost:${srv.address().port}/`;
 // the first sound came after the last trusted press.
 const hook = () => {
   const arc = CanvasRenderingContext2D.prototype.arc;
-  CanvasRenderingContext2D.prototype.arc = function (x, y, ...rest) { if (window.__arcs && this.canvas.className.includes('mix-blend-screen')) window.__arcs.push([x / this.canvas.width, y / this.canvas.height]); return arc.call(this, x, y, ...rest); };
+  CanvasRenderingContext2D.prototype.arc = function (x, y, ...rest) { if (window.__arcs && this.canvas.className.includes('mix-blend-screen')) { const at = this.getTransform().transformPoint({ x, y }); window.__arcs.push([at.x / this.canvas.width, at.y / this.canvas.height]); }; return arc.call(this, x, y, ...rest); };
   const m = window.__meter = { peak: 0, ss: 0, n: 0, first: null, pressed: null, reset() { this.peak = 0; this.ss = 0; this.n = 0; } };
   addEventListener('pointerdown', (e) => { if (e.isTrusted && m.pressed === null) m.pressed = performance.now(); }, { capture: true });
   const taps = new WeakMap(), conn = AudioNode.prototype.connect;
@@ -97,11 +97,13 @@ for (const [name, o] of Object.entries(screens)) {
   if (r.tap.peak > 1) fail(`peak ${r.tap.peak.toFixed(2)}`);
 
   const card = (await boxes(pg, '[data-testid="first-hints"]'))[0];
-  r.hints = await boxes(pg, '[data-testid="first-hints"] :is(p, label, button:not([aria-label]))');
+  r.hints = await boxes(pg, '[data-testid="first-hints"] :is(p, label, button:not([aria-label], [aria-haspopup]))');
+  const noSound = await boxes(pg, '[data-testid="first-hints"] button[aria-haspopup]'); // not a hint: the way to the sound card (1.62)
+  if (noSound.length !== 1) fail(`${noSound.length} "No sound?" buttons in the hints`);
   const close = (await boxes(pg, '[data-testid="first-hints"] button[aria-label]'))[0];
   if (r.hints.length !== 3) fail(`${r.hints.length} hints`);
   if (card && (card.left < 0 || card.right > W || card.top < bars.top || card.bottom > bars.bottom + 3)) fail(`hints ${card.top | 0}..${card.bottom | 0} between header ${bars.top | 0} and footer ${bars.bottom | 0}`);
-  for (const h of [...r.hints, ...(close ? [close] : [])]) if (h.cut || (touch && h.height < 43.9)) fail(`hint "${h.text}" ${h.cut ? 'is cut off' : h.height + ' px tall'}`);
+  for (const h of [...r.hints, ...noSound, ...(close ? [close] : [])]) if (h.cut || (touch && h.height < 43.9)) fail(`hint "${h.text}" ${h.cut ? 'is cut off' : h.height + ' px tall'}`);
 
   // Own file, from the hint.
   if (r.hints.length) {

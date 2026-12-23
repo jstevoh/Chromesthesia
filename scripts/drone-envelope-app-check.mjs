@@ -11,6 +11,7 @@
 //   node scripts/drone-envelope-app-check.mjs [distDir]
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
+import { switchDrone } from './drone-switch.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -137,9 +138,9 @@ await Promise.all([
   for (let i = 0; i < 4; i++) { await setInput(pg, `[data-voice="${i}"]`, i ? 0 : 0.8); await pg.waitForTimeout(30); }
   await tab(pg, 'mixer');
   // The first start builds the audio; wait until it runs, so no take includes that.
-  await press('Toggle Drone');
+  await switchDrone(pg, o.hasTouch);
   await pg.waitForFunction(() => window.__meter.rows.length > 20, null, { timeout: 15000 });
-  await press('Toggle Drone'); await pg.waitForTimeout(2500);
+  await switchDrone(pg, o.hasTouch); await pg.waitForTimeout(2500);
   const r = out[name] = {};
   for (const [take, t] of Object.entries(TAKES)) {
     await tab(pg, 'drone');
@@ -147,9 +148,9 @@ await Promise.all([
     for (const k of ['attack', 'decay', 'sustain', 'release']) await slide(pg, k, t[k]);
     await tab(pg, 'drone');
     await pg.evaluate(() => { window.__meter.rows = []; });
-    await press('Toggle Drone'); await pg.waitForTimeout(t.on * 1000);
+    await switchDrone(pg, o.hasTouch); await pg.waitForTimeout(t.on * 1000);
     const before = await clock(); // the note is still held here
-    await press('Toggle Drone'); await pg.waitForTimeout(t.off * 1000);
+    await switchDrone(pg, o.hasTouch); await pg.waitForTimeout(t.off * 1000);
     const rows = await pg.evaluate(() => window.__meter.rows);
     const mean = (a, z) => { const x = rows.filter(q => q[0] >= a && q[0] < z).map(q => 10 ** (q[1] / 10)); return 10 * Math.log10(x.reduce((p, c) => p + c, 0) / x.length + 1e-20); };
     const held = mean(before - 0.6, before - 0.1);

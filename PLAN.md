@@ -62,6 +62,8 @@ The numbers stay as they are.
 | 1.59 | The first note starts on its pitch (shipped 2026-12-22) | 10 (found), 31 |
 | 1.60 | The background holds still behind a picture, and for anyone who asks their system for less motion (shipped 2026-12-22) | 23, 29 (found), 31 |
 | 1.61 | Drive, Fuzz and Crush no longer hollow out notes with Mix under 100% (shipped 2026-12-22; called 1.54 until then) | 1.49 (found), 31 |
+| 1.62 | An iPhone in silent mode plays the app, and a "No sound?" card says why it is silent (shipped 2026-12-23) | 8, 33 |
+| 1.63 | A phone's own layout: menus as tabs under the thumb, one slim top bar, round points, trails that fade (shipped 2026-12-23) | 23 |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
 native core needs one audio boundary to stand behind, and it cannot run `new Function`.
@@ -1826,6 +1828,51 @@ percent and three blurred background layers turned behind the picture, for ever,
 picture hides them (fixed with 1.60, section 31). In a video's loop range the
 end slider lay over the start one, so the start couldn't be dragged (fixed in section 29). Optical's Voice Activity
 bars can be tapped but are 12 px tall; Voice Selection below them does the same at 44 px.
+**Every panel was off an iPhone's screen (fixed 2026-12-23).** The owner's first look on a real
+iPhone: the Optical panel cut off at the left, no menu usable. One flag, `isPerformanceMode`, meant
+both "scan less, this is a weak device" (on by itself for every phone and any computer with two
+cores or fewer) and "Perf", the desktop layout of five 260 px panels in slots 270 px apart. So a
+phone opened each panel in its desktop slot, and nothing ever switched it off again. Now
+`isLightMode` is the lighter scan and `isPerformanceMode` only the layout: chosen with Perf, only
+where its five slots fit (1366 px), and ended by Close All. The Perf button hides on anything narrower.
+
+The checks missed it because their phone was a small Chromium window that did not say it was an
+iPhone. `check:menus`' iPad and iPhone now do, and it counts panels off the screen (`outside`):
+
+| iPad and iPhone, all panels | before | after |
+|---|---:|---:|
+| Panels partly or wholly off the screen, or squeezed | 8 | 0 |
+| Text cut off | 29 | 0 |
+| Controls too small to hit | 128 | 0 |
+
+**A phone's own layout (2026-12-23, roadmap 1.63).** `src/phone.css`, for a screen under 640 px and for
+a phone on its side (under 1024 by 500 px). One slim top bar with the transport; the six menus as
+tabs along the bottom (on its side, in the top bar); the footer's buttons float on the picture. A menu
+opens between the bars, so Stop and the tabs stay in reach, and under 1024 px opening one closes the
+others, which used to pile up in the same place. A tab shows a dot while its part is on; the switch
+is in its menu. Dynamic screen height and the notch's safe areas are respected.
+
+The scan's canvas takes the shape it is shown at (it was 640x360 stretched over the screen, so
+every point on a phone was an oval), and its trails are replaced by a fainter copy of
+themselves, by the clock (they were drawn over themselves, which only ever added up). The video loop
+bar sits at the foot of the picture, with the cards above it.
+
+`npm run check:phone` (about 45 s) works the built app as an iPhone, with real taps and drags, at
+393x660, 320x568 and 844x390: every menu opened by its tab, alone and whole, one control
+tapped, scrolled, closed. Before is the app of 2026-12-22:
+
+| | before | after |
+|---|---:|---:|
+| Menus that pass, of 21 | 0 | 21 |
+| Screen under the bars, upright / small / sideways | 39 / 46 / 67 % | 18 / 21 / 15 % |
+| A point's height over its width, upright / small | 2.99 / 3.16 | 1 / 1 |
+| Picture under the trails after 6 s | 18 % | 5 to 7 % |
+| Loop bar above the footer, upright | 174 px | 12 px |
+
+Pictures: https://claude.ai/artifact/MTGbe5gAy7PGhVTJQHYceU
+
+*Not covered:* a real iPhone. The check runs in Chromium that says it is Safari.
+
 ## 24. The first visit: one tap to sound (shipped 2026-12-22)
 
 A newcomer used to land on random art with a random patch, silent, and the only way to
@@ -2331,6 +2378,37 @@ Check: `npm run check:browser` (built app, about 50 s). `check:a11y`, `check:men
 | Every preset tapped is the one shown on | no browser | 96 of 96 |
 
 Not tried on a real phone.
+
+## 33. Silent on an iPhone (shipped 2026-12-23)
+
+The first report from a real iPhone (2026-12-22): the app played, unmuted, with its points
+moving and no "Sound paused" notice, and nothing was heard. The likeliest cause, not yet
+confirmed on that phone, is silent mode: iOS mutes Web Audio in it unless the page sets
+`navigator.audioSession.type` to `'playback'` (Safari 16.4 and later), and nothing here did.
+
+**Shipped (roadmap 1.62).**
+
+- `createAudioContext()` in `src/audio/audioSession.ts` sets it before it makes the context.
+  The cost: music from another app stops when this one starts.
+- Such a session is for output only, and Safari may refuse a capture under it. `openCamera()`
+  then lets go of it, asks again and takes it back. Use it for any new camera or microphone.
+- "No sound?", in the first hints and the footer, opens a card (`src/components/SoundCheck.tsx`)
+  that names the first cause it finds: stopped, muted, paused by the browser, its clock stuck,
+  a broken signal, a silent picture, or else the device. Its figures and build name fit in one
+  screenshot, and a test tone goes straight to the speakers, past the app's own audio.
+- On a phone the footer's guide button now reads "Guide", to make room.
+
+Check: `npm run check:silent-mode` (built app, phone and desktop, about 25 s). Chromium has no
+silent mode, so the check plays WebKit's rule: sound is heard only in a `'playback'` session.
+
+| Silent mode on, one tap on "Tap to play" | main | this fix |
+|---|---|---|
+| Peak made / heard, phone | 0.23 / 0 | 0.25 / 0.25 |
+| Peak made / heard, desktop | 0.25 / 0 | 0.23 / 0.23 |
+| Causes the card names, of the 5 staged (phone and desktop) | no card | 5 and 5 |
+| Camera refused under `'playback'` | not applicable | opens on the second ask, session back to `'playback'` |
+
+Not covered: a real iPhone, and Safari before 16.4, which silent mode still mutes.
 
 ## Beside ChromaGlass
 
