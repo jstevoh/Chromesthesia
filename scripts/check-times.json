@@ -47,6 +47,7 @@
  "master-bus": 9,
  "effects": 10,
  "drone-module": 5,
+ "sequencer": 6,
  "drone-env": 2,
  "pitch": 2,
  "formula-parser": 1,

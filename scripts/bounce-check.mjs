@@ -41,7 +41,7 @@ const need = (ok, what) => { if (!ok) fails.push(what); };
   const forgotten = filled.filter(r => !kept.has(r));
   console.log(`refs: the graph's builder fills ${filled.length}, a bounce puts back ${filled.length - forgotten.length}`);
   // The first and the last it fills. Not a count: each module that leaves App.tsx takes refs along.
-  need(filled[0] === 'masterBusRef' && filled.at(-1) === 'droneSequencerVoicesRef', `the graph's builder wasn't read from end to end, only ${filled.join(', ')} (the check is broken)`);
+  need(filled[0] === 'masterBusRef' && filled.at(-1) === 'sequencerRef', `the graph's builder wasn't read from end to end, only ${filled.join(', ')} (the check is broken)`);
   need(!forgotten.length, `a bounce doesn't put back ${forgotten.join(', ')}: add them to useBounce's graphRefs in App.tsx`);
 }
 

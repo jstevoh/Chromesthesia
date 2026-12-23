@@ -49,6 +49,7 @@
     "check:headroom-app-drone": "node scripts/headroom-app-check.mjs dist --part drone",
     "check:master-bus": "node scripts/master-bus-check.mjs",
     "check:effects": "node scripts/effects-check.mjs",
+    "check:sequencer": "node scripts/sequencer-check.mjs",
     "check:rack": "node scripts/rack-check.mjs",
     "check:rack-app": "node scripts/rack-app-check.mjs dist",
     "check:rack-sections-app": "node scripts/rack-sections-app-check.mjs dist",
