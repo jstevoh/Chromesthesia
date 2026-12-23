@@ -6,7 +6,11 @@
 //   tiny       - text set under 10 px
 //   faint      - text under 45% white (about 3:1 or less on the panel)
 //   targets    - buttons, selects and fields smaller than 24 px (desktop) or
-//                40 px (iPad, phone; ranges count their height under a finger)
+//                44 px (iPad, phone; ranges count their height under a finger).
+//                One drawn smaller counts what a finger hits: the page is asked,
+//                pixel by pixel out from its middle, which control is there
+//   zooms      - fields set under 16 px on a touch screen: an iPhone zooms the
+//                page in on them and stays there
 //   sliders    - range sliders narrower than 96 px
 //   offPanel   - controls that stick out past the panel's edge
 //   covered    - header buttons hidden under an open panel (tablet and up;
@@ -39,15 +43,15 @@ const url = `http://localhost:${srv.address().port}/`;
 
 const DEVICES = [
   ['desktop', { viewport: { width: 1440, height: 900 } }, 24],
-  ['ipad', { viewport: { width: 768, height: 1024 }, isMobile: true, hasTouch: true }, 40],
-  ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, 40],
+  ['ipad', { viewport: { width: 768, height: 1024 }, isMobile: true, hasTouch: true }, 44],
+  ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, 44],
 ];
 const PANELS = ['Optical', 'Drone', 'Seq', 'Visuals', 'Mixer', 'Recording'];
 
 // Runs in the page: measures every visible element inside the open panels.
 const measure = ({ minTarget }) => {
   const panels = [...document.querySelectorAll('div.fixed.z-50')].filter(p => p.getBoundingClientRect().width > 0);
-  const out = { panels: panels.length, truncated: [], tiny: [], faint: [], targets: [], sliders: [], offPanel: [], covered: [] };
+  const out = { panels: panels.length, truncated: [], tiny: [], faint: [], targets: [], zooms: [], sliders: [], offPanel: [], covered: [] };
   if (innerWidth >= 640) for (const hb of document.querySelectorAll('header button')) {
     const r = hb.getBoundingClientRect();
     if (!r.width || r.right < 0 || r.left > innerWidth) continue;
@@ -59,6 +63,13 @@ const measure = ({ minTarget }) => {
   const label = e => (e.getAttribute('title') || e.getAttribute('aria-label') || e.textContent || e.value || e.tagName).trim().replace(/\s+/g, ' ').slice(0, 48);
   const ownText = e => [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim();
   const clipX = e => { const o = getComputedStyle(e).overflowX; return o === 'hidden' || o === 'clip'; };
+  // Width and height of what a tap really hits, out from the control's middle.
+  const hit = e => {
+    e.scrollIntoView({ block: 'center', inline: 'center' });
+    const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const reach = (dx, dy) => { let n = 0; while (n < 40) { const t = document.elementFromPoint(x + dx * (n + 0.5), y + dy * (n + 0.5)); if (!t || !e.contains(t)) break; n += 0.5; } return n; };
+    return { width: reach(-1, 0) + reach(1, 0), height: reach(0, -1) + reach(0, 1) };
+  };
   for (const panel of panels) {
     const pr = panel.getBoundingClientRect();
     for (const e of panel.querySelectorAll('*')) {
@@ -97,8 +108,11 @@ const measure = ({ minTarget }) => {
         const isRange = e.matches('input[type=range]');
         const isCheck = e.matches('input[type=checkbox], input[type=radio]');
         // A checkbox counts its label's box; a range counts its height under a finger.
-        const box = isCheck && e.closest('label') ? e.closest('label').getBoundingClientRect() : r;
-        const small = isRange ? box.height < Math.min(minTarget, 32) - 0.5 : Math.min(box.width, box.height) < minTarget - 0.5;
+        let box = isCheck && e.closest('label') ? e.closest('label').getBoundingClientRect() : r;
+        const isSmall = () => (isRange ? box.height : Math.min(box.width, box.height)) < minTarget - 0.5;
+        if (minTarget > 24 && !isRange && isSmall()) box = hit(e);
+        const small = isSmall();
+        if (minTarget > 24 && !isRange && !isCheck && e.matches('select, textarea, input') && parseFloat(cs.fontSize) < 16) out.zooms.push(`${cs.fontSize} "${label(e)}"`);
         if (small) out.targets.push(`${e.tagName.toLowerCase()}${isRange ? '[range]' : ''} ${Math.round(box.width)}x${Math.round(box.height)} "${label(e)}"`);
         if (isRange && r.width < 96) out.sliders.push(`${Math.round(r.width)}px "${label(e.parentElement)}"`);
         if (r.right > pr.right + 1 || r.left < pr.left - 1) out.offPanel.push(`"${label(e)}"`);
@@ -161,7 +175,7 @@ for (const [dev, opts, minTarget] of DEVICES) {
 await b.close(); srv.close();
 
 const summary = {};
-for (const [k, m] of Object.entries(results)) summary[k] = m.panels ? Object.fromEntries(['truncated', 'tiny', 'faint', 'targets', 'sliders', 'offPanel', 'covered'].map(f => [f, m[f].length])) : 'unreachable';
+for (const [k, m] of Object.entries(results)) summary[k] = m.panels ? Object.fromEntries(['truncated', 'tiny', 'faint', 'targets', 'zooms', 'sliders', 'offPanel', 'covered'].map(f => [f, m[f].length])) : 'unreachable';
 console.log(JSON.stringify(summary, null, 1));
 const totals = {};
 for (const s of Object.values(summary)) if (typeof s === 'object') for (const [f, n] of Object.entries(s)) totals[f] = (totals[f] || 0) + n;

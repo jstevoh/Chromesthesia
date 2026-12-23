@@ -5940,15 +5940,7 @@ export default function App() {
         </div>
 
       {/* Header */}
-      <motion.header 
-        animate={{ 
-          y: [0, -1, 0],
-        }}
-        transition={{ 
-          duration: 10, 
-          repeat: Infinity, 
-          ease: "easeInOut" 
-        }}
+      <header
         className="px-4 py-2 flex flex-col lg:flex-row justify-between items-center gap-3 border-b border-white/10 bg-[#0f172a]/80 backdrop-blur-xl z-20 relative"
       >
         <div className="flex items-center gap-3 w-full lg:w-auto justify-between lg:justify-start">
@@ -6233,7 +6225,7 @@ export default function App() {
             </motion.button>
           </div>
         </div>
-      </motion.header>
+      </header>
 
       {/* Main Content */}
       <motion.main 
@@ -6307,7 +6299,7 @@ export default function App() {
                             videoRef.current.currentTime = (val / 100) * videoDuration;
                           }
                         }}
-                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"
+                        className="absolute inset-0 my-auto w-full h-full opacity-0 cursor-pointer z-20"
                       />
                       
                       {/* End Handle */}
@@ -6320,7 +6312,7 @@ export default function App() {
                           const val = Math.max(parseFloat(e.target.value), videoRange[0] + 1);
                           setVideoRange([videoRange[0], val]);
                         }}
-                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"
+                        className="absolute inset-0 my-auto w-full h-full opacity-0 cursor-pointer z-20"
                       />
                       
                       {/* Visual Handles */}
@@ -6454,15 +6446,7 @@ export default function App() {
             </motion.div>
           )}
         </AnimatePresence>
-        <motion.footer 
-          animate={{ 
-            y: [0, 2, 0],
-          }}
-          transition={{ 
-            duration: 8, 
-            repeat: Infinity, 
-            ease: "easeInOut" 
-          }}
+        <footer
           className="p-8 flex justify-between items-center text-[10px] text-white/40 uppercase tracking-[0.3em] font-black border-t border-white/10 bg-[#0f172a]/80 backdrop-blur-xl relative"
         >
           <div className="flex items-center gap-8">
@@ -6497,7 +6481,7 @@ export default function App() {
             <span>Chromesthesia v2.5</span>
             <span>Optical Scanning Synthesizer</span>
           </div>
-        </motion.footer>
+        </footer>
       </div>
 
       {/* Mixer Console Overlay */}
@@ -7484,7 +7468,7 @@ export default function App() {
                                 <div className={isPerformanceMode ? 'space-y-3' : 'space-y-5'}>
                   {droneSequencerVoices.map((v, vIdx) => (
                     <div key={vIdx} className={isPerformanceMode ? 'space-y-2' : 'space-y-4'}>
-                      <div className={`flex ${isPerformanceMode ? 'flex-col items-start gap-1' : 'flex-col items-start gap-1 @sm:flex-row @sm:items-center @sm:gap-4'} min-w-0`}>
+                      <div className={`seq-row flex ${isPerformanceMode ? 'flex-col items-start gap-1' : 'flex-col items-start gap-1 @sm:flex-row @sm:items-center @sm:gap-4'} min-w-0`}>
                         <div className={`flex-shrink-0 relative ${isPerformanceMode ? '' : '@sm:w-24'}`}>
                           <button 
                             onClick={() => setSelectedDroneSequencerVoice(vIdx)}
@@ -7499,7 +7483,7 @@ export default function App() {
                             />
                           )}
                         </div>
-                        <div className={`w-full grid grid-cols-8 gap-1 @sm:gap-2 min-w-0 py-1 @sm:py-3`}>
+                        <div className={`seq-grid w-full grid grid-cols-8 gap-1 @sm:gap-2 min-w-0 py-1 @sm:py-3`}>
                           {v.steps.map((active, sIdx) => (
                             <button
                               key={sIdx}
@@ -7535,7 +7519,7 @@ export default function App() {
                                   }
                                 }
                               }}
-                              className={`w-full aspect-square rounded-md transition-all border relative ${
+                              className={`seq-step w-full aspect-square rounded-md transition-all border relative ${
                                 active 
                                   ? 'bg-emerald-500 border-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.4)]' 
                                   : 'bg-white/5 border-white/5 hover:bg-white/10'
@@ -8742,7 +8726,7 @@ export default function App() {
                     </button>
                   </div>
                 </div>
-                <div className="grid grid-cols-4 @sm:grid-cols-8 gap-2 @sm:gap-3">
+                <div className="grid grid-cols-4 @sm:grid-cols-8 gap-2">
                   {enabledVoices.map((isEnabled, idx) => (
                     <button
                       key={idx}
@@ -8914,7 +8898,7 @@ export default function App() {
 
               <section className="border-t border-white/10 pt-10">
                 <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] block mb-6 font-black">Voice Selection</label>
-                <div className="grid grid-cols-4 @sm:grid-cols-8 gap-2 bg-white/5 p-4 rounded-3xl border border-white/10">
+                <div className="grid grid-cols-4 @sm:grid-cols-8 gap-2 @sm:gap-1 bg-white/5 p-4 rounded-3xl border border-white/10">
                   {new Array(SAMPLE_POINTS).fill(0).map((_, i) => (
                     <button
                       key={i}
