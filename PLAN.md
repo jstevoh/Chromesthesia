@@ -74,7 +74,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.15 | Delete `server.ts` and its packages; `dev` is plain `vite`; tidy dependencies and the React chunk; keep `console.error` in production (shipped 2026-12-22) | 11, 13 |
 | 1.16 | Install the React type packages and fix what they find (shipped 2026-12-22) | 13 |
 | 1.17 | Preset data out of `App.tsx` into `src/presets/`, in a chunk of its own (shipped 2026-12-22) | 13 |
-| 1.18 to 1.22 | The audio graph into `src/audio/`, one module a PR: master bus (1.18, shipped 2026-12-22), effects, drone, sequencer, scanner, each with an offline check | 13 |
+| 1.18 to 1.22 | The audio graph into `src/audio/`, one module a PR: master bus (1.18, shipped 2026-12-22), effects (1.19, shipped 2026-12-22), drone, sequencer, scanner, each with an offline check | 13 |
 | 1.23 | A safe expression parser for the formulas, replacing `new Function`, with a grammar written down so the native core can implement the same one (shipped 2026-12-22: `docs/formula-grammar.md`) | 2, 14a |
 | 1.24 | An error boundary and a small crash log, so a render error shows a message instead of a blank page (shipped 2026-12-22) | 26 |
 | 1.25 | `strict`, for the whole app at once (shipped 2026-12-22) | 13 |
@@ -1186,6 +1186,28 @@ and `setCeiling`. The sound is the same:
 - *Pattern for 1.19 to 1.22:* one `build…(ctx, start)` that takes any `BaseAudioContext` and
   returns an object of verbs, one ref to that in `App.tsx` and in `useBounce`'s `graphRefs`,
   a `disconnect()` for a cancelled export, and a check that nulls it against the old code.
+
+**The effects in a module of their own, shipped 2026-12-22 (roadmap 1.19).** `buildEffects` in
+`src/audio/effectChain.ts` builds the scanner's, the drone's and the sequencer's chains of four
+effects, for the live app and for Export WAV. `App.tsx` holds one ref to them instead of
+thirteen (twelve slots and the noise), calls `set`, `renew` and `setTrim`, and is 620 lines
+shorter. All 24 effects are in `effectNodes.ts`, with their values only in `effectSettings.ts`:
+17 of them had every formula twice. The node lists have types instead of `any`. The sound is
+the same:
+
+- `check:effects` (10 s) plays one buffer through each effect and through the code as it was
+  (`scripts/fixtures/effects-before.mjs`), with the sliders moved while it sounds, the effect
+  taken off and put back, a Stop, and four effects at once on each chain: 55 cases, all the same
+  to a float's last bits (at most 1.2e-7). A trim 0.1 dB out differs by 0.008.
+- Chromium adds up what meets at a node in no fixed order, which rounds differently. For two
+  waves on one delay's time (Reels, Cassette) that is up to 0.005 between two renders of the
+  *same* code, so the check renders such a case again until a pair agrees.
+- Ten-second exports of six patches from the whole app, before and after: no further apart than
+  two exports from the build before (-92 dB for Midnight Synthwave, under -110 dB for four
+  others, Ladder Steps identical).
+- An effect gets its values before the sound goes through it, as before; Doubler, Collage,
+  Cassette, Broken, Drive, Fuzz and Crush, which got them just after, now do too.
+- To change how an effect sounds on purpose, change it in that check's fixture as well.
 
 **The presets in files of their own, shipped 2026-12-22 (roadmap 1.17).** The scan patterns,
 scanner patches, drone scenes, drone presets and sequencer presets are in `src/presets/`, one

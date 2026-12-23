@@ -1,14 +1,19 @@
 // What each effect slider sets while the effect is playing (PLAN 4, roadmap 1.45).
 //
-// The effect builder in App.tsx makes an effect's nodes from its settings. This table gives,
-// for the same settings, the values those nodes hold, in the order the builder pushes them,
-// so a slider can move only what it is for. `npm run check:effect-sliders` compares the two
-// for every slider: moving it must leave the same nodes as building the effect afresh.
+// effectNodes.ts makes an effect's nodes. This table gives, for the effect's settings, the
+// values those nodes hold, in the order it returns them, so a slider can move only what it is
+// for. `npm run check:effect-sliders` compares the two for every slider: moving it must leave
+// the same nodes as building the effect afresh.
 
-type Params = Record<string, number>;
+import { generateReverbIR } from './reverbIR';
+
+export type Params = Record<string, number>;
+/** Swell's settings, which its timer reads. It stands in a node's place in the list. */
+export type Swell = { attack: number; sustain: number; stop: () => void };
+export type EffectNode = AudioNode | Swell;
 /** `curve` and `impulse` are recipes: the shape is made only when its recipe changes. */
 type Curve = ['tanh', number] | ['steps', number, number?];
-type Impulse = ['room' | 'reverse', ...number[]];
+type Impulse = ['room', seconds: number, decay: number, brightness: number] | ['reverse', seconds: number];
 /** The settings a table row may give a node. */
 type NodeValues = {
   gain?: number, frequency?: number, Q?: number, type?: BiquadFilterType, delayTime?: number, offset?: number,
@@ -51,7 +56,7 @@ export function echoLevels(density: number): number[] {
   return levels.map(g => g * even);
 }
 
-// `a` is the first setting, the builder's fallback for the effect's main one.
+// `a` is the first setting, the fallback for the effect's main one.
 const TABLE: Record<string, (p: Params, a: number) => NodeValues[]> = {
   // Character
   drive: ({ drive, tone = 0.7, mix = 1 }, a) => {
@@ -146,12 +151,18 @@ export function makeDistortionCurve(amount: number): Float32Array<ArrayBuffer> {
 
 const drawCurve = ([kind, n, mix]: Curve) => kind === 'tanh' ? makeDistortionCurve(n) : stepCurve(n, mix);
 
+/** A node's settings by name: which ones it has is the table's to know. */
+const settingsOf = (node: EffectNode) => node as unknown as Record<string, unknown>;
+
 /** Give a new node its values, at once. For the effects built in effectNodes.ts. */
-export function setValues(node: any, values: NodeValues): void {
+export function setValues(node: EffectNode, values: NodeValues): void {
+  const held = settingsOf(node);
   for (const [key, value] of Object.entries(values)) {
-    if (key === 'curve') node.curve = drawCurve(value as Curve);
-    else if (node[key] instanceof AudioParam) node[key].value = value as number;
-    else node[key] = value;
+    const param = held[key];
+    if (key === 'curve') held.curve = drawCurve(value as Curve);
+    else if (key === 'impulse') held.buffer = drawImpulse((node as ConvolverNode).context, value as Impulse);
+    else if (param instanceof AudioParam) param.value = value as number;
+    else held[key] = value;
   }
 }
 
@@ -166,12 +177,11 @@ export function reverseImpulse(ctx: BaseAudioContext, seconds: number): AudioBuf
   return impulse;
 }
 
-export interface Shapes {
-  room: (ctx: BaseAudioContext, seconds: number, decay: number, brightness: number) => AudioBuffer;
-}
+const drawImpulse = (ctx: BaseAudioContext, [kind, seconds, decay, brightness]: Impulse) =>
+  kind === 'room' ? generateReverbIR(ctx, seconds, decay, brightness) : reverseImpulse(ctx, seconds);
 
 // The reverbs replaced in an effect that are still ringing, by the effect's node list.
-const ringing = new WeakMap<any[], { reverb: ConvolverNode; level: GainNode }[]>();
+const ringing = new WeakMap<EffectNode[], { reverb: ConvolverNode; level: GainNode }[]>();
 const levels = new WeakMap<ConvolverNode, GainNode>();
 
 /**
@@ -179,8 +189,8 @@ const levels = new WeakMap<ConvolverNode, GainNode>();
  * in moves to a new convolver and the old one rings out. One replaced earlier fades, so
  * nudging a slider does not pile reverbs up.
  */
-export function swapReverb(ctx: BaseAudioContext, from: AudioNode, nodes: any[], to: AudioNode, impulse: AudioBuffer): void {
-  const old: ConvolverNode = nodes[0], reverb = ctx.createConvolver(), level = ctx.createGain();
+export function swapReverb(ctx: BaseAudioContext, from: AudioNode, nodes: EffectNode[], to: AudioNode, impulse: AudioBuffer): void {
+  const old = nodes[0] as ConvolverNode, reverb = ctx.createConvolver(), level = ctx.createGain();
   reverb.buffer = impulse;
   reverb.connect(level);
   level.connect(to);
@@ -197,38 +207,43 @@ export function swapReverb(ctx: BaseAudioContext, from: AudioNode, nodes: any[],
   setTimeout(() => { old.disconnect(); oldLevel?.disconnect(); }, ((old.buffer?.duration ?? 0) + 0.2) * 1000);
 }
 
-const pendingImpulse = new WeakMap<any[], ReturnType<typeof setTimeout>>();
+const pendingImpulse = new WeakMap<EffectNode[], ReturnType<typeof setTimeout>>();
 const IMPULSE_WAIT = 150; // ms after the last move: a new impulse is up to 8 s of noise to make
 
 /** Move a playing effect from one set of settings to another, touching only what differs. */
-export function moveEffect(ctx: BaseAudioContext, effect: string, nodes: any[], input: AudioNode, before: Params, after: Params, shapes: Shapes): void {
+export function moveEffect(ctx: BaseAudioContext, effect: string, nodes: EffectNode[], input: AudioNode, before: Params, after: Params): void {
   const was = effectValues(effect, before);
   effectValues(effect, after).forEach((values, i) => {
     const node = nodes[i];
     if (!node) return;
+    const held = settingsOf(node);
     for (const [key, value] of Object.entries(values)) {
       if (String(was[i]?.[key as keyof NodeValues]) === String(value)) continue;
       if (key === 'curve') {
-        node.curve = drawCurve(value as Curve);
+        held.curve = drawCurve(value as Curve);
       } else if (key === 'impulse') {
         clearTimeout(pendingImpulse.get(nodes));
-        const [kind, ...n] = value as Impulse;
+        const recipe = value as Impulse;
         pendingImpulse.set(nodes, setTimeout(() => {
-          const impulse = kind === 'room' ? shapes.room(ctx, n[0], n[1], n[2]) : reverseImpulse(ctx, n[0]);
-          swapReverb(ctx, kind === 'room' ? nodes[1] : input, nodes, nodes[nodes.length - 1], impulse);
+          const from = recipe[0] === 'room' ? nodes[1] as AudioNode : input;
+          swapReverb(ctx, from, nodes, nodes[nodes.length - 1] as AudioNode, drawImpulse(ctx, recipe));
         }, IMPULSE_WAIT));
-      } else if (node[key] instanceof AudioParam) {
-        node[key].setTargetAtTime(value as number, ctx.currentTime, 0.1);
       } else {
-        node[key] = value;
+        const param = held[key];
+        if (param instanceof AudioParam) param.setTargetAtTime(value as number, ctx.currentTime, 0.1);
+        else held[key] = value;
       }
     }
   });
 }
 
-/** The effect's nodes are being taken down: forget a waiting impulse and the reverbs' tails. */
-export function dropEffect(nodes: any[]): void {
+/** Take an effect's nodes down, with its timers and the tails of its replaced reverbs. */
+export function dropEffect(nodes: EffectNode[]): void {
   clearTimeout(pendingImpulse.get(nodes));
-  levels.get(nodes[0])?.disconnect();
+  levels.get(nodes[0] as ConvolverNode)?.disconnect();
   for (const r of ringing.get(nodes) ?? []) { r.reverb.disconnect(); r.level.disconnect(); }
+  for (const node of nodes) {
+    if (node instanceof AudioNode) node.disconnect();
+    if ('stop' in node) (node as AudioScheduledSourceNode | Swell).stop();
+  }
 }

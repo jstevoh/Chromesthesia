@@ -4,7 +4,7 @@
  * Build: 2026-03-28-v2
  */
 
-import React, { useState, useRef, useEffect, useCallback, ChangeEvent, useMemo, MutableRefObject, FormEvent } from 'react';
+import React, { useState, useRef, useEffect, useCallback, ChangeEvent, useMemo, FormEvent } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { asButton, keyIsTaken, pressByKey } from './a11y/keys';
 import { PanelKeys } from './a11y/PanelKeys';
@@ -51,8 +51,7 @@ import { scheduleStepEnvelope, fadeOutStep } from './lib/stepEnvelope';
 import { BACKGROUND_FILTERS, backgroundFilterCss, type BackgroundFilterId } from './lib/backgroundFilters';
 import { StepScheduler, startTicker, swungStepDuration } from './lib/stepScheduler';
 import { GateEnvelope, envelopeTimes, setVoiceLevel, glideTo, startAt, ENVELOPE_LEAD } from './audio/scannerEnvelope';
-import { makeDistortionCurve, moveEffect, dropEffect, filterCutoff, filterMode, reverseImpulse } from './audio/effectSettings';
-import { buildEffect } from './audio/effectNodes';
+import { buildEffects, type Effects } from './audio/effectChain';
 import { ScannerClock, type ScannerStep } from './audio/scannerClock';
 import { createAudioContext, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
 import { routeVideoSound } from './audio/videoSound';
@@ -315,9 +314,6 @@ const pickEffect = (current: string, next: string, setEffect: (e: any) => void, 
   setEffect(next);
   setParams(getDefaultParams(next));
 };
-
-// The settings each effect module was last given, to tell which one a change is for.
-const lastEffectParams = new WeakMap<object, EffectParams>();
 
 
 /** Reset's scan: its points move up and down, which is what plays notes under Reset's mapping,
@@ -727,7 +723,6 @@ export default function App() {
   const audioContextRef = useRef<AudioContext | null>(null);
   const masterBusRef = useRef<MasterBus | null>(null);
   const oscillatorsRef = useRef<{ osc: OscillatorNode; gain: GainNode; envelope: GateEnvelope; filter: BiquadFilterNode; panner: StereoPannerNode; heard: boolean }[]>([]);
-  const noiseBufferRef = useRef<AudioBuffer | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const samplingCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const samplingCtxRef = useRef<CanvasRenderingContext2D | null>(null);
@@ -830,9 +825,7 @@ export default function App() {
     pitchOffsetRef.current.fill(null);
     // Build the scanner's effects afresh. Two patches can share an effect type, and the
     // in-place update below only reaches some of an effect's settings.
-    [characterNodesRef, movementNodesRef, diffusionNodesRef, textureNodesRef].forEach(r => {
-      if (r.current) r.current.currentEffect = '';
-    });
+    effectsRef.current?.scanner.renew();
     setCharacterEffect(s.characterEffect);
     setMovementEffect(s.movementEffect);
     setDiffusionEffect(s.diffusionEffect);
@@ -945,23 +938,8 @@ export default function App() {
     setActiveSequencerPreset(presetIdx);
   };
 
-  // Chroma Console Nodes Refs
-  const characterNodesRef = useRef<{ input: GainNode, output: GainNode, effectNodes: any[], currentEffect: string } | null>(null);
-  const movementNodesRef = useRef<{ input: GainNode, output: GainNode, effectNodes: any[], currentEffect: string } | null>(null);
-  const diffusionNodesRef = useRef<{ input: GainNode, output: GainNode, effectNodes: any[], currentEffect: string } | null>(null);
-  const textureNodesRef = useRef<{ input: GainNode, output: GainNode, effectNodes: any[], currentEffect: string } | null>(null);
-  
-  // Drone Effects Refs
-  const droneCharacterNodesRef = useRef<{ input: GainNode, output: GainNode, effectNodes: any[], currentEffect: string } | null>(null);
-  const droneMovementNodesRef = useRef<{ input: GainNode, output: GainNode, effectNodes: any[], currentEffect: string } | null>(null);
-  const droneDiffusionNodesRef = useRef<{ input: GainNode, output: GainNode, effectNodes: any[], currentEffect: string } | null>(null);
-  const droneTextureNodesRef = useRef<{ input: GainNode, output: GainNode, effectNodes: any[], currentEffect: string } | null>(null);
-
-  // Sequencer Effects Refs
-  const seqCharacterNodesRef = useRef<{ input: GainNode, output: GainNode, effectNodes: any[], currentEffect: string } | null>(null);
-  const seqMovementNodesRef = useRef<{ input: GainNode, output: GainNode, effectNodes: any[], currentEffect: string } | null>(null);
-  const seqDiffusionNodesRef = useRef<{ input: GainNode, output: GainNode, effectNodes: any[], currentEffect: string } | null>(null);
-  const seqTextureNodesRef = useRef<{ input: GainNode, output: GainNode, effectNodes: any[], currentEffect: string } | null>(null);
+  /** The effects of the scanner, the drone and the sequencer. */
+  const effectsRef = useRef<Effects | null>(null);
 
   const lfoRef = useRef<OscillatorNode | null>(null);
   const lfoGainRef = useRef<GainNode | null>(null);
@@ -1003,61 +981,11 @@ export default function App() {
     masterBusRef.current = masterBus;
     const synthMatrixGain = ctx.createGain();
     
-    // Chroma Console Chain
-    const charIn = ctx.createGain();
-    const charOut = ctx.createGain();
-    const moveIn = ctx.createGain();
-    const moveOut = ctx.createGain();
-    const diffIn = ctx.createGain();
-    const diffOut = ctx.createGain();
-    const textIn = ctx.createGain();
-    const textOut = ctx.createGain();
-
-    synthMatrixGain.connect(charIn);
-    charIn.connect(charOut);
-    charOut.connect(moveIn);
-    moveIn.connect(moveOut);
-    moveOut.connect(diffIn);
-    diffIn.connect(diffOut);
-    diffOut.connect(textIn);
-    textIn.connect(textOut);
-    textOut.gain.value = patchTrim;
-    textOut.connect(masterBus.input);
-
-    // Drone Effects Chain
-    const dCharIn = ctx.createGain();
-    const dCharOut = ctx.createGain();
-    const dMoveIn = ctx.createGain();
-    const dMoveOut = ctx.createGain();
-    const dDiffIn = ctx.createGain();
-    const dDiffOut = ctx.createGain();
-    const dTextIn = ctx.createGain();
-    const dTextOut = ctx.createGain();
-
-    // Sequencer Effects Chain
-    const sCharIn = ctx.createGain();
-    const sCharOut = ctx.createGain();
-    const sMoveIn = ctx.createGain();
-    const sMoveOut = ctx.createGain();
-    const sDiffIn = ctx.createGain();
-    const sDiffOut = ctx.createGain();
-    const sTextIn = ctx.createGain();
-    const sTextOut = ctx.createGain();
-
-    characterNodesRef.current = { input: charIn, output: charOut, effectNodes: [], currentEffect: 'none' };
-    movementNodesRef.current = { input: moveIn, output: moveOut, effectNodes: [], currentEffect: 'none' };
-    diffusionNodesRef.current = { input: diffIn, output: diffOut, effectNodes: [], currentEffect: 'none' };
-    textureNodesRef.current = { input: textIn, output: textOut, effectNodes: [], currentEffect: 'none' };
-
-    droneCharacterNodesRef.current = { input: dCharIn, output: dCharOut, effectNodes: [], currentEffect: 'none' };
-    droneMovementNodesRef.current = { input: dMoveIn, output: dMoveOut, effectNodes: [], currentEffect: 'none' };
-    droneDiffusionNodesRef.current = { input: dDiffIn, output: dDiffOut, effectNodes: [], currentEffect: 'none' };
-    droneTextureNodesRef.current = { input: dTextIn, output: dTextOut, effectNodes: [], currentEffect: 'none' };
-
-    seqCharacterNodesRef.current = { input: sCharIn, output: sCharOut, effectNodes: [], currentEffect: 'none' };
-    seqMovementNodesRef.current = { input: sMoveIn, output: sMoveOut, effectNodes: [], currentEffect: 'none' };
-    seqDiffusionNodesRef.current = { input: sDiffIn, output: sDiffOut, effectNodes: [], currentEffect: 'none' };
-    seqTextureNodesRef.current = { input: sTextIn, output: sTextOut, effectNodes: [], currentEffect: 'none' };
+    // The scanner's trim is its patch's, after its effects.
+    const effects = buildEffects(ctx, { scannerTrim: patchTrim, sounding: () => voiceStatesRef.current.some(Boolean) });
+    effectsRef.current = effects;
+    synthMatrixGain.connect(effects.scanner.input);
+    effects.scanner.output.connect(masterBus.input);
 
     // Initialize periodic waves
     Object.entries(WAVE_TABLES).forEach(([name, data]) => {
@@ -1076,15 +1004,6 @@ export default function App() {
     }
 
     synthMatrixGainRef.current = synthMatrixGain;
-
-    // Create noise buffer
-    const bufferSize = ctx.sampleRate * 2;
-    const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-    const output = noiseBuffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      output[i] = Math.random() * 2 - 1;
-    }
-    noiseBufferRef.current = noiseBuffer;
 
     // The scanner's level (S4): SCANNER_LEVEL / sqrt(voices sounding), set by the scan loop.
     const scannerLevelGain = ctx.createGain();
@@ -1134,15 +1053,8 @@ export default function App() {
     seqTrim.gain.value = BUS_BUDGET.sequencer;
 
     // Drone Chain Connections
-    droneUnitGain.connect(dCharIn);
-    dCharIn.connect(dCharOut);
-    dCharOut.connect(dMoveIn);
-    dMoveIn.connect(dMoveOut);
-    dMoveOut.connect(dDiffIn);
-    dDiffIn.connect(dDiffOut);
-    dDiffOut.connect(dTextIn);
-    dTextIn.connect(dTextOut);
-    dTextOut.connect(droneOutput.input);
+    droneUnitGain.connect(effects.drone.input);
+    effects.drone.output.connect(droneOutput.input);
     const droneRackSection = new RackSection(ctx);
     droneRackSection.output(droneOutput.output, masterBus.input);
     // Drone Reverb: a send after the drone's volume, so the tail follows it (PLAN 10).
@@ -1152,16 +1064,9 @@ export default function App() {
 
     // Sequencer Chain Connections
     droneSeqGain.connect(seqTrim);
-    seqTrim.connect(sCharIn);
-    sCharIn.connect(sCharOut);
-    sCharOut.connect(sMoveIn);
-    sMoveIn.connect(sMoveOut);
-    sMoveOut.connect(sDiffIn);
-    sDiffIn.connect(sDiffOut);
-    sDiffOut.connect(sTextIn);
-    sTextIn.connect(sTextOut);
+    seqTrim.connect(effects.sequencer.input);
     const seqRackSection = new RackSection(ctx);
-    seqRackSection.output(sTextOut, masterBus.input);
+    seqRackSection.output(effects.sequencer.output, masterBus.input);
 
     droneUnitGainRef.current = droneUnitGain;
     droneSeqGainRef.current = droneSeqGain;
@@ -1313,551 +1218,28 @@ export default function App() {
     resetToDefaults();
   }, [isWebcamActive, stopAllAudio, setDefaultMapping]);
 
-  // Update Chroma Console Effects
+  // Give the effect chains their effects and settings
   useEffect(() => {
-    if (!audioContextRef.current) return;
-    const ctx = audioContextRef.current;
-
-    const updateModule = (
-      moduleRef: MutableRefObject<{ input: GainNode, output: GainNode, effectNodes: any[], currentEffect: string } | null>,
-      effect: string,
-      params: EffectParams,
-      type: 'character' | 'movement' | 'diffusion' | 'texture'
-    ) => {
-      const amount = Object.values(params)[0] ?? 0.5; // primary param for backward compat
-      if (!moduleRef.current) return;
-      const { input, output, effectNodes, currentEffect } = moduleRef.current;
-      const before = lastEffectParams.get(moduleRef.current);
-      lastEffectParams.set(moduleRef.current, params);
-
-      // If effect type hasn't changed, just update parameters if possible
-      if (currentEffect === effect && (effect === 'none' || (effectNodes.length > 0 && isPlaying))) {
-        if (before === params) return; // another module's change ran this effect: leave this one's nodes alone
-        try {
-          moveEffect(ctx, effect, effectNodes, input, before ?? {}, params, { room: generateReverbIR });
-        } catch (e) {
-          console.warn("Error updating effect:", e);
-        }
-        return;
-      }
-
-      dropEffect(effectNodes);
-
-      // Disconnect old nodes
-      try {
-        input.disconnect();
-      } catch (e) {
-        console.warn("Error disconnecting input:", e);
-      }
-      
-      effectNodes.forEach(node => {
-        try {
-          if (node.disconnect) node.disconnect();
-          if (node.stop) try { node.stop(); } catch(e) {}
-          if (node.cleanup) node.cleanup();
-        } catch (e) {
-          console.warn("Error cleaning up node:", e);
-        }
-      });
-      moduleRef.current.effectNodes = [];
-      moduleRef.current.currentEffect = effect;
-
-      if (effect === 'none' || !isPlaying) {
-        try {
-          input.connect(output);
-        } catch (e) {
-          console.error("Error connecting input to output:", e);
-        }
-        return;
-      }
-
-      const nodes: any[] = [];
-
-      try {
-        if (type === 'character') {
-          if (effect === 'drive' || effect === 'fuzz' || effect === 'crush') {
-            nodes.push(...buildEffect(ctx, effect, params, input, output, noiseBufferRef.current));
-          } else if (effect === 'sweeten') {
-            // Gentle compression + warmth + low-end presence
-            const compAmt = params.compression ?? amount;
-            const warmthVal = params.warmth ?? 0.3;
-            const bassVal = params.bass ?? 0.4;
-            const comp = ctx.createDynamicsCompressor();
-            comp.threshold.value = -10 - compAmt * 20;
-            comp.knee.value = 20;
-            comp.ratio.value = 1.5 + compAmt * 3;
-            comp.attack.value = 0.003;
-            comp.release.value = 0.15;
-            const filter = ctx.createBiquadFilter();
-            filter.type = 'lowshelf';
-            filter.frequency.value = 250;
-            filter.gain.value = bassVal * 8;
-            const shaper = ctx.createWaveShaper();
-            shaper.curve = makeDistortionCurve(1 + warmthVal * 4);
-            shaper.oversample = '4x';
-            const postGain = ctx.createGain();
-            postGain.gain.value = 0.85;
-            input.connect(comp);
-            comp.connect(filter);
-            filter.connect(shaper);
-            shaper.connect(postGain);
-            postGain.connect(output);
-            nodes.push(comp, filter, shaper, postGain);
-          } else if (effect === 'howl') {
-            // Resonant filter fuzz — musical resonance, not screeching
-            const driveAmt = params.drive ?? amount;
-            const freqVal = params.frequency ?? 0.5;
-            const resVal = params.resonance ?? 0.5;
-            const shaper = ctx.createWaveShaper();
-            shaper.curve = makeDistortionCurve(3 + driveAmt * 12);
-            shaper.oversample = '4x';
-            const filter = ctx.createBiquadFilter();
-            filter.type = 'lowpass';
-            filter.frequency.value = 400 + freqVal * 2500;
-            filter.Q.value = 2 + resVal * 10;
-            const postGain = ctx.createGain();
-            postGain.gain.value = 0.4 / (1 + resVal * 0.5);
-            input.connect(shaper);
-            shaper.connect(filter);
-            filter.connect(postGain);
-            postGain.connect(output);
-            nodes.push(shaper, filter, postGain);
-          } else if (effect === 'swell') {
-            // Read by the interval below, so the sliders move them while playing.
-            const swell = { attack: params.attack ?? amount, sustain: params.sustain ?? 0.7 };
-            const swellGain = ctx.createGain();
-            swellGain.gain.value = 0;
-            const checkSwell = () => {
-              const anyActive = voiceStatesRef.current.some(s => s);
-              if (anyActive) {
-                swellGain.gain.setTargetAtTime(swell.sustain, ctx.currentTime, 0.5 + (1 - swell.attack) * 2);
-              } else {
-                swellGain.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
-              }
-            };
-            const stopChecking = every(100, checkSwell);
-            input.connect(swellGain);
-            swellGain.connect(output);
-            nodes.push(swellGain, Object.assign(swell, { disconnect: () => {}, cleanup: stopChecking }));
-          }
-        } else if (type === 'movement') {
-          if (effect === 'doubler') {
-            nodes.push(...buildEffect(ctx, effect, params, input, output, noiseBufferRef.current));
-          } else if (effect === 'vibrato') {
-            const rateVal = params.rate ?? amount;
-            const depthVal = params.depth ?? 0.5;
-            const delay = ctx.createDelay();
-            delay.delayTime.value = 0.005; // center delay
-            const lfo = ctx.createOscillator();
-            const lfoGain = ctx.createGain();
-            lfo.frequency.value = 1 + rateVal * 6;
-            lfoGain.gain.value = 0.001 + depthVal * 0.004;
-            lfo.connect(lfoGain);
-            lfoGain.connect(delay.delayTime);
-            lfo.start();
-            input.connect(delay);
-            delay.connect(output);
-            nodes.push(delay, lfo, lfoGain);
-          } else if (effect === 'phaser') {
-            // 8-stage phaser for lush, deep sweeps (was 4 stages)
-            const rateVal = params.rate ?? amount;
-            const depthVal = params.depth ?? 0.5;
-            const fbVal = params.feedback ?? 0.4;
-            const stages = 8;
-            const allPasses = Array.from({ length: stages }, () => {
-              const ap = ctx.createBiquadFilter();
-              ap.type = 'allpass';
-              ap.Q.value = 0.5 + depthVal * 2;
-              return ap;
-            });
-            const lfo = ctx.createOscillator();
-            const lfoGain = ctx.createGain();
-            lfo.frequency.value = 0.1 + rateVal * 1.5;
-            lfoGain.gain.value = 800 + depthVal * 2000;
-            lfo.connect(lfoGain);
-            // Feedback for resonance at notch frequencies
-            const fbGain = ctx.createGain();
-            fbGain.gain.value = fbVal * 0.5;
-            allPasses.forEach((ap, i) => {
-              lfoGain.connect(ap.frequency);
-              if (i === 0) input.connect(ap);
-              else allPasses[i-1].connect(ap);
-            });
-            allPasses[stages - 1].connect(fbGain);
-            fbGain.connect(allPasses[0]);
-            // Mix wet (phased) + dry for notch comb effect
-            const dry = ctx.createGain();
-            dry.gain.value = 0.5;
-            const wet = ctx.createGain();
-            wet.gain.value = 0.5;
-            input.connect(dry);
-            dry.connect(output);
-            allPasses[stages - 1].connect(wet);
-            wet.connect(output);
-            lfo.start();
-            nodes.push(...allPasses, lfo, lfoGain, fbGain, dry, wet);
-          } else if (effect === 'tremolo') {
-            const rateVal = params.rate ?? amount;
-            const depthVal = params.depth ?? 0.5;
-            const tremGain = ctx.createGain();
-            const lfo = ctx.createOscillator();
-            const lfoGain = ctx.createGain();
-            lfo.frequency.value = 1 + rateVal * 10;
-            lfoGain.gain.value = depthVal * 0.8;
-            const offset = ctx.createConstantSource();
-            offset.offset.value = 1 - depthVal * 0.8;
-            offset.start();
-            lfo.connect(lfoGain);
-            lfoGain.connect(tremGain.gain);
-            offset.connect(tremGain.gain);
-            lfo.start();
-            input.connect(tremGain);
-            tremGain.connect(output);
-            nodes.push(tremGain, lfo, lfoGain, offset);
-          } else if (effect === 'pitch') {
-            // Pitch shifting with smoother modulation
-            const shiftVal = params.shift ?? amount;
-            const mixVal = params.mix ?? 0.5;
-            const delay = ctx.createDelay();
-            const lfo = ctx.createOscillator();
-            lfo.type = 'sawtooth';
-            lfo.frequency.value = 5 + shiftVal * 40;
-            const lfoGain = ctx.createGain();
-            lfoGain.gain.value = 0.005 + shiftVal * 0.005;
-            lfo.connect(lfoGain);
-            lfoGain.connect(delay.delayTime);
-            lfo.start();
-            const dry = ctx.createGain();
-            dry.gain.value = 1 - mixVal;
-            const wet = ctx.createGain();
-            wet.gain.value = mixVal;
-            input.connect(dry);
-            input.connect(delay);
-            delay.connect(wet);
-            dry.connect(output);
-            wet.connect(output);
-            nodes.push(delay, lfo, lfoGain, dry, wet);
-          } else if (effect === 'vortex') {
-            // Flanger with LP filter in feedback to prevent buildup
-            const rateVal = params.rate ?? amount;
-            const depthVal = params.depth ?? 0.5;
-            const fbVal = params.feedback ?? 0.5;
-            const delay = ctx.createDelay();
-            delay.delayTime.value = 0.003;
-            const feedback = ctx.createGain();
-            feedback.gain.value = 0.3 + fbVal * 0.45;
-            const fbFilter = ctx.createBiquadFilter();
-            fbFilter.type = 'lowpass';
-            fbFilter.frequency.value = 4000;
-            const lfo = ctx.createOscillator();
-            const lfoGain = ctx.createGain();
-            lfo.frequency.value = 0.08 + rateVal * 0.4;
-            lfoGain.gain.value = 0.001 + depthVal * 0.004;
-            lfo.connect(lfoGain);
-            lfoGain.connect(delay.delayTime);
-            lfo.start();
-            input.connect(delay);
-            delay.connect(fbFilter);
-            fbFilter.connect(feedback);
-            feedback.connect(delay);
-            const dry = ctx.createGain();
-            dry.gain.value = 0.6;
-            const wet = ctx.createGain();
-            wet.gain.value = 0.4;
-            input.connect(dry);
-            delay.connect(wet);
-            dry.connect(output);
-            wet.connect(output);
-            nodes.push(delay, feedback, fbFilter, lfo, lfoGain, dry, wet);
-          }
-        } else if (type === 'diffusion') {
-          if (effect === 'cascade') {
-            // Delay with HP+LP filtering in feedback loop to prevent muddy buildup
-            const timeVal = params.time ?? amount;
-            const fbAmt = params.feedback ?? 0.5;
-            const toneVal = params.tone ?? 0.6;
-            const delay = ctx.createDelay(5);
-            delay.delayTime.value = 0.2 + timeVal * 0.6;
-            const feedback = ctx.createGain();
-            feedback.gain.value = 0.25 + fbAmt * 0.45;
-            const fbLP = ctx.createBiquadFilter();
-            fbLP.type = 'lowpass';
-            fbLP.frequency.value = 5000 - toneVal * 2000;
-            const fbHP = ctx.createBiquadFilter();
-            fbHP.type = 'highpass';
-            fbHP.frequency.value = 80 + toneVal * 100;
-            input.connect(delay);
-            delay.connect(fbLP);
-            fbLP.connect(fbHP);
-            fbHP.connect(feedback);
-            feedback.connect(delay);
-            const dry = ctx.createGain();
-            dry.gain.value = 0.7;
-            const wet = ctx.createGain();
-            wet.gain.value = 0.5;
-            input.connect(dry);
-            dry.connect(output);
-            delay.connect(wet);
-            wet.connect(output);
-            nodes.push(delay, feedback, fbLP, fbHP, dry, wet);
-          } else if (effect === 'reels') {
-            // Tape delay — LP+HP in feedback, subtle saturation, wow/flutter
-            const timeVal = params.time ?? amount;
-            const fbAmt = params.feedback ?? 0.5;
-            const wowVal = params.wow ?? 0.4;
-            const toneVal = params.tone ?? 0.6;
-            const delay = ctx.createDelay(5);
-            delay.delayTime.value = 0.15 + timeVal * 0.35;
-            const feedback = ctx.createGain();
-            feedback.gain.value = 0.3 + fbAmt * 0.4;
-            // Tape-like filtering in feedback loop
-            const fbLP = ctx.createBiquadFilter();
-            fbLP.type = 'lowpass';
-            fbLP.frequency.value = 3500 - toneVal * 1500;
-            const fbHP = ctx.createBiquadFilter();
-            fbHP.type = 'highpass';
-            fbHP.frequency.value = 100;
-            // Subtle tape saturation in feedback
-            const fbSat = ctx.createWaveShaper();
-            fbSat.curve = makeDistortionCurve(1.5 + toneVal * 2);
-            fbSat.oversample = '2x';
-            // Wow (slow pitch drift)
-            const lfo = ctx.createOscillator();
-            const lfoGain = ctx.createGain();
-            lfo.frequency.value = 0.4 + wowVal * 1.2;
-            lfoGain.gain.value = 0.001 + wowVal * 0.003;
-            lfo.connect(lfoGain);
-            lfoGain.connect(delay.delayTime);
-            lfo.start();
-            // Flutter (fast subtle warble)
-            const flutter = ctx.createOscillator();
-            const flutterGain = ctx.createGain();
-            flutter.frequency.value = 4 + wowVal * 3;
-            flutterGain.gain.value = 0.0002 + wowVal * 0.0003;
-            flutter.connect(flutterGain);
-            flutterGain.connect(delay.delayTime);
-            flutter.start();
-            input.connect(delay);
-            delay.connect(fbLP);
-            fbLP.connect(fbHP);
-            fbHP.connect(fbSat);
-            fbSat.connect(feedback);
-            feedback.connect(delay);
-            const dry = ctx.createGain();
-            dry.gain.value = 0.65;
-            const wet = ctx.createGain();
-            wet.gain.value = 0.5;
-            input.connect(dry);
-            dry.connect(output);
-            delay.connect(wet);
-            wet.connect(output);
-            nodes.push(delay, feedback, fbLP, fbHP, fbSat, lfo, lfoGain, flutter, flutterGain, dry, wet);
-          } else if (effect === 'echo') {
-            // Spacey echo — filtered feedback with slow modulation for psychedelic trails
-            const timeVal = params.time ?? amount;
-            const fbAmt = params.feedback ?? 0.5;
-            const toneVal = params.tone ?? 0.6;
-            const modVal = params.modulation ?? 0.3;
-            const delay = ctx.createDelay(5);
-            delay.delayTime.value = 0.15 + timeVal * 0.8;
-            const feedback = ctx.createGain();
-            feedback.gain.value = 0.3 + fbAmt * 0.45;
-            const fbLP = ctx.createBiquadFilter();
-            fbLP.type = 'lowpass';
-            fbLP.frequency.value = 4000 - toneVal * 1500;
-            const fbHP = ctx.createBiquadFilter();
-            fbHP.type = 'highpass';
-            fbHP.frequency.value = 120;
-            // Slow LFO on delay time for pitch-drifting echoes
-            const lfo = ctx.createOscillator();
-            const lfoGain = ctx.createGain();
-            lfo.frequency.value = 0.1 + modVal * 0.4;
-            lfoGain.gain.value = 0.002 + modVal * 0.004;
-            lfo.connect(lfoGain);
-            lfoGain.connect(delay.delayTime);
-            lfo.start();
-            input.connect(delay);
-            delay.connect(fbLP);
-            fbLP.connect(fbHP);
-            fbHP.connect(feedback);
-            feedback.connect(delay);
-            const dry = ctx.createGain();
-            dry.gain.value = 0.65;
-            const wet = ctx.createGain();
-            wet.gain.value = 0.5;
-            input.connect(dry);
-            dry.connect(output);
-            delay.connect(wet);
-            wet.connect(output);
-            nodes.push(delay, feedback, fbLP, fbHP, lfo, lfoGain, dry, wet);
-          } else if (effect === 'space') {
-            // Rich spacey reverb — long, frequency-dependent decay, pre-delay, shimmer
-            const sizeVal = params.size ?? amount;
-            const decayVal = params.decay ?? 0.5;
-            const brightnessVal = params.brightness ?? 0.5;
-            const mixVal = params.mix ?? 0.5;
-            const predelayVal = params.predelay ?? 0.3;
-            const reverbDuration = 2 + sizeVal * 6;
-            const reverbDecay = 1.5 - decayVal * 0.7;
-            const reverb = ctx.createConvolver();
-            reverb.buffer = generateReverbIR(ctx, reverbDuration, reverbDecay, 0.4 + (1 - brightnessVal) * 0.3);
-            // Pre-delay for spaciousness
-            const preDelay = ctx.createDelay();
-            preDelay.delayTime.value = 0.03 + predelayVal * 0.05;
-            // HP filter before reverb to prevent low-end mud
-            const reverbHP = ctx.createBiquadFilter();
-            reverbHP.type = 'highpass';
-            reverbHP.frequency.value = 150 + sizeVal * 100;
-            // Wet/dry mix
-            const dry = ctx.createGain();
-            dry.gain.value = 1 - mixVal * 0.4;
-            const wet = ctx.createGain();
-            wet.gain.value = 0.3 + mixVal * 0.5;
-            input.connect(reverbHP);
-            reverbHP.connect(preDelay);
-            preDelay.connect(reverb);
-            reverb.connect(wet);
-            wet.connect(output);
-            input.connect(dry);
-            dry.connect(output);
-            nodes.push(reverb, preDelay, reverbHP, dry, wet);
-          } else if (effect === 'collage') {
-            nodes.push(...buildEffect(ctx, effect, params, input, output, noiseBufferRef.current));
-          } else if (effect === 'reverse') {
-            // Reverse swell effect using reversed impulse response
-            const timeVal = params.time ?? amount;
-            const mixVal = params.mix ?? 0.5;
-            const reverb = ctx.createConvolver();
-            reverb.buffer = reverseImpulse(ctx, 0.5 + timeVal * 2);
-            const dry = ctx.createGain();
-            dry.gain.value = 1 - mixVal * 0.4;
-            const wet = ctx.createGain();
-            wet.gain.value = 0.3 + mixVal * 0.4;
-            input.connect(reverb);
-            reverb.connect(wet);
-            wet.connect(output);
-            input.connect(dry);
-            dry.connect(output);
-            nodes.push(reverb, dry, wet);
-          }
-        } else if (type === 'texture') {
-          if (effect === 'filter') {
-            // Musical multi-mode filter with moderate resonance
-            const cutoff = params.cutoff ?? amount;
-            const res = params.resonance ?? 0.3;
-            const mode = params.mode ?? 0.0;
-            const filter = ctx.createBiquadFilter();
-            filter.type = filterMode(mode);
-            filter.frequency.value = filterCutoff(cutoff);
-            filter.Q.value = 1 + res * 4;
-            input.connect(filter);
-            filter.connect(output);
-            nodes.push(filter);
-          } else if (effect === 'squash') {
-            // Heavy compression with gentle saturation (no extreme clipping)
-            const threshVal = params.threshold ?? amount;
-            const ratioVal = params.ratio ?? 0.5;
-            const attackVal = params.attack ?? 0.3;
-            const releaseVal = params.release ?? 0.5;
-            const comp = ctx.createDynamicsCompressor();
-            comp.threshold.value = -30 - threshVal * 20;
-            comp.knee.value = 10;
-            comp.ratio.value = 4 + ratioVal * 12;
-            comp.attack.value = 0.001 + attackVal * 0.01;
-            comp.release.value = 0.05 + releaseVal * 0.15;
-            const shaper = ctx.createWaveShaper();
-            shaper.curve = makeDistortionCurve(1 + amount * 4); // gentle saturation (was amount*50!)
-            shaper.oversample = '2x';
-            const postGain = ctx.createGain();
-            postGain.gain.value = 0.8;
-            input.connect(comp);
-            comp.connect(shaper);
-            shaper.connect(postGain);
-            postGain.connect(output);
-            nodes.push(comp, shaper, postGain);
-          } else if (effect === 'cassette') {
-            nodes.push(...buildEffect(ctx, effect, params, input, output, noiseBufferRef.current));
-          } else if (effect === 'broken') {
-            nodes.push(...buildEffect(ctx, effect, params, input, output, noiseBufferRef.current));
-          } else if (effect === 'interference') {
-            // Filtered noise bed — atmospheric static
-            const freqVal = params.frequency ?? amount;
-            const amtVal = params.amount ?? 0.3;
-            const noise = ctx.createBufferSource();
-            noise.buffer = noiseBufferRef.current;
-            noise.loop = true;
-            const noiseGain = ctx.createGain();
-            noiseGain.gain.value = 0.03 * amtVal;
-            const filter = ctx.createBiquadFilter();
-            filter.type = 'bandpass';
-            filter.frequency.value = 2000 + freqVal * 2000;
-            filter.Q.value = 1;
-            noise.connect(filter);
-            filter.connect(noiseGain);
-            noiseGain.connect(output);
-            noise.start();
-            input.connect(output);
-            nodes.push(noise, noiseGain, filter);
-          } else if (effect === 'radio') {
-            // Lo-fi AM radio with bandwidth limiting and subtle noise
-            const bwVal = params.bandwidth ?? amount;
-            const noiseVal = params.noise ?? 0.3;
-            const crunchVal = params.crunch ?? 0.4;
-            const filter = ctx.createBiquadFilter();
-            filter.type = 'bandpass';
-            filter.frequency.value = 800 + bwVal * 2000;
-            filter.Q.value = 2 + bwVal * 3;
-            const noise = ctx.createBufferSource();
-            noise.buffer = noiseBufferRef.current;
-            noise.loop = true;
-            const noiseGain = ctx.createGain();
-            noiseGain.gain.value = 0.015 * noiseVal;
-            noise.connect(noiseGain);
-            noiseGain.connect(output);
-            noise.start();
-            const shaper = ctx.createWaveShaper();
-            const n = Math.floor(4 + (1 - crunchVal) * 12); // less extreme quantization
-            const curve = new Float32Array(8192);
-            for (let i = 0; i < 8192; i++) {
-              const x = (i * 2) / 8192 - 1;
-              curve[i] = Math.round(x * n) / n;
-            }
-            shaper.curve = curve;
-            shaper.oversample = '2x';
-            const postGain = ctx.createGain();
-            postGain.gain.value = 0.75;
-            input.connect(filter);
-            filter.connect(shaper);
-            shaper.connect(postGain);
-            postGain.connect(output);
-            nodes.push(filter, noise, noiseGain, shaper, postGain);
-          }
-        }
-      } catch (e) {
-        console.error("Error setting up effect:", e);
-        input.connect(output);
-      }
-
-      moduleRef.current.effectNodes = nodes;
-    };
-
-    updateModule(characterNodesRef, characterEffect, characterParams, 'character');
-    updateModule(movementNodesRef, movementEffect, movementParams, 'movement');
-    updateModule(diffusionNodesRef, diffusionEffect, diffusionParams, 'diffusion');
-    updateModule(textureNodesRef, textureEffect, textureParams, 'texture');
-
-    // Drone Module Effects
-    updateModule(droneCharacterNodesRef, droneCharacterEffect, droneCharacterParams, 'character');
-    updateModule(droneMovementNodesRef, droneMovementEffect, droneMovementParams, 'movement');
-    updateModule(droneDiffusionNodesRef, droneDiffusionEffect, droneDiffusionParams, 'diffusion');
-    updateModule(droneTextureNodesRef, droneTextureEffect, droneTextureParams, 'texture');
-
-    // Sequencer Module Effects
-    updateModule(seqCharacterNodesRef, seqCharacterEffect, seqCharacterParams, 'character');
-    updateModule(seqMovementNodesRef, seqMovementEffect, seqMovementParams, 'movement');
-    updateModule(seqDiffusionNodesRef, seqDiffusionEffect, seqDiffusionParams, 'diffusion');
-    updateModule(seqTextureNodesRef, seqTextureEffect, seqTextureParams, 'texture');
-
+    const effects = effectsRef.current;
+    if (!effects) return;
+    effects.scanner.set({
+      character: { effect: characterEffect, params: characterParams },
+      movement: { effect: movementEffect, params: movementParams },
+      diffusion: { effect: diffusionEffect, params: diffusionParams },
+      texture: { effect: textureEffect, params: textureParams },
+    }, isPlaying);
+    effects.drone.set({
+      character: { effect: droneCharacterEffect, params: droneCharacterParams },
+      movement: { effect: droneMovementEffect, params: droneMovementParams },
+      diffusion: { effect: droneDiffusionEffect, params: droneDiffusionParams },
+      texture: { effect: droneTextureEffect, params: droneTextureParams },
+    }, isPlaying);
+    effects.sequencer.set({
+      character: { effect: seqCharacterEffect, params: seqCharacterParams },
+      movement: { effect: seqMovementEffect, params: seqMovementParams },
+      diffusion: { effect: seqDiffusionEffect, params: seqDiffusionParams },
+      texture: { effect: seqTextureEffect, params: seqTextureParams },
+    }, isPlaying);
   }, [
     characterEffect, characterParams, movementEffect, movementParams, diffusionEffect, diffusionParams, textureEffect, textureParams,
     droneCharacterEffect, droneCharacterParams, droneMovementEffect, droneMovementParams, droneDiffusionEffect, droneDiffusionParams, droneTextureEffect, droneTextureParams,
@@ -2204,10 +1586,8 @@ export default function App() {
   // the live app is left holding a finished render's node; check:bounce compares the two.
   const bounce = useBounce({
     graphRefs: [
-      audioContextRef, masterBusRef, synthMatrixGainRef, characterNodesRef, movementNodesRef, diffusionNodesRef,
-      textureNodesRef, droneCharacterNodesRef, droneMovementNodesRef, droneDiffusionNodesRef,
-      droneTextureNodesRef, seqCharacterNodesRef, seqMovementNodesRef, seqDiffusionNodesRef,
-      seqTextureNodesRef, audioStreamDestRef, noiseBufferRef, scannerLevelGainRef, rackRef, oscillatorsRef,
+      audioContextRef, masterBusRef, synthMatrixGainRef, effectsRef, audioStreamDestRef,
+      scannerLevelGainRef, rackRef, oscillatorsRef,
       droneUnitGainRef, droneSeqGainRef, droneOutputRef, droneReverbRef, droneOscillatorsRef,
       droneSubOscillatorsRef, droneLfoRef, droneLfoGainRef, droneSequencerVoicesRef,
       droneRackRef, seqRackRef,
@@ -2597,11 +1977,7 @@ export default function App() {
   /** A patch from the player's list or a file (1.28), over the defaults, playing or not. */
   const openPatch = ({ patch, picture }: Pick<OpenedPatch, 'patch' | 'picture'>) => {
     // As in applyPatch: build every effect afresh, and let no colour or pitch carry over.
-    [characterNodesRef, movementNodesRef, diffusionNodesRef, textureNodesRef,
-      droneCharacterNodesRef, droneMovementNodesRef, droneDiffusionNodesRef, droneTextureNodesRef,
-      seqCharacterNodesRef, seqMovementNodesRef, seqDiffusionNodesRef, seqTextureNodesRef].forEach(r => {
-      if (r.current) r.current.currentEffect = '';
-    });
+    for (const chain of ['scanner', 'drone', 'sequencer'] as const) effectsRef.current?.[chain].renew();
     hueStateRef.current.fill(null);
     pitchOffsetRef.current.fill(null);
     loadPatch({ ...structuredClone(defaultPatch), ...patch });
@@ -3358,7 +2734,7 @@ export default function App() {
   // The patch's trim, after its effects
   useEffect(() => {
     const ctx = audioContextRef.current;
-    if (ctx) textureNodesRef.current?.output.gain.setTargetAtTime(patchTrim, ctx.currentTime, 0.05);
+    if (ctx) effectsRef.current?.scanner.setTrim(patchTrim, ctx.currentTime);
   }, [patchTrim, isPlaying]);
 
   // Update Master Bus Effects
@@ -3690,7 +3066,7 @@ export default function App() {
   // Every video plays through the master bus; the toggle puts the scanner's effects first (PLAN 10)
   useEffect(() => {
     const ctx = audioContextRef.current, video = videoRef.current;
-    const target = isVideoAudioRouted ? characterNodesRef.current?.input : masterBusRef.current?.input;
+    const target = isVideoAudioRouted ? effectsRef.current?.scanner.input : masterBusRef.current?.input;
     if (!ctx || !video || !target) return;
     return routeVideoSound(ctx, video, target, isVideoAudioRouted ? 1 / patchTrim : 1);
   }, [isVideoAudioRouted, patchTrim, videoUrl, mediaType, isWebcamActive, isLoaded]);
