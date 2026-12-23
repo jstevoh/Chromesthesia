@@ -62,6 +62,7 @@ The numbers stay as they are.
 | 1.59 | The first note starts on its pitch (shipped 2026-12-22) | 10 (found), 31 |
 | 1.60 | The background holds still behind a picture, and for anyone who asks their system for less motion (shipped 2026-12-22) | 23, 29 (found), 31 |
 | 1.61 | Drive, Fuzz and Crush no longer hollow out notes with Mix under 100% (shipped 2026-12-22; called 1.54 until then) | 1.49 (found), 31 |
+| 1.62 | An iPhone in silent mode plays the app, and a "No sound?" card says why it is silent (shipped 2026-12-23) | 8, 33 |
 | 1.63 | A picture uploaded while playing is heard at once, and the Scanning Presets menu says when a patch has a path of its own (shipped 2026-12-23) | 24 (found), 31 |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
@@ -75,7 +76,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.15 | Delete `server.ts` and its packages; `dev` is plain `vite`; tidy dependencies and the React chunk; keep `console.error` in production (shipped 2026-12-22) | 11, 13 |
 | 1.16 | Install the React type packages and fix what they find (shipped 2026-12-22) | 13 |
 | 1.17 | Preset data out of `App.tsx` into `src/presets/`, in a chunk of its own (shipped 2026-12-22) | 13 |
-| 1.18 to 1.22 | The audio graph into `src/audio/`, one module a PR: master bus (1.18, shipped 2026-12-22), effects (1.19, shipped 2026-12-22), drone, sequencer, scanner, each with an offline check | 13 |
+| 1.18 to 1.22 | The audio graph into `src/audio/`, one module a PR: master bus (1.18, shipped 2026-12-22), effects (1.19, shipped 2026-12-22), drone (1.20, shipped 2026-12-22), sequencer, scanner, each with an offline check | 13 |
 | 1.23 | A safe expression parser for the formulas, replacing `new Function`, with a grammar written down so the native core can implement the same one (shipped 2026-12-22: `docs/formula-grammar.md`) | 2, 14a |
 | 1.24 | An error boundary and a small crash log, so a render error shows a message instead of a blank page (shipped 2026-12-22) | 26 |
 | 1.25 | `strict`, for the whole app at once (shipped 2026-12-22) | 13 |
@@ -91,7 +92,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.30 | Mapping presets with their sources named, and better defaults (S3) (shipped 2026-12-22) | 14d |
 | 1.31 | A legend on the canvas and each point's note name, so the sound reads (S11) (shipped 2026-12-22) | 14n |
 | 1.32 | Fewer, clearer voices: 4, 8 or 16 (S10) (shipped 2026-12-22) | 14m |
-| 1.33 | Share a patch by link (shipped 2026-12-22) | 14a, 33 |
+| 1.33 | Share a patch by link (shipped 2026-12-22) | 14a, 34 |
 | 1.34 | Installable and offline (PWA, the build precached, the fonts shipped with it (28)); also the bundle the apps will wrap (shipped 2026-12-22) | 14h |
 | 1.35 | Phone pass: zoom allowed, 44 px targets everywhere, iPad width (768 px) added to `check:ui`. *Menus part shipped 2026-12-06 (section 23): every panel at 768 px and 390 px in `check:menus`, 40 px targets under a finger. The rest shipped 2026-12-22 (section 23, "The rest of the phone pass").* | 11, 15, 23 |
 | 1.36 | Accessibility pass: labels, keyboard focus, contrast (shipped 2026-12-22). *Panel text contrast and the 10 px floor shipped with section 23.* | 29, 23 |
@@ -111,21 +112,22 @@ check in CI and green, `check:ui` clean at 390, 768 and 1440 px, and a first-tim
 visitor hears sound after one tap.
 
 **Where the exit bar stands (tested 2026-12-23): not met.** On a real iPhone the live app made
-no sound and its menus could not be used, while every check was green. All the checks run in
+no sound and its menus could not be used, while every check was green. Both have a fix now (1.62
+and section 23), and neither fix has been confirmed on that phone yet. All the checks run in
 headless Chromium on Linux, and "phone" in them is Chromium in a 390 px window with touch
 turned on. That is not Safari and not a phone.
 
 | Exit bar | In emulated Chromium | On a real phone |
 |---|---|---|
-| No open sound item in sections 1 to 13 | met: each is shipped, or looked at and left (tape hiss, 10) | **fails:** no sound on the owner's iPhone |
+| No open sound item in sections 1 to 13 | met: each is shipped, or looked at and left (tape hiss, 10) | failed: no sound on the owner's iPhone; fixed in 1.62, **to confirm** |
 | Every check in CI and green | met: 61 of 61 on main at `bd2688f` | not covered: no check runs WebKit or a device |
-| `check:ui` clean at 390, 768 and 1440 px | met | **fails:** the Optical panel opened mostly off the screen |
-| Sound after one tap on a first visit | met (`check:first-run`) | **fails** on the owner's iPhone |
+| `check:ui` clean at 390, 768 and 1440 px | met | failed: panels opened off the screen; fixed (23), **to confirm** |
+| Sound after one tap on a first visit | met (`check:first-run`) | failed on the owner's iPhone; fixed in 1.62, **to confirm** |
 
 *Only ever tried in Chromium,* so not proven in Safari or on any phone: starting the audio and
 resuming it after a call or a lock (8); layout, touch targets and pinch zoom (23); recording
 formats and WAV (9); Export WAV (14e); install, updates and offline (14h); patch links and patch
-files (30, 33); the camera, uploaded videos and their first frame (10, 31); MIDI (14b); the
+files (30, 34); the camera, uploaded videos and their first frame (10, 31); MIDI (14b); the
 content security policy (11); speed and frame rate (13); the crash screen (26); the preset
 browser (32). No screen reader has been tried (29).
 
@@ -257,7 +259,7 @@ above.
 | 10 | Controls that do nothing | Shipped 2026-12-22 |
 | 11 | The server, the keys and the hosting | Shipped 2026-12-22, but for the keys (Needs the owner) |
 | 12 | The workflows | Shipped 2026-12-22, but for the service account (Needs the owner) |
-| 13 | One file, and almost no type checking | Open: 1.20 to 1.22, the rest of the audio out of `App.tsx` |
+| 13 | One file, and almost no type checking | Open: 1.21 and 1.22, the rest of the audio out of `App.tsx` |
 | 14 | Features | 14a, b, d (S3), e, h, m and n shipped 2026-12-22; the rest proposed |
 | 15 | The look: ChromaGlass's styles and an icon | Shipped 2026-11-29 |
 | 16 | Pitch in equal hertz, and the scale only with the sequencer (S1) | Shipped 2026-11-29 |
@@ -267,8 +269,8 @@ above.
 | 20 | Hugging Face (on hold) | Proposed, on hold |
 | 21 | Native apps (on hold) | Proposed, on hold |
 | 22 | Licence: MIT to the Business Source License | Shipped 2026-11-29 |
-| 23 | Menus: cut-off text and hard-to-use controls | Shipped 2026-12-06 and 2026-12-22; broken on a real iPhone (exit bar) |
-| 24 | The first visit: one tap to sound | Shipped 2026-12-22; silent on a real iPhone (exit bar) |
+| 23 | Menus: cut-off text and hard-to-use controls | Shipped 2026-12-06 and 2026-12-22; panels fixed for iPhones 2026-12-23, to confirm |
+| 24 | The first visit: one tap to sound | Shipped 2026-12-22; silent on a real iPhone until 1.62, to confirm |
 | 25 | The app opens as it was left | Shipped 2026-12-22 |
 | 26 | A crash leaves a message, not a blank page with the sound on | Shipped 2026-12-22 |
 | 27 | The Rack: voices built like modular ones | Shipped 2026-12-22 and 2026-12-23 |
@@ -277,7 +279,8 @@ above.
 | 30 | Your patches: saved by name, and as files | Shipped 2026-12-22 |
 | 31 | Small bugs the other work came across | Shipped 2026-12-22 and 2026-12-23 |
 | 32 | The preset browser | Shipped 2026-12-22 |
-| 33 | A patch in a link | Shipped 2026-12-22 |
+| 33 | Silent on an iPhone | Shipped 2026-12-23, not yet confirmed on the phone |
+| 34 | A patch in a link | Shipped 2026-12-22 |
 
 Items 1 to 5 are what someone playing it hears first. Item 13 makes every later fix
 safer, so it can be taken in small steps alongside them rather than all at once.
@@ -1242,6 +1245,23 @@ the same:
   Cassette, Broken, Drive, Fuzz and Crush, which got them just after, now do too.
 - To change how an effect sounds on purpose, change it in that check's fixture as well.
 
+**The drone in a module of its own, shipped 2026-12-22 (roadmap 1.20).** `buildDrone` in
+`src/audio/drone.ts` builds the four voices with their subs, the LFO, the Rack's voices, the
+saturation and the reverb send, for the live app and for Export WAV. `App.tsx` holds one ref to
+it instead of seven, gives it every setting at once with `set`, and is 148 lines shorter. The
+sound is the same:
+
+- `check:drone-module` (5 s) renders it beside a copy of the drone that was in `App.tsx`: each
+  voice alone with its sub, every setting, all five LFO targets, settings moved while it sounds,
+  on and off, Stop, and a Rack voice as an export plays it. In all 24 of those cases the largest
+  difference between any two samples is 0. With four voices at once it is at most 7.5e-7
+  (-122 dB), because Chromium adds up more than two sounds in no fixed order. A level 0.1 dB
+  out differs by 0.0013. It also measures what each setting does.
+- Ten-second exports of four drones from the whole app (Deep Space, Angelic Choir, Solar Wind
+  with its sliders moved, and Warm Voltage on the Rack) differ by at most -124 dB before and after.
+- A cancelled export now takes the drone apart too, the Rack's voices with it
+  (`RackSection.disconnect`).
+
 **The presets in files of their own, shipped 2026-12-22 (roadmap 1.17).** The scan patterns,
 scanner patches, drone scenes, drone presets and sequencer presets are in `src/presets/`, one
 file a list, with their types; `App.tsx` and the checks import them from its `index.ts`. They
@@ -1341,7 +1361,7 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
 - **14a. Save and share a patch.** JSON import and export, `localStorage`, and a link
   that carries the patch, with the formulas run through a safe expression parser rather
   than `new Function` (item 2). `localStorage` shipped as 1.27 (item 25) and files as 1.28
-  (item 30), and links as 1.33 (item 33).
+  (item 30), and links as 1.33 (item 34).
 - **14b. Web MIDI.** CCs to the scan's speed, centre and scale and to the effects; a
   keyboard that sets the root and the scale; and the sixteen scan voices sent out as MIDI
   notes to a DAW, which makes the image a MIDI sequencer.
@@ -1823,6 +1843,25 @@ percent and three blurred background layers turned behind the picture, for ever,
 picture hides them (fixed with 1.60, section 31). In a video's loop range the
 end slider lay over the start one, so the start couldn't be dragged (fixed in section 29). Optical's Voice Activity
 bars can be tapped but are 12 px tall; Voice Selection below them does the same at 44 px.
+**Every panel was off an iPhone's screen (fixed 2026-12-23).** The owner's first look on a real
+iPhone: the Optical panel cut off at the left, no menu usable. One flag, `isPerformanceMode`, meant
+both "scan less, this is a weak device" (on by itself for every phone and any computer with two
+cores or fewer) and "Perf", the desktop layout of five 260 px panels in slots 270 px apart. So a
+phone opened each panel in its desktop slot, and nothing ever switched it off again. Now
+`isLightMode` is the lighter scan and `isPerformanceMode` only the layout: chosen with Perf, only
+where its five slots fit (1366 px), and ended by Close All. The Perf button hides on anything narrower.
+
+The checks missed it because their phone was a small Chromium window that did not say it was an
+iPhone. `check:menus`' iPad and iPhone now do, and it counts panels off the screen (`outside`):
+
+| iPad and iPhone, all panels | before | after |
+|---|---:|---:|
+| Panels partly or wholly off the screen, or squeezed | 8 | 0 |
+| Text cut off | 29 | 0 |
+| Controls too small to hit | 128 | 0 |
+
+The phone's layout itself (header height, tabs, stretched points) is the next PR.
+
 ## 24. The first visit: one tap to sound (shipped 2026-12-22)
 
 A newcomer used to land on random art with a random patch, silent, and the only way to
@@ -2003,7 +2042,7 @@ moved, saved, moved again, then opened. Main could do none of this, so there is 
 All 154 shipped formulas open. Nine damaged, oversized, other-version or hostile files are
 refused or lose only the bad parts, and call nothing outside. Not tried on a real phone.
 
-## 33. A patch in a link (shipped 2026-12-22)
+## 34. A patch in a link (shipped 2026-12-22)
 
 Roadmap 1.33. "Share a link" in Your patches opens a phone's share sheet, or copies the link;
 where the browser allows neither it shows the link to copy. Whoever opens it gets the sound
@@ -2344,6 +2383,37 @@ Check: `npm run check:browser` (built app, about 50 s). `check:a11y`, `check:men
 | Every preset tapped is the one shown on | no browser | 96 of 96 |
 
 Not tried on a real phone.
+
+## 33. Silent on an iPhone (shipped 2026-12-23)
+
+The first report from a real iPhone (2026-12-22): the app played, unmuted, with its points
+moving and no "Sound paused" notice, and nothing was heard. The likeliest cause, not yet
+confirmed on that phone, is silent mode: iOS mutes Web Audio in it unless the page sets
+`navigator.audioSession.type` to `'playback'` (Safari 16.4 and later), and nothing here did.
+
+**Shipped (roadmap 1.62).**
+
+- `createAudioContext()` in `src/audio/audioSession.ts` sets it before it makes the context.
+  The cost: music from another app stops when this one starts.
+- Such a session is for output only, and Safari may refuse a capture under it. `openCamera()`
+  then lets go of it, asks again and takes it back. Use it for any new camera or microphone.
+- "No sound?", in the first hints and the footer, opens a card (`src/components/SoundCheck.tsx`)
+  that names the first cause it finds: stopped, muted, paused by the browser, its clock stuck,
+  a broken signal, a silent picture, or else the device. Its figures and build name fit in one
+  screenshot, and a test tone goes straight to the speakers, past the app's own audio.
+- On a phone the footer's guide button now reads "Guide", to make room.
+
+Check: `npm run check:silent-mode` (built app, phone and desktop, about 25 s). Chromium has no
+silent mode, so the check plays WebKit's rule: sound is heard only in a `'playback'` session.
+
+| Silent mode on, one tap on "Tap to play" | main | this fix |
+|---|---|---|
+| Peak made / heard, phone | 0.23 / 0 | 0.25 / 0.25 |
+| Peak made / heard, desktop | 0.25 / 0 | 0.23 / 0.23 |
+| Causes the card names, of the 5 staged (phone and desktop) | no card | 5 and 5 |
+| Camera refused under `'playback'` | not applicable | opens on the second ask, session back to `'playback'` |
+
+Not covered: a real iPhone, and Safari before 16.4, which silent mode still mutes.
 
 ## Beside ChromaGlass
 

@@ -24,7 +24,37 @@ export function needsResume(ctx: BaseAudioContext | null): ctx is AudioContext {
   return s === 'suspended' || s === 'interrupted';
 }
 
+/** iOS's Audio Session API (Safari 16.4 and later), not in the DOM typings. */
+type AudioSession = { type: string };
+const session = () => (navigator as unknown as { audioSession?: AudioSession }).audioSession;
+
+/** The page's audio session type, or null in a browser that has none. */
+export const sessionType = (): string | null => session()?.type ?? null;
+
+function setSession(type: 'playback' | 'auto') {
+  const s = session();
+  if (!s) return;
+  try { s.type = type; } catch { /* left as it was, which plays with silent mode off */ }
+}
+
+/**
+ * Opens the camera. A 'playback' session is for output only, and Safari may refuse a
+ * capture under it, so a refusal is tried once more with the session let go.
+ */
+export async function openCamera(constraints: MediaStreamConstraints): Promise<MediaStream> {
+  try {
+    return await navigator.mediaDevices.getUserMedia(constraints);
+  } catch (e) {
+    if ((e as DOMException)?.name !== 'InvalidStateError' || sessionType() !== 'playback') throw e;
+    setSession('auto');
+    try { return await navigator.mediaDevices.getUserMedia(constraints); } finally { setSession('playback'); }
+  }
+}
+
 export function createAudioContext(): AudioContext {
+  // An iPhone in silent mode mutes Web Audio unless the page says that sound is what it is
+  // for (roadmap 1.62). Said before the context exists, so it starts out that way.
+  setSession('playback');
   const C = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   return new C();
 }

@@ -29,12 +29,10 @@ import HeadroomPanel from './components/HeadroomPanel';
 import VoicesPanel from './components/VoicesPanel';
 import { FEW_MAX, bandSemis, filterOctaves, fixedLevelLift, pathPlace, pitchOf, rackVoiceOf, toneName, toneWaves, type VoiceCount } from './voices/voices';
 import { CHANGE_RANGE, ChangeGate } from './voices/onChange';
-import { buildDroneOutput, DRONE_DRIVE, type DroneOutput } from './audio/droneSaturation';
+import { buildDrone, type Drone, type DroneSettings } from './audio/drone';
 import { DRONE_DEFAULTS, defaultDroneVoices } from './audio/droneDefaults';
-import { DroneEnvelope, buildDroneReverb, type DroneReverb } from './audio/droneEnvelope';
 import { buildMasterBus, type MasterBus } from './audio/masterBus';
-import { generateReverbIR } from './audio/reverbIR';
-import { loudnessWeight, voiceCountGain, lfoDepth, tremolo, LFO_RANGES, BUS_BUDGET, CEILING_DB_DEFAULT, LOUDNESS_CONTOUR_DEFAULT, type LfoTarget } from './audio/headroom';
+import { loudnessWeight, voiceCountGain, lfoDepth, LFO_RANGES, BUS_BUDGET, CEILING_DB_DEFAULT, LOUDNESS_CONTOUR_DEFAULT, type LfoTarget } from './audio/headroom';
 import { SCALES, quantizeFrequency, rgbToHsl, readColour, voiceFrequency, voiceSpacingSemis, unisonCents, evolveBaseFreq, evolveFreqRange, type PitchMode, type ColourMode } from './lib/perceptual';
 import {
   CHARACTER_EFFECTS, MOVEMENT_EFFECTS, DIFFUSION_EFFECTS, TEXTURE_EFFECTS, WAVE_TABLES,
@@ -53,7 +51,8 @@ import { StepScheduler, startTicker, swungStepDuration } from './lib/stepSchedul
 import { GateEnvelope, envelopeTimes, setVoiceLevel, glideTo, startAt, ENVELOPE_LEAD } from './audio/scannerEnvelope';
 import { buildEffects, type Effects } from './audio/effectChain';
 import { ScannerClock, type ScannerStep } from './audio/scannerClock';
-import { createAudioContext, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
+import { createAudioContext, openCamera, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
+import { SoundCheck } from './components/SoundCheck';
 import { routeVideoSound } from './audio/videoSound';
 import { drawShownPart, pointsRect, viewfinder } from './lib/shownPart';
 import { AFTER_RESET, scannerTrim, droneTrim } from './audio/levels';
@@ -70,6 +69,7 @@ import { liveValue } from './live/liveValue';
 import { StepButton, SampledColours, Playhead, RecordingClock } from './live/LiveParts';
 import { BouncePanel, BounceProgress } from './bounce/BouncePanel';
 import RecordingFormatPicker from './components/RecordingFormatPicker';
+import { useMedia } from './lib/useMedia';
 import { watchHeaderHeight } from './lib/headerHeight';
 import { useMidi } from './midi/useMidi';
 import { whileHidden } from './midi/whileHidden';
@@ -142,6 +142,8 @@ import {
 
 const SCAN_SPEED = 0.02; // Time increment per frame
 const SAMPLE_POINTS = 16;
+// Perf's five slots of 270 px and a margin; its button shows from the same width.
+const PERF_LAYOUT_FITS = '(min-width: 1366px)';
 const BASE_FREQ = 110;
 
 const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -366,8 +368,8 @@ export default function App() {
   const [masterSaturation, setMasterSaturation] = useState(0);
   const [masterFilterCutoff, setMasterFilterCutoff] = useState(1); // 0-1 normalized, 1 = fully open
   const [showVisualsModule, setShowVisualsModule] = useState(false);
-  const [isPerformanceMode, setIsPerformanceMode] = useState(() => {
-    // Auto-detect weak devices on mount
+  // A phone or a small computer scans and draws less (coarser samples, half the frames).
+  const [isWeakDevice] = useState(() => {
     if (typeof navigator !== 'undefined') {
       const cores = navigator.hardwareConcurrency || 2;
       const memory = (navigator as any).deviceMemory || 4;
@@ -376,10 +378,18 @@ export default function App() {
     }
     return false;
   });
+  // Perf lays five panels side by side, each in its own slot, so it is only for a screen with
+  // room for all five. It used to be on for every weak device: on an iPhone each panel opened
+  // in its desktop slot, mostly or wholly off the screen (PLAN 23).
+  const [isPerfLayoutChosen, setIsPerfLayoutChosen] = useState(false);
+  const hasRoomForPerf = useMedia(PERF_LAYOUT_FITS);
+  const isPerformanceMode = isPerfLayoutChosen && hasRoomForPerf;
+  const isLightMode = isWeakDevice || isPerfLayoutChosen;
   const [isVisualsEnabled, setIsVisualsEnabled] = useState(true);
   const perfFrameCountRef = useRef(0);
   
   const closeAllPanels = () => {
+    setIsPerfLayoutChosen(false); // the next panel opens at its full size again
     setShowMixer(false);
     setShowSettings(false);
     setShowDroneModule(false);
@@ -402,6 +412,7 @@ export default function App() {
   };
   const [isSynthMatrixEnabled, setIsSynthMatrixEnabled] = useState(true);
   const [showManual, setShowManual] = useState(false);
+  const [showSoundCheck, setShowSoundCheck] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isGeneratingArt, setIsGeneratingArt] = useState(false);
   
@@ -947,17 +958,10 @@ export default function App() {
   const lfoGainRef = useRef<GainNode | null>(null);
 
     // Drone & Sequence Module Refs
-    const droneOscillatorsRef = useRef<{ osc: OscillatorNode; gain: GainNode; envelope: DroneEnvelope; filter: BiquadFilterNode; panner: StereoPannerNode }[]>([]);
-    const droneLfoRef = useRef<OscillatorNode | null>(null);
-    const droneLfoGainRef = useRef<GainNode | null>(null);
     const droneSequencerVoicesRef = useRef<{ osc: OscillatorNode; gain: GainNode; filter: BiquadFilterNode; panner: StereoPannerNode }[]>([]);
-    const droneUnitGainRef = useRef<GainNode | null>(null);
+    const droneRef = useRef<Drone | null>(null);
     const droneSeqGainRef = useRef<GainNode | null>(null);
-    const droneOutputRef = useRef<DroneOutput | null>(null);
-    const droneReverbRef = useRef<DroneReverb | null>(null);
-    const droneRackRef = useRef<RackSection | null>(null);
     const seqRackRef = useRef<RackSection | null>(null);
-    const droneSubOscillatorsRef = useRef<{ osc: OscillatorNode; gain: GainNode }[]>([]);
   const droneSequencerClockRef = useRef<number>(0);
   const droneSequencerLastStepRef = useRef<number>(-1);
   const droneSequencerSchedulerRef = useRef<StepScheduler | null>(null);
@@ -968,11 +972,18 @@ export default function App() {
   const isPlayingRef = useRef(false);
   isPlayingRef.current = isPlaying;
 
+  const droneSettings: DroneSettings = {
+    enabled: isDroneEnabled, playing: isPlaying, voices: droneVoices, level: droneLevel,
+    cutoff: droneFilterCutoff, resonance: droneFilterResonance, spread: droneSpread,
+    lfoFreq: droneLfoFreq, lfoAmount: droneLfoAmount, lfoTarget: droneLfoTarget,
+    saturation: droneSaturation, reverbSend: droneReverbSend, subAmount: droneSubAmount, rack: droneRack,
+  };
+
   // Builds the audio graph on a new context. It is a plain function made on every render
   // and kept in a ref, so it reads this render's settings: it used to be a useCallback
   // with no dependencies, which built the graph from the first render's (PLAN 8).
   buildAudioGraphRef.current = (ctx: AudioContext) => {
-    if (!isBouncing()) trackSessionConfig(isPerformanceMode, SAMPLE_POINTS);
+    if (!isBouncing()) trackSessionConfig(isLightMode, SAMPLE_POINTS);
 
     // An export can't move the reverb's send, so it goes without the reverb when that is off.
     const masterBus = buildMasterBus(ctx, {
@@ -1042,27 +1053,15 @@ export default function App() {
     }
     oscillatorsRef.current = newOscillators;
 
-    // Initialize Drone Module
-    const droneUnitGain = ctx.createGain();
+    // Drone and sequencer
     const droneSeqGain = ctx.createGain();
-    
-    droneUnitGain.gain.value = DRONE_DRIVE;
     droneSeqGain.gain.value = droneSequencerOverallVolumeRef.current;
-    // The drone's saturation, then its volume and budget (PLAN 5).
-    const droneOutput = buildDroneOutput(ctx, droneSaturation, droneLevel);
     // Bus budgets (PLAN 6): fixed trims so each bus's sliders keep their 0-100 % meaning.
     const seqTrim = ctx.createGain();
     seqTrim.gain.value = BUS_BUDGET.sequencer;
 
-    // Drone Chain Connections
-    droneUnitGain.connect(effects.drone.input);
-    effects.drone.output.connect(droneOutput.input);
-    const droneRackSection = new RackSection(ctx);
-    droneRackSection.output(droneOutput.output, masterBus.input);
-    // Drone Reverb: a send after the drone's volume, so the tail follows it (PLAN 10).
-    const droneReverb = buildDroneReverb(ctx, droneOutput.output, () => generateReverbIR(ctx, 4, 1.2, 0.4));
-    droneReverb.output.connect(masterBus.input);
-    droneReverb.setSend(droneReverbSend, ctx.currentTime);
+    // The drone
+    droneRef.current = buildDrone(ctx, { settings: droneSettings, effects: effects.drone, to: masterBus.input });
 
     // Sequencer Chain Connections
     droneSeqGain.connect(seqTrim);
@@ -1070,73 +1069,8 @@ export default function App() {
     const seqRackSection = new RackSection(ctx);
     seqRackSection.output(effects.sequencer.output, masterBus.input);
 
-    droneUnitGainRef.current = droneUnitGain;
     droneSeqGainRef.current = droneSeqGain;
-    droneOutputRef.current = droneOutput;
-    droneReverbRef.current = droneReverb;
-    droneRackRef.current = droneRackSection;
     seqRackRef.current = seqRackSection;
-
-    const newDroneOscillators = [];
-    const subEnvGains: GainNode[] = [];
-    for (let i = 0; i < 4; i++) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      const filter = ctx.createBiquadFilter();
-      const panner = ctx.createStereoPanner();
-      // The voice's ADSR, shared by its sub-oscillator (PLAN 10).
-      const envGain = ctx.createGain();
-      const subEnvGain = ctx.createGain();
-      const envelope = new DroneEnvelope([envGain.gain, subEnvGain.gain]);
-
-      osc.type = oscillatorWave(droneVoices[i].type);
-      osc.frequency.value = droneVoices[i].freq;
-      osc.detune.value = droneVoices[i].detune;
-      gain.gain.value = 0; // the voice's volume, set as it opens
-      filter.type = 'lowpass';
-      filter.frequency.value = droneFilterCutoff;
-      filter.Q.value = droneFilterResonance;
-      panner.pan.value = droneVoices[i].pan;
-
-      droneRackSection.voice(i, osc, filter);
-      filter.connect(gain);
-      gain.connect(envGain);
-      envGain.connect(panner);
-      panner.connect(droneUnitGain);
-
-      osc.start();
-      newDroneOscillators.push({ osc, gain, envelope, filter, panner });
-      subEnvGains.push(subEnvGain);
-    }
-    droneOscillatorsRef.current = newDroneOscillators;
-
-    const newDroneSubOscillators = [];
-    for (let i = 0; i < 4; i++) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      
-      osc.type = 'square';
-      osc.frequency.value = droneVoices[i].freq / 2;
-      gain.gain.value = 0;
-      
-      osc.connect(gain);
-      gain.connect(subEnvGains[i]);
-      subEnvGains[i].connect(droneUnitGain);
-      osc.start();
-      newDroneSubOscillators.push({ osc, gain });
-    }
-    droneSubOscillatorsRef.current = newDroneSubOscillators;
-    
-    // Initialize Drone LFO
-    const droneLfo = ctx.createOscillator();
-    const droneLfoGain = ctx.createGain();
-    droneLfo.type = 'sine';
-    droneLfo.frequency.value = droneLfoFreq;
-    droneLfoGain.gain.value = droneLfoAmount;
-    droneLfo.connect(droneLfoGain);
-    droneLfo.start();
-    droneLfoRef.current = droneLfo;
-    droneLfoGainRef.current = droneLfoGain;
 
     // Initialize Drone Sequencer Voices
     const newSequencerVoices = [];
@@ -1265,7 +1199,7 @@ export default function App() {
       // Start the audio inside the click: after the camera prompt the gesture is gone.
       void initAudio();
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        const stream = await openCamera({ video: true, audio: false });
         webcamStreamRef.current = stream;
 
         // Don't clear existing media yet — keep it visible as underlay
@@ -1591,9 +1525,7 @@ export default function App() {
     graphRefs: [
       audioContextRef, masterBusRef, synthMatrixGainRef, effectsRef, audioStreamDestRef,
       scannerLevelGainRef, rackRef, oscillatorsRef,
-      droneUnitGainRef, droneSeqGainRef, droneOutputRef, droneReverbRef, droneOscillatorsRef,
-      droneSubOscillatorsRef, droneLfoRef, droneLfoGainRef, droneSequencerVoicesRef,
-      droneRackRef, seqRackRef,
+      droneRef, droneSeqGainRef, droneSequencerVoicesRef, seqRackRef,
     ],
     startRefs: [
       [periodicWavesRef, () => ({})],
@@ -2193,7 +2125,7 @@ export default function App() {
     scanCenterX, scanCenterY, scanScale, scanPointSize, triggerThreshold, adsr,
     isWebcamActive, mediaType, isSequencerEnabled, bpm, adjustedScale,
     quantizeAmount, mutationAmount, isEvolving, mouseInfluence, voiceCount, voicesOn, playOnChange, changeAmount,
-    isScanSpeedSynced, isPerformanceMode, visualColorMode,
+    isScanSpeedSynced, isLightMode, visualColorMode,
     pitchMode, hueWheel, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex,
     loudnessContour, autoLevel, droneSequencerSyncToGlobal
   });
@@ -2203,7 +2135,7 @@ export default function App() {
     scanCenterX, scanCenterY, scanScale, scanPointSize, triggerThreshold, adsr,
     isWebcamActive, mediaType, isSequencerEnabled, bpm, adjustedScale,
     quantizeAmount, mutationAmount, isEvolving, mouseInfluence, voiceCount, voicesOn, playOnChange, changeAmount,
-    isScanSpeedSynced, isPerformanceMode, visualColorMode,
+    isScanSpeedSynced, isLightMode, visualColorMode,
     pitchMode, hueWheel, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex,
     loudnessContour, autoLevel, droneSequencerSyncToGlobal
   };
@@ -2233,7 +2165,7 @@ export default function App() {
       setIsScaleLocked(true);
     },
     playing: isPlaying && isSynthMatrixEnabled,
-    perf: isPerformanceMode,
+    perf: isLightMode,
   });
 
   // Sound Synthesis Loop — mount-only effect, reads all params from refs
@@ -2250,7 +2182,7 @@ export default function App() {
       scanCenterX, scanCenterY, scanScale, scanPointSize, triggerThreshold, adsr,
       isWebcamActive, mediaType, isSequencerEnabled, bpm, adjustedScale,
       quantizeAmount, mutationAmount, isEvolving, mouseInfluence, voiceCount, voicesOn, playOnChange, changeAmount,
-      isScanSpeedSynced, isPerformanceMode, visualColorMode,
+      isScanSpeedSynced, isLightMode, visualColorMode,
       pitchMode, hueWheel, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex,
       loudnessContour, autoLevel
     } = synthParamsRef.current;
@@ -2260,7 +2192,7 @@ export default function App() {
     }
 
     // Performance mode: throttle to ~30fps by skipping every other frame
-    if (!step && isPerformanceMode && perfFrameCountRef.current++ % 2 !== 0) {
+    if (!step && isLightMode && perfFrameCountRef.current++ % 2 !== 0) {
       return true;
     }
 
@@ -2276,8 +2208,8 @@ export default function App() {
     }
 
     // Optimization: Limit sampling resolution for performance
-    const sampleW = isPerformanceMode ? 160 : 320;
-    const sampleH = isPerformanceMode ? 90 : 180;
+    const sampleW = isLightMode ? 160 : 320;
+    const sampleH = isLightMode ? 90 : 180;
 
     // If video or webcam, draw current frame to canvas every frame (content changes)
     if (isWebcamActive && webcamVideoRef.current) {
@@ -2377,8 +2309,8 @@ export default function App() {
     const mousePos = HAS_HOVER ? mousePosRef.current : null;
     const mouseRadius = currentW * 0.3;
     const mouseRadiusSq = mouseRadius * mouseRadius;
-    const vizW = isPerformanceMode ? 320 : 640;
-    const vizH = isPerformanceMode ? 180 : 360;
+    const vizW = isLightMode ? 320 : 640;
+    const vizH = isLightMode ? 180 : 360;
     const vizScaleX = vizW / currentW;
     const vizScaleY = vizH / currentH;
 
@@ -2389,7 +2321,7 @@ export default function App() {
     // Evolution drifts by the frame; a step makes up the 60ths of a second it covers.
     const evolveKeep = step ? Math.pow(0.95, step.seconds * 60) : 0.95;
     const rackVoices = rackRef.current?.playing ? rackRef.current : null;
-    const voiceStep = isPerformanceMode && !rackVoices && voiceCount === 16 ? 2 : 1; // Skip alternate voices in perf mode
+    const voiceStep = isLightMode && !rackVoices && voiceCount === 16 ? 2 : 1; // Skip alternate voices in perf mode
     const changes = changeGateRef.current;
     if (!playOnChange) changes.forget();
     if (scannedCountRef.current !== voiceCount) { // other registers, other places on the path
@@ -2750,75 +2682,8 @@ export default function App() {
 
   // Update Drone Module Parameters
   useEffect(() => {
-    if (!audioContextRef.current || droneOscillatorsRef.current.length === 0) return;
-    const now = audioContextRef.current.currentTime;
-
-    // Update LFO. Its depth is in its target's units (PLAN 6): it used to be 0 to 1000 raw
-    // on every target, so on Volume it swung each voice's gain by up to ±1000.
-    const lfoD = lfoDepth(droneLfoTarget, droneLfoAmount);
-    const trem = tremolo(DRONE_DRIVE, droneLfoTarget === 'volume' ? lfoD : 0);
-    if (droneLfoRef.current && droneLfoGainRef.current) {
-      droneLfoRef.current.frequency.setTargetAtTime(droneLfoFreq, now, 0.1);
-      const lfoGain = droneLfoTarget === 'volume' ? trem.swing : lfoD;
-      droneLfoGainRef.current.gain.setTargetAtTime(lfoGain, now, 0.1);
-
-      // Disconnect from all possible targets first
-      try {
-        droneLfoGainRef.current.disconnect();
-      } catch (e) {}
-
-      // Connect to new target. Volume is a tremolo on the gain the voices share, which never
-      // rises above DRONE_DRIVE or falls below zero.
-      if (lfoD > 0 && droneLfoTarget === 'volume' && droneUnitGainRef.current) {
-        droneLfoGainRef.current.connect(droneUnitGainRef.current.gain);
-      } else if (lfoD > 0) {
-        droneOscillatorsRef.current.forEach((voice) => {
-          if (droneLfoTarget === 'cutoff') {
-            droneLfoGainRef.current?.connect(voice.filter.frequency);
-          } else if (droneLfoTarget === 'pan') {
-            droneLfoGainRef.current?.connect(voice.panner.pan);
-          } else if (droneLfoTarget === 'spread') {
-            droneLfoGainRef.current?.connect(voice.osc.detune);
-          } else if (droneLfoTarget === 'resonance') {
-            droneLfoGainRef.current?.connect(voice.filter.Q);
-          }
-        });
-      }
-    }
-
-    droneOutputRef.current?.setSaturation(droneSaturation);
-    droneOutputRef.current?.setVolume(droneLevel, now);
-    droneReverbRef.current?.setSend(droneReverbSend, now);
-
-    droneRackRef.current?.set(droneVoices.map(v => v.type), droneRack);
-    droneRackRef.current?.bend(droneLfoFreq, droneLfoTarget === 'spread' ? lfoD : 0);
-    // The voices' settings apply through a release too, so its tail follows the sliders. A
-    // voice starting from silence starts on them; one sounding glides there.
-    droneOscillatorsRef.current.forEach((voice, i) => {
-      const settings = droneVoices[i];
-      const subVoice = droneSubOscillatorsRef.current[i];
-      const fresh = voice.envelope.gate(now, isDroneEnabled, isPlaying, settings.adsr);
-      const glide = (param: AudioParam, value: number) => {
-        if (fresh) param.setValueAtTime(value, now); else param.setTargetAtTime(value, now, 0.1);
-      };
-
-      voice.osc.type = oscillatorWave(settings.type);
-      glide(voice.osc.frequency, settings.freq);
-      const cents = settings.detune + (i - 1.5) * droneSpread * 100; // spread across voices
-      glide(voice.osc.detune, cents);
-      droneRackRef.current?.hold(i, isDroneEnabled && isPlaying, settings.freq * 2 ** (cents / 1200), isPlaying ? settings.adsr.release : 3);
-      glide(voice.gain.gain, settings.volume);
-      glide(voice.panner.pan, settings.pan);
-      glide(voice.filter.frequency, droneFilterCutoff);
-      glide(voice.filter.Q, droneFilterResonance);
-      if (subVoice) {
-        glide(subVoice.osc.frequency, settings.freq / 2);
-        glide(subVoice.gain.gain, settings.volume * DRONE_DRIVE * droneSubAmount);
-      }
-    });
-
-    // The gain the voices share only carries the tremolo: the envelopes open and close them.
-    droneUnitGainRef.current?.gain.setTargetAtTime(trem.base, now, 0.1);
+    if (!audioContextRef.current) return;
+    droneRef.current?.set(droneSettings, audioContextRef.current.currentTime);
   }, [isDroneEnabled, droneVoices, droneLevel, droneFilterCutoff, droneFilterResonance, isPlaying, droneSpread, droneLfoFreq, droneLfoAmount, droneLfoTarget, droneSaturation, droneReverbSend, droneSubAmount, droneRack]);
 
   useEffect(() => {
@@ -3301,19 +3166,19 @@ export default function App() {
               <ScanningVisuals
                 pointsRef={scanPointsRef}
                 canvasRef={visualsCanvasRef}
-                width={isPerformanceMode ? 320 : 640}
-                height={isPerformanceMode ? 180 : 360}
+                width={isLightMode ? 320 : 640}
+                height={isLightMode ? 180 : 360}
                 isPlaying={isPlaying}
                 transparency={0.6}
                 palette={visualColorMode === 'auto' ? autoPalette : (visualColorMode === 'preset' ? visualPalette : [])}
                 trippy={0}
                 subtle={0}
-                performanceMode={isPerformanceMode}
+                performanceMode={isLightMode}
                 pointSize={scanPointSize}
               />
             )}
             {isVisualsEnabled && isScannerHeard && legend.names && (
-              <NoteNames pointsRef={scanPointsRef} width={isPerformanceMode ? 320 : 640} height={isPerformanceMode ? 180 : 360} />
+              <NoteNames pointsRef={scanPointsRef} width={isLightMode ? 320 : 640} height={isLightMode ? 180 : 360} />
             )}
         </div>
 
@@ -3565,14 +3430,14 @@ export default function App() {
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
               onClick={() => {
-                setIsPerformanceMode(true);
+                setIsPerfLayoutChosen(true);
                 setShowSettings(true);
                 setShowDroneModule(true);
                 setShowSequencerModule(true);
                 setShowVisualsModule(true);
                 setShowMixer(true);
               }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all duration-300 bg-white/5 text-white/40 hover:bg-white/10"
+              className="hidden min-[1366px]:flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all duration-300 bg-white/5 text-white/40 hover:bg-white/10"
             >
               <Activity className="w-3 h-3" />
               <span className="text-[10px] font-black uppercase tracking-widest">Perf</span>
@@ -3708,6 +3573,7 @@ export default function App() {
         {firstRun.showHints && (
           <FirstHints
             onClose={() => firstRun.closeHints('closed')}
+            onNoSound={() => setShowSoundCheck(true)}
             onLucky={() => { firstRun.closeHints('lucky'); void handleFeelingLucky(); }}
             onPick={() => { void initAudio(); }}
             onFile={(e) => {
@@ -3828,7 +3694,7 @@ export default function App() {
               className="flex items-center gap-2 hover:text-white transition-colors group"
             >
               <BookOpen className="w-3 h-3 group-hover:text-synth-accent transition-colors" />
-              <span>Synesthchroming for beginners</span>
+              <span><span className="sm:hidden">Guide</span><span className="max-sm:hidden">Synesthchroming for beginners</span></span>
             </button>
             <div className="flex items-center gap-2">
               <button
@@ -3843,6 +3709,7 @@ export default function App() {
               </button>
             </div>
             <a href="/privacy.html" target="_blank" rel="noopener" className="min-h-11 -my-2 flex items-center hover:text-white transition-colors">Privacy</a>
+            <button type="button" aria-haspopup="dialog" onClick={() => setShowSoundCheck(true)} className="min-h-11 -my-2 flex items-center uppercase tracking-[inherit] whitespace-nowrap hover:text-white transition-colors">No sound?</button>
           </div>
           <div className="flex items-center gap-8">
             <button
@@ -3857,6 +3724,14 @@ export default function App() {
           </div>
         </footer>
       </div>
+
+      {showSoundCheck && (
+        <SoundCheck
+          context={() => audioContextRef.current} output={() => masterBusRef.current?.output ?? null}
+          playing={isPlaying} muted={isMuted} volume={volume}
+          onClose={() => setShowSoundCheck(false)}
+        />
+      )}
 
       {/* Mixer Console Overlay */}
       <AnimatePresence>
