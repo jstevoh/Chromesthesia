@@ -5,7 +5,8 @@
 //      bad formulas are typed into the X formula while the scanner plays. For each, the
 //      scan frames (calls to a voice's pan) and the different places the first point is
 //      drawn at are counted until there are three of each, or ten seconds have gone, and
-//      the message under the box is read.
+//      the message under the box is read. The page is served with a policy that forbids
+//      turning text into code (PLAN 14a), as it may be once 1.40 ships.
 // The app part also runs on a build of main for the "before" numbers.
 //   node scripts/formula-check.mjs [distDir] [--shots dir]
 import { createRequire } from 'node:module';
@@ -60,7 +61,8 @@ const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/htm
 const srv = http.createServer((q, s) => {
   let p = path.join(dir, decodeURIComponent(q.url.split('?')[0]));
   if (!fs.existsSync(p) || fs.statSync(p).isDirectory()) { if (path.extname(p)) { s.writeHead(404); return s.end(); } p = path.join(dir, 'index.html'); }
-  s.writeHead(200, { 'content-type': types[path.extname(p)] || 'application/octet-stream' });
+  // The page may not turn text into code: without 'unsafe-eval', `new Function` throws.
+  s.writeHead(200, { 'content-security-policy': "script-src * data: blob: 'unsafe-inline'", 'content-type': types[path.extname(p)] || 'application/octet-stream' });
   fs.createReadStream(p).pipe(s);
 }).listen(0);
 const url = `http://localhost:${srv.address().port}/`;
@@ -110,10 +112,10 @@ const MOVING = 3;
 const CASES = [
   ['wi', 'wi'],
   ['half typed', 'w/2 + Math.sin(t'],
-  ['no number', 'w * NaN'],
+  ['no number', 'w * (0 / 0)'],
   ['a function', 'Math.sin'],
-  // Passes its try (0, 3 and 5 are the tenths it is tried at), then throws.
-  ['fails later', '[1, 2, 4, 6].includes(Math.floor(t * 10) % 7) ? wi : (t * 90) % w'],
+  // Passes its try (0, 3 and 5 are the tenths it is tried at), then has no number.
+  ['fails later', 'Math.abs(Math.floor(t * 10) % 7 - 1.5) < 1 || Math.floor(t * 10) % 7 == 4 || Math.floor(t * 10) % 7 == 6 ? 0/0 : (t * 90) % w'],
 ];
 const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 const out = {};

@@ -2,34 +2,26 @@
 //
 // A formula is tried at a few scan times before it replaces the one that is playing, and
 // is turned down, with a reason to show, if it doesn't parse, throws, or gives no number.
-// One that passes and fails later is dropped for the last good one. `compile` is the only
-// place that turns text into code, so roadmap 1.23's parser replaces that function alone.
+// One that passes and fails later is dropped for the last good one. What a formula may say is
+// in ./formula.
 
-export type FormulaFn = (t: number, i: number, n: number, w: number, h: number) => unknown;
+import { parseFormula, type Formula } from './formula';
 
 /** Scan times (s) a new formula is tried at. */
 const TRY_TIMES = [0, 0.37, 1.9, 7.3, 61.2];
 const TRY_POINTS = 16, TRY_W = 320, TRY_H = 180;
-
-/** Text to function. Throws on a formula that doesn't parse. */
-export function compile(text: string): FormulaFn {
-  if (!text.trim()) throw new Error('The formula is empty');
-  const fn = new Function('t', 'i', 'n', 'w', 'h', 'Math', `return ${text.trim()}`);
-  return (t, i, n, w, h) => fn(t, i, n, w, h, Math);
-}
 
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
  * One frame's positions into `out`. A point with no number stays where `out` had it, and
  * an infinite one goes to the picture's edge when the loop clamps it. Throws if the
- * formula throws, gives something other than a number, or gives no point a finite one.
+ * formula gives no point a finite one.
  */
-function fill(fn: FormulaFn, out: Float32Array, t: number, w: number, h: number) {
+function fill(fn: Formula, out: Float32Array, t: number, w: number, h: number) {
   let finite = 0;
   for (let i = 0; i < out.length; i++) {
     const v = fn(t, i, out.length, w, h);
-    if (typeof v !== 'number') throw new Error('The formula must give a number');
     if (Number.isFinite(v)) finite++;
     if (!Number.isNaN(v)) out[i] = v;
   }
@@ -38,21 +30,21 @@ function fill(fn: FormulaFn, out: Float32Array, t: number, w: number, h: number)
 
 /** One axis of the scan path. */
 export class ScanFormula {
-  private fn: FormulaFn;
+  private fn: Formula;
   /** The formula that played before `fn`, for when `fn` fails after passing its try. */
-  private previous: FormulaFn;
-  private readonly start: FormulaFn;
+  private previous: Formula;
+  private readonly start: Formula;
   private out = new Float32Array(0);
 
   /** `start` plays until a formula passes, and if every one that did has failed. */
-  constructor(start: FormulaFn) {
+  constructor(start: Formula) {
     this.start = this.fn = this.previous = start;
   }
 
   /** Try `text`, and play it if it works. Returns what is wrong with it, or null. */
   set(text: string): string | null {
     try {
-      const fn = compile(text);
+      const fn = parseFormula(text);
       const trial = new Float32Array(TRY_POINTS);
       for (const t of TRY_TIMES) fill(fn, trial, t, TRY_W, TRY_H);
       this.previous = this.fn;

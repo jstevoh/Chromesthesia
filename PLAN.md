@@ -67,7 +67,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.16 | Install the React type packages and fix what they find (shipped 2026-12-22) | 13 |
 | 1.17 | Preset data out of `App.tsx` into `src/presets/` | 13 |
 | 1.18 to 1.22 | The audio graph into `src/audio/`, one module a PR: master bus, effects, drone, sequencer, scanner, each with an offline check | 13 |
-| 1.23 | A safe expression parser for the formulas, replacing `new Function`, with a grammar written down so the native core can implement the same one | 2, 14a |
+| 1.23 | A safe expression parser for the formulas, replacing `new Function`, with a grammar written down so the native core can implement the same one (shipped 2026-12-22: `docs/formula-grammar.md`) | 2, 14a |
 | 1.24 | An error boundary and a small crash log, so a render error shows a message instead of a blank page (shipped 2026-12-22) | 26 |
 | 1.25 | `strict`, one directory at a time (can run alongside the rest) | 13 |
 
@@ -141,7 +141,7 @@ apps; the free web version shows a short preview of each (the owner's decision, 
 |---|---|---|
 | 2.40 | Choose C++ or Rust with a spike: one scanner voice rendered in the core matches the Web Audio render | |
 | 2.41 | Golden renders: today's offline checks write reference audio, and the core must match it | |
-| 2.42 | The formula parser in the core, to 1.23's grammar | |
+| 2.42 | The formula parser in the core, to 1.23's grammar (`docs/formula-grammar.md`; it must pass `scripts/fixtures/formula-cases.json`) | |
 | 2.43 to 2.47 | Scanner, drone, sequencer, effects, master bus in the core | |
 | 2.48 | The bridge: the web UI drives the core through one message protocol with fixed parameter ids | |
 | 2.49 | iOS and Mac apps on the core, with background audio | |
@@ -209,7 +209,7 @@ above.
 | | Item | State |
 |---|---|---|
 | 1 | Reset leaves the app silent | Shipped 2026-12-22 |
-| 2 | One bad formula stops the scanner | Shipped 2026-12-22 (the parser is 1.23) |
+| 2 | One bad formula stops the scanner | Shipped 2026-12-22, the parser too (1.23) |
 | 3 | The sequencer's envelopes throw, and notes never release | Shipped 2026-11-29 |
 | 4 | Patches play their effects' defaults, not their settings | Shipped 2026-12-22 |
 | 5 | The drone's saturation is silent at 0 and a square wave above | Shipped 2026-12-22 |
@@ -289,9 +289,22 @@ after. All 139 formulas that ship are taken, and none moves by a pixel. The
 check itself waits up to ten seconds for three frames, since a CI runner draws about two
 a second.
 
-*Still to do:* the parser (1.23) replaces `compile()` in scanFormula.ts and nothing
-else. A formula that never returns (an endless loop inside a function) still hangs the
-page until then.
+**The parser, shipped 2026-12-22 (roadmap 1.23).** Formulas are no longer run as code.
+`src/lib/formula.ts` reads them in a small language, written down in
+`docs/formula-grammar.md`: five numbers, arithmetic, comparisons, `? :`, 32 `Math`
+functions and 8 constants. It has no loops, no assignments and no way to reach the page,
+so a formula from a stranger can only move points, and always finishes. What it takes
+means what it meant in JavaScript. Not taken, though JavaScript did: bitwise signs
+(`i & 1`), arrays, strings and calls to anything but `Math`; no formula that ships uses
+them. The message under the box now says what to put right in plain words.
+
+*Measured* by `npm run check:formula-parser` (two seconds, no browser): all 153 formulas
+in `src`, 577,728 positions, 0 differ from plain JavaScript in any bit, and so with
+20,000 made-up formulas; 116 texts that aren't formulas, attacks among them, are refused
+(run as code, as before, 94 of them compiled). A frame's 32 positions take about 0.02 ms, from 0.005.
+`npm run check:formula` now serves the app with a policy that forbids turning text into
+code: before, no formula worked there (the first point stayed at 1 place in 10 seconds
+in all nine runs), after, all nine move.
 
 **Read in the code.** The scan path is the text of two textareas compiled with ``new
 Function(…, `return ${formulaX}`)`` (about line 4694) and called in the animation loop

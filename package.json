@@ -22,6 +22,7 @@
     "check:video": "node scripts/video-check.mjs dist",
     "check:types": "node scripts/types-check.mjs",
     "check:pitch": "node scripts/perceptual-check.mjs",
+    "check:formula-parser": "node scripts/formula-parser-check.mjs",
     "check:formula": "node scripts/formula-check.mjs dist",
     "check:pitch-app": "node scripts/pitch-app-check.mjs dist",
     "check:seq": "node scripts/seq-envelope-check.mjs",
