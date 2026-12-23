@@ -1,0 +1,18 @@
+/* A file, not a <style> in the page: the site's security policy refuses styles written in a page. */
+:root { color-scheme: dark; }
+body { margin: 0; background: #0a0a0b; color: #d6d6dc; font: 17px/1.6 system-ui, sans-serif; }
+main { max-width: 38rem; margin: 0 auto; padding: 32px 20px 64px; }
+header { display: flex; align-items: center; gap: 12px; }
+header img { width: 40px; height: 40px; }
+h1, h2 { color: #fff; line-height: 1.25; }
+h1 { font-size: 1.7rem; margin: 0; }
+h2 { font-size: 1.15rem; margin: 2.2rem 0 .5rem; }
+p, ul { margin: .6rem 0; }
+ul { padding-left: 1.2rem; }
+a { color: #c4b5fd; }
+.choice { margin-top: 1rem; padding: 16px; border: 1px solid #ffffff26; border-radius: 16px; background: #17171b; }
+.choice p { margin: 0 0 12px; color: #fff; }
+button { min-height: 48px; padding: 0 22px; border: 1px solid #ffffff40; border-radius: 999px; background: #ffffff1a; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+button:hover { background: #ffffff33; }
+.home { display: inline-block; padding: 12px 0; }
+small { color: #a0a0aa; }
