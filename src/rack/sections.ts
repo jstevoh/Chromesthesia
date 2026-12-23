@@ -27,6 +27,10 @@ export const RACK_DRONES = [
   drone('Whole System', 'All four instruments at once, from a ladder bass up to bells.', 2600, [0.1, 1700], 0.03,
     [held('ladder', 61.74, 0.6, 0, 1), held('fold', 123.47, 0.5, -0.5, 2.5), held('string', 185, 0.55, 0.5, 3.5), held('bell', 493.88, 0.3, 0, 0.1)],
     { timbre: 0.4, tone: 0.5, decay: 0.85, hold: 1, body: 0.6, drift: 0.8, space: 0.55, size: 0.85, shimmer: 0.25, echo: 0.1, echoTime: 0.65, echoFeedback: 0.4 }),
+  drone('Wandering Voltage', 'Random voltages fold, brighten and drown each note in its own time.', 2200, [0.1, 1200], 0.03,
+    [held('fold', 65.41, 0.5, 0, 1), held('ladder', 98, 0.42, -0.6, 2.5), held('fold', 155.56, 0.34, 0.6, 3.5), held('string', 233.08, 0.4, -0.3, 5)],
+    { timbre: 0.45, tone: 0.45, decay: 0.8, hold: 1, body: 0.5, drift: 0.8, space: 0.5, size: 0.9, shimmer: 0.15, echo: 0.15, echoTime: 0.7, echoFeedback: 0.45,
+      cables: [{ from: 'slow', to: 'timbre', amount: 0.45 }, { from: 'slow', to: 'tone', amount: 0.3 }, { from: 'slow', to: 'body', amount: 0.4 }, { from: 'slow', to: 'shimmer', amount: 0.2 }], rate: 0.7 }),
 ];
 
 /** A voice from a line of sixteen steps: a MIDI note, or "." to rest. `!` accents it, `?` leaves it to chance. */
@@ -44,7 +48,7 @@ const line = (name: string, type: RackModel, steps: string, volume: number, leng
   };
 };
 
-export const RACK_SEQUENCES = [
+export const RACK_SEQUENCES: { name: string; description: string; bpm: number; voices: ReturnType<typeof line>[]; rack: RackDials }[] = [
   { name: 'West Coast', description: 'Folded plucks through low pass gates, over a slow bass.', bpm: 92, voices: [
     line('Ping', 'fold', '62! . 69 . 65 . . 72? . 69 . 67 . 65? 60 .', 0.39, 0.5, 1.2),
     line('Answer', 'fold', '. . . 77 . . 74? . . 81! . . 79? . . 72', 0.24, 0.5, 1.5),
@@ -75,4 +79,11 @@ export const RACK_SEQUENCES = [
     line('Gong', 'bell', '36! . . . . . . . . . . . . . . .', 0.59, 1, 2),
     line('Wood', 'fold', '. 84? . . 79 . 84? . . . 79 . . 84? . .', 0.23, 0.3, 0.6),
   ], rack: { timbre: 0.8, tone: 0.55, decay: 0.7, hold: 0, body: 0.8, drift: 0.3, space: 0.5, size: 0.85, shimmer: 0, echo: 0.15, echoTime: 0.536, echoFeedback: 0.4 } },
+  { name: 'Random Walk', description: 'A random voltage picks each note\'s fold and length; accents open it.', bpm: 96, voices: [
+    line('Walk', 'fold', '60! . 63 67? . 70 . 67! . 72? 70 . 63 . 58? .', 0.4, 0.5, 1.2),
+    line('Reply', 'fold', '. 75? . . 79! . . . 82? . . 75 . . 79? .', 0.26, 0.5, 1.4),
+    line('Ground', 'ladder', '36! . . . . . 43? . 34 . . . . . 41? .', 0.42, 1, 1),
+    line('Spark', 'bell', '. . . 87? . . . . . . 91? . . . . 94?', 0.2, 1, 2),
+  ], rack: { timbre: 0.45, tone: 0.5, decay: 0.45, hold: 0, body: 0.4, drift: 0.4, space: 0.35, size: 0.7, shimmer: 0, echo: 0.3, echoTime: 0.469, echoFeedback: 0.5,
+    cables: [{ from: 'steps', to: 'timbre', amount: 0.45 }, { from: 'steps', to: 'decay', amount: 0.4 }, { from: 'light', to: 'tone', amount: 0.3 }, { from: 'slow', to: 'echo', amount: 0.25 }], rate: 0.95 } },
 ];

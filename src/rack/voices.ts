@@ -72,6 +72,7 @@ export class RackVoice {
   private driftTone = 0; private driftFold = 0;
   // What moves in steps is glided every sample, or a pure low note would crackle.
   private vel = 0; private velNow = 0; private foldTo = 0; private foldNow = 0; private foldDrift = 0;
+  private timbreNow = 0; private bodyNow = 0;
   private gate = 0; private env = 0; private pulse = 0;
   // Oscillators
   private p1 = 0; private p2 = 0; private p3 = 0; private inc = 0;
@@ -105,6 +106,7 @@ export class RackVoice {
   }
 
   strike(s: RackSettings) {
+    if (this.energy < 1e-5) { this.timbreNow = s.timbre; this.bodyNow = s.body; }
     this.vel = this.level;
     this.energy = 1;
     const hard = Math.min(1, 0.25 + 0.5 * s.timbre + 0.4 * this.level * this.bright);
@@ -225,17 +227,18 @@ export class RackVoice {
     const e = this.env;
     this.velNow += (this.vel - this.velNow) * 0.004;
     this.foldNow += (this.foldTo - this.foldNow) * 0.001;
+    const timbre = this.timbreNow += (s.timbre - this.timbreNow) * 0.001, body = this.bodyNow += (s.body - this.bodyNow) * 0.001;
     this.foldDrift += (this.driftFold - this.foldDrift) * 0.001;
     this.p1 += this.inc; if (this.p1 >= 1) this.p1 -= 1;
     this.p2 += this.inc * 1.5; if (this.p2 >= 1) this.p2 -= 1;
     this.p3 += this.inc * 0.5; if (this.p3 >= 1) this.p3 -= 1;
-    const fm = Math.sin(TAU * this.p2) * (0.05 + 0.55 * s.timbre * s.timbre) * e;
+    const fm = Math.sin(TAU * this.p2) * (0.05 + 0.55 * timbre * timbre) * e;
     const carrier = Math.sin(TAU * this.p1 + fm);
     // Folding sin through sin: every fold adds odd harmonics, the bias even ones, and none
     // reach far enough up to alias.
     const high = Math.min(1, 900 / (this.freq + 300) + 0.25);
-    const amount = 0.9 + (this.foldNow * (0.35 + 0.65 * e) + 0.7 * this.foldDrift * s.timbre) * high;
-    const x = Math.sin(amount * carrier + 0.45 * s.timbre + 0.25 * this.foldDrift) * 0.8 + Math.sin(TAU * this.p3) * 0.55 * s.body;
+    const amount = 0.9 + (this.foldNow * (0.35 + 0.65 * e) + 0.7 * this.foldDrift * timbre) * high;
+    const x = Math.sin(amount * carrier + 0.45 * timbre + 0.25 * this.foldDrift) * 0.8 + Math.sin(TAU * this.p3) * 0.55 * body;
     // The gate's filter: two poles with no resonance.
     const k = this.g / (1 + this.g);
     let v = (x - this.s1) * k; const a = v + this.s1; this.s1 = a + v;

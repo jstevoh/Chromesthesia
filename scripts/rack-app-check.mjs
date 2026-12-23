@@ -74,11 +74,15 @@ const heard = {};
 await Promise.all([0, 1].map(async half => {
   const pg = await open(1000, 700);
   if (!half) { await pick(pg, 'First Light'); await pg.waitForTimeout(1500); heard['First Light'] = await listen(pg, 6000); }
-  for (const name of patches.filter((_, i) => i % 2 === half)) { await pick(pg, name); await pg.waitForTimeout(2500); heard[name] = await listen(pg, 6000); }
   if (half) {
+    // From a patch whose own tail is short: a held ladder's echo and reverb ring past 9 s.
+    await pick(pg, 'Music Box Weather'); await pg.waitForTimeout(8500);
     await pick(pg, 'Glass Cathedral'); await pg.waitForTimeout(6000);
     const classic = await listen(pg, 3000);
     console.log(` ${expect(classic.out > -60 && classic.rack < -80, `a Classic patch after the Rack: out ${classic.out.toFixed(0)}, rack ${classic.rack.toFixed(0)}`)} back to a Classic patch: ${classic.out.toFixed(1)} dB out, Rack at ${classic.rack.toFixed(0)}`);
+  }
+  for (const name of patches.filter((_, i) => i % 2 === half)) { await pick(pg, name); await pg.waitForTimeout(2500); heard[name] = await listen(pg, 6000); }
+  if (half) {
     await pick(pg, patches[0]); await pg.waitForTimeout(1500);
     await pg.evaluate(() => (document.querySelector('button[title="Stop"]') ?? document.querySelector('button[title="Pause"]') ?? document.querySelector('button[title="Play"]')).click());
     await pg.waitForTimeout(1500); const stopped = await listen(pg, 1500);
@@ -100,9 +104,16 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
   await panel.evaluate(p => { const s = p.querySelector('[aria-label="Rack tone"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(s, '0.9'); s.dispatchEvent(new Event('input', { bubbles: true })); });
   await pg.waitForTimeout(400);
   const got = await pg.evaluate(() => window.__sent.filter(m => m.set).at(-1)?.set);
-  const box = await panel.evaluate(p => ({ over: p.scrollWidth - p.clientWidth, small: [...p.querySelectorAll('button,select')].filter(x => x.getBoundingClientRect().height < 43.5).length, right: p.getBoundingClientRect().right, cut: [...p.querySelectorAll('span,button')].filter(x => x.scrollWidth > x.clientWidth + 1 && x.clientWidth > 0 && getComputedStyle(x).display !== 'inline').map(x => x.textContent) }));
-  console.log(` ${expect(got?.model === 'bell' && got.tone === 0.9 && box.over <= 0 && !box.small && box.right <= width && !box.cut.length, `${width} px panel: ${JSON.stringify({ ...box, model: got?.model, tone: got?.tone })}`)} the panel at ${width} px: sets the Rack, nothing cut off, nothing under 44 px`);
-  if (shots) { fs.mkdirSync(shots, { recursive: true }); await pg.screenshot({ path: path.join(shots, `rack-${width}.png`) }); }
+  await panel.evaluate(p => p.querySelector('[aria-label="Add cable to Rack"]').click()); await pg.waitForTimeout(200);
+  await panel.evaluate(p => { const s = p.querySelector('[aria-label="Rack cable 1"] [aria-label=To]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'echo'); s.dispatchEvent(new Event('change', { bubbles: true })); });
+  await pg.waitForTimeout(200);
+  const cables = await pg.evaluate(() => window.__sent.filter(m => m.set).at(-1)?.set.cables);
+  expect(cables?.length === 1 && cables[0].from === 'slow' && cables[0].to === 'echo', `${width} px: a cable added in the panel reached the Rack as ${JSON.stringify(cables)}`);
+  const box = await panel.evaluate(p => ({ over: p.scrollWidth - p.clientWidth, small: [...p.querySelectorAll('button,select')].filter(x => x.getBoundingClientRect().height < 43.5).length, right: p.getBoundingClientRect().right, cut: [...[...p.querySelectorAll('span,button')].filter(x => x.scrollWidth > x.clientWidth + 1 && x.clientWidth > 0 && getComputedStyle(x).display !== 'inline').map(x => x.textContent), ...[...p.querySelectorAll('select')].filter(x => { const c = getComputedStyle(x), g = document.createElement('canvas').getContext('2d'); g.font = `${c.fontWeight} ${c.fontSize} ${c.fontFamily}`; return g.measureText(x.selectedOptions[0].textContent.toUpperCase()).width + 20 > x.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight); }).map(x => x.selectedOptions[0].textContent)] }));
+  console.log(` ${expect(got?.model === 'bell' && got.tone === 0.9 && box.over <= 0 && !box.small && box.right <= width && !box.cut.length, `${width} px panel: ${JSON.stringify({ ...box, model: got?.model, tone: got?.tone })}`)} the panel at ${width} px: sets the Rack, plugs and unplugs a cable, nothing cut off, nothing under 44 px`);
+  if (shots) { fs.mkdirSync(shots, { recursive: true }); await pg.screenshot({ path: path.join(shots, `rack-${width}.png`) }); await pg.getByTestId('rack-cables').scrollIntoViewIfNeeded(); await pg.waitForTimeout(400); await pg.screenshot({ path: path.join(shots, `cables-${width}.png`) }); }
+  await panel.evaluate(p => p.querySelector('[aria-label="Unplug Rack cable 1"]').click()); await pg.waitForTimeout(200);
+  expect(await pg.evaluate(() => window.__sent.filter(m => m.set).at(-1)?.set.cables.length === 0), `${width} px: the cable stays plugged in`);
   await pg.context().close();
 }
 await b.close(); srv.close();

@@ -98,7 +98,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.43 | Web MIDI: CCs in, notes out (14b) (shipped 2026-12-22) | 14b |
 | 1.51 | The Rack: a second set of voices for the scan points, built like modular ones (wavefolder and low pass gate, ladder filter, strings, bells, tape echo, moving reverb), with eight showcase patches (shipped 2026-12-22) | 27 |
 | 1.52 | The drone and the sequencer can play the Rack's voices too, each with its echo and reverb; five showcase drones and five sequences (shipped 2026-12-22) | 27 |
-| 1.53 | Rack modulation: the picture, a slow random or a clocked random patched to any Rack dial, like cables | 27 |
+| 1.53 | Rack modulation: the picture, the note, a slow random or a clocked random patched to a Rack dial, like cables (shipped 2026-12-23) | 27 |
 
 **Exit bar for phase 1:** no open item in sections 1 to 13 that touches sound, every
 check in CI and green, `check:ui` clean at 390, 768 and 1440 px, and a first-time
@@ -1848,6 +1848,25 @@ last part of `check:rack`.
 In an export (1.42) the bank runs between the render's frames, and the echo and reverb is the
 same worklet with its settings given up front. A saved patch (1.27) keeps the two
 panels' dials and the new waves. The Rack's drones have their level in 1.55's list.
+
+**Cables (roadmap 1.53).** Up to four moving voltages patched to a dial, in all three Rack
+panels: the light under a point (in the sequencer, the step's level), how high its note is, a
+random voltage that glides, or one that jumps on a clock. They reach Timbre, Tone, Decay, Body,
+Hold, Space, Shimmer and Echo, either way up. `cables.ts` gives each voice its own voltages, so no
+two move together; with none plugged in the settings pass through untouched. The drone's and the
+sequencer's echo and reverb hear no single note, so only the random voltages reach them. A dial
+moved by hand or by a cable used to jump once a block and clicked: a voice's timbre and body
+and the space's three sends now glide. A saved patch keeps its cables; older ones have none.
+Three scanner patches (Krell Garden, Weather Machine, Wind Harp), a drone (Wandering Voltage) and
+a sequence (Random Walk) are built on them. Checks: the last part of `check:rack`, and the
+panels in `check:rack-app` and `check:rack-sections-app`.
+
+| | before the glide | now | limit |
+|---|---|---|---|
+| Loudest click over 12 kHz, a stepped voltage on Fold's Timbre (-99 dB with the dial still) | -53 dB | -108 dB | 3 dB over the dial held still |
+| The same on Space (-83 dB still) | -40 dB | -85 dB | the same |
+| Sixteen voices with four cables | | 12.0% of a core, 11.5 without | 50% |
+| Two voices' random voltages, how alike | | 0.11 of 1 at most | 0.6 |
 
 *Overlaps:* 1.29 (the preset browser) should group patches by Rack instrument; the menu has
 the two groups Rack and Classic until then. 1.32 (fewer, clearer voices): the Rack patches

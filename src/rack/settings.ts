@@ -1,6 +1,8 @@
 // The Rack's settings (PLAN 27): what a patch stores and the panel shows. Every control
 // runs 0 to 1 except the echo time, in seconds.
 
+import type { Cable } from './cables';
+
 export const RACK_MODELS = ['fold', 'ladder', 'string', 'bell'] as const;
 export type RackModel = (typeof RACK_MODELS)[number];
 
@@ -33,6 +35,9 @@ export interface RackSettings {
   echo: number;
   echoTime: number;
   echoFeedback: number;
+  /** Voltages patched to the dials (cables.ts), and the speed of the random ones, 0 to 1. */
+  cables?: Cable[];
+  rate?: number;
 }
 
 export const RACK_DEFAULT: RackSettings = {

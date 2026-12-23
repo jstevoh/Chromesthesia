@@ -1,4 +1,5 @@
 // The Rack's controls (PLAN 27): which instrument the scan points play, and its sound.
+import RackCables from './RackCables';
 import { RACK_DEFAULT, RACK_MODELS, type RackModel, type RackSettings } from '../rack/settings';
 
 type Props = { rack: RackSettings | null; setRack: (r: RackSettings | null) => void; compact?: boolean };
@@ -76,6 +77,7 @@ export default function RackPanel({ rack, setRack, compact }: Props) {
             {dial('echoTime', 'Echo time', 0.05, 1.5, ms)}{dial('echoFeedback', 'Repeats', 0, 0.9)}
             {dial('level', 'Level')}
           </div>
+          <RackCables of="Rack" light="Picture light" timbre={TIMBRE[rack.model]} cables={rack.cables} rate={rack.rate} onChange={c => setRack({ ...rack, ...c })} />
         </>}
       </div>
     </section>

@@ -10,6 +10,8 @@
 //   7. the drone's and the sequencer's four voices (bank.ts): pitch under an LFO, level of
 //      each instrument, a new note against what the last one left waiting, load, and that
 //      the space costs nothing once it is silent
+//   8. the cables (cables.ts): every voltage reaches the dials, each voice has its own, one
+//      patched hard to any dial doesn't click, and they go with the patch that had them
 //   node scripts/rack-check.mjs [--wav dir]
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -18,12 +20,12 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const bundle = require('esbuild').buildSync({
-  stdin: { contents: `export * from './engine'; export * from './bank'; export { Space } from './space'; export * from './striker'; export * from './settings'; export * from './patches'; export { SCALES, quantizeFrequency } from '../lib/perceptual'; export { loudnessWeight } from '../audio/headroom';`, resolveDir: path.join(root, 'src/rack'), loader: 'ts' },
+  stdin: { contents: `export * from './engine'; export * from './bank'; export * from './cables'; export { Space } from './space'; export * from './striker'; export * from './settings'; export * from './patches'; export { SCALES, quantizeFrequency } from '../lib/perceptual'; export { loudnessWeight } from '../audio/headroom';`, resolveDir: path.join(root, 'src/rack'), loader: 'ts' },
   bundle: true, write: false, format: 'cjs', platform: 'node', target: 'es2022', external: ['lucide-react'],
 }).outputFiles[0].text;
 const m = { exports: {} };
 new Function('module', 'exports', 'require', bundle)(m, m.exports, n => n === 'lucide-react' ? new Proxy({}, { get: () => null }) : require(n));
-const { RackEngine, VoiceBank, Space, DRONE_DIALS, SEQ_DIALS, Striker, RACK_DEFAULT, RACK_MODELS, RACK_PATCHES, RACK_VOICE_LEVEL, SCALES, quantizeFrequency, loudnessWeight } = m.exports;
+const { Patchbay, patchbay, CABLE_TO, CABLE_FROM, RackEngine, VoiceBank, Space, DRONE_DIALS, SEQ_DIALS, Striker, RACK_DEFAULT, RACK_MODELS, RACK_PATCHES, RACK_VOICE_LEVEL, SCALES, quantizeFrequency, loudnessWeight } = m.exports;
 const wavAt = process.argv.indexOf('--wav'), wavDir = wavAt > 0 ? process.argv[wavAt + 1] : null;
 
 const SR = 48000, fails = [];
@@ -163,6 +165,37 @@ for (const model of RACK_MODELS) {
   const run = (seconds, x) => { let last = 0; const t = performance.now(); for (let i = 0; i < seconds * SR; i += 128) { L.fill(0); R.fill(0); if (x) L[0] = R[0] = x; s.process(L, R, 128, dials); last = Math.max(Math.abs(L[64]), Math.abs(R[64])); } return { load: (performance.now() - t) / seconds / 10, last }; };
   const busy = run(3, 0.5), early = run(4), tail = run(56), idle = run(20), again = run(2, 0.5);
   console.log(` ${expect(early.last > 1e-4 && idle.load < busy.load / 20 && again.last > 0.001, `space: ${JSON.stringify({ busy, early, tail, idle, again })}`)} the space: ${busy.load.toFixed(1)} % of a core sounding, ${idle.load.toFixed(2)} % once silent, and back when a note comes`);
+}
+
+console.log('cables');
+{
+  const s = { ...RACK_DEFAULT, timbre: 0.5, tone: 0.5, space: 0.5, rate: 0.7, cables: CABLE_FROM.map((from, i) => ({ from, to: ['timbre', 'tone', 'decay', 'body'][i], amount: 0.5 })) };
+  const bay = patchbay(SR, 16, 101), rows = [], alike = [];
+  for (let v = 0; v < 16; v++) bay.hear(v, v / 15, 55 * 2 ** (v / 3));
+  for (let i = 0; i < 30 * SR; i += 128) { bay.step(128, s); if (i % 4096 === 0) rows.push(Array.from({ length: 16 }, (_, v) => { const { timbre, tone, decay, body } = bay.read(s, v); return [timbre, tone, decay, body]; })); }
+  // light -> timbre and note -> body differ from voice to voice; slow -> tone and steps -> decay also in time.
+  const span = a => Math.max(...a) - Math.min(...a), reach = [span(rows[0].map(r => r[0])), Math.min(...rows[0].map((_, v) => span(rows.map(r => r[v][1])))), Math.min(...rows[0].map((_, v) => span(rows.map(r => r[v][2])))), span(rows[0].map(r => r[3]))];
+  for (const d of [1, 2]) { const a = rows.map(r => r[0][d] - 0.5), c = rows.map(r => r[1][d] - 0.5), dot = (x, y) => x.reduce((k, v, i) => k + v * y[i], 0); alike.push(Math.abs(dot(a, c) / Math.sqrt(dot(a, a) * dot(c, c)))); }
+  const plain = { ...RACK_DEFAULT };
+  console.log(` ${expect(reach.every(r => r > 0.6) && alike.every(r => r < 0.6) && bay.read(plain, 3) === plain, `cables: reach ${reach}, two voices alike by ${alike}`)} each voltage at half swings its dial by ${reach.map(r => r.toFixed(2)).join(', ')} of its length; two voices alike by ${alike.map(r => r.toFixed(2)).join(' and ')} of 1`);
+}
+{
+  // The loudest moment over 12 kHz of a held low note, with a stepped voltage patched to each
+  // dial, against the same note with that dial still, wherever it stands.
+  const click = set => { const x = render({ ...DRY, hold: 1, decay: 0.5, timbre: 0.3, tone: 0.8, body: 0.5, size: 0.5, echoTime: 0.3, ...set }, [note(110, { bright: 0.5 })], 4)[0]; const w = 2 * Math.PI * 12000 / SR, al = Math.sin(w) / 1.414, c = Math.cos(w), a0 = 1 + al, B = (1 + c) / 2 / a0; let y = x; for (let p = 0; p < 2; p++) { let x1 = 0, x2 = 0, y1 = 0, y2 = 0; y = y.map(v => { const o = B * v - 2 * B * x1 + B * x2 + 2 * c / a0 * y1 - (1 - al) / a0 * y2; x2 = x1; x1 = v; y2 = y1; y1 = o; return o; }); } let top = 0; for (let i = SR; i < y.length; i++) top = Math.max(top, Math.abs(y[i])); return 20 * Math.log10(top + 1e-10); };
+  for (const model of RACK_MODELS) {
+    const row = CABLE_TO.map(to => { const base = { model, space: 0.5, echo: 0.5, shimmer: 0.5 }; return [to, Math.max(-70, ...[0, 0.5, 1].map(v => click({ ...base, [to]: v }))), click({ ...base, rate: 1, cables: [{ from: 'steps', to, amount: 0.5 }] })]; });
+    const worst = row.reduce((a, r) => r[2] - r[1] > a[2] - a[1] ? r : a);
+    console.log(` ${expect(worst[2] - worst[1] < 3, `${model}: a cable to ${worst[0]} clicks, ${worst[2].toFixed(0)} dB over 12 kHz against ${worst[1].toFixed(0)}`)} ${model.padEnd(7)} no dial clicks: at worst (${worst[0]}) ${worst[2].toFixed(0)} dB over 12 kHz, ${worst[1].toFixed(0)} allowed for the dial held still`);
+  }
+}
+{
+  const e = new RackEngine(SR), cables = [{ from: 'steps', to: 'timbre', amount: 1 }];
+  e.set({ ...RACK_DEFAULT, cables, rate: 1 }); e.set({ ...RACK_DEFAULT });
+  const four = [...CABLE_FROM].map((from, i) => ({ from, to: CABLE_TO[i], amount: 0.3 })), all = Array.from({ length: 16 }, (_, voice) => note(82 * 1.19 ** voice, { voice }));
+  const load = set => { render({ hold: 1, ...set }, all, 0.5); const t = performance.now(); render({ hold: 1, ...set }, all, 3); return (performance.now() - t) / 30; };
+  const without = load({}), with4 = load({ cables: four });
+  console.log(` ${expect(!e.settings.cables?.length && with4 < 50, `cables left after another patch: ${JSON.stringify(e.settings.cables)}; load ${with4}`)} they leave with their patch; sixteen voices with four cables take ${with4.toFixed(1)} % of a core, ${without.toFixed(1)} without`);
 }
 
 if (fails.length) { console.error('\nFAILED\n' + fails.map(f => ' - ' + f).join('\n')); process.exit(1); }
