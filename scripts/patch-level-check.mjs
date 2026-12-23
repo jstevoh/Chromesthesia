@@ -14,7 +14,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { load } from './patch-app.mjs';
 
 const args = process.argv.slice(2);
 const jsonAt = args.indexOf('--json'), jsonOut = jsonAt >= 0 ? args[jsonAt + 1] : null;
@@ -32,10 +32,8 @@ const LOADS = 4, EVERY = 5, SETTLE_MS = 900, LISTEN_MS = 2400;
 // An offset of 0.01 is -40 dB. The bug gave up to 0.6.
 const MAX_OFFSET = 0.01;
 
-const app = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/App.tsx'), 'utf8');
-const list = app.slice(app.indexOf('const PATCHES = ['));
-const patches = [...list.slice(0, list.search(/^\];/m)).matchAll(/^    name: "([^"]+)"/gm)].map((m, i) => ({ i, name: m[1] })).filter(p => p.i % EVERY === 0);
-if (patches.length < 5) throw new Error(`only ${patches.length} patches found in src/App.tsx`);
+const patches = load('presets/index.ts').PATCHES.map(({ name }, i) => ({ i, name })).filter(p => p.i % EVERY === 0);
+if (patches.length < 5) throw new Error(`only ${patches.length} patches found in src/presets`);
 
 // Page hook: seeds Math.random with the load's number, meters what reaches the speakers,
 // and lists the buffer sources started at rate 0.

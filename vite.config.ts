@@ -22,6 +22,8 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
+          // Every preset (roadmap 1.17): data that seldom changes, out of the app's own chunk.
+          presets: ['./src/presets/index.ts'],
           // react-dom/client by name: it is what main.tsx imports, and 'react-dom' alone misses it.
           'vendor-react': ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client'],
           'vendor-motion': ['motion'],

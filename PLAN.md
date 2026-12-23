@@ -68,7 +68,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.14 | Deploy hardened: `permissions: contents: read`, pinned `firebase-tools`, Node 22, deploy only after the CI job (shipped 2026-12-22); service-account auth if the owner sets one up | 12 |
 | 1.15 | Delete `server.ts` and its packages; `dev` is plain `vite`; tidy dependencies and the React chunk; keep `console.error` in production (shipped 2026-12-22) | 11, 13 |
 | 1.16 | Install the React type packages and fix what they find (shipped 2026-12-22) | 13 |
-| 1.17 | Preset data out of `App.tsx` into `src/presets/` | 13 |
+| 1.17 | Preset data out of `App.tsx` into `src/presets/`, in a chunk of its own (shipped 2026-12-22) | 13 |
 | 1.18 to 1.22 | The audio graph into `src/audio/`, one module a PR: master bus, effects, drone, sequencer, scanner, each with an offline check | 13 |
 | 1.23 | A safe expression parser for the formulas, replacing `new Function`, with a grammar written down so the native core can implement the same one (shipped 2026-12-22: `docs/formula-grammar.md`) | 2, 14a |
 | 1.24 | An error boundary and a small crash log, so a render error shows a message instead of a blank page (shipped 2026-12-22) | 26 |
@@ -1122,12 +1122,32 @@ the `@` alias, `metadata.json`) are deleted.
 *Found:* firebase 13 is out and clears the last 4 audit reports; it needs its own look at
 analytics before moving (no roadmap line yet).
 
+**The presets in files of their own, shipped 2026-12-22 (roadmap 1.17).** The scan patterns,
+scanner patches, drone scenes, drone presets and sequencer presets are in `src/presets/`, one
+file a list, with their types; `App.tsx` and the checks import them from its `index.ts`. They
+build into a `presets` chunk that `index.html` asks for along with the app's.
+
+| | Before | After |
+|---|---|---|
+| Main chunk (`check:build` fails over 500 kB) | 492.1 kB | 379.4 kB |
+| `presets` chunk | none | 113.1 kB, 19.4 kB gzipped |
+| `App.tsx` | 545 kB | 400 kB |
+| Cold load to the tap-to-play button, slow phone (1.6 Mbit/s, 150 ms, processor slowed 4 times), middle of 5 | 5.32 s | 5.34 s |
+| That tap to the first oscillator | 0.24 s | 0.26 s |
+
+No preset changed: every list was compared value by value and in order with the one cut from
+the old `App.tsx`, 136 presets in the menus' and Lucky's lists. The runs behind the two times
+spread over 0.4 s and 0.1 s, so those are the same. `check:build` fails if the presets go back into
+the app's chunk or the page stops asking for theirs. The checks that cut the lists out of
+`App.tsx` as text now load the modules the app loads, so they also see the Rack's patches and
+First Light: `check:formula` tries 153 shipped formulas, not 139.
+
 **React types, shipped 2026-12-22 (roadmap 1.16).** `@types/react` and `@types/react-dom`
 are installed, so hooks, setters and JSX props are checked by `npm run lint`.
 
 - They found 7 errors. Four: the drone and sequencer preset lists held their waves as plain
   text, so a misspelt wave would have reached the player. The lists now have types
-  (`DronePatch`, `DronePreset`, `SequencerPreset`; 1.17 can move them with the data). Every
+  (`DronePatch`, `DronePreset`, `SequencerPreset`; in `src/presets/types.ts` since 1.17). Every
   wave and LFO target in them was already right. Three: `ScanningVisuals` had branches for
   a "manual" colour mode that nothing can choose; removed, with the props they used.
 - Seven `as any` casts that hid the same setters from the check are gone (the colour mode,
