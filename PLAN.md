@@ -626,7 +626,7 @@ tone's level in the app's output, at the default 50% volume, desktop and phone a
 
 Found on the way, still open: an uploaded video starts moving at once (`autoPlay`) though
 the synth is stopped, now without sound until Play; and the header's mute button has no
-name for a screen reader. `check:pitch-app` fails on main too ("Colour Wheel did not play").
+name for a screen reader. `check:pitch-app` fails on main too ("Colour Wheel did not play"), and `check:scanner-app` can read silent when another check runs beside it.
 
 ## 11. The server, the keys and the hosting
 
