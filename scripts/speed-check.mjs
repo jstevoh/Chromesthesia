@@ -72,7 +72,8 @@ for (const [size, opts, slower] of [
   const pg = await ctx.newPage(); pg.setDefaultTimeout(30_000);
   pg.on('pageerror', e => fails.push(`${size}: ${e.message}`));
   await pg.goto(url, { waitUntil: 'load' });
-  await pg.addStyleTag({ content: '.bg-psychedelic{display:none!important}*{backdrop-filter:none!important;mix-blend-mode:normal!important}body::after{display:none!important}' });
+  // Not a <style> tag: the live site's policy refuses those (PLAN 11).
+  await pg.evaluate(css => { const s = new CSSStyleSheet(); s.replaceSync(css); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; }, '.bg-psychedelic{display:none!important}*{backdrop-filter:none!important;mix-blend-mode:normal!important}body::after{display:none!important}');
   const tap = pg.getByText('Tap to play'); await tap.waitFor(); await tap.click({ force: true });
   await pg.waitForTimeout(800);
   const cdp = await ctx.newCDPSession(pg);
@@ -95,10 +96,10 @@ for (const [size, opts, slower] of [
     const work = async () => { const m = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(x => [x.name, x.value])); return { t: m.Timestamp, ms: 1000 * (m.ScriptDuration + m.LayoutDuration + m.RecalcStyleDuration) }; };
     await pg.evaluate(() => { const n = window.__n; Object.assign(n, { app: 0, parts: 0, commits: 0, frames: [] }); });
     const w0 = await work();
-    const seen = await pg.evaluate(([see, ms]) => new Promise((done, failed) => {
-      const read = new Function(`return (${see})()`), all = new Set(), end = performance.now() + ms;
+    const seen = await pg.evaluate(`(${(read, ms) => new Promise((done, failed) => {
+      const all = new Set(), end = performance.now() + ms;
       const id = setInterval(() => { let v; try { v = read(); } catch (e) { clearInterval(id); failed(e); } if (v != null) all.add(String(v)); if (performance.now() > end) { clearInterval(id); done([...all]); } }, 50);
-    }), [String(see ?? (() => null)), SECONDS * 1000]);
+    })})(${see ?? (() => null)}, ${SECONDS * 1000})`);
     const w1 = await work(), n = await pg.evaluate(() => window.__n), s = w1.t - w0.t;
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     const f = n.frames.sort((x, y) => x - y), at = q => f[Math.floor(f.length * q)] ?? NaN;
