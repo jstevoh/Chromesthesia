@@ -49,7 +49,7 @@ The numbers stay as they are.
 | 1.08 | Drone ADSR sliders and Drone Reverb wired | 10 |
 | 1.09 | The scanner's attack and decay shape the note | 10 |
 | 1.10 | Every video routed through the master bus; uploads as object URLs; a counter for the image cache key | 10 |
-| 1.11 | Recordings named for what they are; WAV from PCM; download URLs revoked late | 9 |
+| 1.11 | Recordings named for what they are; WAV from PCM; download URLs revoked late (shipped 2026-12-22) | 9 |
 | 1.12 | Background filters and `playStep`'s tempo | 10 |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
@@ -208,7 +208,7 @@ above.
 | 6 | The limiter lets the output clip | Shipped 2026-11-29 (with S4) |
 | 7 | Timing on animation frames, with no lookahead | Shipped 2026-11-29 (sequencer; scanner clock open) |
 | 8 | Starting and resuming the audio | Shipped 2026-11-29 |
-| 9 | Recordings named for a format they are not | Open |
+| 9 | Recordings named for a format they are not | Shipped 2026-12-22 |
 | 10 | Controls that do nothing | Open |
 | 11 | The server, the keys and the hosting | Open |
 | 12 | The workflows | Open |
@@ -546,6 +546,32 @@ download in Safari and Firefox.
 
 *Fix:* the extension from `recorder.mimeType`, the formats labelled for what they are,
 WAV from PCM captured by an AudioWorklet, and the URL revoked on a timeout.
+
+**Shipped 2026-12-22 (roadmap 1.11).** `src/audio/recordingFormats.ts` offers only what
+the browser's `isTypeSupported()` says yes to, each named for its container and codec, and
+takes a file's extension from the type the recorder reports. `src/audio/wavCapture.ts`
+copies the output's samples in an AudioWorklet and writes a 24-bit WAV at the context's
+rate; it is the default for Audio. MP3 and FLAC are gone: no browser's recorder makes
+them. The URL lives five minutes. "Lossless" is said only of WAV, and a recording that
+fails now says so in the panel instead of only in the console.
+
+Measured in headless Chromium by `npm run check:recording-app`, every format the panel
+offers, recorded through the real buttons at 1440 px and 390 px:
+
+| | Before | After |
+|---|---|---|
+| Files whose extension is not their container | 4 of 12 (`.flac` and `.mp3`, both Opus in WebM) | 0 of 12 |
+| Files that are not what their button said | 8 of 12 ("MP4 (H.264)" was VP9 too) | 0 of 12 |
+| Download URL revoked | 0.1 to 2 ms after the click | after 5 min |
+| Lossless recording | none | WAV, each sample within half a 24-bit step |
+| The panel's Start Recording button, text on fill | 1.04:1 (white on white) | 5.10:1 |
+
+`npm run check:recording` covers the WAV writer and what Chrome, Firefox and Safari are
+each offered, from a table of what they support; no real Safari or Firefox was run.
+
+*Found, still open:* the "Video" mode records no sound, and nothing in the panel says so.
+A content security policy (1.40) must allow `blob:` for the worklet, as for the
+sequencer's timer.
 
 ## 10. Controls that do nothing
 
