@@ -105,6 +105,15 @@ const db = (x) => 10 * Math.log10(x + 1e-20);
 const parts = {
   async reset(name) {
     const { ctx, pg, press, title, panel } = await open(name);
+    // A phone's tab has no on/off dot: the button is in the drone's menu.
+    const switchDrone = async () => {
+      if (await title('Toggle Drone').isVisible()) return press(title('Toggle Drone'));
+      await panel('Drone Settings');
+      const start = pg.locator('[role=dialog][aria-label="Drone unit"] button').filter({ hasText: /^(Start|Stop)$/i }).first();
+      for (let last = null, x; (x = (await start.boundingBox()).x) !== last; last = x) await pg.waitForTimeout(300); // it slides in
+      await press(start);
+      await panel('Drone Settings');
+    };
     const sliders = () => pg.evaluate(() => [...document.querySelectorAll('.menu-panel input[type=range]')].map((e) => Number(e.value)));
     // The first visit has a drone patch waiting; give the drone an effect as well.
     await panel('Drone Settings');
@@ -133,7 +142,7 @@ const parts = {
     await panel('Optical Settings');
     await press(title('Reset Optical Synth')); await pg.waitForTimeout(500);
 
-    await press(title('Toggle Drone')); await pg.waitForTimeout(3500);
+    await switchDrone(); await pg.waitForTimeout(3500);
     const tone = await pg.evaluate(() => {
       const n = window.__heard, x = new Float32Array(n.frequencyBinCount); n.getFloatFrequencyData(x);
       const hz = n.context.sampleRate / n.fftSize, near = [55, 110, 165, 220].map((f) => [f / 1.03 - 4, f * 1.03 + 4]);
@@ -145,7 +154,7 @@ const parts = {
     ok(db(all) > -70, `reset ${name}: the drone is silent (the check is broken)`);
     ok(db(tone.rest / all) < -30, `reset ${name}: the drone after Reset is not four sines, ${db(tone.rest / all).toFixed(1)} dB of something else`);
     ok(db(even) < 3, `reset ${name}: the drone's four sines are ${db(even).toFixed(1)} dB apart after Reset`);
-    await press(title('Toggle Drone')); await pg.waitForTimeout(300);
+    await switchDrone(); await pg.waitForTimeout(300);
     if (plain) {
       await panel('Drone Settings'); await rackButton('Bell');
       const now = await dials();

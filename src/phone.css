@@ -1,0 +1,124 @@
+/* A phone's own layout (PLAN 23): one slim bar at the top with the transport, the picture,
+   and the menus as tabs along the bottom, under the thumb. A menu opens between the two, so
+   the tabs and Stop stay in reach. On its side the phone is too short for a second bar, so
+   the tabs join the first. App.tsx marks the parts: app-header, transport, tabs, tab,
+   tab-power (the on/off dot, whose switch is also at the top of its menu), app-footer.
+   Measured by scripts/phone-check.mjs. */
+.only-phone { display: none; }
+
+/* A card at the foot of the picture stands above a video's loop bar, not over it. */
+main:has(.loop-bar > *) > section[data-keep-clear].absolute { bottom: 190px; }
+
+@media (max-width: 639px), (max-width: 1023px) and (max-height: 499px) {
+  .only-phone { display: inline; }
+  .not-phone { display: none; }
+
+  /* No backdrop-filter: it would pin the tabs to the header instead of the screen. */
+  header.app-header {
+    z-index: 30; /* over the footer's box, which reaches under the tabs */
+    flex-direction: row;
+    gap: 0;
+    padding: calc(4px + env(safe-area-inset-top)) calc(6px + env(safe-area-inset-right)) 4px calc(10px + env(safe-area-inset-left));
+    background: var(--color-surface);
+    backdrop-filter: none;
+  }
+  .app-header > div { width: auto; flex-wrap: nowrap; gap: 0; }
+  .app-header > div:first-child { flex: 1; min-width: 0; }
+  .app-header > div:first-child > div { gap: 8px; min-width: 0; }
+  .app-header img { width: 28px; height: 28px; }
+  .app-header h1 { font-size: 14px; letter-spacing: -.01em; text-transform: none; }
+  .app-header h1 + p, .transport > .w-px, .transport > .phase { display: none; }
+  .app-header .transport { flex-shrink: 0; gap: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+  .transport > div { gap: 0; padding: 0; }
+  .transport button { color: rgb(255 255 255 / .85); }
+  .transport svg { width: 19px; height: 19px; }
+
+  .app-header .tabs { gap: 0; border: 0; border-radius: 0; background: none; }
+  .tabs > .w-px, .tabs .tab-power { display: none; }
+  .tabs .tab {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0;
+    overflow: visible;
+    justify-content: center;
+    background: none;
+    color: rgb(255 255 255 / .7);
+  }
+  .tabs button.tab, .tabs .tab > button {
+    flex: 1;
+    min-width: 0;
+    min-height: 48px;
+    padding: 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 5px;
+  }
+  .tabs .tab svg { display: block; width: 20px; height: 20px; opacity: 1; }
+  .tabs .tab span { font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; line-height: 1; }
+  .tabs .tab:is([aria-expanded="true"], :has([aria-expanded="true"])) { color: var(--color-accent-text); }
+  .tabs .tab:is([aria-expanded="true"], :has([aria-expanded="true"]))::before {
+    content: ""; position: absolute; top: -5px; left: 50%; width: 28px; height: 3px; margin-left: -14px;
+    border-radius: 0 0 3px 3px; background: var(--color-accent);
+  }
+  /* Playing: a lit dot at the icon's corner. */
+  .tabs .tab[data-on]::after {
+    content: ""; position: absolute; top: 5px; left: calc(50% + 11px); width: 7px; height: 7px;
+    border-radius: 50%; background: var(--color-accent-text); pointer-events: none;
+  }
+
+  /* The footer's buttons float on the picture. Labels are short: four fit on 320 px. */
+  footer.app-footer {
+    padding: 0 calc(12px + env(safe-area-inset-right)) 8px calc(12px + env(safe-area-inset-left));
+    border: 0; background: none; backdrop-filter: none; letter-spacing: 0;
+  }
+  .app-footer > div:first-child button, .app-footer a {
+    min-height: 44px; padding-inline: 14px; flex-shrink: 0; white-space: nowrap; border-radius: 9999px;
+    background: rgb(17 17 19 / .82); border: 1px solid var(--color-border-strong);
+    color: #fff; font-size: 13px; font-weight: 500; text-transform: none; margin: 0;
+  }
+  .app-footer button span { font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+  .loop-bar { padding-bottom: 12px; }
+  main:has(.loop-bar > *) > section[data-keep-clear].absolute { bottom: 144px; }
+  .loop-bar > * { margin-bottom: 0; }
+  .guide { padding: 20px 16px; }
+  .guide > button { top: 12px; right: 12px; width: 44px; height: 44px; }
+
+  .menu-panel:not(.menu-popover) { top: var(--header-h, 53px); padding: 12px 12px 0 16px; border: 0; box-shadow: none; }
+  .menu-panel h2 + p { display: none; }
+  .menu-panel h2 { font-size: 18px; letter-spacing: 0; line-height: 1.15; }
+}
+
+@media (max-width: 639px) {
+  :root { --tabs-h: calc(58px + env(safe-area-inset-bottom)); }
+  .app-header .tabs {
+    position: fixed;
+    inset: auto 0 0;
+    max-width: none;
+    height: var(--tabs-h);
+    padding: 4px 4px env(safe-area-inset-bottom);
+    align-items: flex-start;
+    border-top: 1px solid var(--color-border);
+    background: var(--color-surface);
+  }
+  .app-footer { margin-bottom: var(--tabs-h); }
+  .menu-panel:not(.menu-popover) { bottom: var(--tabs-h); }
+  .menu-popover { max-height: calc(100dvh - var(--header-h, 53px) - var(--tabs-h) - 16px); }
+}
+@media (max-width: 384px) {
+  .app-header h1 { display: none; }
+  footer.app-footer { padding-inline: 8px; }
+  .app-footer > div:first-child button, .app-footer a { padding-inline: 10px; }
+  .app-footer button:first-child > svg { display: none; }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) and (max-height: 499px) {
+  .app-header .tabs { width: 372px; padding: 0; margin-left: 12px; }
+  .app-header h1 { display: none; }
+  .app-header > div:first-child { flex: 0 1 auto; }
+  .app-header > div:last-child { flex: 1; justify-content: space-between; }
+  .menu-panel:not(.menu-popover) { bottom: 0; right: 0; border-radius: 0; padding-right: calc(12px + env(safe-area-inset-right)); }
+  /* Too short to keep the search and filters in place: the whole menu scrolls. */
+  .menu-panel[aria-label="Presets"] { overflow-y: auto; right: auto; left: 0; padding-left: calc(16px + env(safe-area-inset-left)); }
+  .menu-panel[aria-label="Presets"] > * { flex: none; overflow: visible; }
+}
