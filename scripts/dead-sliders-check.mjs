@@ -9,6 +9,9 @@
 //            how far the level moved and how far the pitch bends
 //   moves    a slider dragged from 0 to 1 while a sine plays: the largest jump between
 //            samples, next to the largest with it standing still
+//   mix      Drive, Fuzz and Crush (roadmap 1.61) at an even mix, sines from 110 to 3520 Hz:
+//            how much of each the clean and the distorted sound cancel between them. At 100 %
+//            they must be the old effects still. Then every patch with one, old and new
 //   node scripts/dead-sliders-check.mjs
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -27,13 +30,18 @@ const bundle = esbuild.buildSync({
 // Every patch's effects, as text: "xEffect: 'name' as const" and its "xParams: { ... }".
 const app = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
 const MINE = ['doubler', 'collage', 'cassette', 'broken'];
-const patches = [];
+const MIXED = ['drive', 'fuzz', 'crush'];
+const patches = [], mixed = [];
 let patch = null;
 for (const line of app.split('\n')) {
   const name = line.match(/^\s+name: ['"](.+?)['"],/);
   if (name) patch = { name: name[1], effects: {} };
   if (!patch) continue;
   for (const [, slot, effect] of line.matchAll(/(movement|diffusion|texture)Effect: '(\w+)' as const/g)) if (MINE.includes(effect)) patch.effects[slot] = { effect };
+  const character = line.match(/characterEffect: '(\w+)' as const/)?.[1];
+  if (character) patch.character = character;
+  const own = line.match(/^\s+characterParams: (\{.*?\}),/);
+  if (own && MIXED.includes(patch.character)) mixed.push({ name: patch.name, effect: patch.character, params: new Function(`return ${own[1]}`)() });
   const params = line.match(/^\s+(movement|diffusion|texture)Params: (\{.*?\}),/);
   const at = params && patch.effects[params[1]];
   if (at) { at.params = new Function(`return ${params[2]}`)(); if (!patches.includes(patch)) patches.push(patch); }
@@ -43,7 +51,7 @@ const b = await chromium.launch();
 const pg = await b.newPage();
 await pg.setContent('<!doctype html><title>check</title>');
 await pg.addScriptTag({ content: bundle });
-const res = await pg.evaluate(async (patches) => {
+const res = await pg.evaluate(async ({ patches, mixed }) => {
   const SR = 48000, E = window.E;
   const db = (x) => 20 * Math.log10(Math.max(x, 1e-10));
   const rms = (d, from = SR / 2) => { let s = 0; for (let i = from; i < d.length; i++) s += d[i] ** 2; return Math.sqrt(s / (d.length - from)); };
@@ -72,6 +80,21 @@ const res = await pg.evaluate(async (patches) => {
       input.connect(new WaveShaperNode(ctx, { curve, oversample: '2x' })).connect(new GainNode(ctx, { gain: 0.8 })).connect(output);
     },
   };
+  const tanh = (k) => new Float32Array(8192).map((_, i) => Math.tanh(k * ((i * 2) / 8192 - 1)));
+  const oldMix = (ctx, input, output, mix, ...way) => {
+    input.connect(new GainNode(ctx, { gain: 1 - mix })).connect(output);
+    [input, ...way, new GainNode(ctx, { gain: mix }), output].reduce((a, n) => a.connect(n));
+  };
+  Object.assign(OLD, {
+    drive: (ctx, p, input, output) => oldMix(ctx, input, output, p.mix, new GainNode(ctx, { gain: 1 + p.drive * 5 }), new WaveShaperNode(ctx, { curve: tanh(2 + p.drive * 8), oversample: '4x' }),
+      new BiquadFilterNode(ctx, { frequency: 1000 + p.tone * 10000, Q: 0.7 }), new GainNode(ctx, { gain: 0.7 / (1 + p.drive * 2) })),
+    fuzz: (ctx, p, input, output) => oldMix(ctx, input, output, p.mix, new GainNode(ctx, { gain: 1 + p.fuzz * 3 }), new WaveShaperNode(ctx, { curve: tanh(5 + p.fuzz * 25), oversample: '4x' }),
+      new BiquadFilterNode(ctx, { frequency: 1000 + p.tone * 9000 }), new GainNode(ctx, { gain: 0.5 / (1 + p.fuzz) })),
+    crush: (ctx, p, input, output) => {
+      const n = Math.floor(3 + (1 - p.bitDepth) * 8), curve = new Float32Array(8192).map((_, i) => Math.round(((i * 2) / 8192 - 1) * n) / n);
+      oldMix(ctx, input, output, p.mix, new WaveShaperNode(ctx, { curve: tanh(1 + p.saturation * 5), oversample: '2x' }), new WaveShaperNode(ctx, { curve, oversample: '2x' }), new GainNode(ctx, { gain: 0.7 }));
+    },
+  });
   const make = { new: (ctx, effect, p, i, o) => E.buildEffect(ctx, effect, p, i, o, noise), old: (ctx, effect, p, i, o) => OLD[effect](ctx, p, i, o) };
   const tone = (hz, level) => (ctx, to) => { const o = new OscillatorNode(ctx, { frequency: hz }); o.connect(new GainNode(ctx, { gain: level })).connect(to); o.start(); };
   const chord = (ctx, to) => [110, 164.8, 220, 277.2, 329.6].forEach(hz => { const o = new OscillatorNode(ctx, { type: 'triangle', frequency: hz }); o.connect(new GainNode(ctx, { gain: 0.12 })).connect(to); o.start(); });
@@ -150,8 +173,36 @@ const res = await pg.evaluate(async (patches) => {
     const wet = quiet.map(e => e.effect === 'doubler' ? { ...e, params: { ...e.params, mix: 1 } } : e).filter(e => e.effect !== 'collage');
     rows.push({ name: p.name, effects: effects.map(e => `${e.effect} ${e.params.detune ?? e.params.wow ?? e.params.density ?? e.params.mix}`).join(', '), was, now, cents: wet.length ? bend(await render('new', wet, tone(440, 0.3)), 440) : 0 });
   }
-  return { sliders, rows };
-}, patches);
+  // The level of a sine at its own frequency.
+  const at = (d, hz) => {
+    let re = 0, im = 0; const n = SR / 2;
+    for (let i = 0; i < n; i++) { re += d[n + i] * Math.cos(2 * Math.PI * hz * i / SR); im += d[n + i] * Math.sin(2 * Math.PI * hz * i / SR); }
+    return 2 * Math.hypot(re, im) / n;
+  };
+  const mixes = [];
+  for (const [effect, params] of Object.entries({ drive: { drive: 0.5, tone: 0.7 }, fuzz: { fuzz: 0.5, tone: 0.6 }, crush: { bitDepth: 0.5, saturation: 0.3 } })) {
+    const r = { effect, old: { db: 0 }, new: { db: 0 } };
+    // Drive and Fuzz are far louder than the clean sound; the even mix is the one where the
+    // two are as loud as each other, which is where they can cancel.
+    for (let hz = 110; hz < 3600; hz *= 2 ** (1 / 3)) {
+      const wave = Math.round(hz / 2) * 2, sine = tone(wave, 0.4), sound = (how, mix) => render(how, [{ effect, params: { ...params, mix } }], sine, 1);
+      const [clean, wet] = [at(await sound('old', 0), wave), at(await sound('old', 1), wave)], even = clean / (clean + wet);
+      for (const how of ['old', 'new']) {
+        const lost = db(at(await sound(how, even), wave)) - db(clean * (1 - even) + wet * even);
+        if (lost < r[how].db) r[how] = { db: lost, hz: wave };
+      }
+    }
+    const [was, now] = [await render('old', [{ effect, params: { ...params, mix: 1 } }], chord, 2), await render('new', [{ effect, params: { ...params, mix: 1 } }], chord, 2)];
+    r.off = db(rms(now.map((x, i) => x - was[i])) / rms(was));
+    mixes.push(r);
+  }
+  const mixRows = [];
+  for (const { name, effect, params } of mixed) {
+    const p = { mix: effect === 'drive' ? 1 : 0.8, tone: effect === 'drive' ? 0.7 : 0.6, saturation: 0.3, bitDepth: 0.5, ...params };
+    mixRows.push({ name, effect, mix: p.mix, was: db(rms(await render('old', [{ effect, params: p }], chord, 2))), now: db(rms(await render('new', [{ effect, params: p }], chord, 2))) });
+  }
+  return { sliders, rows, mixes, mixRows };
+}, { patches, mixed });
 await b.close();
 
 const fails = [], f = (x) => x.toFixed(1);
@@ -174,6 +225,17 @@ for (const r of res.rows) {
   if (Math.abs(r.now - r.was) > 2) fails.push(`${r.name} is ${f(r.now - r.was)} dB from where it was`);
   if (r.cents > 20) fails.push(`${r.name} bends by ${f(r.cents)} cents`);
 }
+console.log('\nan even mix cancels at most, 110 to 3520 Hz: before -> after');
+for (const m of res.mixes) {
+  console.log(`${m.effect.padEnd(8)} ${f(m.old.db)} dB (${m.old.hz} Hz) -> ${f(m.new.db)} dB${m.new.hz ? ` (${m.new.hz} Hz)` : ''}; at 100 % it differs from the old effect by ${f(m.off)} dB`);
+  if (m.new.db < -2) fails.push(`${m.effect}: the clean and the distorted sound cancel by ${f(m.new.db)} dB at ${m.new.hz} Hz`);
+  if (m.off > -60) fails.push(`${m.effect} at 100 % is not the old sound`);
+}
+for (const r of res.mixRows) {
+  console.log(`${r.name.padEnd(24)} ${f(r.was).padStart(16)} ${f(r.now).padStart(6)} ${f(r.now - r.was).padStart(7)}  (${r.effect}, mix ${r.mix})`);
+  if (Math.abs(r.now - r.was) > 3) fails.push(`${r.name} is ${f(r.now - r.was)} dB from where it was`);
+}
+if (res.mixRows.length < 5) fails.push(`only ${res.mixRows.length} patches with Drive, Fuzz or Crush found`);
 if (res.rows.length < 10) fails.push(`only ${res.rows.length} patches found`);
 if (fails.length) { console.error(`FAIL (${fails.length})\n${fails.join('\n')}`); process.exit(1); }
 console.log('PASS');

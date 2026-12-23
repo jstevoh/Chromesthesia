@@ -13,17 +13,21 @@ export const DRONE_TARGET = -25;
 /** The most a patch is lifted: past this, opening its filter by hand would be a shock. */
 export const MAX_LIFT = 18;
 
+/** The name of the plain settings that Reset leaves, in both tables below. */
+export const AFTER_RESET = 'After Reset';
+
 /** dB for each scanner patch. The Rack's patches carry their own `level` and need none. */
 export const SCANNER_TRIM: Record<string, number> = {
   'Stardust Memory': 18, 'Prism Shard': 18, 'Crystal Lattice': 17.5, 'Ancient Echoes': 16.5,
   'Cybernetic Dreams': 14, 'Glass Cathedral': 12.5, 'Void Walker': 11, 'Gravity Well': 10,
-  'Digital Rain': 10, 'Volcanic Ash': 9.5, 'Deep Sea Echo': 9, 'Ghost Machine': 7, 'Even Steps': 7,
-  'Plasma Storm': 4.5, 'Arctic Wind': 4.5, 'Celestial Helix': 3.5, Supernova: 2.5,
+  'Digital Rain': 10, 'Volcanic Ash': 6, 'Deep Sea Echo': 9, 'Ghost Machine': 7, 'Even Steps': 7,
+  'Plasma Storm': 3, 'Arctic Wind': 4.5, 'Celestial Helix': 3.5, Supernova: 1.5,
   'Dewdrop Morning': 1, 'Midnight Lullaby': 0.5, 'Aurora Borealis': 0, 'Cloud Nine': -0.5,
-  'Midnight Synthwave': -1, 'Emerald Forest': -1, 'Deep to Bright': -1.5, Bioluminescence: -1.5,
-  'Colour Wheel': -2, 'Ethereal Clouds': -2.5, 'Crimson Tide': -3.5, 'First Light': -4,
-  'Moonlit Garden': -4, 'Neon Pulse': -5, 'Solar Flare': -6, 'Velvet Dusk': -6, 'Binary Sunset': -6,
+  'Midnight Synthwave': -1.5, 'Emerald Forest': -1, 'Deep to Bright': -1.5, Bioluminescence: -1.5,
+  'Colour Wheel': -2, 'Ethereal Clouds': -2.5, 'Crimson Tide': -4.5, 'First Light': -4,
+  'Moonlit Garden': -4, 'Neon Pulse': -5.5, 'Solar Flare': -6, 'Velvet Dusk': -6, 'Binary Sunset': -6,
   Highlights: -6, 'Golden Hour': -6.5, 'Silk Threads': -7.5,
+  [AFTER_RESET]: 12.5,
 };
 
 /**
@@ -38,6 +42,7 @@ export const DRONE_TRIM: Record<string, number> = {
   'Industrial Hum': 5.5, 'Tremolo Choir': 7, Subterranean: 3, 'Ambient Shimmer': 5.5,
   'Tibetan Bowl': 4.5, 'Warm Embrace': 4, 'Deep Space Drone': 2, 'Ethereal Waves': 4.5,
   'Dark Matter': 1, 'Machine Room': 0,
+  [AFTER_RESET]: 0,
   // The Rack's (src/rack/sections.ts), checked by check:rack-sections-app
   'Slow Tide': 7, 'Bowed Cathedral': 7, 'Warm Voltage': 7, 'Singing Bowls': 7, 'Whole System': 7,
 };

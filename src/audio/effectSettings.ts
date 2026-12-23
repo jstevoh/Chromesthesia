@@ -126,10 +126,25 @@ function stepCurve(n: number, mix = 1): Float32Array<ArrayBuffer> {
   return curve;
 }
 
+const tanhCurves = new Map<string, Float32Array<ArrayBuffer>>();
+/** A warm tanh curve, which stays between -1 and 1. */
+export function makeDistortionCurve(amount: number): Float32Array<ArrayBuffer> {
+  const key = amount.toFixed(2);
+  let curve = tanhCurves.get(key);
+  if (!curve) {
+    curve = new Float32Array(8192);
+    for (let i = 0; i < 8192; i++) curve[i] = Math.tanh(amount * ((i * 2) / 8192 - 1));
+    tanhCurves.set(key, curve);
+  }
+  return curve;
+}
+
+const drawCurve = ([kind, n, mix]: Curve) => kind === 'tanh' ? makeDistortionCurve(n) : stepCurve(n, mix);
+
 /** Give a new node its values, at once. For the effects built in effectNodes.ts. */
 export function setValues(node: any, values: NodeValues): void {
   for (const [key, value] of Object.entries(values)) {
-    if (key === 'curve') node.curve = stepCurve(...((value as Curve).slice(1) as [number, number?]));
+    if (key === 'curve') node.curve = drawCurve(value as Curve);
     else if (node[key] instanceof AudioParam) node[key].value = value as number;
     else node[key] = value;
   }
@@ -147,7 +162,6 @@ export function reverseImpulse(ctx: BaseAudioContext, seconds: number): AudioBuf
 }
 
 export interface Shapes {
-  tanh: (amount: number) => Float32Array;
   room: (ctx: BaseAudioContext, seconds: number, decay: number, brightness: number) => AudioBuffer;
 }
 
@@ -190,8 +204,7 @@ export function moveEffect(ctx: BaseAudioContext, effect: string, nodes: any[], 
     for (const [key, value] of Object.entries(values)) {
       if (String(was[i]?.[key]) === String(value)) continue;
       if (key === 'curve') {
-        const [kind, n, mix] = value as Curve;
-        node.curve = kind === 'tanh' ? shapes.tanh(n) : stepCurve(n, mix);
+        node.curve = drawCurve(value as Curve);
       } else if (key === 'impulse') {
         clearTimeout(pendingImpulse.get(nodes));
         const [kind, ...n] = value as Impulse;

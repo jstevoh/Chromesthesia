@@ -55,8 +55,13 @@ The numbers stay as they are.
 | 1.44 | The scanner's unused noise source taken out: it put a constant offset in the output, different on every load (shipped 2026-12-22) | 4 (found) |
 | 1.45 | Effect sliders change only their own setting while playing, and the texture filter's cutoff has no jump at 50% (shipped 2026-12-22) | 4 (found) |
 | 1.49 | Doubler's Detune, Cassette's Wow, Broken's Mix and Collage's Density work; they did nothing before (shipped 2026-12-22) | 1.45 (found) |
-| 1.54 | Drive, Fuzz and Crush with Mix under 100% hollow out some notes: the dry sound meets a late copy of itself. Fuzz and Crush start at 80% | 1.49 (found) |
 | 1.55 | Every scanner patch at one loudness, and the drones raised to sit a little under them (shipped 2026-12-22) | 6 |
+| 1.56 | Reset clears the last patch: the drone, its effects, the Rack, the steps and key, and the picture's sound (shipped 2026-12-22) | 10 (found), 31 |
+| 1.57 | Recordings have sound unless "Video" is picked, which now says it has none; one cut short by a crash is saved (shipped 2026-12-22) | 9, 26 (found), 31 |
+| 1.58 | An uploaded video waits for Play (shipped 2026-12-22) | 10 (found), 31 |
+| 1.59 | The first note starts on its pitch (shipped 2026-12-22) | 10 (found), 31 |
+| 1.60 | The background holds still behind a picture, and for anyone who asks their system for less motion (shipped 2026-12-22) | 23, 29 (found), 31 |
+| 1.61 | Drive, Fuzz and Crush no longer hollow out notes with Mix under 100% (shipped 2026-12-22; called 1.54 until then) | 1.49 (found), 31 |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
 native core needs one audio boundary to stand behind, and it cannot run `new Function`.
@@ -241,6 +246,7 @@ above.
 | 26 | A crash leaves a message, not a blank page with the sound on | Shipped 2026-12-22 |
 | 28 | Nothing is counted without a yes, and a privacy page | Shipped 2026-12-22 |
 | 29 | Labels, keyboard and contrast | Shipped 2026-12-22 |
+| 31 | Small bugs the other work came across | Shipped 2026-12-22 |
 
 Items 1 to 5 are what someone playing it hears first. Item 13 makes every later fix
 safer, so it can be taken in small steps alongside them rather than all at once.
@@ -494,11 +500,10 @@ Twelve patches use one of these effects. A chord through them moved by −0.7 to
 pitch bends by 17 cents at most (Midnight Synthwave, which has both Detune and Wow); Prism
 Shard is unchanged. `check:effect-sliders` now fails on a slider that does nothing.
 
-*Found on the way, open (roadmap 1.54):* Drive, Fuzz and Crush mix the clean sound with
-the distorted one beside it, and an oversampled shaper is late, so the two cancel at some
+*Found on the way (fixed with 1.61, section 31):* Drive, Fuzz and Crush mixed the clean sound with
+the distorted one beside it, and an oversampled shaper is late, so the two cancelled at some
 pitches. With a straight-line shaper at an even mix, a sine lost up to 11 dB at 220 Hz (2×)
-and 24 dB at 880 Hz (4×). The fix is the one Broken and the drone have: the mix inside the
-curve.
+and 24 dB at 880 Hz (4×).
 
 ## 5. The drone's saturation is silent at 0 and a square wave above
 
@@ -815,7 +820,8 @@ offers, recorded through the real buttons at 1440 px and 390 px:
 `npm run check:recording` covers the WAV writer and what Chrome, Firefox and Safari are
 each offered, from a table of what they support; no real Safari or Firefox was run.
 
-*Found, still open:* the "Video" mode records no sound, and nothing in the panel says so.
+*Found:* the "Video" mode records no sound, and nothing in the panel said so (fixed with 1.57,
+section 31).
 The content security policy (1.40, section 11) allows `blob:` for the worklet, as for the
 sequencer's timer.
 
@@ -860,7 +866,8 @@ Found on the way:
   attack of 10 (20 s on a bright point). They play as 1, at most 2 s. Release is as it was.
 - The first note after the audio graph is built is up to 3 dB loud against its sustain:
   the loudness weights (S4) are divided by the last frame's mean, which starts at 1, and
-  the voice glides from its default pitch and cutoff. Left open.
+  the voice glides from its default pitch and cutoff. The level went with 1.07, the glide with
+  1.59 (section 31).
 - Midnight Synthwave, Ghost Machine, Stardust Memory, Ancient Echoes and Midnight Lullaby
   play the check's test card at about -50 to -60 LUFS, before and after. Left open.
 
@@ -905,8 +912,8 @@ Sustain takes 0.6 to 5.8 dB off the drones (2.6 on average over the 27 presets a
 patches), which narrows the drone's lead over the scanner noted in item 5. If they are now
 too quiet, `BUS_BUDGET.drone` is the one number to change.
 
-*Found on the way, open:* Reset leaves the drone's voices, filter, spread, saturation, sub
-and gain, and the effects, on the last patch's settings; a patch's tape hiss sounds at
+*Found on the way:* Reset left the drone's voices, filter, spread, saturation, sub and gain,
+and the effects, on the last patch's settings (fixed with 1.56, section 31). *Open:* a patch's tape hiss sounds at
 -69 dB whether or not anything plays through it; and `check:headroom-app` starts from a
 random first patch whose effects stay on, which moves its readings by up to 15 LU a run.
 
@@ -936,8 +943,8 @@ tone's level in the app's output, at the default 50% volume, desktop and phone a
 The levels with the toggle on follow the patch's effects: measured again after 1.05 gave
 the patches their own settings, the later video on desktop read −5.8 dB, and −22 to −27 dB with 1.26's opening patch.
 
-Found on the way, still open: an uploaded video starts moving at once (`autoPlay`) though
-the synth is stopped, now without sound until Play; and the header's mute button has no
+Found on the way: an uploaded video started moving at once (`autoPlay`) though the synth was
+stopped, without sound until Play (fixed with 1.58, section 31). *Still open:* the header's mute button has no
 name for a screen reader. `check:pitch-app` and `check:scanner-app` can read silent when
 another check runs beside them; both pass alone.
 
@@ -1296,7 +1303,8 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   the cents, 3.7 dB with. 42 named paints play their author's note. All 45 patches send the
   oscillators the same notes on a flat picture as before.
   *Found:* after Reset the scanner is about 15 LU quieter than a patch on the same picture
-  (-34 against -19 LUFS, before and after this): its bare settings have no trim.
+  (-34 against -19 LUFS, before and after this): its bare settings have no trim (fixed with
+  1.56, section 31).
 - **14i. Terrain mode (S5).** Wave-terrain synthesis in an AudioWorklet: the image's
   luminance is the terrain, each scan formula is run at audio rate as an orbit, and the
   pixels it crosses are its waveform. Needs item 2's safe expression parser (14a).
@@ -1606,9 +1614,9 @@ touch, sliders included (they were let off at 32), and for fields of 16 px.
 
 Pictures: https://claude.ai/artifact/6gLJrF6kWh6uS1SF59T1j3
 
-Not covered: a real iPhone or iPad. *Found, not fixed here:* `<main>` breathes by half a
-percent and three blurred background layers turn behind the picture, for ever, even when a
-picture hides them; stopping them would save a phone's battery. In a video's loop range the
+Not covered: a real iPhone or iPad. *Found:* `<main>` breathed by half a
+percent and three blurred background layers turned behind the picture, for ever, even when a
+picture hides them (fixed with 1.60, section 31). In a video's loop range the
 end slider lay over the start one, so the start couldn't be dragged (fixed in section 29). Optical's Voice Activity
 bars can be tapped but are 12 px tall; Voice Selection below them does the same at 44 px.
 ## 24. The first visit: one tap to sound (shipped 2026-12-22)
@@ -1780,8 +1788,7 @@ the Mixer's render throw and opens it, at 1440 px and by touch at 390 px:
 | Storage refused | blank page | the message |
 | With a saved sound | n/a | Start fresh forgets it, and the app is back |
 
-*Found, open:* a recording in progress is lost in a crash (read in the code, not run). The
-take could be stopped and saved as the app goes.
+*Found:* a recording in progress was lost in a crash. It is saved now (1.57, section 31).
 
 ## 27. The Rack: voices built like modular ones (shipped 2026-12-22)
 
@@ -1931,8 +1938,66 @@ picture that could be behind them.
 Pictures: https://claude.ai/artifact/6AEgcA3cbYiFQapw1SBSjX
 
 Not covered: a real screen reader (VoiceOver, NVDA) on a real device. Sliders that run from
-0 to 1 are read as "0.35", not "35%". *Found, not fixed here:* nothing answers to the
-system's "reduce motion" setting, and the background keeps turning (section 23).
+0 to 1 are read as "0.35", not "35%". *Found:* nothing answered to the
+system's "reduce motion" setting, and the background kept turning (fixed with 1.60, section 31).
+
+## 31. Small bugs the other work came across (shipped 2026-12-22)
+
+Each was noted by another piece of work and left. All were still there on main:
+
+- **Reset (1.56).** It set back a handful of values. The drone kept the last patch's voices,
+  filter and effects, the scanner its Rack voices, effects, formula and envelope, and the Step
+  Sequencer went on. It now does all that the panel's "Reset Optical Synth to Defaults" does,
+  which also puts back the steps, tempo and key a patch sets, and the same for the drone
+  and its Rack voices' dials (`src/audio/droneDefaults.ts`). The drone sequencer's pattern stays: it may be the player's own.
+  *Found here:* with the picture gone, the scanner went on playing its last pixels under
+  whatever was started next. And Reset put back the
+  Horizontal Scan, whose points never change height: with height as the note (Natural, 1.30)
+  that held sixteen notes for good. It is Sine Wave Cascade now, which moves up and down.
+  The bare settings Reset leaves have a trim of their own now, as the patches do (1.55): they
+  played 13 LU under them.
+- **Recordings (1.57).** The record button's own setting was "Video", which has no sound. It is
+  "Both" now, and Video says that it records the picture only. When the app crashes, the
+  recording is stopped and saved before the sound is let go, and the crash message offers the
+  file again (`src/crash/rescuedTake.ts`), in case a browser won't download it untapped.
+- **Uploaded videos (1.58)** show their first frame and wait for Play.
+- **The first note (1.59).** Its level was put right by 1.07, but each voice still slid in from
+  the browser's default pitch, filter and pan. A new voice now starts where the picture says.
+- **The background (1.60).** Its three layers turned under a picture, where only a tint of them
+  shows. They hold still there, move when the page is empty, and never move when the system asks
+  for less motion. They are CSS now (`src/components/Backdrop.tsx`), not script on every frame.
+  The page's middle no longer breathes by half a percent.
+- **Drive, Fuzz and Crush (1.61).** Their clean sound now goes through shapers of the same kind
+  that only draw a straight line, so it is as late as the distorted one and the two add up. (The
+  mix can't go inside the curve, as in Broken: Tone filters only the distorted half.) They are
+  built in `src/audio/effectNodes.ts`. The seven patches with Drive at half mix get back 2.6 to
+  2.9 dB that was being cancelled, on a chord through Drive alone; six of their trims (1.55) are
+  measured again, Volcanic Ash's from 9.5 to 6 dB.
+
+Check: `npm run check:small-bugs` (built app, 1440 px and by touch at 390 px, about 1 min):
+
+| | main | this |
+|---|---|---|
+| Drone after Reset: sound beside its four plain sines | 6.5 to 7.8 dB over them | 62 dB under |
+| Those four sines, loudest to quietest | 22 to 25 dB apart | 0.1 dB |
+| Scanner after Reset, over three pictures (patches: -22) | -35.3 LUFS | -22.0 LUFS |
+| Scanner sliders Reset leaves (or that vanish with the effects) | 13 or more | 0 |
+| Record button's file | no sound | -17.6 and -20.4 dB |
+| 4 s recording when the app crashes | lost | 4.0 s saved |
+| Uploaded video before Play | 2.3 s in | 0 s, first frame showing |
+| First note's pitch, 40 to 100 ms in | 190 to 201 cents flat | 0 |
+| Layers moving behind a picture; with less motion asked for | 4 of 4; 4 of 4 | 0; 0 |
+
+`npm run check:dead-sliders`, with the clean and the distorted sound equally loud, 110 to
+3520 Hz, the most of a sine that the two cancel: Drive 19.3 dB before, 0.2 after; Fuzz 18.3 and
+0.4; Crush 25.3 and 0.0. At 100 % Mix all three are the old sound (within -112 dB).
+
+Pictures: https://claude.ai/artifact/SR28jjt83nPuTq7rPomRgw
+
+*Looked at and left:* tape hiss with nothing playing (it is what the Cassette effect is, and Stop
+silences it); the Voice Activity bars (12 px to tap, but Voice Selection under them does the
+same). *Not tried on a real iPhone:* the waiting video's first frame, which Safari draws only
+when the address names a time, so it does.
 
 ## Beside ChromaGlass
 
