@@ -22,6 +22,7 @@
     "check:video": "node scripts/video-check.mjs dist",
     "check:types": "node scripts/types-check.mjs",
     "check:pitch": "node scripts/perceptual-check.mjs",
+    "check:formula": "node scripts/formula-check.mjs dist",
     "check:pitch-app": "node scripts/pitch-app-check.mjs dist",
     "check:seq": "node scripts/seq-envelope-check.mjs",
     "check:seq-app": "node scripts/seq-app-check.mjs dist",
@@ -38,6 +39,8 @@
     "check:crash": "node scripts/crash-check.mjs dist",
     "check:reset": "node scripts/reset-check.mjs dist",
     "check:bounce": "node scripts/bounce-check.mjs dist",
+    "check:midi": "node scripts/midi-check.mjs",
+    "check:midi-app": "node scripts/midi-app-check.mjs dist",
     "check:recording": "node scripts/recording-check.mjs",
     "check:recording-app": "node scripts/recording-app-check.mjs dist",
     "check:scanner": "node scripts/scanner-envelope-check.mjs",
@@ -46,6 +49,7 @@
     "check:scanner-steps-app": "node scripts/scanner-steps-app-check.mjs dist",
     "check:patch-effects": "node scripts/patch-effects-check.mjs dist",
     "check:share": "node scripts/share-check.mjs dist",
+    "check:effect-sliders": "node scripts/effect-sliders-check.mjs dist",
     "check:patch-level": "node scripts/patch-level-check.mjs dist"
   },
   "dependencies": {

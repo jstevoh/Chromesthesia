@@ -42,7 +42,7 @@ The numbers stay as they are.
 | 1.01 | Sequencer on the audio clock with a lookahead (shipped 2026-11-29, PR #29) | 7 |
 | 1.02 | One `ensureAudio()` in every gesture; resume iOS's `'interrupted'` context; audio state shown (shipped 2026-11-29) | 8 |
 | 1.03 | Reset no longer leaves the app silent (shipped 2026-12-22) | 1 |
-| 1.04 | A bad formula can't stop the scanner: try before swapping, keep the last good one, show the error | 2 |
+| 1.04 | A bad formula can't stop the scanner: try before swapping, keep the last good one, show the error (shipped 2026-12-22) | 2 |
 | 1.05 | Patches keep their effects' settings (shipped 2026-12-22) | 4 |
 | 1.06 | Drone saturation as a gentle shaper with a mix, bypassed at 0; the drone's trim set again (shipped 2026-12-22) | 5, 6 |
 | 1.07 | The scanner's step quantisation on the audio clock, so "sync to global" holds (shipped 2026-12-22) | 7 |
@@ -52,7 +52,8 @@ The numbers stay as they are.
 | 1.11 | Recordings named for what they are; WAV from PCM; download URLs revoked late (shipped 2026-12-22) | 9 |
 | 1.12 | Background filters and `playStep`'s tempo (shipped 2026-12-22) | 10 |
 | 1.44 | The scanner's unused noise source taken out: it put a constant offset in the output, different on every load (shipped 2026-12-22) | 4 (found) |
-| 1.45 | Effect sliders change only their own setting while playing, and the texture filter's cutoff has no jump at 50% | 4 (found) |
+| 1.45 | Effect sliders change only their own setting while playing, and the texture filter's cutoff has no jump at 50% (shipped 2026-12-22) | 4 (found) |
+| 1.49 | Four effect sliders do nothing, playing or stopped: Doubler's Detune, Cassette's Wow, Broken's Mix, Collage's Density. Wire them or take them out | 1.45 (found) |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
 native core needs one audio boundary to stand behind, and it cannot run `new Function`.
@@ -91,7 +92,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.40 | A content security policy (after 1.23 removes `new Function`) | 11 |
 | 1.41 | Demo pictures and videos the app ships with, each one the owner's or with a licence noted | new |
 | 1.42 | An offline bounce to WAV, faster than real time (14e); doubles as the way to make demo clips (shipped 2026-12-22) | 14e |
-| 1.43 | Web MIDI: CCs in, notes out (14b) | 14b |
+| 1.43 | Web MIDI: CCs in, notes out (14b) (shipped 2026-12-22) | 14b |
 | 1.51 | The Rack: a second set of voices for the scan points, built like modular ones (wavefolder and low pass gate, ladder filter, strings, bells, tape echo, moving reverb), with eight showcase patches (shipped 2026-12-22) | 27 |
 | 1.52 | The drone and the sequencer can play the Rack's voices too, and share its space; showcase drone and sequencer presets for them | 27 |
 | 1.53 | Rack modulation: the picture, a slow random or a clocked random patched to any Rack dial, like cables | 27 |
@@ -208,7 +209,7 @@ above.
 | | Item | State |
 |---|---|---|
 | 1 | Reset leaves the app silent | Shipped 2026-12-22 |
-| 2 | One bad formula stops the scanner | Open |
+| 2 | One bad formula stops the scanner | Shipped 2026-12-22 (the parser is 1.23) |
 | 3 | The sequencer's envelopes throw, and notes never release | Shipped 2026-11-29 |
 | 4 | Patches play their effects' defaults, not their settings | Shipped 2026-12-22 |
 | 5 | The drone's saturation is silent at 0 and a square wave above | Shipped 2026-12-22 |
@@ -270,6 +271,27 @@ between starts are where the scan path has got to: a plain Stop and Play moves i
 4 dB too.
 
 ## 2. One bad formula stops the scanner
+
+**Shipped 2026-12-22 (roadmap 1.04).** `src/lib/scanFormula.ts` tries a formula at five
+scan times before it plays, and turns it down if it doesn't parse, throws, gives
+something other than a number, or gives no point a finite position. The last good one
+keeps playing. One that passes and fails later is dropped for the one before it. A
+single point without a number holds its place. The reason shows under the box
+(`src/components/FormulaField.tsx`), which hands a formula on once typing has paused for
+400 ms: without that, `w` on the way to `width` is a good formula and parks the scan at
+the right edge. Any other error in a scan frame is reported and the loop carries on.
+
+*Measured* by `npm run check:formula` (scan frames in two seconds of headless
+Chromium, on a desktop and a phone): with `wi`, a half-typed formula, one giving no
+number, one giving a function, one failing after its try, and a frame that throws, 0
+before in all eight runs, 4 to 8 after. With `wi` put right again, 0 before, 6 to 14
+after. All 139 formulas that ship are taken, and none moves by a pixel. The
+check itself waits up to ten seconds for three frames, since a CI runner draws about two
+a second.
+
+*Still to do:* the parser (1.23) replaces `compile()` in scanFormula.ts and nothing
+else. A formula that never returns (an endless loop inside a function) still hangs the
+page until then.
 
 **Read in the code.** The scan path is the text of two textareas compiled with ``new
 Function(…, `return ${formulaX}`)`` (about line 4694) and called in the animation loop
@@ -397,10 +419,35 @@ Silk Threads and Midnight Lullaby. No peak passed 0.51.
   4.8 dB apart on average (6.8 at most) and are now 1.1 (2.7 at most). That spread is
   reported, not judged: it changes from run to run, and in earlier runs of the fix Ethereal
   Clouds, which evolves at random, was up to 14 dB apart.
-- **Effect sliders (roadmap 1.45), read in the code.** Moving one slider while playing runs
-  the in-place update, so in Drive the pre-gain, post-gain, dry and wet all become Mix;
-  Space, Cascade, Echo, Doubler, Fuzz and Vortex do the same with one of theirs. The
-  texture filter's cutoff climbs to 2200 Hz just under 50% and is 500 Hz at 50%.
+- **Effect sliders (roadmap 1.45).** Shipped 2026-12-22, below.
+
+**Shipped 2026-12-22 (roadmap 1.45).** Moving one slider while playing ran an update that
+gave every gain in the effect one value and every filter one frequency, and skipped many
+settings. It is gone. `src/audio/effectSettings.ts` lists what each node of each effect
+holds for its settings, and a slider moves only what differs. The reverb's Size, Decay and
+Brightness and Reverse's Time now work while playing: a new reverb takes over 0.15 s after
+the last move and the old one rings out.
+
+The texture filter's cutoff now only rises, 200 to 4500 Hz. Below 50% it is as it was. The
+eleven patches at 50% or more have the number that gives their old cutoff, and a new filter
+starts at 8% (520 Hz; it was 500), so all 25 patches with a filter sound the same.
+
+Check: `npm run check:effect-sliders` (built app, about 90 s). It moves every slider while
+playing and compares the nodes with the same settings built afresh:
+
+| | main | this fix |
+|---|---|---|
+| Sliders that leave the right nodes | 13 / 79 | 79 / 79 |
+| Wrong values in those nodes | 173 | 0 |
+| Cutoff, largest fall in a 1% step | 1660 Hz | none |
+| Cutoff, largest rise in a 1% step | 80 Hz | 46 Hz |
+| Level when the reverb is swapped | not swapped | within 0.2 dB |
+
+Drive at its defaults, a 220 Hz tone at 0.2 through those gains: touching Tone made it
+7.3 dB louder (−9.8 to −2.5 dB). Now it changes only the tone.
+
+*Found on the way, open (roadmap 1.49):* four sliders reach no node at all, playing or
+stopped: Doubler's Detune, Cassette's Wow, Broken's Mix and Collage's Density.
 
 ## 5. The drone's saturation is silent at 0 and a square wave above
 
@@ -915,6 +962,12 @@ replaces. *Measured* by `npm run check:deploy` (reads the workflows, and runs co
 against a local server): 14 problems to 0. *Left for the owner:* a service account in place
 of `FIREBASE_TOKEN`, before moving to the `firebase-tools` that drops it.
 
+*First run on main:* 27 of 28 checks passed and nothing went live. `check:patch-level` gave
+the first note a fixed 1.9 s to start, and on a busy runner it starts later (-76.7 dB in one
+of four loads). It now waits for the sound itself, and 45 s of silence still fails. Held to
+one CPU, that patch read -119 dB in two of four loads before, and -22 to -23 dB in all four
+after.
+
 **Read in the code.**
 
 - *(Deleted 2026-12-22.)* `npm-publish.yml` runs `npm test`, which does not exist, and then `npm publish` on a
@@ -1010,6 +1063,50 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
 - **14b. Web MIDI.** CCs to the scan's speed, centre and scale and to the effects; a
   keyboard that sets the root and the scale; and the sixteen scan voices sent out as MIDI
   notes to a DAW, which makes the image a MIDI sequencer.
+
+  *Shipped 2026-12-22 (roadmap 1.43).* `src/midi/`, with its card in the Mixer
+  (`src/components/MidiPanel.tsx`). The browser is asked only when Connect MIDI is
+  pressed; after that the next visit connects by itself, to the same output. Its settings
+  are in `localStorage` under `chromesthesia.midi`, apart from the patch, because they
+  belong to the device.
+  - **Notes out** (`noteOut.ts`). A voice's gate is its note, the picture's level its
+    velocity, and a pitch that moves a semitone while the gate is open is a new note. All
+    on one channel, or a channel per point with pitch bend for what lies between the
+    notes. Each is dated for when the app's own sound is heard. Mute silences the app
+    and leaves the notes going, so a DAW can play alone.
+  - **With the Rack** (section 27) the notes are its strikes: the same moments, strum
+    included, and the same pitches, because it holds a pitch until it strikes again.
+  - **Behind a DAW** (`whileHidden.ts`). A covered page gets no animation frames, so the
+    scan froze as soon as the DAW was in front of it. While notes are being sent, a Worker
+    timer drives the scan instead. Without MIDI the scan still freezes in the background.
+  - **Knobs in** (`targets.ts`, `controlIn.ts`). 22 controls: the scan's speed, centre and
+    scale, tempo, threshold, the volumes, the master effects, and the first two settings
+    of each scanner effect. MIDI's own meanings are the defaults (1 scale, 7 volume, 16 to
+    18 speed and centre, 74 filter, 91 reverb); the rest are learned by moving a knob. A
+    knob waits until it reaches the control's value, so nothing jumps.
+  - **Keyboard in** (`keys.ts`). One key sets the root and the base frequency, and locks the
+    scale. Three or more held set the scale too: the smallest that has all their notes.
+  - **Not on an iPhone or iPad.** Safari has no Web MIDI (checked 2026-12-22, up to 27.4),
+    and the card says so. The iOS app (2.02) would need a native bridge. Not tried with a
+    real device or DAW yet: the checks use a made-up interface.
+
+  *Found:* a Rack note strummed later than its gate closes never ends. The close is played
+  first, then the late strike opens the voice again, and nothing closes it (`Striker.read`
+  in `src/rack/striker.ts`). With Slow Voltage's ladder held at 0.85 and sixteen gates open
+  for 0.3 s, 9 voices still sound 7.7 s later. MIDI ends them properly.
+
+  Checks: `npm run check:midi` (the logic, 1 s) and `npm run check:midi-app` (built app,
+  about 50 s). Main had no MIDI, so there is no "before":
+
+  | | desktop | phone |
+  |---|---|---|
+  | Notes against the voices' pitch, a channel per point | 0.0 cents | 0.0 cents |
+  | Notes held after Stop | 0 | 0 |
+  | Messages in 2 s with the page hidden | 86 | 111 |
+  | A strummed Rack patch: notes for strikes, on the right point, dated within | 12 for 12, 0.0 ms | 12 for 12, 0.0 ms |
+  | 600 knob messages in 0.6 s from 127 to 27: volume ends at (want 0.21) | 0.21 | 0.21 |
+  | Sixteen wandering voices for 60 s: hanging or doubled notes; bytes/s (a cable carries 3125) | 0; 114 on one channel, 724 on sixteen | same code |
+
 - **14c. Drawn scan paths.** Draw the path with a pointer or a finger (a spline made into
   a formula), several scan heads, and multi-touch on a phone.
 - **14d. Colour to pitch.** Hue mapped to a pitch class on a chosen colour wheel
@@ -1477,10 +1574,16 @@ about 65 s).
 |---|---|---|
 | Tuning, 55 to 880 Hz, every instrument | 5 cents off at most | 6 |
 | Start of a note against when it was asked for | 0 samples | 1 |
-| Loudness of the eight patches | 4.3 LU apart | 7 |
+| Loudness of the eight patches | 4.4 LU apart | 7 |
+| Six seconds after every gate closes, some before their rolled strike | silent (-20 to -27 dB before the fix below) | -80 dB |
 | Sixteen held voices with all effects | 7 to 12% of a core | 50% |
 | Crackle over 12 kHz in the held patches, against the sound | -62 dB or lower | -60 dB |
 | In the app, against First Light | from level to 8 dB quieter | 9 dB |
+
+**Fixed after shipping: notes that stuck.** Strum delays a strike by up to 0.7 s, and a gate
+that closed in that time was heard before its own strike, which then held the note for ever
+on patches with Hold (found by the MIDI work, 14b). A point's events now never overtake its
+waiting strike.
 
 *Overlaps:* 1.29 (the preset browser) should group patches by Rack instrument; the menu has
 the two groups Rack and Classic until then. 1.32 (fewer, clearer voices): the Rack patches
