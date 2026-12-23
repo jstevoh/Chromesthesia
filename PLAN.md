@@ -61,7 +61,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | | PR | From |
 |---|---|---|
 | 1.13 | One CI job on pull requests: install, typecheck, build, and every `check:*` script; delete `npm-publish.yml` (shipped 2026-12-22) | 12 |
-| 1.14 | Deploy hardened: `permissions: contents: read`, pinned `firebase-tools`, Node 22, deploy only after the CI job; service-account auth if the owner sets one up | 12 |
+| 1.14 | Deploy hardened: `permissions: contents: read`, pinned `firebase-tools`, Node 22, deploy only after the CI job (shipped 2026-12-22); service-account auth if the owner sets one up | 12 |
 | 1.15 | Delete `server.ts` and its packages; `dev` is plain `vite`; tidy dependencies and the React chunk; keep `console.error` in production | 11, 13 |
 | 1.16 | Install the React type packages and fix what they find | 13 |
 | 1.17 | Preset data out of `App.tsx` into `src/presets/` | 13 |
@@ -172,6 +172,8 @@ Not scheduled. Each is still one PR when it comes up.
 
 ### Needs the owner
 
+- A Google service account for the deploy, in place of `FIREBASE_TOKEN` (12). Works without
+  it until a later major version of `firebase-tools`.
 - Rotate any Gemini key that was in a local `.env` used for a deployed build, and
   restrict the Firebase web key by referrer and API (11).
 - Store accounts: banking, tax and agreements in App Store Connect and Play Console,
@@ -811,14 +813,34 @@ cloud sessions' version (1.63.0), and Google Analytics is blocked there so the c
 don't count as visitors. `check:seq-app` failed whenever the random first patch had
 swing (5 of 10 runs), because it measures a straight grid; it now sets swing to 0 first,
 still allows 1 ms, and passes 8 of 8. `npm-publish.yml` is deleted. Left for the owner: delete the
-unused `npm_token` secret, if it exists. Left for 1.14: deploying only after this job.
+unused `npm_token` secret, if it exists.
+
+**The deploy waits for the checks, shipped 2026-12-22 (roadmap 1.14).** A merge to main now
+runs the whole `checks.yml` job on main itself, then deploys the very build it checked, then
+`scripts/confirm-live.mjs` asks chromesthesia.web.app for every file until the bytes match,
+so a green deploy means people get that build. If a check fails, the live site stays as it
+was. A merge is live about 16 minutes later, where it was about 2.
+
+*Quick successive merges:* deploys run one at a time. Before, each ran on its own, so an
+older merge could finish last and put its build over a newer one. While one runs only the
+newest merge waits, and it holds everything before it, so **a deploy shown as cancelled was
+replaced, not lost**: its work is live when a later deploy goes green. Don't re-run an old
+deploy unless you mean to go back to it. If main's newest deploy failed on a check that
+passes alone, re-run that one.
+
+Also: both workflows' GitHub token only reads code, `firebase-tools` is 15.40.0 exactly
+(16.0.1 also takes the token; a later major drops it), Node is 22, the job holding the
+Firebase secret installs none of the app's packages, and a new push stops the preview it
+replaces. *Measured* by `npm run check:deploy` (reads the workflows, and runs confirm-live
+against a local server): 14 problems to 0. *Left for the owner:* a service account in place
+of `FIREBASE_TOKEN`, before moving to the `firebase-tools` that drops it.
 
 **Read in the code.**
 
 - *(Deleted 2026-12-22.)* `npm-publish.yml` runs `npm test`, which does not exist, and then `npm publish` on a
   package marked `"private": true`, which npm refuses. It can never succeed, and an app
   is not an npm package. *Do:* delete it and the `npm_token` secret.
-- `firebase-hosting-merge.yml` has no `permissions:` block, uses a `FIREBASE_TOKEN` from
+- *(Fixed 2026-12-22, except the service account.)* `firebase-hosting-merge.yml` has no `permissions:` block, uses a `FIREBASE_TOKEN` from
   the deprecated `login:ci`, runs an unpinned `npx firebase-tools` on Node 20 (end of
   life since April 2026), and deploys without `npm run lint` or any test. The preview
   workflow asks for `checks` and `pull-requests: write`, which the CLI does not need,
