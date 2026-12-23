@@ -5,3 +5,6 @@ dist/
 native/**/build/
 native/**/.build/
 xcuserdata/
+native/apple/*.xcresult/
+native/apple/*-pictures/
+native/apple/shots/

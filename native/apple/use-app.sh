@@ -5,7 +5,7 @@ set -euo pipefail
 kind=$1
 id=$(xcrun simctl list devices available -j | jq -r --arg d "$kind" '[.devices | to_entries | sort_by(.key | capture("iOS-(?<a>[0-9]+)-(?<b>[0-9]+)") // {a:"0",b:"0"} | [(.a|tonumber), (.b|tonumber)]) | reverse | .[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith($d))][0].udid')
 xcrun simctl list devices | grep "$id"
-rm -rf "$kind.xcresult"
+rm -rf "$kind.xcresult" "$kind-pictures"
 failed=0
 xcodebuild test-without-building -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination "id=$id" -derivedDataPath build -resultBundlePath "$kind.xcresult" -quiet || failed=$?
 xcrun simctl shutdown "$id" || true
