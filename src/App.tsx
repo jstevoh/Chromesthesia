@@ -74,6 +74,8 @@ import { useFirstRun } from './firstRun/useFirstRun';
 import { TapToPlay, FirstHints } from './firstRun/FirstRun';
 import { NoteNames, type ScanPoint } from './legend/NoteNames';
 import { ConsentCard } from './consent/ConsentCard';
+import { UpdateCard } from './pwa/UpdateCard';
+import { InstallRow } from './pwa/InstallRow';
 import { SoundLegend, useLegend } from './legend/SoundLegend';
 import {
   trackMediaLoaded,
@@ -4346,6 +4348,7 @@ export default function App() {
             }}
           />
         )}
+        {!firstRun.isFirstRun && !firstRun.showHints && !isPlaying && !isRecording && <UpdateCard />}
         {!firstRun.isFirstRun && !firstRun.showHints && <ConsentCard />}
       </main>
       {isVisualsEnabled && isScannerHeard && (
@@ -4383,6 +4386,8 @@ export default function App() {
                     <p className="text-[10px] text-synth-accent uppercase tracking-[0.4em] font-bold">Comprehensive Guide & Operational Manual</p>
                   </div>
                 </div>
+
+                <InstallRow />
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
                   <div className="glass-dark rounded-3xl p-8 space-y-4 border border-white/5">
