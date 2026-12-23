@@ -25,6 +25,7 @@
     "check:drone": "node scripts/drone-saturation-check.mjs",
     "check:drone-app": "node scripts/drone-app-check.mjs dist",
     "check:audio-start": "node scripts/audio-start-check.mjs dist",
+    "check:crash": "node scripts/crash-check.mjs dist",
     "check:reset": "node scripts/reset-check.mjs dist",
     "check:recording": "node scripts/recording-check.mjs",
     "check:recording-app": "node scripts/recording-app-check.mjs dist",
