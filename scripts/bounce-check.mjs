@@ -197,7 +197,7 @@ async function phone() {
   await titled('Recording Settings'); await pg.waitForTimeout(700);
   const sizes = await pg.locator('section[aria-labelledby="bounce-title"] button').evaluateAll(l => l.map(e => { const r = e.getBoundingClientRect(); return Math.min(r.width, r.height); }));
   console.log(`phone: the smallest control is ${Math.min(...sizes).toFixed(0)} px`);
-  need(Math.min(...sizes) >= 40, `phone: a control of ${Math.min(...sizes).toFixed(0)} px`);
+  need(Math.min(...sizes) >= 44, `phone: a control of ${Math.min(...sizes).toFixed(0)} px`);
   judge('phone, First Light', await bounce(S), S);
   await ctx.close();
 }
