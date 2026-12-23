@@ -1488,10 +1488,16 @@ about 65 s).
 |---|---|---|
 | Tuning, 55 to 880 Hz, every instrument | 5 cents off at most | 6 |
 | Start of a note against when it was asked for | 0 samples | 1 |
-| Loudness of the eight patches | 4.3 LU apart | 7 |
+| Loudness of the eight patches | 4.4 LU apart | 7 |
+| Six seconds after every gate closes, some before their rolled strike | silent (-20 to -27 dB before the fix below) | -80 dB |
 | Sixteen held voices with all effects | 7 to 12% of a core | 50% |
 | Crackle over 12 kHz in the held patches, against the sound | -62 dB or lower | -60 dB |
 | In the app, against First Light | from level to 8 dB quieter | 9 dB |
+
+**Fixed after shipping: notes that stuck.** Strum delays a strike by up to 0.7 s, and a gate
+that closed in that time was heard before its own strike, which then held the note for ever
+on patches with Hold (found by the MIDI work, 14b). A point's events now never overtake its
+waiting strike.
 
 *Overlaps:* 1.29 (the preset browser) should group patches by Rack instrument; the menu has
 the two groups Rack and Classic until then. 1.32 (fewer, clearer voices): the Rack patches

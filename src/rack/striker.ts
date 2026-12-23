@@ -11,9 +11,9 @@ const ROLL = 0.045;   // s between notes that land together, at full strum
 export interface ScanVoice { hz: number; level: number; bright: number; pan: number; open: boolean }
 
 export class Striker {
-  private last: { at: number; hz: number; struck: boolean; sent: boolean }[];
+  private last: { at: number; hz: number; struck: boolean; sent: boolean; due: number }[];
   private rollAt = -1; private rolled = 0;
-  constructor(voices = 16) { this.last = Array.from({ length: voices }, () => ({ at: -1, hz: 0, struck: false, sent: false })); }
+  constructor(voices = 16) { this.last = Array.from({ length: voices }, () => ({ at: -1, hz: 0, struck: false, sent: false, due: -1 })); }
 
   /** The event for one voice at time `at`, or null for one that is closed and was already. */
   read(voice: number, at: number, v: ScanVoice, strum: number): RackEvent | null {
@@ -21,11 +21,13 @@ export class Striker {
     if (!v.open && !l.sent) return null;
     const moved = l.hz === 0 || Math.abs(12 * Math.log2(v.hz / l.hz)) > NEW_NOTE;
     const strike = v.open && (!l.struck || moved) && at - l.at >= MIN_GAP;
-    let when = at;
+    // A strike that is still rolling comes first: a close that overtook it would leave the
+    // note it starts held for ever.
+    let when = Math.max(at, l.due);
     if (strike) {
       if (at - this.rollAt > 0.03) { this.rollAt = at; this.rolled = 0; }
-      when += this.rolled++ * ROLL * strum;
-      l.at = at; l.struck = true;
+      when = Math.max(when, at + this.rolled++ * ROLL * strum);
+      l.due = when; l.at = at; l.struck = true;
     } else if (!v.open) l.struck = false;
     // A note keeps its pitch while a new one waits to be struck, and while it rings out.
     if (strike || (v.open && !moved)) l.hz = v.hz;
@@ -35,6 +37,6 @@ export class Striker {
 
   reset() {
     this.rollAt = -1;
-    this.last.forEach(l => { l.at = -1; l.hz = 0; l.struck = l.sent = false; });
+    this.last.forEach(l => { l.at = l.due = -1; l.hz = 0; l.struck = l.sent = false; });
   }
 }

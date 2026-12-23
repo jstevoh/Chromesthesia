@@ -63,6 +63,21 @@ for (const model of RACK_MODELS) {
   console.log(`timing\n ${expect(row.every(d => Math.abs(d) <= 1), `notes asked for 1, 37, 64 and 200 samples later came ${row} samples off`)} notes asked for 1, 37, 64 and 200 samples later are ${row.join(', ')} samples off`);
 }
 
+console.log('notes let go before their rolled strike plays');
+for (const model of RACK_MODELS) {
+  // All sixteen gates open together at full Strum, so the last strike is 0.68 s late, and close
+  // after 50 ms. Then one that closes and opens again while its strike waits must still sound.
+  const play = (gates) => {
+    const st = new Striker(), events = [];
+    for (let t = 0.1; t < 2; t += 1 / 60) for (let i = 0; i < 16; i++) { const e = st.read(i, t, { hz: 110 * 1.15 ** i, level: 0.6, bright: 0.6, pan: 0, open: gates(t, i) }, 1); if (e) events.push(e); }
+    const x = render({ ...DRY, model, hold: 0.85, strum: 1, decay: 0.3 }, events, 8)[0];
+    return db(x.slice(7 * SR, 8 * SR - 128).reduce((a, v) => a + v * v, 0) / (SR - 128));
+  };
+  const after = play(t => t < 0.15), again = play((t, i) => i === 15 && (t < 0.15 || t > 0.25));
+  console.log(` ${expect(after < -80, `${model} still sounds 6 s after every gate closed: ${after.toFixed(0)} dB`)} ${model.padEnd(7)} ${after.toFixed(0)} dB 6 s after the gates closed`);
+  expect(again > -60, `${model}: a gate opened again is silent: ${again.toFixed(0)} dB`);
+}
+
 // K-weighting at 48 kHz (BS.1770).
 function kPower(ch, from, to) {
   let s = 0;
