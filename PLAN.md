@@ -23,8 +23,9 @@ and share it. This roadmap is that order. Each line is one PR. The numbered sect
 further down keep the findings, fixes and measurements; a roadmap line names the
 section it comes from, and its PR marks the line shipped here and in that section.
 
-**What runs now.** The owner decides when each phase starts. Every line of phase 1 has shipped
-(2026-12-23); what is left is the owner trying it on a real phone (the exit bar, below).
+**What runs now.** The owner decides when each phase starts. **Phase 1 is finished (2026-12-23):**
+every line has shipped, and the owner found sound and menus working on their iPhone (the exit
+bar, below).
 The owner started phase 2 the same day, with the native Apple app.
 
 **Pace and order, 2026-12-22.** The owner started all of phase 1, one PR at a time at
@@ -115,19 +116,19 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 check in CI and green, `check:ui` clean at 390, 768 and 1440 px, and a first-time
 visitor hears sound after one tap.
 
-**Where the exit bar stands (tested 2026-12-23): not met.** On a real iPhone the live app made
-no sound and its menus could not be used, while every check was green. Both have a fix now (1.62,
-and 1.63 with section 23), and neither fix has been confirmed on that phone yet. All the checks run in
-headless Chromium on Linux, and "phone" in them is Chromium in a 390 px window with touch
-turned on. That is not Safari and not a phone. Since 1.67 two of them also run in WebKit, Safari's
-engine (section 35), which is still not a phone.
+**Where the exit bar stands (2026-12-23): met.** On the owner's iPhone the live app first made no
+sound and its menus could not be used, while every check was green. Both were fixed (1.62, and
+1.63 with section 23), and that morning the owner tried it again on the phone: sound plays, and the
+menus look good. The lesson stays: "phone" in the checks is headless Chromium in a 390 px window
+with touch turned on, which is not Safari and not a phone. Since 1.67 two of them also run in
+WebKit, Safari's engine (section 35), which is still not a phone.
 
 | Exit bar | In emulated Chromium | On a real phone |
 |---|---|---|
-| No open sound item in sections 1 to 13 | met: each is shipped, or looked at and left (tape hiss, 10) | failed: no sound on the owner's iPhone; fixed in 1.62, **to confirm** |
+| No open sound item in sections 1 to 13 | met: each is shipped, or looked at and left (tape hiss, 10) | met: the owner hears it on their iPhone (silent before 1.62) |
 | Every check in CI and green | met: every `check:*` line runs on each pull request and again on main, and nothing goes live unless all pass | not covered: no check runs on a device; two run in Safari's engine (35) |
-| `check:ui` clean at 390, 768 and 1440 px | met | failed: panels opened off the screen; fixed (23), **to confirm** |
-| Sound after one tap on a first visit | met (`check:first-run`) | failed on the owner's iPhone; fixed in 1.62, **to confirm** |
+| `check:ui` clean at 390, 768 and 1440 px | met | met: the owner says the menus look good on their iPhone (off the screen before 1.63) |
+| Sound after one tap on a first visit | met (`check:first-run`) | met: heard on the owner's iPhone (silent before 1.62) |
 
 *Only ever tried in Chromium,* apart from what section 35 lists, so not proven in Safari or on any phone: starting the audio and
 resuming it after a call or a lock (8); layout, touch targets and pinch zoom (23); recording
@@ -136,7 +137,7 @@ files (30, 34); the camera, uploaded videos and their first frame (10, 31); MIDI
 content security policy (11); speed and frame rate (13); the crash screen (26); the preset
 browser (32). No screen reader has been tried (29).
 
-*Found while testing, since fixed (1.63, section 23), to confirm on the phone:* the light trails never
+*Found while testing, since fixed (1.63, section 23), not asked about on the phone one by one:* the light trails never
 faded and covered the whole picture in about 300 frames, the points were tall ovals, a phone on its
 side had room for almost no menu, and a video's loop range sat across the middle of the picture.
 
@@ -270,8 +271,8 @@ above.
 | 20 | Hugging Face (on hold) | Proposed, on hold |
 | 21 | Native apps (on hold) | Proposed, on hold |
 | 22 | Licence: MIT to the Business Source License | Shipped 2026-11-29 |
-| 23 | Menus: cut-off text and hard-to-use controls | Shipped 2026-12-06 and 2026-12-22; panels fixed for iPhones 2026-12-23, to confirm |
-| 24 | The first visit: one tap to sound | Shipped 2026-12-22; silent on a real iPhone until 1.62, to confirm |
+| 23 | Menus: cut-off text and hard-to-use controls | Shipped 2026-12-06 and 2026-12-22; panels fixed for iPhones 2026-12-23, confirmed on the owner's |
+| 24 | The first visit: one tap to sound | Shipped 2026-12-22; silent on a real iPhone until 1.62, heard on it since |
 | 25 | The app opens as it was left | Shipped 2026-12-22 |
 | 26 | A crash leaves a message, not a blank page with the sound on | Shipped 2026-12-22 |
 | 27 | The Rack: voices built like modular ones | Shipped 2026-12-22 and 2026-12-23 |
@@ -280,7 +281,7 @@ above.
 | 30 | Your patches: saved by name, and as files | Shipped 2026-12-22 |
 | 31 | Small bugs the other work came across | Shipped 2026-12-22 and 2026-12-23 |
 | 32 | The preset browser | Shipped 2026-12-22 |
-| 33 | Silent on an iPhone | Shipped 2026-12-23, not yet confirmed on the phone |
+| 33 | Silent on an iPhone | Shipped 2026-12-23, confirmed on the owner's iPhone |
 | 34 | A patch in a link | Shipped 2026-12-22 |
 | 35 | The checks in Safari's engine | Shipped 2026-12-23 |
 
@@ -2523,7 +2524,9 @@ silent mode, so the check plays WebKit's rule: sound is heard only in a `'playba
 | Causes the card names, of the 5 staged (phone and desktop) | no card | 5 and 5 |
 | Camera refused under `'playback'` | not applicable | opens on the second ask, session back to `'playback'` |
 
-Not covered: a real iPhone, and Safari before 16.4, which silent mode still mutes.
+*Confirmed 2026-12-23:* the owner hears it on the iPhone that was silent. Whether that phone was in
+silent mode was not asked, so the cause stays the likeliest one. Not covered: Safari before 16.4,
+which silent mode still mutes.
 
 ## 35. The checks in Safari's engine (shipped 2026-12-23)
 
