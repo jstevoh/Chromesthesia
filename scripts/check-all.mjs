@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const LIMIT_MS = 6 * 60_000; // a hung browser fails its own check, not the whole job
+const LIMIT_MS = 15 * 60_000; // a hung browser fails its own check, not the whole job (headroom-app takes over 5 min)
 const root = path.resolve(import.meta.dirname, '..');
 const scripts = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts;
 const all = Object.keys(scripts).filter(n => n.startsWith('check:'));

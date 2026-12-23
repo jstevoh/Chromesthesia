@@ -605,10 +605,12 @@ one job: install, `npm run lint`, build, then `npm run check` (`scripts/check-al
 which reads the `check:*` lines from `package.json` and runs each in turn. **To add a
 check, add its `check:*` line; nothing else.** A `scripts/*-check.mjs` that no line runs
 fails the job. One failure doesn't stop the rest, the job's summary has a table, and a
-check that hangs is stopped after 6 minutes. They run one at a time because the timing
+check that hangs is stopped after 15 minutes. They run one at a time because the timing
 checks drift when another runs beside them. Playwright is pinned in the workflow to the
 cloud sessions' version (1.63.0), and Google Analytics is blocked there so the checks
-don't count as visitors. `npm-publish.yml` is deleted. Left for the owner: delete the
+don't count as visitors. `check:seq-app` failed whenever the random first patch had
+swing (5 of 10 runs), because it measures a straight grid; it now sets swing to 0 first,
+still allows 1 ms, and passes 8 of 8. `npm-publish.yml` is deleted. Left for the owner: delete the
 unused `npm_token` secret, if it exists. Left for 1.14: deploying only after this job.
 
 **Read in the code.**
