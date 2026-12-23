@@ -1,7 +1,8 @@
-// Does the typecheck see mistakes in React code (PLAN 13, roadmap 1.16)?
+// Does the typecheck see mistakes (PLAN 13, roadmap 1.16 and 1.25)?
 // Without @types/react and @types/react-dom every hook, setter and JSX prop is `any` and
 // `npm run lint` passes whatever they are given. This plants one mistake at a time, in
-// memory, in a small component or in App.tsx itself, and each must be an error on its line.
+// memory, in a small component or in the app's own files, and each must be an error on its line.
+// The ones marked strict pass if `strict` is ever taken out of tsconfig.json.
 //   node scripts/types-check.mjs
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +11,8 @@ import ts from 'typescript';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { config } = ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile);
 const { options } = ts.parseJsonConfigFileContent(config, ts.sys, root);
-const APP = path.join(root, 'src/App.tsx'), PROBE = path.join(root, 'src/__probe.tsx');
+const APP = path.join(root, 'src/App.tsx'), PROBE = path.join(root, 'src/__probe.tsx'),
+  EFFECTS = path.join(root, 'src/audio/effectSettings.ts');
 
 // Errors in `file` when it holds `text`. Library and other source files are parsed once.
 const parsed = new Map();
@@ -35,15 +37,16 @@ ${body}
 return ${jsx}; };
 createRoot(document.body).render(<Probe />);`;
 const good = component('setN(n + 1);', '<div ref={r} onClick={e => setN(e.clientX)}>{n}</div>');
-const app = ts.sys.readFile(APP);
-// The first `from` after `after` in App.tsx, changed to `to`.
-const inApp = (after, from, to) => {
-  const at = app.search(after), i = at < 0 ? -1 : app.indexOf(from, at);
-  if (i < 0) throw new Error(`${from} not found after ${after} in src/App.tsx`);
-  return app.slice(0, i) + to + app.slice(i + from.length);
+const app = ts.sys.readFile(APP), effects = ts.sys.readFile(EFFECTS);
+// The first `from` after `after` in `text`, changed to `to`.
+const change = (text, after, from, to) => {
+  const at = text.search(after), i = at < 0 ? -1 : text.indexOf(from, at);
+  if (i < 0) throw new Error(`${from} not found after ${after}`);
+  return text.slice(0, i) + to + text.slice(i + from.length);
 };
+const inApp = (...edit) => change(app, ...edit);
 
-const clean = [['a correct component', PROBE, good], ['App.tsx as it ships', APP, app]];
+const clean = [['a correct component', PROBE, good], ['App.tsx as it ships', APP, app], ['the effect settings as they ship', EFFECTS, effects]];
 const planted = [
   ['a string given to a number setter', PROBE, component("setN('x');", '<div ref={r} />')],
   ['a prop that does not exist', PROBE, component('', '<div bogusProp />')],
@@ -53,6 +56,11 @@ const planted = [
   ['a wrong LFO target in a drone patch', APP, inApp(/^const DRONE_PATCHES\b/m, "droneLfoTarget: 'cutoff'", "droneLfoTarget: 'cutof'")],
   ['a wrong wave in a drone preset', APP, inApp(/^const DRONE_PRESETS\b/m, "type: 'sine'", "type: 'sinus'")],
   ['a wrong wave in a sequencer preset', APP, inApp(/^const SEQUENCER_PRESETS\b/m, "type: 'sine'", "type: 'sinus'")],
+  ['a part used before it is there (strict)', PROBE, component('r.current.focus();', '<div ref={r} />')],
+  ['a value that may be missing given to a setter (strict)', PROBE, component('setN([1, 2].find(x => x > n));', '<div ref={r} />')],
+  ['a parameter with no type (strict)', PROBE, component('const twice = x => x * 2; setN(twice(n));', '<div ref={r} />')],
+  ['the sound engine used before it starts, in App.tsx (strict)', APP, inApp(/audioContextRef\.current\?\./, 'current?.', 'current.')],
+  ['a word where an effect needs a number', EFFECTS, change(effects, /^  drive:/m, 'gain: 1 + d * 5', "gain: 'loud'")],
   ['a recording quality that does not exist', APP, inApp(/\{ id: 'studio'/, "'studio'", "'studoi'")],
 ];
 
