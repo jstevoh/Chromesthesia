@@ -43,7 +43,7 @@ The numbers stay as they are.
 | 1.02 | One `ensureAudio()` in every gesture; resume iOS's `'interrupted'` context; audio state shown (shipped 2026-11-29) | 8 |
 | 1.03 | Reset no longer leaves the app silent (shipped 2026-12-22) | 1 |
 | 1.04 | A bad formula can't stop the scanner: try before swapping, keep the last good one, show the error | 2 |
-| 1.05 | Patches keep their effects' settings | 4 |
+| 1.05 | Patches keep their effects' settings (shipped 2026-12-22) | 4 |
 | 1.06 | Drone saturation as a gentle shaper with a mix, bypassed at 0; the drone's trim set again (shipped 2026-12-22) | 5, 6 |
 | 1.07 | The scanner's step quantisation on the audio clock, so "sync to global" holds | 7 |
 | 1.08 | Drone ADSR sliders and Drone Reverb wired | 10 |
@@ -51,6 +51,8 @@ The numbers stay as they are.
 | 1.10 | Every video routed through the master bus; uploads as object URLs; a counter for the image cache key | 10 |
 | 1.11 | Recordings named for what they are; WAV from PCM; download URLs revoked late | 9 |
 | 1.12 | Background filters and `playStep`'s tempo | 10 |
+| 1.44 | The scanner's unused noise source taken out: it puts a constant offset in the output, different on every load | 4 (found) |
+| 1.45 | Effect sliders change only their own setting while playing, and the texture filter's cutoff has no jump at 50% | 4 (found) |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
 native core needs one audio boundary to stand behind, and it cannot run `new Function`.
@@ -203,7 +205,7 @@ above.
 | 1 | Reset leaves the app silent | Shipped 2026-12-22 |
 | 2 | One bad formula stops the scanner | Open |
 | 3 | The sequencer's envelopes throw, and notes never release | Shipped 2026-11-29 |
-| 4 | Patches play their effects' defaults, not their settings | Open |
+| 4 | Patches play their effects' defaults, not their settings | Shipped 2026-12-22 |
 | 5 | The drone's saturation is silent at 0 and a square wave above | Shipped 2026-12-22 |
 | 6 | The limiter lets the output clip | Shipped 2026-11-29 (with S4) |
 | 7 | Timing on animation frames, with no lookahead | Shipped 2026-11-29 (sequencer; scanner clock open) |
@@ -345,6 +347,49 @@ every patch change that changes an effect's type. Most of the March patch audit
 *Fix:* reset to defaults in the effect selector's `onChange`, not in an effect; or have
 `applyPatch` update `prevEffectsRef` as it sets the type. *Measure:* after loading a
 patch, the character slot's `drive` is the patch's 0.35.
+
+**Shipped 2026-12-22 (roadmap 1.05).** Two causes, both fixed in `App.tsx`:
+
+- The effect that wrote the defaults over a patch's settings is gone. The twelve effect
+  selectors set the defaults themselves (`pickEffect`), and only when the effect changes.
+- Settings also got lost while playing. An effect already up was updated in place, and
+  that update reaches only some settings and gives every gain in the module one value. It
+  ran for all twelve modules whenever any of them changed. A patch now builds the
+  scanner's effects afresh, and a module whose own settings did not change is left alone.
+
+Check: `npm run check:patch-effects` (built app, all 36 patches, about 45 s). Right /
+checked, on the same script:
+
+| | main | this fix |
+|---|---|---|
+| Effect panels showing the patch's settings | 94 / 137 | 137 / 137 |
+| Reverb length, cascade delay and filter cutoff in the audio nodes | 42 / 48 | 48 / 48 |
+| Same nodes when picked while playing as when picked stopped | 0 / 36 | 36 / 36 |
+| Same nodes after a drone effect is changed | 2 / 3 | 3 / 3 |
+| Selectors: new effect at its defaults, current one kept (desktop and phone) | 48 / 48 | 48 / 48 |
+
+Neon Pulse's drive is its own 0.30 with a mix of 0.50, was 0.50 and 1.00; its delay is
+0.38 s, was 0.50 s. The check picks patches with the same effects one after another, where
+main kept the settings; a first load lost them all.
+
+Loudness, each patch picked while playing over the headroom check's test card, with the
+noise source below disconnected in both builds: the mean went from −31.0 to −26.3 LUFS and
+the spread (standard deviation) from 12.5 to 8.7 LU. Six patches that were nearly silent
+came up by 20 LU or more: Midnight Synthwave, Ancient Echoes, Ghost Machine, Binary Sunset,
+Silk Threads and Midnight Lullaby. No peak passed 0.51.
+
+*Found on the way, open:*
+
+- **A constant offset in the output (roadmap 1.44).** Every scanner voice has a noise
+  source whose `playbackRate` is always 0. It never makes noise; it holds one random
+  sample, which goes through the voice's filter and gain. *Measured:* an offset of −0.04
+  to −0.62 at the speakers in six patches, on main and on this fix. It is a new number on every
+  load, drives the shapers off centre and takes the limiter's room, so the same patch can
+  be over 10 LU quieter on one load than on another. *Fix:* take the source out.
+- **Effect sliders (roadmap 1.45), read in the code.** Moving one slider while playing runs
+  the in-place update, so in Drive the pre-gain, post-gain, dry and wet all become Mix;
+  Space, Cascade, Echo, Doubler, Fuzz and Vortex do the same with one of theirs. The
+  texture filter's cutoff climbs to 2200 Hz just under 50% and is 500 Hz at 50%.
 
 ## 5. The drone's saturation is silent at 0 and a square wave above
 
