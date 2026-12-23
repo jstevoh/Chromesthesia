@@ -89,7 +89,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.29 | A preset browser: every scanner patch, drone scene (the twelve `DRONE_PATCHES` nothing lists today) and sequencer preset, with favourites | 6 (found) |
 | 1.30 | Mapping presets with their sources named, and better defaults (S3) (shipped 2026-12-22) | 14d |
 | 1.31 | A legend on the canvas and each point's note name, so the sound reads (S11) (shipped 2026-12-22) | 14n |
-| 1.32 | Fewer, clearer voices: 4, 8 or 16 (S10) | 14m |
+| 1.32 | Fewer, clearer voices: 4, 8 or 16 (S10) (shipped 2026-12-22) | 14m |
 | 1.33 | Share a patch by link (after 1.23) | 14a |
 | 1.34 | Installable and offline (PWA, the build precached, the fonts shipped with it (28)); also the bundle the apps will wrap | 14h |
 | 1.35 | Phone pass: zoom allowed, 44 px targets everywhere, iPad width (768 px) added to `check:ui`. *Menus part shipped 2026-12-06 (section 23): every panel at 768 px and 390 px in `check:menus`, 40 px targets under a finger. The rest shipped 2026-12-22 (section 23, "The rest of the phone pass").* | 11, 15, 23 |
@@ -1432,6 +1432,22 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
 - **14m. Fewer, clearer voices (S10).** 4, 8 or 16 voices, a register band and a timbre
   offset each, and "play on change". *Check:* distinct spectral peaks on a busy photo,
   before and after.
+  **Shipped 2026-12-22 (roadmap 1.32).** Optical panel, Voices: 4, 8 or 16. With 4 or 8,
+  each voice has a register of its own (at least 12 and 7 semitones from the next, round the
+  middle of the patch's own range), a wave of its own while its wave is Auto, and its own
+  offset on the filter. They follow every fourth or second place of the scan path, which
+  keeps its sixteen: many formulas set their points a fixed step apart, and the first four
+  alone would sit together. 16 is unchanged, and so is every shipped patch. 4 and 8 have
+  switches of their own, so 16 comes back as the patch had it. Under Picture spacing
+  (Natural, Score) the picture alone sets the register, so there they differ only in tone.
+  Play on change sounds a voice when the colour under it has moved by a set amount since its
+  last note. The count is saved with the patch and followed by the legend, MIDI out and
+  Export WAV; on the Rack, the lowest of a few voices plays the patch's bass. Showcases:
+  Quartet, Skipping Stones. `npm run check:voices`: voices with a spectral peak to themselves
+  (nothing within 3 semitones), 11 % of 16, 65 % of 8, 96 % of 4; loudness with 8 and 4
+  within 2 LU of 16 on six patches. Code: `src/voices/`.
+  *Fixed on the way:* switching to Perf mode left every other voice sounding for good if it
+  was on; picking Auto and then the same wave table again kept the Auto wave.
 - **14n. Show what the sound means (S11).** A legend on the canvas (up is higher, the
   active colour wheel) and each point's note name live. *Check:* Playwright on a 390 px
   phone and desktop: legend visible, no overlap.
@@ -2008,8 +2024,8 @@ panels' dials and the new waves. The Rack's drones have their level in 1.55's li
 
 *Overlaps:* 1.29 (the preset browser) should group patches by Rack instrument; the menu has
 the two groups Rack and Classic until then. 1.32 (fewer, clearer voices): the Rack patches
-already use 2 to 7 of the 16 points, so that line is now about the Classic patches and the
-control itself. 2C's native core has the Rack's DSP free of Web Audio to start from.
+already use 2 to 7 of the 16 points, so that line is mostly about the Classic patches; the
+control works on both. 2C's native core has the Rack's DSP free of Web Audio to start from.
 
 ## 28. Nothing is counted without a yes, and a privacy page (shipped 2026-12-22)
 
