@@ -1,4 +1,4 @@
-// In-app check for roadmap 1.56 to 1.60 and 1.64, small bugs the other checks came across. Serves a
+// In-app check for roadmap 1.56 to 1.60, 1.64 and 1.66, small bugs the other checks came across. Serves a
 // built dist/ to headless Chromium, on a 1440 px desktop and by touch on a 390 px phone:
 //   reset    - after a drone patch with an effect on it, Reset brings back the plain drone (its
 //              four sines and nothing else), and leaves the scanner's sliders where the panel's
@@ -8,6 +8,8 @@
 //   video    - an uploaded video waits, showing its first frame, until Play
 //   picture  - a picture uploaded while playing is heard at once; while stopped it waits
 //   path     - the Scanning Presets menu names the path only when it is the one playing
+//   bars     - on a phone the app's name is clear of the Stop button, recording or not, and the
+//              video loop bar's words are on one line each
 //   first    - the first note after the audio starts is on pitch, and as loud as the next ones
 //   still    - nothing turns behind a picture, or at all when the system asks for less motion
 // The same script runs on a build of main for the "before" numbers.
@@ -275,6 +277,34 @@ const parts = {
     ok(patch === 'Custom path', `path ${name}: a patch with a path of its own is shown as "${patch}"`);
     ok(picked === 'Horizontal Scan', `path ${name}: Horizontal Scan is shown as "${picked}"`);
     say('path', name, `the opening patch's path: "${patch}"; after picking Horizontal Scan: "${picked}"`);
+    await ctx.close();
+  },
+
+  async bars(name) {
+    if (name !== 'phone') return;
+    const { ctx, pg, press, title, upload } = await open(name);
+    const text = `(e) => { const g = document.createRange(); g.selectNodeContents(e); return [...g.getClientRects()].filter((r) => r.width); }`;
+    const gaps = [];
+    const room = async (when) => {
+      for (const width of [320, 375, 390, 393, 402, 412, 430]) {
+        await pg.setViewportSize({ width, height: 844 }); await pg.waitForTimeout(150);
+        const gap = await pg.evaluate((text) => {
+          const name = eval(text)(document.querySelector('header h1')), stop = document.querySelector('header button[title="Stop"]').getBoundingClientRect();
+          return name.length ? Math.round((stop.left - Math.max(...name.map((r) => r.right))) * 10) / 10 : null;
+        }, text);
+        gaps.push(gap);
+        ok(gap === null || gap >= 4, `bars ${name}: at ${width} px${when} the app's name is ${gap} px from the Stop button`);
+      }
+      await pg.setViewportSize(screens[name].viewport);
+    };
+    await upload(clip);
+    await press(title('Play')); await pg.waitForTimeout(500);
+    await room('');
+    const lines = await pg.evaluate((text) => [...document.querySelector('.loop-bar').querySelectorAll('.uppercase > div > *')].map((e) => new Set(eval(text)(e).map((r) => Math.round(r.top))).size), text);
+    ok(lines.length === 3 && lines.every((n) => n === 1), `bars ${name}: the loop bar's words take ${lines.join(', ')} lines`);
+    await press(title('Start Recording')); await title('Stop Recording').waitFor({ state: 'attached', timeout: 10000 }); await pg.waitForTimeout(1200);
+    await room(', recording,');
+    say('bars', name, `name to Stop: ${gaps.map((g) => g === null ? 'no name' : `${g} px`).join(', ')}; the loop bar's words take ${lines.join(', ')} lines`);
     await ctx.close();
   },
 

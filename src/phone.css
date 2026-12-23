@@ -27,6 +27,8 @@ main:has(.loop-bar > *) > section[data-keep-clear].absolute { bottom: 190px; }
   .app-header > div:first-child > div { gap: 8px; min-width: 0; }
   .app-header img { width: 28px; height: 28px; }
   .app-header h1 { font-size: 14px; letter-spacing: -.01em; text-transform: none; }
+  /* The recording clock needs the name's room. */
+  .app-header:has([title="Stop Recording"]) h1 { display: none; }
   .app-header h1 + p, .transport > .w-px, .transport > .phase { display: none; }
   .app-header .transport { flex-shrink: 0; gap: 0; padding: 0; border: 0; background: none; box-shadow: none; }
   .transport > div { gap: 0; padding: 0; }
@@ -105,8 +107,11 @@ main:has(.loop-bar > *) > section[data-keep-clear].absolute { bottom: 190px; }
   .menu-panel:not(.menu-popover) { bottom: var(--tabs-h); }
   .menu-popover { max-height: calc(100dvh - var(--header-h, 53px) - var(--tabs-h) - 16px); }
 }
-@media (max-width: 384px) {
+/* The name needs 393 px beside the transport. */
+@media (max-width: 392px) {
   .app-header h1 { display: none; }
+}
+@media (max-width: 384px) {
   footer.app-footer { padding-inline: 8px; }
   .app-footer > div:first-child button, .app-footer a { padding-inline: 10px; }
   .app-footer button:first-child > svg { display: none; }

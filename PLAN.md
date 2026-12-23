@@ -7,7 +7,8 @@ pitch, amplitude, filter, pan and envelope. Around the scanner sit a four-voice 
 with sub-oscillators and an LFO, a four-track, sixteen-step probabilistic sequencer,
 twelve effect slots, a master bus, preset banks, "I'm Feeling Lucky", the scan visuals
 and a recorder. It is a static React 19 + Vite + Tailwind 4 page on Firebase Hosting,
-and nearly all of it is one 9,000-line `src/App.tsx`.
+and the page is one 6,200-line `src/App.tsx` (9,000 when this plan was written), with the
+sound, the presets and the newer panels in modules beside it.
 
 This plan was written on 2026-09-28 from a review of the code. Where a finding was
 measured, it was rendered through an `OfflineAudioContext` in headless Chromium the same
@@ -22,9 +23,8 @@ and share it. This roadmap is that order. Each line is one PR. The numbered sect
 further down keep the findings, fixes and measurements; a roadmap line names the
 section it comes from, and its PR marks the line shipped here and in that section.
 
-**What runs now.** The owner decides when each phase starts. As of 2026-11-29 the owner
-asked for phase 1 one PR at a time, in the order below (1.01 and 1.02 shipped; items 3
-and 6 shipped before the roadmap). Nothing in phase 2 starts before phase 1's exit bar is met, unless
+**What runs now.** The owner decides when each phase starts. Every line of phase 1 has shipped
+(2026-12-23); what is left is the owner trying it on a real phone (the exit bar, below). Nothing in phase 2 starts before phase 1's exit bar is met, unless
 the owner says so.
 
 **Pace and order, 2026-12-22.** The owner started all of phase 1, one PR at a time at
@@ -66,6 +66,7 @@ The numbers stay as they are.
 | 1.63 | A phone's own layout: menus as tabs under the thumb, one slim top bar, round points, trails that fade (shipped 2026-12-23) | 23 |
 | 1.64 | A picture uploaded while playing is heard at once, and the Scanning Presets menu says when a patch has a path of its own (shipped 2026-12-23) | 24 (found), 31 |
 | 1.65 | Switching Optical Synth off while something plays silences it: its held notes sounded on (shipped 2026-12-23) | 13 (found) |
+| 1.66 | On a phone the app's name is clear of the Stop button and the video loop bar's words fit on one line; phase 1 tested again with the audio out of `App.tsx` (shipped 2026-12-23) | 23, 31 |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
 native core needs one audio boundary to stand behind, and it cannot run `new Function`.
@@ -122,7 +123,7 @@ turned on. That is not Safari and not a phone.
 | Exit bar | In emulated Chromium | On a real phone |
 |---|---|---|
 | No open sound item in sections 1 to 13 | met: each is shipped, or looked at and left (tape hiss, 10) | failed: no sound on the owner's iPhone; fixed in 1.62, **to confirm** |
-| Every check in CI and green | met: 61 of 61 on main at `bd2688f` | not covered: no check runs WebKit or a device |
+| Every check in CI and green | met: every `check:*` line runs on each pull request and again on main, and nothing goes live unless all pass | not covered: no check runs WebKit or a device |
 | `check:ui` clean at 390, 768 and 1440 px | met | failed: panels opened off the screen; fixed (23), **to confirm** |
 | Sound after one tap on a first visit | met (`check:first-run`) | failed on the owner's iPhone; fixed in 1.62, **to confirm** |
 
@@ -2438,6 +2439,19 @@ Pictures: https://claude.ai/artifact/SR28jjt83nPuTq7rPomRgw
 |---|---|---|
 | Level 2 s after uploading a picture while playing (-18 dB before it) | silent / silent | -17.9 / -19.5 dB |
 | Path shown for the opening patch | Horizontal Scan | Custom path |
+
+**The second pass, once 1.18 to 1.22 were in, shipped 2026-12-23 (roadmap 1.66).** The first visit,
+the menus, a video, recording and Perf were gone through again at 320, 360, 390, 768, 1024 and
+1440 px and on a phone's side. Two leftovers, both on a phone:
+
+- The app's name ran under the Stop button while recording, by 33 px at 390 px. It gives way to the
+  recording clock now, and shows from 393 px up when not recording.
+- The video loop bar's "Video Loop Range" and "Route Audio to Effects: OFF" each took two lines.
+  They read "Loop" and "Effects: OFF" there; a screen reader still hears the whole label.
+
+*Measured* by a new part of `npm run check:small-bugs`, `bars`, at seven widths from 320 to 430 px:
+the name's smallest gap to Stop was -33.2 px and is 5.8; the loop bar's words took 2, 2 and 1
+lines and take 1, 1 and 1.
 
 *Looked at and left:* tape hiss with nothing playing (it is what the Cassette effect is, and Stop
 silences it); the Voice Activity bars (12 px to tap, but Voice Selection under them does the
