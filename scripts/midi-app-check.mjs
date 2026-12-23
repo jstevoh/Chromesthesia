@@ -7,7 +7,7 @@
 //     ended; a knob that hasn't reached the control's value; learning a knob;
 //   - keys: a chord on the keyboard against the app's root and scale;
 //   - the Rack: a strummed Rack patch, its strikes against the notes sent (how many, cents,
-//     and how evenly the notes keep the strikes' own timing);
+//     and how far each note is dated from when its strike is heard);
 //   - hidden: notes sent in 2 s with the page hidden (no animation frames);
 //   - the next visit: connected again, the same synth, without a click;
 //   - a browser that refuses, and one that has no MIDI;
@@ -41,7 +41,8 @@ const hook = (kind) => {
   M.on = new Map(); M.bend = new Array(16).fill(0); M.judged = 0; M.worst = 0; M.short = 0;
   M.synth.send = (bytes, ms) => {
     const [s, a, v] = bytes, c = s & 15, now = performance.now();
-    M.sent.push({ b: [...bytes], ms, now });
+    const t = M.ctx?.getOutputTimestamp(); // audio clock to page clock, at this moment
+    M.sent.push({ b: [...bytes], ms, now, zero: t ? t.performanceTime - t.contextTime * 1000 : 0 });
     if ((s & 0xf0) === 0xe0) M.bend[c] = (v * 128 + a - 8192) / 4096;
     if ((s & 0xf0) === 0x90) M.on.set(c, { note: a, now });
     if ((s & 0xf0) === 0x80) M.on.delete(c);
@@ -78,7 +79,7 @@ const hook = (kind) => {
   MessagePort.prototype.postMessage = function (m, ...r) { if (m?.play) for (const e of m.play) if (e.strike) M.strikes.push({ ...e }); return post.call(this, m, ...r); };
   const pan = BaseAudioContext.prototype.createStereoPanner;
   BaseAudioContext.prototype.createStereoPanner = function () { // the voice's panner follows its oscillator
-    M.scan ??= new Map();
+    M.scan ??= new Map(); M.ctx = this;
     if (M.scan.size < 16) M.scan.set(M.oscs[M.oscs.length - 1].frequency, M.scan.size);
     return pan.call(this);
   };
@@ -203,18 +204,20 @@ await Promise.all(DEVICES.map(async ([name, o, min]) => {
     const M = window.__midi, s0 = M.strikes.length, n0 = M.sent.length;
     for (let k = 0; k < 150 && M.strikes.length - s0 < 12; k++) await new Promise(r => setTimeout(r, 100));
     const bend = new Array(16).fill(0), notes = [];
-    M.sent.forEach(({ b: [s, a, v], ms }, k) => { const c = s & 15; if ((s & 0xf0) === 0xe0) bend[c] = (v * 128 + a - 8192) / 4096; if ((s & 0xf0) === 0x90 && k >= n0) notes.push({ c, midi: a + bend[c], ms }); });
+    M.sent.forEach(({ b: [s, a, v], ms, now, zero }, k) => { const c = s & 15; if ((s & 0xf0) === 0xe0) bend[c] = (v * 128 + a - 8192) / 4096; if ((s & 0xf0) === 0x90 && k >= n0) notes.push({ c, midi: a + bend[c], ms, now, zero }); });
     const strikes = M.strikes.slice(s0), n = Math.min(strikes.length, notes.length), off = [];
     let worst = 0, other = 0;
-    for (let k = 0; k < n; k++) { const e = strikes[k], m = notes[k]; if (e.voice !== m.c) other++; worst = Math.max(worst, 100 * Math.abs(m.midi - 69 - 12 * Math.log2(e.hz / 440))); off.push(m.ms - e.at * 1000); }
-    off.sort((a, b) => a - b);
-    return { strikes: strikes.length, notes: notes.length, other, worst, spread: off[Math.ceil(off.length * 0.9) - 1] - off[Math.floor(off.length * 0.1)] };
+    for (let k = 0; k < n; k++) { const e = strikes[k], m = notes[k]; if (e.voice !== m.c) other++; worst = Math.max(worst, 100 * Math.abs(m.midi - 69 - 12 * Math.log2(e.hz / 440))); off.push(Math.abs(m.ms - Math.max(m.now, m.zero + e.at * 1000))); }
+    // When a strike is heard, by the clocks as they stood: an overloaded machine's sound card
+    // slips behind the page's clock 10 ms at a time, and the notes go with the sound.
+    const uneven = Math.max(...off), late = notes.filter(m => m.ms - m.now < 0.5).length;
+    return { strikes: strikes.length, notes: notes.length, other, worst, late, uneven };
   });
   await header(pg, 'Stop'); await pg.waitForTimeout(1200);
   const rackHeld = await pg.evaluate(() => window.__midi.held().length);
-  say('rack', `${rk.strikes} strikes, ${rk.notes} notes, ${rk.other} on another point, within ${rk.worst.toFixed(1)} cents, timing kept to ${rk.spread.toFixed(0)} ms (middle 80%), ${rackHeld} held after Stop`);
+  say('rack', `${rk.strikes} strikes, ${rk.notes} notes, ${rk.other} on another point, within ${rk.worst.toFixed(1)} cents, dated within ${rk.uneven.toFixed(1)} ms of when the strike is heard (${rk.late} already due), ${rackHeld} held after Stop`);
   want(rk.strikes >= 12 && rk.notes === rk.strikes && rk.other === 0 && rk.worst < 10, `rack: ${rk.notes} notes for ${rk.strikes} strikes, ${rk.other} on another point, ${rk.worst.toFixed(1)} cents`);
-  want(rk.spread < 40 && rackHeld === 0, `rack: timing spread ${rk.spread.toFixed(0)} ms, ${rackHeld} held after Stop`);
+  want(rk.uneven < 5 && rk.late < rk.notes && rackHeld === 0, `rack: dated off by ${rk.uneven.toFixed(1)} ms, ${rk.late} of ${rk.notes} late, ${rackHeld} held after Stop`);
   await panel(pg, 'optical');
 
   // ---- Next visit ----

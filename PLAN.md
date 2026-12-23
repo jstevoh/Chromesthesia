@@ -1050,7 +1050,7 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
   | Notes against the voices' pitch, a channel per point | 0.0 cents | 0.0 cents |
   | Notes held after Stop | 0 | 0 |
   | Messages in 2 s with the page hidden | 86 | 111 |
-  | A strummed Rack patch: notes for strikes, on the right point, timing kept to | 12 for 12, 13 ms | 12 for 12, 30 ms |
+  | A strummed Rack patch: notes for strikes, on the right point, dated within | 12 for 12, 0.0 ms | 12 for 12, 0.0 ms |
   | 600 knob messages in 0.6 s from 127 to 27: volume ends at (want 0.21) | 0.21 | 0.21 |
   | Sixteen wandering voices for 60 s: hanging or doubled notes; bytes/s (a cable carries 3125) | 0; 114 on one channel, 724 on sixteen | same code |
 
