@@ -1,5 +1,6 @@
 // Runs every `check:*` script in package.json, one after another, and says which
-// failed. CI runs it on each pull request; a new check only needs its `check:*` line.
+// failed. CI runs it on each pull request, a share of the checks on each of several
+// machines (scripts/check-shards.mjs); a new check only needs its `check:*` line.
 //   npm run build && npm run check [-- name ...]      (names without "check:")
 // One at a time on purpose: the audio checks time notes against the real clock, and
 // another check running beside them pushes notes off the grid.
@@ -10,15 +11,11 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { readChecks } from './check-shards.mjs';
 
-const LIMIT_MS = 15 * 60_000; // a hung browser fails its own check, not the whole job (headroom-app takes over 5 min)
+const LIMIT_MS = 15 * 60_000; // a hung browser fails its own check, not the whole job
 const root = path.resolve(import.meta.dirname, '..');
-const scripts = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts;
-const all = Object.keys(scripts).filter(n => n.startsWith('check:'));
-
-// A check file nobody wired up would never run, and nobody would notice.
-const orphans = fs.readdirSync(path.join(root, 'scripts'))
-  .filter(f => f.endsWith('-check.mjs') && !all.some(n => scripts[n].includes(`scripts/${f}`)));
+const { scripts, all, orphans } = readChecks(root);
 if (orphans.length) {
   console.error(`No check:* script in package.json runs: ${orphans.join(', ')}`);
   process.exit(1);
@@ -76,4 +73,6 @@ if (process.env.GITHUB_STEP_SUMMARY) {
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
     `### ${total}\n\n| Check | Result | Time |\n|---|---|---|\n${results.map(r => `| ${r.name} | ${r.ok ? 'pass' : `**fail**, ${r.note}`} | ${r.s} s |`).join('\n')}\n`);
 }
+// For the job that adds the shares up again (check-shards.mjs verify).
+if (process.env.CHECK_RESULTS) fs.writeFileSync(process.env.CHECK_RESULTS, JSON.stringify(results));
 process.exit(failed.length ? 1 : 0);

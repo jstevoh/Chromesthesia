@@ -1,7 +1,8 @@
 name: Checks
 # Typecheck, build and every check:* script in package.json, on each pull request
 # and again on main before a deploy, which ships the build made here.
-# A new check needs only its check:* line there; see scripts/check-all.mjs.
+# A new check needs only its check:* line there. scripts/check-shards.mjs splits them over
+# several machines by how long each takes; `checks`, at the end, is green only if all passed.
 on:
   pull_request:
   workflow_call:
@@ -11,9 +12,39 @@ concurrency:
   group: checks-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 jobs:
-  checks:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      shares: ${{ steps.plan.outputs.shares }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - id: plan
+        run: node scripts/check-shards.mjs plan
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - name: Keep the build for the checks and the deploy
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: ${{ github.event_name == 'push' && 7 || 1 }}
+  share:
+    needs: build
+    name: share ${{ matrix.share.n }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        share: ${{ fromJSON(needs.build.outputs.shares) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -21,25 +52,51 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run lint
-      - run: npm run build
-      - name: Keep the build for the deploy
-        if: github.event_name == 'push'
-        uses: actions/upload-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist
-          if-no-files-found: error
-          retention-days: 7
       # The version the cloud sessions have, so a check measures the same browser in both.
+      # Not --with-deps: the machine has the libraries, and apt took up to two minutes to
+      # add fonts the app doesn't use.
       - name: Install Playwright and Chromium
         run: |
           npm install --no-save playwright@1.63.0
-          npx playwright install --with-deps --only-shell chromium
+          npx playwright install --only-shell chromium
       # The checks load the real app hundreds of times; keep them out of its visitor numbers.
       - name: Block analytics
         run: |
           for h in www.googletagmanager.com www.google-analytics.com region1.google-analytics.com firebase.googleapis.com firebaseinstallations.googleapis.com; do
             echo "127.0.0.1 $h" | sudo tee -a /etc/hosts
           done
-      - run: npm run check
+      - run: npm run check -- $NAMES
+        env:
+          NAMES: ${{ matrix.share.names }}
+          CHECK_RESULTS: results-${{ matrix.share.n }}.json
+      - name: Keep the results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: results-${{ matrix.share.n }}
+          path: results-${{ matrix.share.n }}.json
+          retention-days: 1
+  # Runs when a share failed too: GitHub counts a skipped job as passed.
+  checks:
+    needs: [build, share]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: results-*
+          path: results
+      - run: node scripts/check-shards.mjs verify results
+      - run: test "$BUILD $SHARES" = "success success"
+        env:
+          BUILD: ${{ needs.build.result }}
+          SHARES: ${{ needs.share.result }}
