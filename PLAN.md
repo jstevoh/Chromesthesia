@@ -63,6 +63,7 @@ The numbers stay as they are.
 | 1.60 | The background holds still behind a picture, and for anyone who asks their system for less motion (shipped 2026-12-22) | 23, 29 (found), 31 |
 | 1.61 | Drive, Fuzz and Crush no longer hollow out notes with Mix under 100% (shipped 2026-12-22; called 1.54 until then) | 1.49 (found), 31 |
 | 1.62 | An iPhone in silent mode plays the app, and a "No sound?" card says why it is silent (shipped 2026-12-23) | 8, 33 |
+| 1.63 | A phone's own layout: menus as tabs under the thumb, one slim top bar, round points, trails that fade (shipped 2026-12-23) | 23 |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
 native core needs one audio boundary to stand behind, and it cannot run `new Function`.
@@ -1825,7 +1826,33 @@ iPhone. `check:menus`' iPad and iPhone now do, and it counts panels off the scre
 | Text cut off | 29 | 0 |
 | Controls too small to hit | 128 | 0 |
 
-The phone's layout itself (header height, tabs, stretched points) is the next PR.
+**A phone's own layout (2026-12-23, roadmap 1.63).** `src/phone.css`, for a screen under 640 px and for
+a phone on its side (under 1024 by 500 px). One slim top bar with the transport; the six menus as
+tabs along the bottom (on its side, in the top bar); the footer's buttons float on the picture. A menu
+opens between the bars, so Stop and the tabs stay in reach, and under 1024 px opening one closes the
+others, which used to pile up in the same place. A tab shows a dot while its part is on; the switch
+is in its menu. Dynamic screen height and the notch's safe areas are respected.
+
+The scan's canvas takes the shape it is shown at (it was 640x360 stretched over the screen, so
+every point on a phone was an oval), and its trails are replaced by a fainter copy of
+themselves, by the clock (they were drawn over themselves, which only ever added up). The video loop
+bar sits at the foot of the picture, with the cards above it.
+
+`npm run check:phone` (about 45 s) works the built app as an iPhone, with real taps and drags, at
+393x660, 320x568 and 844x390: every menu opened by its tab, alone and whole, one control
+tapped, scrolled, closed. Before is the app of 2026-12-22:
+
+| | before | after |
+|---|---:|---:|
+| Menus that pass, of 21 | 0 | 21 |
+| Screen under the bars, upright / small / sideways | 39 / 46 / 67 % | 18 / 21 / 15 % |
+| A point's height over its width, upright / small | 2.99 / 3.16 | 1 / 1 |
+| Picture under the trails after 6 s | 18 % | 5 to 7 % |
+| Loop bar above the footer, upright | 174 px | 12 px |
+
+Pictures: https://claude.ai/artifact/MTGbe5gAy7PGhVTJQHYceU
+
+*Not covered:* a real iPhone. The check runs in Chromium that says it is Safari.
 
 ## 24. The first visit: one tap to sound (shipped 2026-12-22)
 

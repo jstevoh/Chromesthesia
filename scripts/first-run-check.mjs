@@ -31,7 +31,7 @@ const url = `http://localhost:${srv.address().port}/`;
 // the first sound came after the last trusted press.
 const hook = () => {
   const arc = CanvasRenderingContext2D.prototype.arc;
-  CanvasRenderingContext2D.prototype.arc = function (x, y, ...rest) { if (window.__arcs && this.canvas.className.includes('mix-blend-screen')) window.__arcs.push([x / this.canvas.width, y / this.canvas.height]); return arc.call(this, x, y, ...rest); };
+  CanvasRenderingContext2D.prototype.arc = function (x, y, ...rest) { if (window.__arcs && this.canvas.className.includes('mix-blend-screen')) { const at = this.getTransform().transformPoint({ x, y }); window.__arcs.push([at.x / this.canvas.width, at.y / this.canvas.height]); }; return arc.call(this, x, y, ...rest); };
   const m = window.__meter = { peak: 0, ss: 0, n: 0, first: null, pressed: null, reset() { this.peak = 0; this.ss = 0; this.n = 0; } };
   addEventListener('pointerdown', (e) => { if (e.isTrusted && m.pressed === null) m.pressed = performance.now(); }, { capture: true });
   const taps = new WeakMap(), conn = AudioNode.prototype.connect;

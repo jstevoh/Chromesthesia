@@ -6,6 +6,7 @@
 //   node scripts/drone-app-check.mjs [distDir]
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
+import { switchDrone } from './drone-switch.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -86,7 +87,7 @@ await Promise.all([
     await tab(pg, panel); await pg.waitForTimeout(500);
   };
   await press('Reset Optical Synth'); await pg.waitForTimeout(500);
-  await press('Toggle Drone'); await pg.waitForTimeout(4000); // the fade in is 0.8 s a time constant
+  await switchDrone(pg, o.hasTouch); await pg.waitForTimeout(4000); // the fade in is 0.8 s a time constant
   // The patch the first load picked leaves its LFO sweeping the filter, through a Reset too.
   await set('drone', 'LFO Depth', 0);
   const r = out[name] = {};

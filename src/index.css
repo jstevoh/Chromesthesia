@@ -2,6 +2,7 @@
 @import "./fonts.css";
 @import "./menus.css";
 @import "./a11y/a11y.css";
+@import "./phone.css";
 
 /* The look is ChromaGlass's (its src/index.css @theme): a near-black ground,
    two surfaces a step apart, hairline borders, Geist type and one violet
