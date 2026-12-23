@@ -64,7 +64,8 @@ export const WAVE_TABLES = {
 export type EffectParams = Record<string, number>;
 export type WaveOption = OscillatorType | keyof typeof WAVE_TABLES | 'auto';
 
-export type ImageTrait = 'brightness' | 'hue' | 'saturation' | 'lightness' | 'x' | 'y';
+/** `height` is up from the bottom edge; `y`, the older one, is down from the top. */
+export type ImageTrait = 'brightness' | 'hue' | 'saturation' | 'lightness' | 'x' | 'y' | 'height';
 export type SoundParam = 'frequency' | 'amplitude' | 'cutoff' | 'q' | 'pan' | 'attack' | 'decay' | 'sustain' | 'release';
 
 export type CharacterEffect = typeof CHARACTER_EFFECTS[number]['id'];

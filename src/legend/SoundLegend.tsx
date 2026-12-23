@@ -1,7 +1,7 @@
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { Music2, X } from 'lucide-react';
 import type { ColourMode } from '../lib/perceptual';
-import { describeSound, hueArcs, hueCss, type HueArc, type LegendInput, type Trait } from './noteLegend';
+import { describeSound, hueArcs, hueCss, wheelArcs, type HueArc, type LegendInput, type Trait } from './noteLegend';
 
 const KEY = 'chromesthesia.legend';
 /** `open` stays unset until the person opens or closes it; until then the screen decides. */
@@ -50,7 +50,7 @@ function NoteWheel({ arcs, mode }: { arcs: HueArc[]; mode: ColourMode }) {
       {arcs.map(a => {
         const [x1, y1] = spot(a.from, INNER), [x2, y2] = spot(a.from, R), [x, y] = spot((a.from + a.to) / 2, LABEL);
         return (
-          <g key={a.note}>
+          <g key={a.from}>
             <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#111113" strokeWidth="1.5" />
             <text x={x} y={y} textAnchor="middle" dominantBaseline="central" fontSize={arcs.length > 8 ? 10 : 13} fontWeight="700" fill="#0A0A0B">{a.note}</text>
           </g>
@@ -67,16 +67,17 @@ const RAMP: Record<Trait, (mode: ColourMode) => string> = {
   saturation: () => '#808080, #7C4DEB',
   x: () => '#2a2a30, #C4B5FD',
   y: () => '#2a2a30, #C4B5FD',
+  height: () => '#C4B5FD, #2a2a30', // drawn from the top down, like y
 };
 
 /** Low to high along the trait that sets the pitch; it stands upright when that is height. */
 function PitchRamp({ trait, mode }: { trait: Trait; mode: ColourMode }) {
-  const upright = trait === 'y';
+  const upright = trait === 'y' || trait === 'height', topHigh = trait === 'height';
   return (
     <div aria-hidden="true" className={`shrink-0 flex items-center justify-between gap-1 text-[11px] text-white/80 ${upright ? 'flex-col h-24 w-10' : 'flex-col w-24'}`}>
-      {upright && <span>low</span>}
+      {upright && <span>{topHigh ? 'high' : 'low'}</span>}
       <span className={`rounded-full border border-white/25 ${upright ? 'w-3 flex-1' : 'h-3 w-full'}`} style={{ background: `linear-gradient(${upright ? 'to bottom' : 'to right'}, ${RAMP[trait](mode)})` }} />
-      {upright ? <span>high</span> : <span className="flex w-full justify-between"><span>low</span><span>high</span></span>}
+      {upright ? <span>{topHigh ? 'low' : 'high'}</span> : <span className="flex w-full justify-between"><span>low</span><span>high</span></span>}
     </div>
   );
 }
@@ -95,7 +96,8 @@ type Props = LegendInput & {
  *  the card itself falls through to the picture. */
 export function SoundLegend({ colourMode, rootNoteIndex, scale, legend, hintsUp, ...sound }: Props) {
   const says = describeSound(sound);
-  const arcs = useMemo(() => hueArcs(rootNoteIndex, scale), [rootNoteIndex, scale]);
+  const { hueWheel } = sound;
+  const arcs = useMemo(() => hueWheel === 'even' ? hueArcs(rootNoteIndex, scale) : wheelArcs(hueWheel, scale), [hueWheel, rootNoteIndex, scale]);
   const height = useWindowHeight();
   if (hintsUp && height < HINT_ROOM) return null;
   if (!(legend.open ?? height >= ROOM)) {
@@ -110,7 +112,7 @@ export function SoundLegend({ colourMode, rootNoteIndex, scale, legend, hintsUp,
   return (
     <section aria-label="What the sound means" data-testid="sound-legend" data-keep-clear
       className="pointer-events-none fixed top-[calc(var(--header-h,72px)+12px)] left-3 z-[21] max-w-[calc(100vw-1.5rem)] flex items-center gap-3 p-3 rounded-2xl bg-[#0f172a]/85 border border-white/15 shadow-[0_8px_30px_rgba(0,0,0,0.4)]">
-      {says.kind === 'wheel' && <NoteWheel arcs={arcs} mode={colourMode} />}
+      {says.kind === 'wheel' && <NoteWheel arcs={arcs} mode={hueWheel === 'even' ? colourMode : 'hsl'} />}
       {says.kind === 'ramp' && <PitchRamp trait={says.trait} mode={colourMode} />}
       <div className="min-w-0 text-sm leading-snug text-white">
         <p className="pr-9 font-semibold">{says.pitch}</p>
