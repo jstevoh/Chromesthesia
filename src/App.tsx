@@ -4315,7 +4315,7 @@ export default function App() {
                 <div className={`grid gap-4 ${isPerformanceMode ? 'grid-cols-1 mt-4' : 'grid-cols-2 gap-6 mt-6'}`}>
                   <div className="space-y-3">
                     <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/60">
-                      <span>Saturation</span>
+                      <span className="tracking-wide">Drone Saturation</span>
                       <span className="text-emerald-400">{(droneSaturation * 100).toFixed(0)}%</span>
                     </div>
                     <input aria-label="Drone saturation" 

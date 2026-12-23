@@ -2297,8 +2297,8 @@ Pictures: https://claude.ai/artifact/SR28jjt83nPuTq7rPomRgw
   once now, as a demo is. Uploaded while stopped it waits, and a video still waits for Play (1.58).
 - *Scanning Presets* said "Horizontal Scan" for all 50 patches, and none of them uses it: each has a
   path of its own. The menu now says "Custom path" unless the formulas are really a preset's.
-- The drone's "Drone Saturation" label ran into its number on a phone; it is "Saturation", as in
-  the Mixer. The Seq panel's Shift+Click hint is hidden on a touch screen, which has no Shift.
+- The drone's "Drone Saturation" label ran into its number on a phone; its letters sit closer now.
+  The Seq panel's Shift+Click hint is hidden on a touch screen, which has no Shift.
 
 *Measured* by two new parts of `npm run check:small-bugs`, `picture` and `path`:
 
