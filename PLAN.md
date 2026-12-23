@@ -45,7 +45,7 @@ The numbers stay as they are.
 | 1.04 | A bad formula can't stop the scanner: try before swapping, keep the last good one, show the error | 2 |
 | 1.05 | Patches keep their effects' settings (shipped 2026-12-22) | 4 |
 | 1.06 | Drone saturation as a gentle shaper with a mix, bypassed at 0; the drone's trim set again (shipped 2026-12-22) | 5, 6 |
-| 1.07 | The scanner's step quantisation on the audio clock, so "sync to global" holds | 7 |
+| 1.07 | The scanner's step quantisation on the audio clock, so "sync to global" holds (shipped 2026-12-22) | 7 |
 | 1.08 | Drone ADSR sliders and Drone Reverb wired | 10 |
 | 1.09 | The scanner's attack and decay shape the note (shipped 2026-12-22) | 10 |
 | 1.10 | Every video routed through the master bus; uploads as object URLs; a counter for the image cache key (shipped 2026-12-22) | 10 |
@@ -543,10 +543,7 @@ Found on the way:
   `swungStepDuration`, shared by the scheduler and the check.
 - `osc.type` can't be scheduled, so a voice whose wave changes switches up to 100 ms
   early. Only "auto" and an explicit type exist per voice, so in practice it doesn't move.
-- **Still open:** the scanner's step quantisation (`updateSound`, about line 4843) still
-  runs on its own `performance.now()` clock and quantises scan phase rather than time,
-  so "sync to global" can drift from the sequencer. That needs the scanner on the audio
-  clock and is left as its own PR.
+- The scanner's step quantisation was left as its own PR: shipped 2026-12-22, below.
 
 *Measured* by `npm run check:timing` (headless Chromium, OfflineAudioContext, the old
 frame loop at a steady 60 fps against the scheduler on a 25 ms timer late by up to
@@ -557,6 +554,38 @@ the grid. Every preset under the lookahead: largest one-sample jump 0.004, 0 of 
 notes unreleased. `npm run check:seq-app` (the built app, Dreamy Arp at 90 bpm, 5 s;
 headless Chromium gives few animation frames, like a busy phone): notes up to 81.86 ms
 off the grid before, 0.00 ms after.
+
+**Shipped 2026-12-22 for the scanner's steps (roadmap 1.07).** With the Step Sequencer on,
+`ScannerClock` (`src/audio/scannerClock.ts`) samples the picture once per 16th, up to
+100 ms ahead from a Worker timer, and every voice's gate, pitch, level, filter and pan is
+scheduled at the step's time. When the drone sequencer is synced to global there is one
+grid, not two at the same tempo: the scanner plays on the drone sequencer's steps (its
+swing too), and a drone sequencer started second starts on the scanner's next step.
+
+Found on the way:
+
+- It was worse than drift. The old code rounded the scan *phase* down to a 16th, so a step
+  lasted a 16th divided by the scan speed: 208 ms at 120 bpm and speed 1, where a 16th is
+  125. Steps are now 16ths at any scan speed; the scan covers the picture as fast as
+  before, in more steps (at speed 1) or fewer (above 1.7).
+- Between steps the picture isn't read, so the mouse, a video and the sliders act on the
+  next step. Before, a gate could open between steps, on any frame.
+- Stop can come before a step already scheduled, so `GateEnvelope` keeps the segments
+  before the last one and fades from the level the voice is really at.
+- The loudness weights (S4) are divided by their mean over this frame's voices, not the
+  last frame's: held for a whole step, the old mean would have been a step late.
+- A wave shape can't be scheduled, so it changes within about 13 ms of its step while the
+  page keeps up. The scan points are drawn when their step is heard.
+- The steps now go on in a background tab, as the drone sequencer's do.
+
+*Measured* by `npm run check:scanner-steps` (OfflineAudioContext, onsets read from the
+output): alone at 120 bpm, 43.67 ms off the grid before, 0.00 after. Synced, the worst
+distance to the drone sequencer's step: 62.31 ms before, 0.02 after; started 1.03 s later
+62.02 and 0.02; swing 0.3, 65.35 and 0.02; through a change of tempo 61.65 and 0.02.
+Timers held up for 4 s: no burst, still on the grid. Stop at 40 moments across a step: no
+click. `npm run check:scanner-steps-app` (the built app, 100 bpm, desktop and phone size):
+alone up to 72.11 ms off before, 0.00 after; synced up to 73.65 ms before, 0.00 after.
+A page held up for more than 100 ms can still play a step up to 50 ms late.
 
 ## 8. Starting and resuming the audio
 

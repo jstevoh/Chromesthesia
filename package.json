@@ -32,6 +32,8 @@
     "check:recording-app": "node scripts/recording-app-check.mjs dist",
     "check:scanner": "node scripts/scanner-envelope-check.mjs",
     "check:scanner-app": "node scripts/scanner-app-check.mjs dist",
+    "check:scanner-steps": "node scripts/scanner-steps-check.mjs",
+    "check:scanner-steps-app": "node scripts/scanner-steps-app-check.mjs dist",
     "check:patch-effects": "node scripts/patch-effects-check.mjs dist",
     "check:share": "node scripts/share-check.mjs dist"
   },

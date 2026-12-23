@@ -36,65 +36,79 @@ export function envelopeTimes(adsr: ScannerAdsr, trait: ScannerAdsr): ScannerAds
   };
 }
 
+// What is scheduled from `t0`, until the next segment: a straight line from (t0, v0) to
+// (t1, v1), then an approach to `target` with time constant `tau` (0: stay at v1).
+interface Segment { t0: number; v0: number; t1: number; v1: number; target: number; tau: number }
+
+const KEEP = 1; // s: segments that ended longer ago than this are forgotten
+
+const segmentLevel = (s: Segment, t: number) => {
+  if (t < s.t1) return t <= s.t0 ? s.v0 : s.v0 + (s.v1 - s.v0) * (t - s.t0) / (s.t1 - s.t0);
+  return s.tau ? s.target + (s.v1 - s.target) * Math.exp(-(t - s.t1) / s.tau) : s.v1;
+};
+
 export class GateEnvelope {
-  // What is scheduled: an optional straight line from (t0, v0) to (t1, v1), then an
-  // approach to `target` with time constant `tau` (0: stay at v1).
-  private t0 = 0; private v0 = 0;
-  private t1 = 0; private v1 = 0;
-  private target = 0; private tau = 0;
+  // In time order. More than one, because a step is scheduled up to 100 ms ahead (roadmap
+  // 1.07) and Stop may come before it, while the segment before it still sounds.
+  private segments: Segment[] = [{ t0: 0, v0: 0, t1: 0, v1: 0, target: 0, tau: 0 }];
   private decayTau = TRACK_TAU; private decayEnd = 0;
   private stage: 'open' | 'release' | 'fade' = 'fade';
 
   constructor(private readonly param: AudioParam) { param.value = 0; }
 
+  private get current() { return this.segments[this.segments.length - 1]; }
+
+  private segmentAt(t: number): Segment {
+    let i = this.segments.length - 1;
+    while (i > 0 && this.segments[i].t0 > t) i--;
+    return this.segments[i];
+  }
+
   /** The envelope's level at time `t`, from what is scheduled now. */
-  levelAt(t: number): number {
-    if (t < this.t1) return t <= this.t0 ? this.v0 : this.v0 + (this.v1 - this.v0) * (t - this.t0) / (this.t1 - this.t0);
-    return this.tau ? this.target + (this.v1 - this.target) * Math.exp(-(t - this.t1) / this.tau) : this.v1;
+  levelAt(t: number): number { return segmentLevel(this.segmentAt(t), t); }
+
+  // `next` replaces everything from its start on.
+  private push(next: Segment) {
+    const kept = this.segments.filter((s, i) => s.t0 < next.t0 && !(this.segments[i + 1]?.t0 < next.t0 - KEEP));
+    this.segments = [...kept, next];
   }
 
   // Drop what is scheduled from `t` on and stay at the level reached. A line running
   // through `t` is cut by a line to its own level there: Chromium starts the next ramp
   // from the cancelled one's start otherwise (see stepEnvelope.ts).
   private hold(t: number): number {
-    const v = this.levelAt(t);
-    const onLine = t > this.t0 && t <= this.t1;
+    const s = this.segmentAt(t), v = segmentLevel(s, t);
     this.param.cancelScheduledValues(t);
-    if (onLine) this.param.linearRampToValueAtTime(v, t);
+    if (t > s.t0 && t <= s.t1) this.param.linearRampToValueAtTime(v, t);
     else this.param.setValueAtTime(v, t);
     return v;
   }
 
-  private line(t: number, to: number, seconds: number) {
-    this.v0 = this.hold(t); this.t0 = t;
-    this.v1 = to; this.t1 = t + seconds;
-    this.tau = 0;
-    this.param.linearRampToValueAtTime(to, this.t1);
-  }
-
   private approach(t: number, target: number, tau: number) {
-    this.v1 = this.levelAt(t); this.t0 = this.t1 = t;
-    this.target = target; this.tau = tau;
+    const v = this.levelAt(t);
+    this.push({ t0: t, v0: v, t1: t, v1: v, target, tau });
     this.param.setTargetAtTime(target, t, tau);
   }
 
   /** The gate opens: attack to 1, then decay to sustain. */
   open(t: number, { attack, decay, sustain }: Pick<ScannerAdsr, 'attack' | 'decay' | 'sustain'>) {
-    this.line(t, 1, attack);
+    const t1 = t + attack;
     this.decayTau = decay / DECAY_TAUS;
-    this.decayEnd = this.t1 + decay;
-    this.target = sustain; this.tau = this.decayTau;
-    this.param.setTargetAtTime(sustain, this.t1, this.tau);
+    this.decayEnd = t1 + decay;
+    this.push({ t0: t, v0: this.hold(t), t1, v1: 1, target: sustain, tau: this.decayTau });
+    this.param.linearRampToValueAtTime(1, t1);
+    this.param.setTargetAtTime(sustain, t1, this.decayTau);
     this.stage = 'open';
   }
 
   /** While the gate is open: the sustain the picture asks for now. */
   track(t: number, sustain: number) {
-    if (this.stage !== 'open' || Math.abs(sustain - this.target) < SUSTAIN_STEP) return;
-    if (t < this.t1) {
+    const s = this.current;
+    if (this.stage !== 'open' || Math.abs(sustain - s.target) < SUSTAIN_STEP) return;
+    if (t < s.t1) {
       // Still attacking: the same event at the same time replaces the decay's target.
-      this.target = sustain;
-      this.param.setTargetAtTime(sustain, this.t1, this.tau);
+      s.target = sustain;
+      this.param.setTargetAtTime(sustain, s.t1, s.tau);
     } else {
       this.approach(t, sustain, t < this.decayEnd ? this.decayTau : TRACK_TAU);
     }
@@ -102,7 +116,8 @@ export class GateEnvelope {
 
   /** The gate closes: down to 0 in a straight line over `release` seconds. */
   close(t: number, release: number) {
-    this.line(t, 0, release);
+    this.push({ t0: t, v0: this.hold(t), t1: t + release, v1: 0, target: 0, tau: 0 });
+    this.param.linearRampToValueAtTime(0, t + release);
     this.stage = 'release';
   }
 
