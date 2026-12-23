@@ -48,6 +48,7 @@ The numbers stay as they are.
 | 1.07 | The scanner's step quantisation on the audio clock, so "sync to global" holds (shipped 2026-12-22) | 7 |
 | 1.08 | Drone ADSR sliders and Drone Reverb wired; Reset clears the drone's LFO and reverb (shipped 2026-12-22) | 10 |
 | 1.09 | The scanner's attack and decay shape the note (shipped 2026-12-22) | 10 |
+| 1.50 | A scan point plays the colour under it on a picture of any shape, in recordings too (shipped 2026-12-22) | 24 (found) |
 | 1.10 | Every video routed through the master bus; uploads as object URLs; a counter for the image cache key (shipped 2026-12-22) | 10 |
 | 1.11 | Recordings named for what they are; WAV from PCM; download URLs revoked late (shipped 2026-12-22) | 9 |
 | 1.12 | Background filters and `playStep`'s tempo (shipped 2026-12-22) | 10 |
@@ -83,12 +84,12 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.31 | A legend on the canvas and each point's note name, so the sound reads (S11) (shipped 2026-12-22) | 14n |
 | 1.32 | Fewer, clearer voices: 4, 8 or 16 (S10) | 14m |
 | 1.33 | Share a patch by link (after 1.23) | 14a |
-| 1.34 | Installable and offline (PWA, the build precached); also the bundle the apps will wrap | 14h |
+| 1.34 | Installable and offline (PWA, the build precached, the fonts shipped with it (28)); also the bundle the apps will wrap | 14h |
 | 1.35 | Phone pass: zoom allowed, 44 px targets everywhere, iPad width (768 px) added to `check:ui`. *Menus part shipped 2026-12-06 (section 23): every panel at 768 px and 390 px in `check:menus`, 40 px targets under a finger. The rest shipped 2026-12-22 (section 23, "The rest of the phone pass").* | 11, 15, 23 |
 | 1.36 | Accessibility pass: labels (2 of 83 buttons have one today), keyboard focus, contrast. *Panel text contrast and the 10 px floor shipped with section 23.* | new, 23 |
 | 1.37 | Speed: no whole-tree re-render on every sequencer step or palette frame | 13 |
 | 1.38 | Page metadata: title, description (still says "AI-powered"), a share image, so links look right (shipped 2026-12-22) | 11 |
-| 1.39 | Analytics only with consent, or removed; a short privacy page (the stores ask for one) | 11 |
+| 1.39 | Analytics only with consent; a short privacy page (the stores ask for one) (shipped 2026-12-22) | 28 |
 | 1.40 | A content security policy (after 1.23 removes `new Function`) | 11 |
 | 1.41 | Demo pictures and videos the app ships with, each one the owner's or with a licence noted | new |
 | 1.42 | An offline bounce to WAV, faster than real time (14e); doubles as the way to make demo clips | 14e |
@@ -180,6 +181,8 @@ Not scheduled. Each is still one PR when it comes up.
   it until a later major version of `firebase-tools`.
 - Rotate any Gemini key that was in a local `.env` used for a deployed build, and
   restrict the Firebase web key by referrer and API (11).
+- A contact address for the privacy page: the stores and European law both ask for one, and
+  none is on it yet (28).
 - Store accounts: banking, tax and agreements in App Store Connect and Play Console,
   and the 2FA prompts when the apps are first signed.
 
@@ -232,6 +235,7 @@ above.
 | 22 | Licence: MIT to the Business Source License | Shipped 2026-11-29 |
 | 23 | Menus: cut-off text and hard-to-use controls | Shipped 2026-12-06 |
 | 26 | A crash leaves a message, not a blank page with the sound on | Shipped 2026-12-22 |
+| 28 | Nothing is counted without a yes, and a privacy page | Shipped 2026-12-22 |
 
 Items 1 to 5 are what someone playing it hears first. Item 13 makes every later fix
 safer, so it can be taken in small steps alongside them rather than all at once.
@@ -902,7 +906,7 @@ those needs firebase 13, a breaking release: see *Found* in 13.
   them, but a key in a local `.env` used for a deployed build should be rotated.
 - `src/lib/firebase.ts` holds the Firebase web config. That is public by design; restrict
   the key by HTTP referrer and API in Google Cloud.
-- GA4 starts with no consent prompt (`main.tsx`); there is no CSP (and `new Function`
+- GA4 started with no consent prompt until 1.39 (28); there is no CSP (and `new Function`
   would need `'unsafe-eval'` under one); `index.html` stopped zoom until
   1.35 (section 23). The page's description said "AI-powered" until
   1.38, below.
@@ -1170,7 +1174,7 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   390x664 and 844x390 the names drawn are all notes an oscillator was sent to, none
   overlap, none sit on silent points. *Found:* the scan reads the whole picture but the
   screen crops it, so on a picture not shaped like the screen a point's name can disagree
-  with the colour under it (see 24; it needs a roadmap line).
+  with the colour under it (fixed as 1.50, see 24).
 
 ## 15. The look: ChromaGlass's styles and an icon
 
@@ -1488,9 +1492,39 @@ times the first sound). Desktop 1440 px and phone 390 px:
 
 *Found:* the app scans the whole picture but crops it to fill the screen, so on any picture
 of another shape the points are drawn away from the colours they play, worst on a phone
-(54% of a square picture is off the screen). The demo avoids it by its shape; the fix is to
-sample the part that is shown, in `updateSound`. Uploading from the Optical panel still
-stops the player, so the new picture is silent until Play.
+(54% of a square picture is off the screen). The demo avoids it by its shape. Fixed below.
+Uploading from the Optical panel still stops the player, so the new picture is silent until
+Play.
+
+**The colour under each point, shipped 2026-12-22 (roadmap 1.50).** The scan reads only the
+part of the picture that `object-cover` leaves on the screen (`src/lib/shownPart.ts`), for
+pictures, video and camera, and reads a still picture again when the screen turns or
+resizes. Recordings crop the picture to their own shape and used to stretch the points over
+it. While the visuals are recorded the live picture now takes the recording's shape, as
+large as fits the screen, with plain dark around it: every point is in the file, over its
+colour, and the screen shows what is recorded. Loading a picture while recording no longer
+changes the recording's size.
+
+*Check:* `npm run check:scan-under-points` (built app, about 1 min): pictures whose colours
+say where in the picture they are, so the pixels scanned and a screenshot can be compared.
+Distance on screen from a point to the colour it plays, mean / worst:
+
+| | main, desktop | this, desktop | main, phone | this, phone |
+|---|---|---|---|---|
+| Square picture | 133 / 243 px | 4 / 8 | 113 / 205 px | 2 / 5 |
+| Wide picture | 153 / 274 | 4 / 9 | 384 / 688 | 3 / 3 |
+| Tall picture | 591 / 1071 | 5 / 14 | 11 / 21 | 3 / 4 |
+| Tall picture, screen turned | 151 / 274 | 6 / 9 | 382 / 688 | 1 / 8 |
+| Landscape video | 39 / 100 | 5 / 19 | 275 / 518 | 5 / 9 |
+| Portrait video | 412 / 754 | 6 / 21 | 21 / 43 | 3 / 10 |
+| 4:3 camera | 42 / 81 | 6 / 10 | 182 / 331 | 3 / 6 |
+| Portrait camera | 252 / 459 | 5 / 9 | 59 / 109 | 3 / 4 |
+| Recorded, landscape (px of the video) | 137 / 251 | 4 / 7 | 137 / 251 | 4 / 8 |
+| Recorded, portrait (px of the video) | 209 / 376 | 4 / 8 | 209 / 376 | 4 / 8 |
+
+The points' area and the recording's frame are the same in all four recordings (100 % each way).
+
+What is left is the 8-bit colour steps and the scan's 320 x 180 pixels.
 
 ## 26. A crash leaves a message, not a blank page with the sound on (shipped 2026-12-22)
 
@@ -1592,6 +1626,43 @@ last part of `check:rack`.
 the two groups Rack and Classic until then. 1.32 (fewer, clearer voices): the Rack patches
 already use 2 to 7 of the 16 points, so that line is now about the Classic patches and the
 control itself. 2C's native core has the Rack's DSP free of Web Audio to start from.
+
+## 28. Nothing is counted without a yes, and a privacy page (shipped 2026-12-22)
+
+Roadmap 1.39. Google Analytics used to load, set its cookie and send events as the page
+opened, asking nobody. It is kept, with consent, to answer whether anyone uses the app.
+
+- `src/consent/` holds the answer (localStorage `chromesthesia.analytics`, `yes` or `no`) and
+  the question, a small card along the bottom of the picture with No and Yes alike. It comes
+  once the first visit's hints are closed, never over "Tap to play", and holds nothing up. A
+  browser that sends Global Privacy Control, or refuses storage, is not asked or counted.
+- `src/lib/firebase.ts` is loaded only after a yes, so Firebase (63 KB) no longer loads for
+  everyone. Ad storage, ad signals and Google signals are refused, and the page's address is
+  sent without its query or hash, where a shared patch (1.33) will be.
+- `public/privacy.html`, linked from the footer and the card, says what stays on the device,
+  what is sent and what any website sees. Its button stops or allows counting, in an open app
+  too; stopping deletes the cookie. A change to what is sent goes on that page as well.
+- *Fixed on the way:* `session_config` was lost when the audio started before Analytics had
+  loaded; it now waits.
+
+Check: `npm run check:consent` (built app, Google's hosts answered by stand-ins, about 30 s),
+at 1440, 768, 390 and 360 px:
+
+| | main | this |
+|---|---|---|
+| Requests to Google Analytics before any answer | 3 | 0 |
+| After a No and a reload | 5 | 0 |
+| With Global Privacy Control on | 3 | 0 |
+| Ad use refused, address without query and hash | no | yes |
+| After "Stop counting": more events, cookies left | no such button | 0, 0 |
+| Privacy page | none | 308 words |
+
+Visitor numbers from this date count only people who said yes, so they are lower than before
+and not comparable.
+
+*Found, open:* the fonts come from Google Fonts, which sees every visitor's internet address;
+the privacy page says so. Shipping the font files with the app would end that, and offline
+use (1.34) needs it anyway.
 
 ## Beside ChromaGlass
 
