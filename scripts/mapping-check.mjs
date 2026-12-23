@@ -9,8 +9,8 @@
 //   undo   - presets one after another, then Undo: every control is the patch's own again,
 //            but for one moved by hand
 //   app    - in a built dist/, on a 1440 px desktop and a 390 px phone: tap each preset; the
-//            notes sent to the oscillators and the legend's words are that preset's; Undo and
-//            Reset; the picker fits and its targets are 44 px for a finger
+//            notes sent to the oscillators and the legend's words are that preset's; Undo,
+//            a reload and Reset; the picker fits and its targets are 44 px for a finger
 //   node scripts/mapping-check.mjs [distDir] [--shots dir]        (about 40 s)
 import { createRequire } from 'node:module';
 import http from 'node:http';
@@ -201,6 +201,10 @@ async function visit(name, o) {
   const undone = await notes();
   r.undoCents = Math.max(...undone.map((f, i) => Math.abs(1200 * Math.log2(f / first[i])) % 1200));
   if (r.undoCents > 1 && r.undoCents < 1199) fail(`after Undo the notes are up to ${r.undoCents.toFixed(0)} cents from the patch's own`);
+  await click('[data-testid="mapping-presets"] [role=radio]', 'scriabin'); await pg.waitForTimeout(800);
+  await pg.reload(); await pg.waitForTimeout(1800); await optical();
+  r.afterReload = await pg.evaluate(() => document.querySelector('[data-testid="mapping-presets"] [aria-checked=true]')?.textContent);
+  if (r.afterReload !== 'Scriabin') fail(`Scriabin chosen, ${r.afterReload} after a reload`);
   await click('button[title="Reset Optical Synth"]'); await pg.waitForTimeout(500); 
   if (!await pg.$('[data-testid="mapping-presets"]')) await optical();
   r.afterReset = await pg.evaluate(() => document.querySelector('[data-testid="mapping-presets"] [aria-checked=true]')?.textContent);

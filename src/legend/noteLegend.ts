@@ -1,7 +1,7 @@
 // What the legend says and where the note names go (PLAN 14n, roadmap 1.31). Pure, so
 // scripts/legend-check.mjs can hold it against the scan loop's own pitch functions.
 import { NOTE_NAMES, circDiff, quantizeFrequency, type ColourMode, type PitchMode } from '../lib/perceptual';
-import type { ImageTrait } from '../mapping/presets';
+import type { ImageTrait } from '../lib/choices';
 import { wheelPitchClass, type HueWheel } from '../mapping/wheels';
 
 export type Trait = ImageTrait;

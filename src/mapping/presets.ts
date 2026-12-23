@@ -1,11 +1,9 @@
 // One-tap ways to turn a picture into sound, each with its source named (PLAN 14d, research
 // S3, roadmap 1.30). Pure, so scripts/mapping-check.mjs can measure what each one plays.
+import type { ImageTrait, SoundParam } from '../lib/choices';
 import type { PitchMode } from '../lib/perceptual';
 import type { HueWheel } from './wheels';
 
-/** `height` is up from the bottom edge; `y`, the older one, is down from the top. */
-export type ImageTrait = 'brightness' | 'hue' | 'saturation' | 'lightness' | 'x' | 'y' | 'height';
-export type SoundParam = 'frequency' | 'amplitude' | 'cutoff' | 'q' | 'pan' | 'attack' | 'decay' | 'sustain' | 'release';
 export type VoiceMapping = Record<SoundParam, ImageTrait>;
 
 /** What a patch plays unless it says otherwise. */

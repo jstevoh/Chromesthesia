@@ -2,7 +2,8 @@
 // notes themselves, not steps from a root, and no two agree: a wheel is a choice, not a fact.
 import { oklch, type ColourMode } from '../lib/perceptual';
 
-export type HueWheel = 'even' | 'newton' | 'scriabin' | 'harbisson';
+export const HUE_WHEELS = ['even', 'newton', 'scriabin', 'harbisson'] as const;
+export type HueWheel = typeof HUE_WHEELS[number];
 
 /** [hue in degrees on the red 0, yellow 60, green 120, cyan 180, blue 240 circle, pitch class] */
 type Spot = readonly [number, number];
