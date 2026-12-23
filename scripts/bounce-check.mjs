@@ -85,7 +85,8 @@ async function open(device, o) {
   await ctx.addInitScript(hook);
   const pg = await ctx.newPage();
   pg.on('pageerror', e => fails.push(`${device}: page error, ${e.message}`));
-  pg.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) fails.push(`${device}: console error, ${m.text().slice(0, 200)}`); });
+  // Analytics has no network here (CI blocks its hosts), and says so; that isn't the app's.
+  pg.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|vendor-firebase/.test(m.text())) fails.push(`${device}: console error, ${m.text().slice(0, 200)}`); });
   await pg.goto(url, { waitUntil: 'load' }); await pg.waitForTimeout(2000);
   // Real input at the control's centre: some buttons animate, so Playwright's wait for a stable one never ends.
   const press = async (loc) => {

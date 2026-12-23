@@ -1027,9 +1027,9 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
   `every()`, not `setInterval`, and a ref the graph's builder fills goes in `useBounce`'s
   list (the check compares them). *Measured* by `npm run check:bounce` in headless Chromium
   on four shared cores: before, 10 s of sound took 10 s to record; now it takes 1.6 to
-  4.1 s (2.4 to 6 times real time). The export is within 0.5 dB of a live recording of the
+  5.4 s (1.8 to 6 times real time). The export is within 0.8 dB of a live recording of the
   same patch and within 1.3 dB in every octave from 125 Hz to 4 kHz. Two exports with the
-  drone, the sequencer, the step scanner and an evolving patch all on differ by -91 dB at most
+  drone, the sequencer, the step scanner and an evolving patch all on differ by -88 dB at most
   (Chromium adds voices up in no fixed order, so the last bits vary); with the settings not
   put back in between they differ by -22 dB, which the check fails. *Found and fixed:* the
   master bus effects set before the first Play reached no node until moved again.
