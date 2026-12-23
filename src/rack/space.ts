@@ -31,6 +31,8 @@ export class Space {
   private elpL = 0; private elpR = 0; private ehpL = 0; private ehpR = 0; private echoLen: number; private wow = 0;
   private shim: Float32Array; private sw = 0; private sp = 0; private shimLp = 0; private shimHp = 0;
   private size = 0.6;
+  /** Seconds since anything was last heard going in or coming out. */
+  private quiet = Infinity;
 
   constructor(private sr: number) {
     const k = sr / 48000;
@@ -52,6 +54,11 @@ export class Space {
   /** Adds the echo and the reverb to a block, in place. */
   process(L: Float32Array, R: Float32Array, n: number, s: RackSettings) {
     const { lines, mask, lp, hp, v, len, sr } = this;
+    // Silent, and past the longest echo: nothing is left to ring, so it costs nothing.
+    let heard = false;
+    for (let i = 0; i < n && !heard; i++) heard = Math.abs(L[i]) + Math.abs(R[i]) > 1e-6;
+    if (heard) this.quiet = 0;
+    else if (this.quiet > 2.5) return;
     const k = sr / 48000;
     this.size += (s.size - this.size) * Math.min(1, n / (sr * 0.4));
     const scale = (0.7 + 1.8 * this.size) * k;
@@ -120,6 +127,8 @@ export class Space {
 
       L[i] = l * dry + outL * wet;
       R[i] = r * dry + outR * wet;
+      if (Math.abs(l) + Math.abs(r) + Math.abs(outL) + Math.abs(outR) > 1e-5) heard = true;
     }
+    this.quiet = heard ? 0 : this.quiet + n / sr;
   }
 }

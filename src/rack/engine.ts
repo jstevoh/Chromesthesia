@@ -10,6 +10,13 @@ export const RACK_LEVEL = 0.5;
 const TRIM = { fold: 1.1, ladder: 1.3, string: 1.8, bell: 1.5 };
 const BLOCK = 128;
 
+/** Puts an event in its place in a queue kept in time order. */
+export function insert(q: RackEvent[], e: RackEvent) {
+  let i = q.length;
+  while (i > 0 && q[i - 1].at > e.at) i--;
+  q.splice(i, 0, e);
+}
+
 export class RackEngine {
   settings: RackSettings = { ...RACK_DEFAULT };
   private bed: RackSettings = bedOf(RACK_DEFAULT);
@@ -35,12 +42,7 @@ export class RackEngine {
 
   private of(voice: number): RackSettings { return voice < BED_FROM ? this.settings : this.bed; }
 
-  push(e: RackEvent) {
-    const q = this.events;
-    let i = q.length;
-    while (i > 0 && q[i - 1].at > e.at) i--;
-    q.splice(i, 0, e);
-  }
+  push(e: RackEvent) { insert(this.events, e); }
 
   /** Lets every note go and drops what is still to come. The space rings out. */
   release() { this.events.length = 0; this.voices.forEach(v => { v.open = false; }); }

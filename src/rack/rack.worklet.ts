@@ -1,7 +1,9 @@
 // The Rack in the audio thread (PLAN 27): takes notes and settings as messages, plays them
 // at their times on the audio clock.
 import { RackEngine } from './engine';
-import type { RackEvent, RackSettings } from './settings';
+import { VoiceBank, BANK, type BankMessage } from './bank';
+import { Space } from './space';
+import { RACK_DEFAULT, type RackEvent, type RackSettings } from './settings';
 
 export type RackMessage = { set: RackSettings } | { play: RackEvent[] } | { release: true };
 
@@ -27,3 +29,36 @@ class RackProcessor extends AudioWorkletProcessor {
   }
 }
 registerProcessor('rack', RackProcessor);
+
+/** The drone's or the sequencer's voices: one output each, taking an oscillator's place. */
+class BankProcessor extends AudioWorkletProcessor {
+  static parameterDescriptors = [{ name: 'bend', defaultValue: 0, automationRate: 'k-rate' }];
+  private bank = new VoiceBank(sampleRate);
+  private out: Float32Array[] = new Array(BANK);
+  constructor() {
+    super();
+    this.port.onmessage = ({ data }: MessageEvent<BankMessage>) => this.bank.take(data);
+  }
+  process(_in: Float32Array[][], outputs: Float32Array[][], { bend }: Record<string, Float32Array>) {
+    for (let k = 0; k < BANK; k++) this.out[k] = outputs[k][0];
+    this.bank.process(this.out, this.out[0].length, currentTime, bend[0]);
+    return true;
+  }
+}
+registerProcessor('rack-bank', BankProcessor);
+
+/** The Rack's echo and reverb on their own, after the drone's or the sequencer's effects. */
+class SpaceProcessor extends AudioWorkletProcessor {
+  private space = new Space(sampleRate);
+  private settings: RackSettings = RACK_DEFAULT;
+  constructor() {
+    super();
+    this.port.onmessage = ({ data }: MessageEvent<RackSettings>) => { this.settings = data; };
+  }
+  process([input]: Float32Array[][], [out]: Float32Array[][]) {
+    if (input.length) { out[0].set(input[0]); out[1].set(input[1] ?? input[0]); }
+    this.space.process(out[0], out[1], out[0].length, this.settings);
+    return true;
+  }
+}
+registerProcessor('rack-space', SpaceProcessor);

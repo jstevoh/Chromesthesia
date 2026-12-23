@@ -7,6 +7,9 @@
 //      peak, and crackle, the energy over 12 kHz in the held patches, where there should be none
 //   5. silence: after the notes are let go the whole Rack decays, and never blows up
 //   6. processor load with all sixteen voices held and every effect on
+//   7. the drone's and the sequencer's four voices (bank.ts): pitch under an LFO, level of
+//      each instrument, a new note against what the last one left waiting, load, and that
+//      the space costs nothing once it is silent
 //   node scripts/rack-check.mjs [--wav dir]
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -15,12 +18,12 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const bundle = require('esbuild').buildSync({
-  stdin: { contents: `export * from './engine'; export * from './striker'; export * from './settings'; export * from './patches'; export { SCALES, quantizeFrequency } from '../lib/perceptual'; export { loudnessWeight } from '../audio/headroom';`, resolveDir: path.join(root, 'src/rack'), loader: 'ts' },
+  stdin: { contents: `export * from './engine'; export * from './bank'; export { Space } from './space'; export * from './striker'; export * from './settings'; export * from './patches'; export { SCALES, quantizeFrequency } from '../lib/perceptual'; export { loudnessWeight } from '../audio/headroom';`, resolveDir: path.join(root, 'src/rack'), loader: 'ts' },
   bundle: true, write: false, format: 'cjs', platform: 'node', target: 'es2022', external: ['lucide-react'],
 }).outputFiles[0].text;
 const m = { exports: {} };
 new Function('module', 'exports', 'require', bundle)(m, m.exports, n => n === 'lucide-react' ? new Proxy({}, { get: () => null }) : require(n));
-const { RackEngine, Striker, RACK_DEFAULT, RACK_MODELS, RACK_PATCHES, RACK_VOICE_LEVEL, SCALES, quantizeFrequency, loudnessWeight } = m.exports;
+const { RackEngine, VoiceBank, Space, DRONE_DIALS, SEQ_DIALS, Striker, RACK_DEFAULT, RACK_MODELS, RACK_PATCHES, RACK_VOICE_LEVEL, SCALES, quantizeFrequency, loudnessWeight } = m.exports;
 const wavAt = process.argv.indexOf('--wav'), wavDir = wavAt > 0 ? process.argv[wavAt + 1] : null;
 
 const SR = 48000, fails = [];
@@ -130,6 +133,35 @@ for (const model of RACK_MODELS) {
   render({ model, hold: 1, shimmer: 0.5 }, all, 0.5); // warm
   const t = performance.now(); render({ model, hold: 1, shimmer: 0.5 }, all, 3); const part = (performance.now() - t) / 3000;
   console.log(` ${expect(part < 0.5, `${model} takes ${(part * 100).toFixed(0)} % of a core`)} ${model.padEnd(7)} ${(part * 100).toFixed(1)} %`);
+}
+
+console.log('the drone and the sequencer: four voices, one output each');
+/** Voice `k` of a bank told `messages`, for `seconds`. */
+function bank(messages, seconds, bend = () => 0, k = 0) {
+  const b = new VoiceBank(SR), n = Math.floor(seconds * SR / 128) * 128, x = new Float32Array(n), out = [0, 1, 2, 3].map(() => new Float32Array(128));
+  messages.forEach(m => b.take(m));
+  for (let i = 0; i < n; i += 128) { b.process(out, 128, i / SR, bend(i / SR)); x.set(out[k], i); }
+  return x;
+}
+const rms = (x, from, to) => db(x.slice(from * SR, to * SR).reduce((a, v) => a + v * v, 0) / ((to - from) * SR));
+for (const model of RACK_MODELS) {
+  const models = Array(4).fill(model), still = { ...DRONE_DIALS, drift: 0, body: 0, timbre: 0.3 }, held = { models, dials: DRONE_DIALS };
+  // A held note moved 50 cents by the LFO's input, then to another note: it follows both.
+  const bent = centsOff(bank([{ models, dials: still }, { play: note(220) }], 6, () => 50), 220, 2.5, 3) - 50;
+  const moved = centsOff(bank([{ models, dials: still }, { play: note(220) }, { play: note(330, { at: 1, strike: false }) }], 7), 330, 3.5, 3);
+  const levels = [55, 110, 220, 440].map(hz => rms(bank([held, { play: note(hz) }], 8), 4, 8));
+  const spread = Math.max(...levels) - Math.min(...levels), mean = levels.reduce((a, v) => a + v, 0) / 4;
+  // The first note's end falls inside the second: it must not cut it.
+  const seq = { models, dials: { ...SEQ_DIALS, hold: 0.8 } }, second = note(220, { at: 0.5 });
+  const cut = rms(bank([seq, { play: note(220) }, { play: note(220, { at: 0.8, open: false, strike: false }) }, { play: second }], 2), 1.2, 1.9) - rms(bank([seq, { play: note(220) }, { play: second }], 2), 1.2, 1.9);
+  const t = performance.now(); bank([held, ...[0, 1, 2, 3].map(voice => ({ play: note(110 * (voice + 1), { voice }) }))], 4); const part = (performance.now() - t) / 4000;
+  console.log(` ${expect(Math.abs(bent) <= 6 && Math.abs(moved) <= 6 && mean > -13 && mean < -7 && spread < 6 && Math.abs(cut) < 1 && part < 0.25, `bank, ${model}: ${bent} and ${moved} cents off, held at ${levels.map(v => v.toFixed(1))} dB, next note ${cut.toFixed(1)} dB, load ${(part * 100).toFixed(1)} %`)} ${model.padEnd(7)} bent ${bent} and moved ${moved} cents off; held at ${mean.toFixed(1)} dB, ${spread.toFixed(1)} dB apart over three octaves; ${(part * 100).toFixed(1)} % of a core`);
+}
+{
+  const s = new Space(SR), L = new Float32Array(128), R = new Float32Array(128), dials = { ...RACK_DEFAULT, ...DRONE_DIALS, echo: 0.4, echoTime: 1.5, echoFeedback: 0.5 };
+  const run = (seconds, x) => { let last = 0; const t = performance.now(); for (let i = 0; i < seconds * SR; i += 128) { L.fill(0); R.fill(0); if (x) L[0] = R[0] = x; s.process(L, R, 128, dials); last = Math.max(Math.abs(L[64]), Math.abs(R[64])); } return { load: (performance.now() - t) / seconds / 10, last }; };
+  const busy = run(3, 0.5), early = run(4), tail = run(56), idle = run(20), again = run(2, 0.5);
+  console.log(` ${expect(early.last > 1e-4 && idle.load < busy.load / 20 && again.last > 0.001, `space: ${JSON.stringify({ busy, early, tail, idle, again })}`)} the space: ${busy.load.toFixed(1)} % of a core sounding, ${idle.load.toFixed(2)} % once silent, and back when a note comes`);
 }
 
 if (fails.length) { console.error('\nFAILED\n' + fails.map(f => ' - ' + f).join('\n')); process.exit(1); }

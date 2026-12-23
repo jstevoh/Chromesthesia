@@ -94,7 +94,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.42 | An offline bounce to WAV, faster than real time (14e); doubles as the way to make demo clips | 14e |
 | 1.43 | Web MIDI: CCs in, notes out (14b) (shipped 2026-12-22) | 14b |
 | 1.51 | The Rack: a second set of voices for the scan points, built like modular ones (wavefolder and low pass gate, ladder filter, strings, bells, tape echo, moving reverb), with eight showcase patches (shipped 2026-12-22) | 27 |
-| 1.52 | The drone and the sequencer can play the Rack's voices too, and share its space; showcase drone and sequencer presets for them | 27 |
+| 1.52 | The drone and the sequencer can play the Rack's voices too, each with its echo and reverb; five showcase drones and five sequences (shipped 2026-12-22) | 27 |
 | 1.53 | Rack modulation: the picture, a slow random or a clocked random patched to any Rack dial, like cables | 27 |
 
 **Exit bar for phase 1:** no open item in sections 1 to 13 that touches sound, every
@@ -1093,7 +1093,7 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
   *Found:* a Rack note strummed later than its gate closes never ends. The close is played
   first, then the late strike opens the voice again, and nothing closes it (`Striker.read`
   in `src/rack/striker.ts`). With Slow Voltage's ladder held at 0.85 and sixteen gates open
-  for 0.3 s, 9 voices still sound 7.7 s later. MIDI ends them properly.
+  for 0.3 s, 9 voices still sound 7.7 s later. MIDI ends them properly. PR 64 fixed it (27).
 
   Checks: `npm run check:midi` (the logic, 1 s) and `npm run check:midi-app` (built app,
   about 50 s). Main had no MIDI, so there is no "before":
@@ -1563,6 +1563,30 @@ about 65 s).
 that closed in that time was heard before its own strike, which then held the note for ever
 on patches with Hold (found by the MIDI work, 14b). A point's events now never overtake its
 waiting strike.
+
+**The drone and the sequencer (roadmap 1.52).** Each of their voices can take a Rack
+instrument as its wave. `bank.ts` has four Rack voices with an output each, and `section.ts`
+puts each in its oscillator's place, so the volume, ADSR, filter, pan, LFO and effects that
+shaped the oscillator shape it too. The section's echo and reverb come after its effects. They
+are the section's own, not the scanner's: a Classic patch has none to share. In the drone a
+note is held (strings bowed, bells rubbed) and follows a moving pitch; in the sequencer each
+step strikes, and a louder step also opens the voice. A Rack drone turns off the sub and the
+reverb send left on from before. `sections.ts` has the presets: Slow Tide, Bowed Cathedral,
+Warm Voltage, Singing Bowls, Whole System; West Coast, Night Drive, Harp and Tide, Kalimba
+Rain, Temple Clock. One touch in either panel gives all four voices an instrument. A silent
+space now costs nothing. Check: `npm run check:rack-sections-app` (about 100 s), and the
+last part of `check:rack`.
+
+| | measured | limit |
+|---|---|---|
+| Rack drones against the mean of four plain ones | from 0.9 dB louder to 0.7 quieter | 4 dB |
+| Rack sequences against the mean of five plain ones | 0.6 to 1.0 dB louder | 4 dB |
+| The section with the Rack unplugged (are its oscillators silent?) | silent | -60 LUFS |
+| Held notes bent by the LFO or moved to another pitch | 3 cents off at most | 6 |
+| Four held voices | 1.5 to 2.1% of a core | 25% |
+
+*Open:* a saved patch (1.27) has to keep the two panels' dials and the new waves, an export
+(1.42) has to render these voices, and the Rack's drones need a level in 1.54's list.
 
 *Overlaps:* 1.29 (the preset browser) should group patches by Rack instrument; the menu has
 the two groups Rack and Classic until then. 1.32 (fewer, clearer voices): the Rack patches

@@ -31,6 +31,7 @@
     "check:headroom-app": "node scripts/headroom-app-check.mjs dist",
     "check:rack": "node scripts/rack-check.mjs",
     "check:rack-app": "node scripts/rack-app-check.mjs dist",
+    "check:rack-sections-app": "node scripts/rack-sections-app-check.mjs dist",
     "check:drone": "node scripts/drone-saturation-check.mjs",
     "check:drone-app": "node scripts/drone-app-check.mjs dist",
     "check:drone-env": "node scripts/drone-envelope-check.mjs",
