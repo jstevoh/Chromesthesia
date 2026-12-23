@@ -19,6 +19,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { load } from './patch-app.mjs';
 
 const args = process.argv.slice(2);
 const jsonAt = args.indexOf('--json'), jsonOut = jsonAt >= 0 ? args[jsonAt + 1] : null;
@@ -32,19 +33,12 @@ const srv = http.createServer((q, s) => {
 }).listen(0);
 const url = `http://localhost:${srv.address().port}/`;
 
-// The patches and the effects' parameters, read from App.tsx as they ship.
+// The patches, and the effects' parameters read from App.tsx as they ship.
+const { PATCHES } = load('presets/index.ts');
 const app = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/App.tsx'), 'utf8');
-const literal = (name) => {
-  const at = app.search(new RegExp(`^const ${name}\\b`, 'm')), end = app.slice(at).search(/^[\]}];/m);
-  if (at < 0 || end < 0) throw new Error(`${name} not found in src/App.tsx`);
-  return app.slice(at, at + end + 2);
-};
-// First Light, the first visit's patch, and the Rack's have modules of their own that PATCHES imports.
-const source = (file) => fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../src', file), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
-const firstLight = source('firstRun/firstLight.ts'), rack = source('rack/patches.ts');
-const icons = [...new Set([...(literal('PATCHES') + firstLight).matchAll(/icon: (\w+)/g), ...rack.matchAll(/^  patch\(.*, (\w+),$/gm)].map(m => m[1]))];
-const { PATCHES, EFFECT_PARAMS } = new Function(ts.transpile(
-  `const SAMPLE_POINTS = 16; ${icons.map(i => `const ${i} = 0;`).join(' ')}\n${literal('EFFECT_PARAMS')}\n${firstLight}\n${rack}\n${literal('PATCHES')}\nreturn { PATCHES, EFFECT_PARAMS };`))();
+const at = app.search(/^const EFFECT_PARAMS\b/m), end = app.indexOf('\n};', at);
+if (at < 0 || end < 0) throw new Error('EFFECT_PARAMS not found in src/App.tsx');
+const EFFECT_PARAMS = new Function(ts.transpile(`${app.slice(at, end + 3)}\nreturn EFFECT_PARAMS;`))();
 const SLOTS = ['character', 'movement', 'diffusion', 'texture'];
 const defaults = (e) => Object.fromEntries((EFFECT_PARAMS[e] || []).map(d => [d.id, d.default]));
 const wanted = (patch) => SLOTS.map(k => {

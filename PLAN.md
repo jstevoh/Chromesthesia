@@ -68,7 +68,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.14 | Deploy hardened: `permissions: contents: read`, pinned `firebase-tools`, Node 22, deploy only after the CI job (shipped 2026-12-22); service-account auth if the owner sets one up | 12 |
 | 1.15 | Delete `server.ts` and its packages; `dev` is plain `vite`; tidy dependencies and the React chunk; keep `console.error` in production (shipped 2026-12-22) | 11, 13 |
 | 1.16 | Install the React type packages and fix what they find (shipped 2026-12-22) | 13 |
-| 1.17 | Preset data out of `App.tsx` into `src/presets/` | 13 |
+| 1.17 | Preset data out of `App.tsx` into `src/presets/`, in a chunk of its own (shipped 2026-12-22) | 13 |
 | 1.18 to 1.22 | The audio graph into `src/audio/`, one module a PR: master bus, effects, drone, sequencer, scanner, each with an offline check | 13 |
 | 1.23 | A safe expression parser for the formulas, replacing `new Function`, with a grammar written down so the native core can implement the same one (shipped 2026-12-22: `docs/formula-grammar.md`) | 2, 14a |
 | 1.24 | An error boundary and a small crash log, so a render error shows a message instead of a blank page (shipped 2026-12-22) | 26 |
@@ -89,11 +89,11 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.34 | Installable and offline (PWA, the build precached, the fonts shipped with it (28)); also the bundle the apps will wrap | 14h |
 | 1.35 | Phone pass: zoom allowed, 44 px targets everywhere, iPad width (768 px) added to `check:ui`. *Menus part shipped 2026-12-06 (section 23): every panel at 768 px and 390 px in `check:menus`, 40 px targets under a finger. The rest shipped 2026-12-22 (section 23, "The rest of the phone pass").* | 11, 15, 23 |
 | 1.36 | Accessibility pass: labels, keyboard focus, contrast (shipped 2026-12-22). *Panel text contrast and the 10 px floor shipped with section 23.* | 29, 23 |
-| 1.37 | Speed: no whole-tree re-render on every sequencer step or palette frame | 13 |
+| 1.37 | Speed: no whole-tree re-render on every sequencer step or palette frame (shipped 2026-12-22) | 13 |
 | 1.38 | Page metadata: title, description (still says "AI-powered"), a share image, so links look right (shipped 2026-12-22) | 11 |
 | 1.39 | Analytics only with consent; a short privacy page (the stores ask for one) (shipped 2026-12-22) | 28 |
 | 1.40 | A content security policy (after 1.23 removes `new Function`) (shipped 2026-12-22) | 11 |
-| 1.41 | Demo pictures and videos the app ships with, each one the owner's or with a licence noted | new |
+| 1.41 | Demo pictures and videos the app ships with, each one the owner's or with a licence noted (shipped 2026-12-22) | 24 |
 | 1.42 | An offline bounce to WAV, faster than real time (14e); doubles as the way to make demo clips (shipped 2026-12-22) | 14e |
 | 1.43 | Web MIDI: CCs in, notes out (14b) (shipped 2026-12-22) | 14b |
 | 1.51 | The Rack: a second set of voices for the scan points, built like modular ones (wavefolder and low pass gate, ladder filter, strings, bells, tape echo, moving reverb), with eight showcase patches (shipped 2026-12-22) | 27 |
@@ -202,7 +202,7 @@ Not scheduled. Each is still one PR when it comes up.
 - **No server, no cloud costs.** Purchases are checked on the device; share links
   carry the patch in the URL; nothing needs a database.
 - **Demo media rights.** A store listing and the bundled demo need pictures the owner
-  has rights to (1.41).
+  has rights to. *Done in 1.41:* all of it is drawn by our own code; `MEDIA.md` lists every file.
 - **The formula parser is a boundary.** Writing its grammar down in 1.23 is what lets
   the core and the share links agree.
 
@@ -1054,6 +1054,25 @@ swing (5 of 10 runs), because it measures a straight grid; it now sets swing to 
 still allows 1 ms, and passes 8 of 8. `npm-publish.yml` is deleted. Left for the owner: delete the
 unused `npm_token` secret, if it exists.
 
+**Split over several machines, 2026-12-22.** With 50 checks one job took 37 minutes. Now
+`build` typechecks and builds once, `share 1` to `share N` each run some of the checks on a
+machine of their own, still one at a time so the timing checks are undisturbed, and
+`checks` is green only if every `check:*` line passed exactly once. A new check still needs
+only its line: `scripts/check-shards.mjs` deals them out by the times in
+`scripts/check-times.json` (a check it doesn't know counts as 60 s, and the `checks` job's
+summary prints fresh times to paste there), adding a machine for every 4.5 minutes of work,
+up to 10. `check:headroom-app`, over 6 minutes, is three checks now (`headroom-app`, `-max`,
+`-drone`) that do what it did. The browser no longer brings apt's fonts, which took 2 of the
+37 minutes. *Measured:* the same checks took 37 min 19 s before (PR 74) and 6 min
+42 s on 8 machines (PR 82), every one passing. `check:shards` and `check:deploy` hold these rules.
+
+*When the repo is private:* these are GitHub's free machines, unlimited only while the repo
+is public. After that GitHub Free includes $12 of machine time a month, about 2,000 minutes
+at $0.006 (docs read 2026-12-22), and a run uses about 40 over all its machines: some 50
+runs a month, pull requests and deploys together, and a private repo's machines are slower.
+Before that day, run fewer checks on each push, or everything only before a merge. GitHub
+also runs at most 20 jobs at once for the account (Free), so a burst of pull requests queues.
+
 **The deploy waits for the checks, shipped 2026-12-22 (roadmap 1.14).** A merge to main now
 runs the whole `checks.yml` job on main itself, then deploys the very build it checked, then
 `scripts/confirm-live.mjs` asks chromesthesia.web.app for every file until the bytes match,
@@ -1122,12 +1141,32 @@ the `@` alias, `metadata.json`) are deleted.
 *Found:* firebase 13 is out and clears the last 4 audit reports; it needs its own look at
 analytics before moving (no roadmap line yet).
 
+**The presets in files of their own, shipped 2026-12-22 (roadmap 1.17).** The scan patterns,
+scanner patches, drone scenes, drone presets and sequencer presets are in `src/presets/`, one
+file a list, with their types; `App.tsx` and the checks import them from its `index.ts`. They
+build into a `presets` chunk that `index.html` asks for along with the app's.
+
+| | Before | After |
+|---|---|---|
+| Main chunk (`check:build` fails over 500 kB) | 492.1 kB | 379.4 kB |
+| `presets` chunk | none | 113.1 kB, 19.4 kB gzipped |
+| `App.tsx` | 545 kB | 400 kB |
+| Cold load to the tap-to-play button, slow phone (1.6 Mbit/s, 150 ms, processor slowed 4 times), middle of 5 | 5.32 s | 5.34 s |
+| That tap to the first oscillator | 0.24 s | 0.26 s |
+
+No preset changed: every list was compared value by value and in order with the one cut from
+the old `App.tsx`, 136 presets in the menus' and Lucky's lists. The runs behind the two times
+spread over 0.4 s and 0.1 s, so those are the same. `check:build` fails if the presets go back into
+the app's chunk or the page stops asking for theirs. The checks that cut the lists out of
+`App.tsx` as text now load the modules the app loads, so they also see the Rack's patches and
+First Light: `check:formula` tries 153 shipped formulas, not 139.
+
 **React types, shipped 2026-12-22 (roadmap 1.16).** `@types/react` and `@types/react-dom`
 are installed, so hooks, setters and JSX props are checked by `npm run lint`.
 
 - They found 7 errors. Four: the drone and sequencer preset lists held their waves as plain
   text, so a misspelt wave would have reached the player. The lists now have types
-  (`DronePatch`, `DronePreset`, `SequencerPreset`; 1.17 can move them with the data). Every
+  (`DronePatch`, `DronePreset`, `SequencerPreset`; in `src/presets/types.ts` since 1.17). Every
   wave and LFO target in them was already right. Three: `ScanningVisuals` had branches for
   a "manual" colour mode that nothing can choose; removed, with the props they used.
 - Seven `as any` casts that hid the same setters from the check are gone (the colour mode,
@@ -1138,13 +1177,41 @@ are installed, so hooks, setters and JSX props are checked by `npm run lint`.
   patch's effect settings are inferred with optional keys; a type on `PATCHES` like the
   ones above clears them).
 
+**Only what moves redraws, shipped 2026-12-22 (roadmap 1.37).** Four things that change by
+themselves while the app plays were App state, so each change ran the whole app again: the
+sequencer's lit step, the sampled palette, the video's playhead (about 4 times a second)
+and the recording clock (once a second). They are now `liveValue`s (`src/live/`): a value
+outside React's tree that only the small part showing it follows (`LiveParts.tsx`), and
+that the visuals' canvas reads as it draws. Use one for anything new that moves by itself.
+Measured by `npm run check:speed`, 4 s a scene, the phone's processor slowed 4 times:
+
+| | Whole app, renders/s | Components rendered/s | Script, style and layout, ms/s |
+|---|---|---|---|
+| Sequencer, desktop | 6.0 → 0 | 629 → 48 | 83 → 57 |
+| Sequencer, phone | 6.1 → 0 | 643 → 49 | 278 → 232 |
+| Auto palette and sequencer, desktop | 8.2 → 0 | 626 → 3 | 71 → 40 |
+| Auto palette and sequencer, phone | 9.6 → 0 | 732 → 4 | 254 → 193 |
+| The same with a Rack patch, desktop | 8.0 → 0 | 607 → 3 | 57 → 39 |
+| The same with a Rack patch, phone | 8.5 → 0 | 645 → 3 | 228 → 170 |
+| Video with auto palette, desktop | 6.5 → 0 | 357 → 4 | 53 → 39 |
+| Video with auto palette, phone | 6.2 → 0 | 340 → 3 | 242 → 218 |
+| Recording that video, desktop | 6.9 → 0 | 377 → 4 | 343 → 318 |
+
+With nothing but the scanner playing, the page does about 40 ms/s on the desktop and 180 on
+the phone, so the sequencer and palette now add little to that. The time between frames did
+not change measurably (33 to 83 ms before and after): without a GPU, painting decides
+it here, and it was not measured on a real phone.
+
+*Left as it is:* Evolve and the sequencer's Generative mode change real settings, so the
+app still redraws when they do (every 2 to 3 s, and on the steps that mutate).
+
 **Read in the code; the type check was run.**
 
 - `App.tsx` is one component: 134 `useState`, 82 `useRef`, 24 `useEffect`. About 2,060
   lines are preset data (lines 67–2125), about 3,300 audio, about 3,600 JSX, and the
   effect chain's wiring is written out three times (about 2780–2995). Every sequencer
-  step (`setCurrentDroneStep`) and every sixth frame in auto-palette mode re-renders the
-  whole tree.
+  step (`setCurrentDroneStep`) and every sixth frame in auto-palette mode re-rendered the
+  whole tree (until 1.37).
 - `tsconfig.json` has no `strict`, and `@types/react` and `@types/react-dom` were not
   installed (they are since 1.16), so React and JSX are untyped: a file with `useState<number>(0); setN('x');`
   and `<div bogusProp/>` passes `tsc`. `--strict` gives 2,113 errors, 1,857 of them
@@ -1669,6 +1736,48 @@ of another shape the points are drawn away from the colours they play, worst on 
 (54% of a square picture is off the screen). The demo avoids it by its shape. Fixed below.
 Uploading from the Optical panel still stops the player, so the new picture is silent until
 Play.
+
+**Demo pictures and videos, shipped 2026-12-22 (roadmap 1.41).** The app's own art was already
+drawn by its code (the first visit's lake, the art behind I'm Feeling Lucky), so there was
+nothing to replace, but a visitor with no picture to hand could hear only those. The Optical
+panel now has eight demos under its inputs, each opening with the patch it was made for and
+playing at once:
+
+| Demo | Kind | Patch | Why the two fit |
+|---|---|---|---|
+| Lake at Dusk | picture | First Light | the first visit's |
+| Rose Window | picture | Temple Metal | dark lead between the panes, so each pane is struck |
+| Night City | picture | Ladder Steps | lit windows are the notes of a sixteenth line, walls its rests |
+| Meadow | picture | Glass Strings | a flower under a point is a pluck |
+| Aurora | picture | Bowed Horizon | wide soft colour for held notes that slide |
+| Lanterns | video, 12 s loop | Music Box Weather | small lights far apart, a bell for each |
+| Koi Pond | video, 12 s loop | Low Gate Garden | a fish passing under a point is a soft knock |
+| Lava Lamp | video, 12 s loop | Slow Voltage | blobs meet and part, chords open and close |
+
+- `src/demos/pictures.ts` and `films.ts` draw them, so they are ours. A picture is drawn on
+  the device in its screen's shape and downloads nothing. A video is H.264 with no sound track,
+  filmed from `films.ts` by `scripts/demo-films.mjs`, upright and wide; one file is fetched, when
+  it is picked, and kept whole in memory so it loops without the network.
+- On a phone the panel steps aside for the picture. A video that can't be fetched says so and
+  leaves what was playing.
+- `MEDIA.md` lists every picture, video and sound file in the repo with where it came from.
+
+Check: `npm run check:demos` (about a minute): the media list, the video files, a minute of
+each demo scanned by its patch with the app's own colour, pitch and formula code, and every
+demo picked in the built app at 1440 px and on a 390 px phone.
+
+| | main | this |
+|---|---|---|
+| Pictures and videos to pick in the app | 0 | 8 |
+| Media files without a noted source | 9 of 9 | 0 of 15 |
+| Added to the first load, gzipped | | 7 KB of code in its own chunk, no media |
+| A video, when picked | | 424 to 629 KB |
+| Different notes in a minute, each demo | | 9 to 22 |
+| Longest silence | | 2.8 s (Koi Pond, wide) |
+| Loudness of each, 30 s through Export WAV, upright and wide (presets aim at -22 LUFS) | | -26.0 to -19.2 LUFS, peak 0.48 |
+
+*Found:* on a phone the points' light trails cover much of a bright picture within a few
+seconds (seen in a headless browser at a few frames a second; not yet checked on a real one).
 
 **The colour under each point, shipped 2026-12-22 (roadmap 1.50).** The scan reads only the
 part of the picture that `object-cover` leaves on the screen (`src/lib/shownPart.ts`), for

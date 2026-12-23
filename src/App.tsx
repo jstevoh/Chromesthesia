@@ -18,11 +18,10 @@ import { namedHue, wheelPitchClass, type HueWheel } from './mapping/wheels';
 import PitchColourPanel from './components/PitchColourPanel';
 import RackPanel from './components/RackPanel';
 import { Rack } from './rack/rack';
-import { RACK_PATCHES } from './rack/patches';
 import { RACK_VOICE_LEVEL, type RackModel, type RackSettings } from './rack/settings';
 import { DRONE_DIALS, SEQ_DIALS, type RackDials } from './rack/bank';
 import { RackSection, oscillatorWave, prepareRack } from './rack/section';
-import { RACK_DRONES, RACK_SEQUENCES } from './rack/sections';
+import { SCAN_PRESETS, PATCHES, DRONE_PATCHES, DRONES, SEQUENCER_PRESETS, SEQUENCES, type DroneVoice, type SeqVoice, type VoiceWave } from './presets';
 import RackSectionPanel, { RackWaves } from './components/RackSectionPanel';
 import HeadroomPanel from './components/HeadroomPanel';
 import VoicesPanel from './components/VoicesPanel';
@@ -60,12 +59,16 @@ import { startWavCapture, type Capture } from './audio/wavCapture';
 import { startMediaCapture } from './audio/mediaCapture';
 import { every, isBouncing, FRAME } from './bounce/offlineClock';
 import { useBounce } from './bounce/useBounce';
+import { liveValue } from './live/liveValue';
+import { StepButton, SampledColours, Playhead, RecordingClock } from './live/LiveParts';
 import { BouncePanel, BounceProgress } from './bounce/BouncePanel';
 import RecordingFormatPicker from './components/RecordingFormatPicker';
 import { watchHeaderHeight } from './lib/headerHeight';
 import { useMidi } from './midi/useMidi';
 import { whileHidden } from './midi/whileHidden';
 import MidiPanel from './components/MidiPanel';
+import { DemoGallery } from './demos/DemoGallery';
+import type { Demo } from './demos/demos';
 import { FIRST_LIGHT, FIRST_LIGHT_COMPANIONS, FIRST_LIGHT_PALETTE } from './firstRun/firstLight';
 import { useFirstRun } from './firstRun/useFirstRun';
 import { TapToPlay, FirstHints } from './firstRun/FirstRun';
@@ -95,18 +98,15 @@ import {
 import {
   Upload, 
   Play, 
-  Pause, 
   RotateCcw, 
   Volume2, 
   VolumeX, 
   Settings2, 
   Waves, 
-  Image as ImageIcon,
   Activity,
   Info,
   Sparkles,
   Music,
-  Droplets,
   Video,
   Camera,
   Zap,
@@ -114,7 +114,6 @@ import {
   Cloud,
   Layers,
   ChevronDown,
-  ChevronUp,
   BookOpen,
   Cpu,
   Circle,
@@ -309,2032 +308,9 @@ const pickEffect = (current: string, next: string, setEffect: (e: any) => void, 
 // The settings each effect module was last given, to tell which one a change is for.
 const lastEffectParams = new WeakMap<object, EffectParams>();
 
-interface ScanPreset {
-  name: string;
-  formulaX: string;
-  formulaY: string;
-  description: string;
-}
-
-const SCAN_PRESETS: ScanPreset[] = [
-  {
-    name: "Horizontal Scan",
-    formulaX: "(t * 500) % w",
-    formulaY: "(i / n) * h",
-    description: "Classic left-to-right linear scan."
-  },
-  {
-    name: "Vertical Scan",
-    formulaX: "(i / n) * w",
-    formulaY: "(t * 500) % h",
-    description: "Classic top-to-bottom linear scan."
-  },
-  {
-    name: "Circular Orbit",
-    formulaX: "w/2 + Math.cos(t + i*0.2) * (h/3)",
-    formulaY: "h/2 + Math.sin(t + i*0.2) * (h/3)",
-    description: "Oscillators orbit the center in a circular path."
-  },
-  {
-    name: "Lissajous Curve",
-    formulaX: "w/2 + Math.sin(t * 2 + i*0.1) * (w/2.5)",
-    formulaY: "h/2 + Math.cos(t * 3 + i*0.1) * (h/2.5)",
-    description: "Complex harmonic motion creating intricate patterns."
-  },
-  {
-    name: "Expanding Spiral",
-    formulaX: "w/2 + Math.cos(t * 5 + i*0.1) * ((t * 50) % (h/2))",
-    formulaY: "h/2 + Math.sin(t * 5 + i*0.1) * ((t * 50) % (h/2))",
-    description: "A spiral that resets as it reaches the edges."
-  },
-  {
-    name: "Wave Interference",
-    formulaX: "(i/n) * w",
-    formulaY: "h/2 + Math.sin(t * 2 + i) * (h/4) + Math.cos(t * 3) * (h/8)",
-    description: "Oscillators follow a complex wave interference pattern."
-  },
-  {
-    name: "DNA Helix",
-    formulaX: "w/2 + Math.sin(t * 4 + (i%2)*Math.PI + i*0.2) * (w/4)",
-    formulaY: "(t * 200 + i*20) % h",
-    description: "A double helix structure scanning vertically."
-  },
-  {
-    name: "Diamond Grid",
-    formulaX: "w/2 + ((i % 4) - 1.5) * (w/5) + Math.sin(t + i) * 10",
-    formulaY: "h/2 + (Math.floor(i / 4) - 1.5) * (h/5) + Math.cos(t + i) * 10",
-    description: "Oscillators arranged in a vibrating diamond grid."
-  },
-  {
-    name: "Chaotic Pendulum",
-    formulaX: "w/2 + Math.sin(t * 1.5 + i) * (w/3) * Math.cos(t * 0.5)",
-    formulaY: "h/2 + Math.cos(t * 1.2 + i) * (h/3) * Math.sin(t * 0.7)",
-    description: "Complex non-linear motion mimicking a chaotic pendulum."
-  },
-  {
-    name: "Zig-Zag Pulse",
-    formulaX: "(t * 400 + i * 20) % w",
-    formulaY: "h/2 + Math.abs(((t * 600 + i * 40) % (h * 2)) - h) - h/2",
-    description: "Sharp geometric zig-zag patterns across the matrix."
-  },
-  {
-    name: "Star Constellation",
-    formulaX: "w/2 + Math.cos(t + (i % 5) * (Math.PI * 2 / 5)) * (h/3) * (0.5 + 0.5 * Math.sin(t * 3))",
-    formulaY: "h/2 + Math.sin(t + (i % 5) * (Math.PI * 2 / 5)) * (h/3) * (0.5 + 0.5 * Math.sin(t * 3))",
-    description: "Pulsing star-shaped paths with harmonic expansion."
-  },
-  {
-    name: "Quantum Swarm",
-    formulaX: "w/2 + Math.sin(t + i) * (w/4) + Math.sin(t * 2.3 + i * 2) * (w/8)",
-    formulaY: "h/2 + Math.cos(t * 0.7 + i) * (h/4) + Math.cos(t * 3.1 + i * 1.5) * (h/8)",
-    description: "Fluid, organic swarming motion with quantum-like jitter."
-  },
-  {
-    name: "Infinity Loop",
-    formulaX: "w/2 + Math.sin(t * 2 + i * 0.1) * (w/3)",
-    formulaY: "h/2 + Math.sin(t * 4 + i * 0.1) * (h/6)",
-    description: "Classic figure-eight infinity path."
-  },
-  {
-    name: "Vortex Ripple",
-    formulaX: "w/2 + Math.cos(t * 3 + i) * (w/4) * Math.sin(t * 0.5)",
-    formulaY: "h/2 + Math.sin(t * 3 + i) * (h/4) * Math.cos(t * 0.5)",
-    description: "A swirling vortex that ripples through the matrix."
-  },
-  {
-    name: "Fractal Pulse",
-    formulaX: "w/2 + Math.sin(t * 10 + i) * (w/8) + Math.cos(t * 2) * (w/4)",
-    formulaY: "h/2 + Math.cos(t * 10 + i) * (h/8) + Math.sin(t * 2) * (h/4)",
-    description: "High-frequency fractal-like vibrations."
-  },
-  {
-    name: "Neon Rain",
-    formulaX: "(i * (w/n) + Math.sin(t) * 20) % w",
-    formulaY: "(t * 800 + i * 50) % h",
-    description: "Vertical streaks mimicking falling digital rain."
-  },
-  {
-    name: "Geometric Web",
-    formulaX: "w/2 + Math.cos(t + i * Math.PI/4) * (w/3)",
-    formulaY: "h/2 + Math.sin(t * 1.5 + i * Math.PI/2) * (h/3)",
-    description: "Angular, geometric paths forming a shifting web."
-  },
-  {
-    name: "Solar Flare",
-    description: "Explosive radial patterns with high energy.",
-    formulaX: "w/2 + Math.cos(t*5 + i/16 * Math.PI * 2) * (w/4 + Math.sin(t*10) * w/10)",
-    formulaY: "h/2 + Math.sin(t*5 + i/16 * Math.PI * 2) * (h/4 + Math.cos(t*10) * h/10)"
-  },
-  {
-    name: "Tidal Wave",
-    description: "Fluid, rolling wave patterns.",
-    formulaX: "i/16 * w",
-    formulaY: "h/2 + Math.sin(t + i/16 * Math.PI * 2) * h/4 + Math.sin(t*2 + i/16 * Math.PI * 4) * h/8"
-  },
-  {
-    name: "Digital Rain",
-    description: "Cascading vertical patterns.",
-    formulaX: "(i % 10) / 10 * w",
-    formulaY: "((t * 2 + i/16) % 1) * h"
-  },
-  {
-    name: "Radial Burst",
-    formulaX: "w/2 + Math.cos(i * (Math.PI * 2 / n)) * ((t * 200) % (w/2))",
-    formulaY: "h/2 + Math.sin(i * (Math.PI * 2 / n)) * ((t * 200) % (h/2))",
-    description: "Oscillators burst from the center in a radial pattern."
-  },
-  {
-    name: "Double Lissajous",
-    formulaX: "w/2 + Math.sin(t * 1.5 + i*0.1) * (w/4) + Math.sin(t * 3.5) * (w/8)",
-    formulaY: "h/2 + Math.cos(t * 2.5 + i*0.1) * (h/4) + Math.cos(t * 4.5) * (h/8)",
-    description: "Two overlapping Lissajous curves for complex motion."
-  },
-  {
-    name: "Sine Wave Cascade",
-    formulaX: "(i/n) * w",
-    formulaY: "h/2 + Math.sin(t * 3 + i * 0.5) * (h/3)",
-    description: "A cascading sine wave moving through the oscillators."
-  },
-  {
-    name: "Square Wave Grid",
-    formulaX: "w/2 + (Math.abs((t * 200 + i * 50) % w - w/2) - w/4) * 2",
-    formulaY: "h/2 + (Math.abs((t * 150 + i * 30) % h - h/2) - h/4) * 2",
-    description: "Oscillators moving in a sharp, square-like grid pattern."
-  },
-  {
-    name: "Circular Pulse",
-    formulaX: "w/2 + Math.cos(i * (Math.PI * 2 / n)) * (h/4) * (1 + 0.5 * Math.sin(t * 4))",
-    formulaY: "h/2 + Math.sin(i * (Math.PI * 2 / n)) * (h/4) * (1 + 0.5 * Math.sin(t * 4))",
-    description: "A ring of oscillators that pulses in and out."
-  },
-  {
-    name: "Diagonal Scan",
-    formulaX: "(t * 300 + i * 20) % w",
-    formulaY: "(t * 300 + i * 20) % h",
-    description: "A linear scan that moves diagonally across the image."
-  },
-  {
-    name: "Random Walk",
-    formulaX: "w/2 + Math.sin(t * 10 + i) * 50 + Math.cos(t * 3.7) * 100",
-    formulaY: "h/2 + Math.cos(t * 11 + i) * 50 + Math.sin(t * 4.2) * 100",
-    description: "Jittery, pseudo-random motion across the matrix."
-  },
-  {
-    name: "Heart Shape",
-    formulaX: "w/2 + 16 * Math.pow(Math.sin(t + i*0.1), 3) * 10",
-    formulaY: "h/2 - (13 * Math.cos(t + i*0.1) - 5 * Math.cos(2*(t + i*0.1)) - 2 * Math.cos(3*(t + i*0.1)) - Math.cos(4*(t + i*0.1))) * 10",
-    description: "Oscillators follow a mathematical heart curve."
-  },
-  {
-    name: "Butterfly Curve",
-    formulaX: "w/2 + Math.sin(t + i*0.1) * (Math.exp(Math.cos(t + i*0.1)) - 2 * Math.cos(4 * (t + i*0.1)) - Math.pow(Math.sin((t + i*0.1) / 12), 5)) * 40",
-    formulaY: "h/2 - Math.cos(t + i*0.1) * (Math.exp(Math.cos(t + i*0.1)) - 2 * Math.cos(4 * (t + i*0.1)) - Math.pow(Math.sin((t + i*0.1) / 12), 5)) * 40",
-    description: "Complex, organic motion following a butterfly curve."
-  },
-  {
-    name: "Spiral Galaxy",
-    formulaX: "w/2 + (i/n) * (w/2) * Math.cos(t * 2 + i * 0.5)",
-    formulaY: "h/2 + (i/n) * (h/2) * Math.sin(t * 2 + i * 0.5)",
-    description: "A rotating spiral galaxy pattern."
-  },
-  {
-    name: "Star Field",
-    formulaX: "(Math.sin(i * 123.45 + t * 0.1) * 0.5 + 0.5) * w",
-    formulaY: "(Math.cos(i * 678.90 + t * 0.1) * 0.5 + 0.5) * h",
-    description: "Oscillators scattered like stars in a field."
-  },
-  {
-    name: "Grid Morph",
-    formulaX: "((i % 4) / 3) * w * (0.8 + 0.2 * Math.sin(t))",
-    formulaY: "(Math.floor(i / 4) / 3) * h * (0.8 + 0.2 * Math.cos(t))",
-    description: "A grid that expands and contracts rhythmically."
-  },
-  {
-    name: "Diamond Pulse",
-    formulaX: "w/2 + (Math.abs((i % 4) - 1.5) - 0.75) * (w/2) * Math.sin(t)",
-    formulaY: "h/2 + (Math.abs(Math.floor(i / 4) - 1.5) - 0.75) * (h/2) * Math.cos(t)",
-    description: "A diamond-shaped arrangement that pulses."
-  },
-  {
-    name: "Vertical Wave",
-    formulaX: "(i/n) * w",
-    formulaY: "h/2 + Math.sin(t * 5 + i * 0.8) * (h/2.5)",
-    description: "A fast-moving vertical wave."
-  },
-  {
-    name: "Horizontal Wave",
-    formulaX: "w/2 + Math.cos(t * 5 + i * 0.8) * (w/2.5)",
-    formulaY: "(i/n) * h",
-    description: "A fast-moving horizontal wave."
-  },
-  {
-    name: "Circular Ripple",
-    formulaX: "w/2 + Math.cos(i * 0.4) * (h/3) * Math.sin(t + i*0.1)",
-    formulaY: "h/2 + Math.sin(i * 0.4) * (h/3) * Math.sin(t + i*0.1)",
-    description: "Rippling circular motion."
-  },
-  {
-    name: "Square Spiral",
-    formulaX: "w/2 + Math.max(-1, Math.min(1, Math.cos(t*2 + i*0.1))) * (t*20 % (w/2))",
-    formulaY: "h/2 + Math.max(-1, Math.min(1, Math.sin(t*2 + i*0.1))) * (t*20 % (h/2))",
-    description: "A spiral that moves in square steps."
-  },
-  {
-    name: "Cross Scan",
-    formulaX: "i < n/2 ? (t * 400) % w : w/2",
-    formulaY: "i < n/2 ? h/2 : (t * 400) % h",
-    description: "Simultaneous horizontal and vertical scans."
-  },
-  {
-    name: "Orbital Dance",
-    formulaX: "w/2 + Math.cos(t * 1.1 + i) * (w/4) + Math.cos(t * 2.2) * (w/10)",
-    formulaY: "h/2 + Math.sin(t * 1.3 + i) * (h/4) + Math.sin(t * 2.5) * (h/10)",
-    description: "Complex orbital paths that dance around each other."
-  },
-  {
-    name: "Quantum Tunneling",
-    formulaX: "(Math.floor(t * 5 + i) * 123.456) % w",
-    formulaY: "(Math.floor(t * 5 + i) * 789.012) % h",
-    description: "Rapid, discrete jumps between positions."
-  }
-];
-
-const PATCHES = [
-  {
-    name: "Ethereal Clouds",
-    description: "Lush, evolving ambient textures using circular scanning and deep space reverb.",
-    icon: Sparkles,
-    settings: {
-      baseFreq: 220,
-      freqRange: 440,
-      freqMod: 100,
-      ampMod: 0.8,
-      cutoffMod: 2000,
-      qMod: 5,
-      scanSpeed: 0.5,
-      scanScale: 1.5,
-      scanCenterX: 0.5,
-      scanCenterY: 0.5,
-      formulaX: "w/2 + Math.cos(t + i*0.2) * (h/3)",
-      formulaY: "h/2 + Math.sin(t + i*0.2) * (h/3)",
-      activePreset: 2,
-      enabledVoices: [true, true, true, true, false, false, false, false, true, true, true, true, false, false, false, false],
-      isSequencerEnabled: false,
-      bpm: 60,
-      scaleName: 'Pentatonic Major' as const,
-      rootNoteIndex: 0,
-      isEvolving: true,
-      mutationAmount: 0.05,
-      sequenceLength: 32,
-      quantizeAmount: 1.0,
-      characterEffect: 'sweeten' as const,
-      movementEffect: 'vibrato' as const,
-      diffusionEffect: 'space' as const,
-      textureEffect: 'filter' as const,
-      characterParams: { compression: 0.6, warmth: 0.5, bass: 0.7 },
-      movementParams: { rate: 0.2, depth: 0.4 },
-      diffusionParams: { size: 0.85, decay: 0.9, brightness: 0.6, mix: 0.8, predelay: 0.4 },
-      textureParams: { cutoff: 0.35, resonance: 0.2, mode: 0.0 },
-      adsr: { attack: 0.8, decay: 0.4, sustain: 0.7, release: 1.5 }
-    },
-    droneSettings: {
-      isDroneEnabled: true,
-      isDroneSequencerEnabled: true,
-      droneMasterVolume: 0.4,
-      droneFilterCutoff: 800,
-      droneFilterResonance: 2,
-      droneVoices: [
-        { type: 'sine', freq: 55, volume: 0.6, detune: 2, pan: -0.4, adsr: { attack: 1.0, decay: 0.5, sustain: 0.8, release: 2.0 } },
-        { type: 'sine', freq: 110, volume: 0.4, detune: -2, pan: 0.4, adsr: { attack: 1.5, decay: 0.8, sustain: 0.7, release: 2.5 } },
-        { type: 'sine', freq: 164.81, volume: 0.3, detune: 0, pan: -0.2, adsr: { attack: 2.0, decay: 1.0, sustain: 0.6, release: 3.0 } },
-        { type: 'sine', freq: 220, volume: 0.2, detune: 4, pan: 0.2, adsr: { attack: 2.5, decay: 1.2, sustain: 0.5, release: 3.5 } }
-      ],
-      droneSequencerBpm: 60,
-      droneSequencerLinkToMatrix: true,
-      droneSequencerVoices: [
-        { name: 'Sub', type: 'sine', steps: [true, false, false, false, true, false, false, false, true, false, false, false, true, false, false, false], pitch: [36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36], volume: [0.8, 0.5, 0.5, 0.5, 0.8, 0.5, 0.5, 0.5, 0.8, 0.5, 0.5, 0.5, 0.8, 0.5, 0.5, 0.5], adsr: { attack: 0.1, decay: 0.2, sustain: 0.5, release: 0.5 } },
-        { name: 'Bass', type: 'sine', steps: [false, false, true, false, false, false, true, false, false, false, true, false, false, false, true, false], pitch: [48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48], volume: [0.5, 0.5, 0.6, 0.5, 0.5, 0.5, 0.6, 0.5, 0.5, 0.5, 0.6, 0.5, 0.5, 0.5, 0.6, 0.5], adsr: { attack: 0.05, decay: 0.1, sustain: 0.3, release: 0.2 } },
-        { name: 'Pad', type: 'sine', steps: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], pitch: [60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60], volume: [0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2], adsr: { attack: 0.5, decay: 0.5, sustain: 1.0, release: 1.0 } },
-        { name: 'Perc', type: 'auto', steps: [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false], pitch: [36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36], volume: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5], adsr: { attack: 0.01, decay: 0.05, sustain: 0.1, release: 0.1 } }
-      ]
-    }
-  },
-  {
-    name: "Neon Pulse",
-    description: "Driving rhythmic sequence with aggressive drive and synchronized delays.",
-    icon: Zap,
-    settings: {
-      baseFreq: 110,
-      freqRange: 220,
-      freqMod: 300,
-      ampMod: 0.8,
-      cutoffMod: 5000,
-      qMod: 6,
-      scanSpeed: 2.0,
-      scanScale: 0.8,
-      scanCenterX: 0.5,
-      scanCenterY: 0.5,
-      formulaX: "(t * 500) % w",
-      formulaY: "(i / n) * h",
-      activePreset: 0,
-      enabledVoices: [true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false],
-      isSequencerEnabled: true,
-      bpm: 128,
-      scaleName: 'Minor' as const,
-      rootNoteIndex: 2,
-      isEvolving: false,
-      mutationAmount: 0.2,
-      sequenceLength: 16,
-      quantizeAmount: 1.0,
-      characterEffect: 'drive' as const,
-      movementEffect: 'tremolo' as const,
-      diffusionEffect: 'cascade' as const,
-      textureEffect: 'squash' as const,
-      characterParams: { drive: 0.3, tone: 0.7, mix: 0.5 },
-      movementParams: { rate: 0.5, depth: 0.5 },
-      diffusionParams: { time: 0.3, feedback: 0.3, tone: 0.7 },
-      textureParams: { threshold: 0.6, ratio: 0.5, attack: 0.01, release: 0.2 },
-      adsr: { attack: 0.05, decay: 0.25, sustain: 0.5, release: 0.3 }
-    },
-    droneSettings: {
-      isDroneEnabled: true,
-      isDroneSequencerEnabled: true,
-      droneMasterVolume: 0.5,
-      droneFilterCutoff: 1200,
-      droneFilterResonance: 5,
-      droneVoices: [
-        { type: 'sawtooth', freq: 55, volume: 0.4, detune: 10, pan: -0.5, adsr: { attack: 0.01, decay: 0.1, sustain: 0.5, release: 0.1 } },
-        { type: 'sawtooth', freq: 55, volume: 0.4, detune: -10, pan: 0.5, adsr: { attack: 0.01, decay: 0.1, sustain: 0.5, release: 0.1 } },
-        { type: 'square', freq: 110, volume: 0.3, detune: 5, pan: -0.2, adsr: { attack: 0.05, decay: 0.2, sustain: 0.4, release: 0.2 } },
-        { type: 'square', freq: 110, volume: 0.3, detune: -5, pan: 0.2, adsr: { attack: 0.05, decay: 0.2, sustain: 0.4, release: 0.2 } }
-      ],
-      droneSequencerBpm: 128,
-      droneSequencerLinkToMatrix: true,
-      droneSequencerVoices: [
-        { name: 'Sub', type: 'sine', steps: [true, false, false, false, true, false, false, false, true, false, false, false, true, false, false, false], pitch: [36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36], volume: [1.0, 0.5, 0.5, 0.5, 1.0, 0.5, 0.5, 0.5, 1.0, 0.5, 0.5, 0.5, 1.0, 0.5, 0.5, 0.5], adsr: { attack: 0.01, decay: 0.1, sustain: 0.2, release: 0.1 } },
-        { name: 'Bass', type: 'sawtooth', steps: [false, false, true, false, false, false, true, false, false, false, true, false, false, false, true, false], pitch: [36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36], volume: [0.8, 0.5, 0.8, 0.5, 0.8, 0.5, 0.8, 0.5, 0.8, 0.5, 0.8, 0.5, 0.8, 0.5, 0.8, 0.5], adsr: { attack: 0.01, decay: 0.1, sustain: 0.3, release: 0.1 } },
-        { name: 'Lead', type: 'square', steps: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], pitch: [48, 51, 53, 55, 58, 60, 63, 65, 67, 70, 72, 75, 77, 79, 82, 84], volume: [0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4], adsr: { attack: 0.01, decay: 0.05, sustain: 0.2, release: 0.05 } },
-        { name: 'Perc', type: 'auto', steps: [true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false], pitch: [36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36], volume: [0.6, 0.5, 0.6, 0.5, 0.6, 0.5, 0.6, 0.5, 0.6, 0.5, 0.6, 0.5, 0.6, 0.5, 0.6, 0.5], adsr: { attack: 0.001, decay: 0.02, sustain: 0.0, release: 0.02 } }
-      ]
-    }
-  },
-  {
-    name: "Midnight Synthwave",
-    description: "Driving, cinematic 80s-inspired sequence with deep bass and tape-like textures.",
-    icon: Music,
-    settings: {
-      baseFreq: 82.41,
-      freqRange: 329.63,
-      freqMod: 200,
-      ampMod: 0.8,
-      cutoffMod: 3500,
-      qMod: 6,
-      scanSpeed: 1.0,
-      scanScale: 1.0,
-      scanCenterX: 0.5,
-      scanCenterY: 0.5,
-      formulaX: "(t * 500) % w",
-      formulaY: "(i / n) * h",
-      activePreset: 0,
-      enabledVoices: [true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false],
-      isSequencerEnabled: true,
-      bpm: 115,
-      scaleName: 'Minor' as const,
-      rootNoteIndex: 4,
-      isEvolving: true,
-      mutationAmount: 0.1,
-      sequenceLength: 32,
-      quantizeAmount: 1.0,
-      characterEffect: 'drive' as const,
-      movementEffect: 'doubler' as const,
-      diffusionEffect: 'reels' as const,
-      textureEffect: 'cassette' as const,
-      characterParams: { drive: 0.2, tone: 0.6, mix: 0.45 },
-      movementParams: { delay: 0.3, mix: 0.4, detune: 0.3 },
-      diffusionParams: { time: 0.5, feedback: 0.3, wow: 0.3, tone: 0.55 },
-      textureParams: { bandwidth: 0.5, noise: 0.15, wow: 0.3 },
-      adsr: { attack: 0.1, decay: 0.35, sustain: 0.5, release: 0.5 }
-    },
-    droneSettings: {
-      isDroneEnabled: true,
-      isDroneSequencerEnabled: true,
-      droneMasterVolume: 0.6,
-      droneFilterCutoff: 600,
-      droneFilterResonance: 3,
-      droneVoices: [
-        { type: 'sawtooth', freq: 41.2, volume: 0.7, detune: 5, pan: -0.3, adsr: { attack: 0.1, decay: 0.2, sustain: 0.8, release: 0.5 } },
-        { type: 'sawtooth', freq: 82.41, volume: 0.5, detune: -5, pan: 0.3, adsr: { attack: 0.1, decay: 0.2, sustain: 0.8, release: 0.5 } },
-        { type: 'triangle', freq: 123.47, volume: 0.4, detune: 0, pan: 0.0, adsr: { attack: 0.2, decay: 0.4, sustain: 0.6, release: 0.8 } },
-        { type: 'sine', freq: 164.81, volume: 0.3, detune: 2, pan: 0.5, adsr: { attack: 0.3, decay: 0.5, sustain: 0.5, release: 1.0 } }
-      ],
-      droneSequencerBpm: 115,
-      droneSequencerLinkToMatrix: true,
-      droneSequencerVoices: [
-        { name: 'Sub', type: 'sine', steps: [true, false, false, false, true, false, false, false, true, false, false, false, true, false, false, false], pitch: [28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28], volume: [0.9, 0.5, 0.5, 0.5, 0.9, 0.5, 0.5, 0.5, 0.9, 0.5, 0.5, 0.5, 0.9, 0.5, 0.5, 0.5], adsr: { attack: 0.05, decay: 0.1, sustain: 0.4, release: 0.2 } },
-        { name: 'Bass', type: 'sawtooth', steps: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], pitch: [40, 40, 40, 40, 43, 43, 43, 43, 45, 45, 45, 45, 40, 40, 40, 40], volume: [0.6, 0.5, 0.6, 0.5, 0.6, 0.5, 0.6, 0.5, 0.6, 0.5, 0.6, 0.5, 0.6, 0.5, 0.6, 0.5], adsr: { attack: 0.02, decay: 0.1, sustain: 0.3, release: 0.1 } },
-        { name: 'Lead', type: 'triangle', steps: [false, false, false, false, true, true, false, false, true, true, false, false, true, true, false, false], pitch: [64, 64, 64, 64, 67, 67, 67, 67, 69, 69, 69, 69, 64, 64, 64, 64], volume: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5], adsr: { attack: 0.1, decay: 0.2, sustain: 0.5, release: 0.3 } },
-        { name: 'Perc', type: 'auto', steps: [false, false, true, false, false, false, true, false, false, false, true, false, false, false, true, false], pitch: [36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36], volume: [0.7, 0.5, 0.7, 0.5, 0.7, 0.5, 0.7, 0.5, 0.7, 0.5, 0.7, 0.5, 0.7, 0.5, 0.7, 0.5], adsr: { attack: 0.005, decay: 0.05, sustain: 0.0, release: 0.05 } }
-      ]
-    }
-  },
-  {
-    name: "Celestial Helix",
-    description: "Shimmering, generative melodies following a double helix path with lush space reverb.",
-    icon: Sparkles,
-    settings: {
-      baseFreq: 440,
-      freqRange: 880,
-      freqMod: 200,
-      ampMod: 0.8,
-      cutoffMod: 5000,
-      qMod: 5,
-      scanSpeed: 0.8,
-      scanScale: 1.2,
-      scanCenterX: 0.5,
-      scanCenterY: 0.5,
-      formulaX: "w/2 + Math.sin(t * 4 + (i%2)*Math.PI + i*0.2) * (w/4)",
-      formulaY: "(t * 200 + i*20) % h",
-      activePreset: 6,
-      enabledVoices: [true, true, true, true, false, false, false, false, true, true, true, true, false, false, false, false],
-      isSequencerEnabled: true,
-      bpm: 90,
-      scaleName: 'Lydian' as const,
-      rootNoteIndex: 0,
-      isEvolving: true,
-      mutationAmount: 0.15,
-      sequenceLength: 32,
-      quantizeAmount: 1.0,
-      characterEffect: 'sweeten' as const,
-      movementEffect: 'vibrato' as const,
-      diffusionEffect: 'space' as const,
-      textureEffect: 'filter' as const,
-      characterParams: { compression: 0.3, warmth: 0.4, bass: 0.2 },
-      movementParams: { rate: 0.6, depth: 0.7 },
-      diffusionParams: { size: 0.9, decay: 0.85, brightness: 0.7, mix: 0.85, predelay: 0.3 },
-      textureParams: { cutoff: 0.25, resonance: 0.15, mode: 0.0 },
-      adsr: { attack: 0.4, decay: 0.6, sustain: 0.6, release: 1.2 }
-    },
-    droneSettings: {
-      isDroneEnabled: true,
-      isDroneSequencerEnabled: true,
-      droneMasterVolume: 0.3,
-      droneFilterCutoff: 3000,
-      droneFilterResonance: 8,
-      droneVoices: [
-        { type: 'sine', freq: 440, volume: 0.4, detune: 0, pan: -0.6, adsr: { attack: 2.0, decay: 1.0, sustain: 0.7, release: 2.0 } },
-        { type: 'sine', freq: 659.25, volume: 0.3, detune: 5, pan: 0.6, adsr: { attack: 2.5, decay: 1.2, sustain: 0.6, release: 2.5 } },
-        { type: 'sine', freq: 880, volume: 0.2, detune: -5, pan: -0.2, adsr: { attack: 3.0, decay: 1.5, sustain: 0.5, release: 3.0 } },
-        { type: 'triangle', freq: 220, volume: 0.5, detune: 2, pan: 0.2, adsr: { attack: 1.5, decay: 0.8, sustain: 0.8, release: 1.5 } }
-      ],
-      droneSequencerBpm: 90,
-      droneSequencerLinkToMatrix: true,
-      droneSequencerVoices: [
-        { name: 'Sub', type: 'sine', steps: [true, false, false, false, true, false, false, false, true, false, false, false, true, false, false, false], pitch: [36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36], volume: [0.6, 0.4, 0.4, 0.4, 0.6, 0.4, 0.4, 0.4, 0.6, 0.4, 0.4, 0.4, 0.6, 0.4, 0.4, 0.4], adsr: { attack: 0.2, decay: 0.3, sustain: 0.5, release: 0.5 } },
-        { name: 'Bass', type: 'sine', steps: [false, false, true, false, false, false, true, false, false, false, true, false, false, false, true, false], pitch: [48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48], volume: [0.4, 0.4, 0.5, 0.4, 0.4, 0.4, 0.5, 0.4, 0.4, 0.4, 0.5, 0.4, 0.4, 0.4, 0.5, 0.4], adsr: { attack: 0.1, decay: 0.2, sustain: 0.4, release: 0.3 } },
-        { name: 'Lead', type: 'sine', steps: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], pitch: [72, 76, 79, 84, 88, 91, 96, 100, 103, 108, 112, 115, 120, 124, 127, 132], volume: [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3], adsr: { attack: 0.8, decay: 0.8, sustain: 1.0, release: 1.0 } },
-        { name: 'Perc', type: 'auto', steps: [false, false, false, false, true, false, false, false, false, false, false, false, true, false, false, false], pitch: [36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36], volume: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5], adsr: { attack: 0.05, decay: 0.2, sustain: 0.1, release: 0.2 } }
-      ]
-    }
-  },
-  {
-    name: "Deep Sea Echo",
-    description: "Submerged, pressure-heavy textures with long, dark reverberations.",
-    icon: Waves,
-    settings: {
-      baseFreq: 41.2, freqRange: 164.81, freqMod: 50, ampMod: 0.5, cutoffMod: 400, qMod: 2,
-      scanSpeed: 0.2, scanScale: 2.0, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "w/2 + Math.cos(t*0.1) * w/4", formulaY: "h/2 + Math.sin(t*0.1) * h/4",
-      activePreset: 2, enabledVoices: new Array(16).fill(true), isSequencerEnabled: false, bpm: 40,
-      scaleName: 'Minor' as const, rootNoteIndex: 4, isEvolving: true, mutationAmount: 0.02,
-      sequenceLength: 32, quantizeAmount: 1.0, characterEffect: 'howl' as const,
-      movementEffect: 'vortex' as const, diffusionEffect: 'space' as const, textureEffect: 'filter' as const,
-      characterParams: { drive: 0.3, frequency: 0.3, resonance: 0.4 },
-      movementParams: { rate: 0.15, depth: 0.3, feedback: 0.35 },
-      diffusionParams: { size: 1.0, decay: 0.95, brightness: 0.3, mix: 0.9, predelay: 0.5 },
-      textureParams: { cutoff: 0.075, resonance: 0.4, mode: 0.0 },
-      adsr: { attack: 2.0, decay: 1.0, sustain: 0.8, release: 4.0 }
-    }
-  },
-  {
-    name: "Solar Flare",
-    description: "Intense, radiating heat with aggressive harmonic distortion.",
-    icon: Zap,
-    settings: {
-      baseFreq: 110, freqRange: 880, freqMod: 500, ampMod: 1.0, cutoffMod: 8000, qMod: 8,
-      scanSpeed: 3.0, scanScale: 0.5, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "w/2 + Math.tan(t) * 10", formulaY: "h/2 + Math.sin(t*10) * h/2",
-      activePreset: 0, enabledVoices: [true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false],
-      isSequencerEnabled: true, bpm: 140, scaleName: 'Pentatonic Minor' as const, rootNoteIndex: 9,
-      isEvolving: false, mutationAmount: 0.3, sequenceLength: 16, quantizeAmount: 1.0,
-      characterEffect: 'drive' as const, movementEffect: 'tremolo' as const, diffusionEffect: 'cascade' as const, textureEffect: 'squash' as const,
-      characterParams: { drive: 0.35, tone: 0.7, mix: 0.5 },
-      movementParams: { rate: 0.6, depth: 0.5 },
-      diffusionParams: { time: 0.2, feedback: 0.25, tone: 0.8 },
-      textureParams: { threshold: 0.6, ratio: 0.5, attack: 0.01, release: 0.15 },
-      adsr: { attack: 0.08, decay: 0.15, sustain: 0.3, release: 0.2 }
-    }
-  },
-  {
-    name: "Crystal Lattice",
-    description: "Pure, geometric tones with precise, mathematical reflections.",
-    icon: Layers,
-    settings: {
-      baseFreq: 880, freqRange: 1760, freqMod: 100, ampMod: 0.8, cutoffMod: 10000, qMod: 10,
-      scanSpeed: 0.5, scanScale: 1.0, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "((i*w/n) + t*100) % w", formulaY: "((i*h/n) + t*50) % h",
-      activePreset: 1, enabledVoices: new Array(16).fill(true), isSequencerEnabled: true, bpm: 120,
-      scaleName: 'Major' as const, rootNoteIndex: 0, isEvolving: false, mutationAmount: 0.05,
-      sequenceLength: 16, quantizeAmount: 1.0, characterEffect: 'sweeten' as const,
-      movementEffect: 'doubler' as const, diffusionEffect: 'echo' as const, textureEffect: 'none' as const,
-      characterParams: { compression: 0.4, warmth: 0.2, bass: 0.1 },
-      movementParams: { delay: 0.2, mix: 0.3, detune: 0.1 },
-      diffusionParams: { time: 0.4, feedback: 0.3, tone: 0.8, modulation: 0.2 },
-      textureParams: {},
-      adsr: { attack: 0.05, decay: 0.2, sustain: 0.1, release: 0.2 }
-    }
-  },
-  {
-    name: "Ghost Machine",
-    description: "Haunting, mechanical whispers from a forgotten era.",
-    icon: Activity,
-    settings: {
-      baseFreq: 220, freqRange: 440, freqMod: 150, ampMod: 0.75, cutoffMod: 2000, qMod: 5,
-      scanSpeed: 0.4, scanScale: 1.5, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "w/2 + Math.sin(t*0.5) * w/3", formulaY: "h/2 + Math.cos(t*0.7) * h/3",
-      activePreset: 4, enabledVoices: [true, true, false, false, true, true, false, false, true, true, false, false, true, true, false, false],
-      isSequencerEnabled: true, bpm: 75, scaleName: 'Minor' as const, rootNoteIndex: 2,
-      isEvolving: true, mutationAmount: 0.1, sequenceLength: 32, quantizeAmount: 0.5,
-      characterEffect: 'sweeten' as const, movementEffect: 'vibrato' as const, diffusionEffect: 'reverse' as const, textureEffect: 'cassette' as const,
-      characterParams: { compression: 0.5, warmth: 0.4, bass: 0.3 },
-      movementParams: { rate: 0.3, depth: 0.35 },
-      diffusionParams: { time: 0.6, mix: 0.6 },
-      textureParams: { bandwidth: 0.4, noise: 0.15, wow: 0.3 },
-      adsr: { attack: 0.5, decay: 0.5, sustain: 0.3, release: 1.0 }
-    }
-  },
-  {
-    name: "Emerald Forest",
-    description: "Lush, organic growth patterns with shimmering canopy light.",
-    icon: Wind,
-    settings: {
-      baseFreq: 329.63, freqRange: 659.25, freqMod: 120, ampMod: 0.9, cutoffMod: 3000, qMod: 5,
-      scanSpeed: 0.6, scanScale: 1.3, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "w/2 + Math.sin(t + i*0.5) * w/4", formulaY: "h/2 + Math.cos(t*0.8 + i*0.3) * h/4",
-      activePreset: 2, enabledVoices: new Array(16).fill(true), isSequencerEnabled: false, bpm: 80,
-      scaleName: 'Lydian' as const, rootNoteIndex: 5, isEvolving: true, mutationAmount: 0.08,
-      sequenceLength: 32, quantizeAmount: 1.0, characterEffect: 'sweeten' as const,
-      movementEffect: 'phaser' as const, diffusionEffect: 'space' as const, textureEffect: 'filter' as const,
-      characterParams: { compression: 0.4, warmth: 0.6, bass: 0.5 },
-      movementParams: { rate: 0.3, depth: 0.5, feedback: 0.4 },
-      diffusionParams: { size: 0.8, decay: 0.85, brightness: 0.55, mix: 0.75, predelay: 0.35 },
-      textureParams: { cutoff: 0.4, resonance: 0.25, mode: 0.0 },
-      adsr: { attack: 1.0, decay: 0.8, sustain: 0.6, release: 2.0 }
-    }
-  },
-  {
-    name: "Crimson Tide",
-    description: "Powerful, surging low-end with rhythmic wave-like motion.",
-    icon: Waves,
-    settings: {
-      baseFreq: 55, freqRange: 110, freqMod: 200, ampMod: 0.75, cutoffMod: 1200, qMod: 6,
-      scanSpeed: 1.2, scanScale: 0.9, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "(t * 100) % w", formulaY: "h/2 + Math.sin(t*2) * h/3",
-      activePreset: 0, enabledVoices: [true, true, true, true, false, false, false, false, true, true, true, true, false, false, false, false],
-      isSequencerEnabled: true, bpm: 110, scaleName: 'Phrygian' as const, rootNoteIndex: 0,
-      isEvolving: false, mutationAmount: 0.15, sequenceLength: 16, quantizeAmount: 1.0,
-      characterEffect: 'drive' as const, movementEffect: 'tremolo' as const, diffusionEffect: 'cascade' as const, textureEffect: 'squash' as const,
-      characterParams: { drive: 0.25, tone: 0.5, mix: 0.45 },
-      movementParams: { rate: 0.4, depth: 0.5 },
-      diffusionParams: { time: 0.35, feedback: 0.25, tone: 0.5 },
-      textureParams: { threshold: 0.5, ratio: 0.6, attack: 0.02, release: 0.3 },
-      adsr: { attack: 0.1, decay: 0.3, sustain: 0.5, release: 0.4 }
-    }
-  },
-  {
-    name: "Stardust Memory",
-    description: "Flickering, distant light patterns with cosmic delay trails.",
-    icon: Sparkles,
-    settings: {
-      baseFreq: 1320, freqRange: 2640, freqMod: 50, ampMod: 0.7, cutoffMod: 12000, qMod: 10,
-      scanSpeed: 0.3, scanScale: 1.8, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "Math.random() * w", formulaY: "Math.random() * h",
-      activePreset: 5, enabledVoices: [true, false, false, true, false, true, true, false, true, false, false, true, false, true, true, false],
-      isSequencerEnabled: true, bpm: 60, scaleName: 'Mixolydian' as const, rootNoteIndex: 7,
-      isEvolving: true, mutationAmount: 0.2, sequenceLength: 64, quantizeAmount: 0.2,
-      characterEffect: 'sweeten' as const, movementEffect: 'vibrato' as const, diffusionEffect: 'collage' as const, textureEffect: 'filter' as const,
-      characterParams: { compression: 0.3, warmth: 0.4, bass: 0.2 },
-      movementParams: { rate: 0.5, depth: 0.5 },
-      diffusionParams: { density: 0.7, spread: 0.8, mix: 0.8 },
-      textureParams: { cutoff: 0.175, resonance: 0.15, mode: 0.0 },
-      adsr: { attack: 0.08, decay: 0.15, sustain: 0.2, release: 0.6 }
-    }
-  },
-  {
-    name: "Binary Sunset",
-    description: "Warm, nostalgic digital landscape with evolving horizons.",
-    icon: Music,
-    settings: {
-      baseFreq: 164.81, freqRange: 329.63, freqMod: 180, ampMod: 0.8, cutoffMod: 2500, qMod: 5,
-      scanSpeed: 0.7, scanScale: 1.1, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "(t * 50) % w", formulaY: "h/2 + Math.cos(t*0.5) * h/4",
-      activePreset: 0, enabledVoices: new Array(16).fill(true), isSequencerEnabled: true, bpm: 95,
-      scaleName: 'Major' as const, rootNoteIndex: 4, isEvolving: true, mutationAmount: 0.05,
-      sequenceLength: 32, quantizeAmount: 1.0, characterEffect: 'sweeten' as const,
-      movementEffect: 'doubler' as const, diffusionEffect: 'reels' as const, textureEffect: 'cassette' as const,
-      characterParams: { compression: 0.5, warmth: 0.6, bass: 0.5 },
-      movementParams: { delay: 0.3, mix: 0.4, detune: 0.2 },
-      diffusionParams: { time: 0.5, feedback: 0.3, wow: 0.25, tone: 0.55 },
-      textureParams: { bandwidth: 0.5, noise: 0.12, wow: 0.25 },
-      adsr: { attack: 0.5, decay: 0.4, sustain: 0.6, release: 1.0 }
-    }
-  },
-  {
-    name: "Arctic Wind",
-    description: "Cold, whistling textures with icy, crystalline reflections.",
-    icon: Wind,
-    settings: {
-      baseFreq: 660, freqRange: 1320, freqMod: 300, ampMod: 0.7, cutoffMod: 6000, qMod: 5,
-      scanSpeed: 1.5, scanScale: 1.4, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "w/2 + Math.sin(t*2) * w/2", formulaY: "h/2 + Math.cos(t*3) * h/2",
-      activePreset: 3, enabledVoices: [true, true, true, true, true, true, true, true, false, false, false, false, false, false, false, false],
-      isSequencerEnabled: false, bpm: 120, scaleName: 'Aeolian' as const, rootNoteIndex: 0,
-      isEvolving: true, mutationAmount: 0.12, sequenceLength: 32, quantizeAmount: 1.0,
-      characterEffect: 'howl' as const, movementEffect: 'vortex' as const, diffusionEffect: 'space' as const, textureEffect: 'filter' as const,
-      characterParams: { drive: 0.2, frequency: 0.6, resonance: 0.3 },
-      movementParams: { rate: 0.3, depth: 0.4, feedback: 0.3 },
-      diffusionParams: { size: 0.9, decay: 0.8, brightness: 0.7, mix: 0.85, predelay: 0.2 },
-      textureParams: { cutoff: 0.3, resonance: 0.2, mode: 0.0 },
-      adsr: { attack: 1.5, decay: 1.0, sustain: 0.7, release: 3.0 }
-    }
-  },
-  {
-    name: "Volcanic Ash",
-    description: "Gritty, dark textures with explosive rhythmic bursts.",
-    icon: Activity,
-    settings: {
-      baseFreq: 82.41, freqRange: 164.81, freqMod: 200, ampMod: 0.7, cutoffMod: 1500, qMod: 5,
-      scanSpeed: 2.5, scanScale: 0.7, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "Math.random() * 50", formulaY: "(t * 1000) % h",
-      activePreset: 0, enabledVoices: [true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false],
-      isSequencerEnabled: true, bpm: 150, scaleName: 'Locrian' as const, rootNoteIndex: 1,
-      isEvolving: false, mutationAmount: 0.25, sequenceLength: 16, quantizeAmount: 1.0,
-      characterEffect: 'drive' as const, movementEffect: 'tremolo' as const, diffusionEffect: 'cascade' as const, textureEffect: 'filter' as const,
-      characterParams: { drive: 0.3, tone: 0.45, mix: 0.5 },
-      movementParams: { rate: 0.6, depth: 0.5 },
-      diffusionParams: { time: 0.2, feedback: 0.2, tone: 0.4 },
-      textureParams: { cutoff: 0.35, resonance: 0.2, mode: 0.0 },
-      adsr: { attack: 0.1, decay: 0.2, sustain: 0.3, release: 0.3 }
-    }
-  },
-  {
-    name: "Digital Rain",
-    description: "Cascading, rhythmic pulses inspired by vertical data streams.",
-    icon: Cloud,
-    settings: {
-      baseFreq: 440, freqRange: 880, freqMod: 250, ampMod: 0.7, cutoffMod: 4500, qMod: 5,
-      scanSpeed: 1.8, scanScale: 0.6, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "(i * w / n)", formulaY: "(t * 800 + i * 50) % h",
-      activePreset: 0, enabledVoices: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true],
-      isSequencerEnabled: true, bpm: 135, scaleName: 'Minor' as const, rootNoteIndex: 0,
-      isEvolving: false, mutationAmount: 0.1, sequenceLength: 16, quantizeAmount: 1.0,
-      characterEffect: 'sweeten' as const, movementEffect: 'tremolo' as const, diffusionEffect: 'echo' as const, textureEffect: 'filter' as const,
-      characterParams: { compression: 0.4, warmth: 0.3, bass: 0.4 },
-      movementParams: { rate: 0.5, depth: 0.45 },
-      diffusionParams: { time: 0.3, feedback: 0.3, tone: 0.6, modulation: 0.3 },
-      textureParams: { cutoff: 0.075, resonance: 0.15, mode: 0.0 },
-      adsr: { attack: 0.06, decay: 0.15, sustain: 0.3, release: 0.2 }
-    }
-  },
-  {
-    name: "Prism Shard",
-    description: "Multi-faceted, bright harmonic reflections with rapid shifts.",
-    icon: Target,
-    settings: {
-      baseFreq: 1760, freqRange: 3520, freqMod: 150, ampMod: 0.9, cutoffMod: 15000, qMod: 10,
-      scanSpeed: 0.9, scanScale: 0.4, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "w/2 + Math.sin(t*5 + i) * w/3", formulaY: "h/2 + Math.cos(t*4 + i) * h/3",
-      activePreset: 6, enabledVoices: [true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false],
-      isSequencerEnabled: true, bpm: 160, scaleName: 'Major' as const, rootNoteIndex: 0,
-      isEvolving: true, mutationAmount: 0.15, sequenceLength: 32, quantizeAmount: 1.0,
-      characterEffect: 'none' as const, movementEffect: 'vibrato' as const, diffusionEffect: 'collage' as const, textureEffect: 'none' as const,
-      characterParams: {},
-      movementParams: { rate: 0.7, depth: 0.8 },
-      diffusionParams: { density: 0.5, spread: 0.6, mix: 0.7 },
-      textureParams: {},
-      adsr: { attack: 0.02, decay: 0.1, sustain: 0.1, release: 0.2 }
-    }
-  },
-  {
-    name: "Gravity Well",
-    description: "Dense, collapsing low-end that pulls surrounding frequencies in.",
-    icon: Circle,
-    settings: {
-      baseFreq: 30.87, freqRange: 123.47, freqMod: 80, ampMod: 0.6, cutoffMod: 300, qMod: 4,
-      scanSpeed: 0.1, scanScale: 2.5, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "w/2 + Math.cos(t*0.05) * w/10", formulaY: "h/2 + Math.sin(t*0.05) * h/10",
-      activePreset: 2, enabledVoices: new Array(16).fill(true), isSequencerEnabled: false, bpm: 30,
-      scaleName: 'Minor' as const, rootNoteIndex: 11, isEvolving: true, mutationAmount: 0.01,
-      sequenceLength: 32, quantizeAmount: 1.0, characterEffect: 'howl' as const,
-      movementEffect: 'vortex' as const, diffusionEffect: 'space' as const, textureEffect: 'filter' as const,
-      characterParams: { drive: 0.3, frequency: 0.2, resonance: 0.4 },
-      movementParams: { rate: 0.1, depth: 0.2, feedback: 0.3 },
-      diffusionParams: { size: 1.0, decay: 1.0, brightness: 0.2, mix: 0.95, predelay: 0.6 },
-      textureParams: { cutoff: 0.475, resonance: 0.5, mode: 0.0 },
-      adsr: { attack: 5.0, decay: 2.0, sustain: 0.9, release: 8.0 }
-    }
-  },
-  {
-    name: "Plasma Storm",
-    description: "Highly energetic, unstable electrical discharges with rapid modulation.",
-    icon: Zap,
-    settings: {
-      baseFreq: 220, freqRange: 1760, freqMod: 300, ampMod: 0.7, cutoffMod: 9000, qMod: 5,
-      scanSpeed: 4.0, scanScale: 0.3, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "Math.random() * w", formulaY: "(t * 2000) % h",
-      activePreset: 0, enabledVoices: [true, true, false, true, true, false, true, true, false, true, true, false, true, true, false, true],
-      isSequencerEnabled: true, bpm: 180, scaleName: 'Diminished' as const, rootNoteIndex: 0,
-      isEvolving: false, mutationAmount: 0.4, sequenceLength: 16, quantizeAmount: 1.0,
-      characterEffect: 'drive' as const, movementEffect: 'tremolo' as const, diffusionEffect: 'reverse' as const, textureEffect: 'filter' as const,
-      characterParams: { drive: 0.35, tone: 0.6, mix: 0.5 },
-      movementParams: { rate: 0.7, depth: 0.5 },
-      diffusionParams: { time: 0.4, mix: 0.5 },
-      textureParams: { cutoff: 0.275, resonance: 0.15, mode: 0.0 },
-      adsr: { attack: 0.06, decay: 0.15, sustain: 0.25, release: 0.15 }
-    }
-  },
-  {
-    name: "Ancient Echoes",
-    description: "Dusty, resonant textures reminiscent of stone chambers and old spirits.",
-    icon: BookOpen,
-    settings: {
-      baseFreq: 110, freqRange: 220, freqMod: 100, ampMod: 0.7, cutoffMod: 1000, qMod: 5,
-      scanSpeed: 0.3, scanScale: 1.6, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "w/2 + Math.sin(t*0.2) * w/4", formulaY: "h/2 + Math.cos(t*0.3) * h/4",
-      activePreset: 4, enabledVoices: [true, false, false, false, true, false, false, false, true, false, false, false, true, false, false, false],
-      isSequencerEnabled: true, bpm: 50, scaleName: 'Dorian' as const, rootNoteIndex: 9,
-      isEvolving: true, mutationAmount: 0.05, sequenceLength: 32, quantizeAmount: 0.8,
-      characterEffect: 'howl' as const, movementEffect: 'phaser' as const, diffusionEffect: 'space' as const, textureEffect: 'cassette' as const,
-      characterParams: { drive: 0.2, frequency: 0.4, resonance: 0.3 },
-      movementParams: { rate: 0.15, depth: 0.25, feedback: 0.3 },
-      diffusionParams: { size: 0.95, decay: 0.9, brightness: 0.4, mix: 0.85, predelay: 0.5 },
-      textureParams: { bandwidth: 0.45, noise: 0.1, wow: 0.3 },
-      adsr: { attack: 1.5, decay: 1.0, sustain: 0.5, release: 2.5 }
-    }
-  },
-  {
-    name: "Cybernetic Dreams",
-    description: "Glitched, evolving digital consciousness with rhythmic logic.",
-    icon: Cpu,
-    settings: {
-      baseFreq: 440, freqRange: 880, freqMod: 300, ampMod: 0.7, cutoffMod: 5500, qMod: 5,
-      scanSpeed: 1.4, scanScale: 0.8, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "(t * 400) % w", formulaY: "(Math.floor(t * 10) % 10) * h / 10",
-      activePreset: 0, enabledVoices: [true, false, true, true, false, true, true, false, true, true, false, true, true, false, true, true],
-      isSequencerEnabled: true, bpm: 124, scaleName: 'Minor' as const, rootNoteIndex: 0,
-      isEvolving: true, mutationAmount: 0.2, sequenceLength: 16, quantizeAmount: 1.0,
-      characterEffect: 'sweeten' as const, movementEffect: 'vortex' as const, diffusionEffect: 'cascade' as const, textureEffect: 'filter' as const,
-      characterParams: { compression: 0.5, warmth: 0.35, bass: 0.4 },
-      movementParams: { rate: 0.4, depth: 0.4, feedback: 0.3 },
-      diffusionParams: { time: 0.25, feedback: 0.3, tone: 0.6 },
-      textureParams: { cutoff: 0.075, resonance: 0.15, mode: 0.0 },
-      adsr: { attack: 0.06, decay: 0.15, sustain: 0.4, release: 0.3 }
-    }
-  },
-  {
-    name: "Golden Hour",
-    description: "Warm, saturated ambient glow with gentle harmonic movement.",
-    icon: Clock,
-    settings: {
-      baseFreq: 220, freqRange: 440, freqMod: 80, ampMod: 0.9, cutoffMod: 2200, qMod: 4,
-      scanSpeed: 0.4, scanScale: 1.2, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "w/2 + Math.sin(t*0.3) * w/5", formulaY: "h/2 + Math.cos(t*0.4) * h/5",
-      activePreset: 2, enabledVoices: new Array(16).fill(true), isSequencerEnabled: false, bpm: 70,
-      scaleName: 'Major' as const, rootNoteIndex: 7, isEvolving: true, mutationAmount: 0.04,
-      sequenceLength: 32, quantizeAmount: 1.0, characterEffect: 'sweeten' as const,
-      movementEffect: 'doubler' as const, diffusionEffect: 'reels' as const, textureEffect: 'filter' as const,
-      characterParams: { compression: 0.7, warmth: 0.8, bass: 0.6 },
-      movementParams: { delay: 0.3, mix: 0.35, detune: 0.2 },
-      diffusionParams: { time: 0.55, feedback: 0.25, wow: 0.2, tone: 0.6 },
-      textureParams: { cutoff: 0.45, resonance: 0.2, mode: 0.0 },
-      adsr: { attack: 1.2, decay: 0.6, sustain: 0.7, release: 1.8 }
-    }
-  },
-  {
-    name: "Void Walker",
-    description: "Empty, vast spaces with occasional rhythmic anomalies.",
-    icon: Eye,
-    settings: {
-      baseFreq: 27.5, freqRange: 55, freqMod: 30, ampMod: 0.4, cutoffMod: 200, qMod: 2,
-      scanSpeed: 0.05, scanScale: 3.0, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "w/2 + Math.cos(t*0.02) * w/2", formulaY: "h/2 + Math.sin(t*0.02) * h/2",
-      activePreset: 2, enabledVoices: [true, false, false, false, false, false, false, false, true, false, false, false, false, false, false, false],
-      isSequencerEnabled: false, bpm: 20, scaleName: 'Minor' as const, rootNoteIndex: 9,
-      isEvolving: true, mutationAmount: 0.01, sequenceLength: 64, quantizeAmount: 1.0,
-      characterEffect: 'howl' as const, movementEffect: 'none' as const, diffusionEffect: 'space' as const, textureEffect: 'filter' as const,
-      characterParams: { drive: 0.25, frequency: 0.15, resonance: 0.35 },
-      movementParams: {},
-      diffusionParams: { size: 1.0, decay: 1.0, brightness: 0.15, mix: 0.9, predelay: 0.7 },
-      textureParams: { cutoff: 0.3, resonance: 0.1, mode: 0.0 },
-      adsr: { attack: 10.0, decay: 5.0, sustain: 0.8, release: 15.0 }
-    }
-  },
-  {
-    name: "Supernova",
-    description: "Blinding, explosive harmonic expansion with massive trails.",
-    icon: Sparkles,
-    settings: {
-      baseFreq: 440, freqRange: 3520, freqMod: 400, ampMod: 0.7, cutoffMod: 12000, qMod: 5,
-      scanSpeed: 5.0, scanScale: 0.2, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "w/2 + Math.tan(t*2) * 5", formulaY: "h/2 + Math.tan(t*3) * 5",
-      activePreset: 0, enabledVoices: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true],
-      isSequencerEnabled: true, bpm: 170, scaleName: 'Major' as const, rootNoteIndex: 0,
-      isEvolving: false, mutationAmount: 0.5, sequenceLength: 16, quantizeAmount: 1.0,
-      characterEffect: 'drive' as const, movementEffect: 'vibrato' as const, diffusionEffect: 'space' as const, textureEffect: 'filter' as const,
-      characterParams: { drive: 0.35, tone: 0.65, mix: 0.5 },
-      movementParams: { rate: 0.6, depth: 0.5 },
-      diffusionParams: { size: 0.8, decay: 0.85, brightness: 0.7, mix: 0.8, predelay: 0.1 },
-      textureParams: { cutoff: 0.275, resonance: 0.15, mode: 0.0 },
-      adsr: { attack: 0.06, decay: 0.2, sustain: 0.4, release: 0.2 }
-    }
-  },
-  {
-    name: "Bioluminescence",
-    description: "Soft, pulsing organic light patterns with gentle rhythmic flow.",
-    icon: Activity,
-    settings: {
-      baseFreq: 523.25, freqRange: 1046.5, freqMod: 150, ampMod: 1.1, cutoffMod: 3500, qMod: 10,
-      scanSpeed: 0.5, scanScale: 1.1, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "w/2 + Math.sin(t + i*0.4) * w/6", formulaY: "h/2 + Math.cos(t*0.6 + i*0.2) * h/6",
-      activePreset: 2, enabledVoices: [true, true, true, true, false, false, false, false, true, true, true, true, false, false, false, false],
-      isSequencerEnabled: true, bpm: 85, scaleName: 'Lydian' as const, rootNoteIndex: 0,
-      isEvolving: true, mutationAmount: 0.06, sequenceLength: 32, quantizeAmount: 1.0,
-      characterEffect: 'sweeten' as const, movementEffect: 'phaser' as const, diffusionEffect: 'space' as const, textureEffect: 'filter' as const,
-      characterParams: { compression: 0.35, warmth: 0.4, bass: 0.3 },
-      movementParams: { rate: 0.35, depth: 0.45, feedback: 0.3 },
-      diffusionParams: { size: 0.85, decay: 0.9, brightness: 0.6, mix: 0.8, predelay: 0.3 },
-      textureParams: { cutoff: 0.3, resonance: 0.15, mode: 0.0 },
-      adsr: { attack: 0.8, decay: 0.6, sustain: 0.5, release: 1.5 }
-    }
-  },
-  {
-    name: "Moonlit Garden",
-    description: "Gentle, luminous tones drifting through a peaceful night garden.",
-    icon: Sparkles,
-    settings: {
-      baseFreq: 261.63, freqRange: 523.25, freqMod: 80, ampMod: 0.7, cutoffMod: 2500, qMod: 4,
-      scanSpeed: 0.35, scanScale: 1.3, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "w/2 + Math.sin(t*0.3 + i*0.4) * w/4", formulaY: "h/2 + Math.cos(t*0.2 + i*0.3) * h/4",
-      activePreset: 2, enabledVoices: new Array(16).fill(true), isSequencerEnabled: false, bpm: 65,
-      scaleName: 'Lydian' as const, rootNoteIndex: 5, isEvolving: true, mutationAmount: 0.04,
-      sequenceLength: 32, quantizeAmount: 1.0,
-      characterEffect: 'sweeten' as const, movementEffect: 'vibrato' as const,
-      diffusionEffect: 'space' as const, textureEffect: 'filter' as const,
-      characterParams: { compression: 0.5, warmth: 0.7, bass: 0.6 },
-      movementParams: { rate: 0.15, depth: 0.35 },
-      diffusionParams: { size: 0.9, decay: 0.92, brightness: 0.55, mix: 0.85, predelay: 0.4 },
-      textureParams: { cutoff: 0.3, resonance: 0.15, mode: 0.0 },
-      adsr: { attack: 1.5, decay: 0.8, sustain: 0.7, release: 2.5 }
-    },
-    droneSettings: {
-      isDroneEnabled: true, isDroneSequencerEnabled: false,
-      droneMasterVolume: 0.35, droneFilterCutoff: 1200, droneFilterResonance: 2,
-      droneVoices: [
-        { type: 'sine', freq: 130.81, volume: 0.5, detune: 2, pan: -0.4, adsr: { attack: 2.0, decay: 1.0, sustain: 0.8, release: 3.0 } },
-        { type: 'sine', freq: 196.0, volume: 0.4, detune: -2, pan: 0.4, adsr: { attack: 2.5, decay: 1.5, sustain: 0.7, release: 3.5 } },
-        { type: 'sine', freq: 261.63, volume: 0.3, detune: 3, pan: -0.2, adsr: { attack: 3.0, decay: 2.0, sustain: 0.6, release: 4.0 } },
-        { type: 'triangle', freq: 392.0, volume: 0.2, detune: -1, pan: 0.2, adsr: { attack: 3.5, decay: 2.5, sustain: 0.5, release: 4.5 } }
-      ],
-      droneSequencerBpm: 65, droneSequencerLinkToMatrix: true,
-      droneSequencerVoices: [
-        { name: 'Sub', type: 'sine', steps: new Array(16).fill(false), pitch: new Array(16).fill(36), volume: new Array(16).fill(0.3), adsr: { attack: 0.5, decay: 0.3, sustain: 0.5, release: 1.0 } },
-        { name: 'Bass', type: 'sine', steps: new Array(16).fill(false), pitch: new Array(16).fill(48), volume: new Array(16).fill(0.3), adsr: { attack: 0.3, decay: 0.2, sustain: 0.4, release: 0.5 } },
-        { name: 'Pad', type: 'sine', steps: new Array(16).fill(false), pitch: new Array(16).fill(60), volume: new Array(16).fill(0.2), adsr: { attack: 1.0, decay: 0.5, sustain: 0.8, release: 1.5 } },
-        { name: 'Perc', type: 'auto', steps: new Array(16).fill(false), pitch: new Array(16).fill(36), volume: new Array(16).fill(0.1), adsr: { attack: 0.05, decay: 0.1, sustain: 0.1, release: 0.2 } }
-      ]
-    }
-  },
-  {
-    name: "Silk Threads",
-    description: "Warm, woven textures with vintage tape character and gentle motion.",
-    icon: Music,
-    settings: {
-      baseFreq: 196.0, freqRange: 392.0, freqMod: 100, ampMod: 0.8, cutoffMod: 2000, qMod: 3,
-      scanSpeed: 0.45, scanScale: 1.15, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "w/2 + Math.sin(t*0.4 + i*0.3) * w/5", formulaY: "h/2 + Math.cos(t*0.5 + i*0.25) * h/5",
-      activePreset: 2, enabledVoices: new Array(16).fill(true), isSequencerEnabled: false, bpm: 72,
-      scaleName: 'Major' as const, rootNoteIndex: 7, isEvolving: true, mutationAmount: 0.05,
-      sequenceLength: 32, quantizeAmount: 1.0,
-      characterEffect: 'sweeten' as const, movementEffect: 'phaser' as const,
-      diffusionEffect: 'reels' as const, textureEffect: 'cassette' as const,
-      characterParams: { compression: 0.6, warmth: 0.8, bass: 0.5 },
-      movementParams: { rate: 0.2, depth: 0.4, feedback: 0.3 },
-      diffusionParams: { time: 0.5, feedback: 0.45, wow: 0.35, tone: 0.6 },
-      textureParams: { bandwidth: 0.55, noise: 0.2, wow: 0.3 },
-      adsr: { attack: 1.0, decay: 0.6, sustain: 0.7, release: 2.0 }
-    }
-  },
-  {
-    name: "Aurora Borealis",
-    description: "Shimmering, wide-stereo harmonic waves dancing across the sky.",
-    icon: Sparkles,
-    settings: {
-      baseFreq: 329.63, freqRange: 659.25, freqMod: 120, ampMod: 0.9, cutoffMod: 3500, qMod: 6,
-      scanSpeed: 0.3, scanScale: 1.4, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "w/2 + Math.sin(t*0.2 + i*0.6) * w/3", formulaY: "h/2 + Math.cos(t*0.15 + i*0.5) * h/3",
-      activePreset: 6, enabledVoices: new Array(16).fill(true), isSequencerEnabled: false, bpm: 55,
-      scaleName: 'Pentatonic Major' as const, rootNoteIndex: 0, isEvolving: true, mutationAmount: 0.06,
-      sequenceLength: 32, quantizeAmount: 1.0,
-      characterEffect: 'sweeten' as const, movementEffect: 'doubler' as const,
-      diffusionEffect: 'space' as const, textureEffect: 'filter' as const,
-      characterParams: { compression: 0.4, warmth: 0.5, bass: 0.4 },
-      movementParams: { delay: 0.4, mix: 0.5, detune: 0.35 },
-      diffusionParams: { size: 0.95, decay: 0.9, brightness: 0.65, mix: 0.9, predelay: 0.35 },
-      textureParams: { cutoff: 0.25, resonance: 0.1, mode: 0.0 },
-      adsr: { attack: 2.0, decay: 1.0, sustain: 0.75, release: 3.5 }
-    }
-  },
-  {
-    name: "Glass Cathedral",
-    description: "Pure, crystalline tones resonating in vast reverberant space.",
-    icon: Layers,
-    settings: {
-      baseFreq: 440.0, freqRange: 880.0, freqMod: 60, ampMod: 0.6, cutoffMod: 4000, qMod: 8,
-      scanSpeed: 0.25, scanScale: 1.5, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "w/2 + Math.cos(t*0.15 + i*0.5) * w/4", formulaY: "h/2 + Math.sin(t*0.1 + i*0.4) * h/4",
-      activePreset: 2, enabledVoices: [true, true, true, true, false, false, false, false, true, true, true, true, false, false, false, false],
-      isSequencerEnabled: false, bpm: 50,
-      scaleName: 'Lydian' as const, rootNoteIndex: 0, isEvolving: true, mutationAmount: 0.03,
-      sequenceLength: 32, quantizeAmount: 1.0,
-      characterEffect: 'none' as const, movementEffect: 'vibrato' as const,
-      diffusionEffect: 'space' as const, textureEffect: 'none' as const,
-      characterParams: {},
-      movementParams: { rate: 0.1, depth: 0.25 },
-      diffusionParams: { size: 1.0, decay: 0.95, brightness: 0.5, mix: 0.9, predelay: 0.5 },
-      textureParams: {},
-      adsr: { attack: 2.5, decay: 1.5, sustain: 0.8, release: 4.0 }
-    }
-  },
-  {
-    name: "Velvet Dusk",
-    description: "Rich, warm tones fading into a soft twilight glow.",
-    icon: Clock,
-    settings: {
-      baseFreq: 146.83, freqRange: 293.66, freqMod: 90, ampMod: 0.55, cutoffMod: 1800, qMod: 4,
-      scanSpeed: 0.4, scanScale: 1.2, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "w/2 + Math.sin(t*0.35 + i*0.35) * w/4", formulaY: "h/2 + Math.cos(t*0.25 + i*0.3) * h/4",
-      activePreset: 2, enabledVoices: new Array(16).fill(true), isSequencerEnabled: false, bpm: 68,
-      scaleName: 'Dorian' as const, rootNoteIndex: 2, isEvolving: true, mutationAmount: 0.05,
-      sequenceLength: 32, quantizeAmount: 1.0,
-      characterEffect: 'sweeten' as const, movementEffect: 'tremolo' as const,
-      diffusionEffect: 'reels' as const, textureEffect: 'filter' as const,
-      characterParams: { compression: 0.4, warmth: 0.6, bass: 0.55 },
-      movementParams: { rate: 0.15, depth: 0.25 },
-      diffusionParams: { time: 0.45, feedback: 0.25, wow: 0.2, tone: 0.6 },
-      textureParams: { cutoff: 0.45, resonance: 0.15, mode: 0.0 },
-      adsr: { attack: 1.5, decay: 0.8, sustain: 0.6, release: 2.5 }
-    }
-  },
-  {
-    name: "Cloud Nine",
-    description: "Weightless, floating pads with endless reverb and gentle shimmer.",
-    icon: Cloud,
-    settings: {
-      baseFreq: 293.66, freqRange: 587.33, freqMod: 70, ampMod: 0.65, cutoffMod: 2800, qMod: 3,
-      scanSpeed: 0.2, scanScale: 1.6, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "w/2 + Math.sin(t*0.1 + i*0.5) * w/3", formulaY: "h/2 + Math.cos(t*0.08 + i*0.4) * h/3",
-      activePreset: 2, enabledVoices: new Array(16).fill(true), isSequencerEnabled: false, bpm: 48,
-      scaleName: 'Pentatonic Major' as const, rootNoteIndex: 0, isEvolving: true, mutationAmount: 0.03,
-      sequenceLength: 32, quantizeAmount: 1.0,
-      characterEffect: 'sweeten' as const, movementEffect: 'phaser' as const,
-      diffusionEffect: 'space' as const, textureEffect: 'filter' as const,
-      characterParams: { compression: 0.55, warmth: 0.65, bass: 0.5 },
-      movementParams: { rate: 0.1, depth: 0.3, feedback: 0.25 },
-      diffusionParams: { size: 1.0, decay: 0.95, brightness: 0.5, mix: 0.92, predelay: 0.5 },
-      textureParams: { cutoff: 0.2, resonance: 0.1, mode: 0.0 },
-      adsr: { attack: 3.0, decay: 1.5, sustain: 0.8, release: 5.0 }
-    }
-  },
-  {
-    name: "Dewdrop Morning",
-    description: "Fresh, bright plucks and gentle pads welcoming a new day.",
-    icon: Wind,
-    settings: {
-      baseFreq: 392.0, freqRange: 784.0, freqMod: 100, ampMod: 0.8, cutoffMod: 3200, qMod: 5,
-      scanSpeed: 0.5, scanScale: 1.1, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "w/2 + Math.sin(t*0.5 + i*0.4) * w/5", formulaY: "h/2 + Math.cos(t*0.4 + i*0.35) * h/5",
-      activePreset: 2, enabledVoices: new Array(16).fill(true), isSequencerEnabled: true, bpm: 82,
-      scaleName: 'Major' as const, rootNoteIndex: 0, isEvolving: true, mutationAmount: 0.04,
-      sequenceLength: 32, quantizeAmount: 1.0,
-      characterEffect: 'sweeten' as const, movementEffect: 'vibrato' as const,
-      diffusionEffect: 'echo' as const, textureEffect: 'filter' as const,
-      characterParams: { compression: 0.4, warmth: 0.3, bass: 0.3 },
-      movementParams: { rate: 0.35, depth: 0.3 },
-      diffusionParams: { time: 0.35, feedback: 0.35, tone: 0.75, modulation: 0.25 },
-      textureParams: { cutoff: 0.45, resonance: 0.15, mode: 0.0 },
-      adsr: { attack: 0.3, decay: 0.4, sustain: 0.5, release: 1.0 }
-    },
-    droneSettings: {
-      isDroneEnabled: true, isDroneSequencerEnabled: true,
-      droneMasterVolume: 0.3, droneFilterCutoff: 2000, droneFilterResonance: 2,
-      droneVoices: [
-        { type: 'sine', freq: 196.0, volume: 0.4, detune: 1, pan: -0.3, adsr: { attack: 1.5, decay: 0.8, sustain: 0.7, release: 2.5 } },
-        { type: 'sine', freq: 293.66, volume: 0.3, detune: -1, pan: 0.3, adsr: { attack: 2.0, decay: 1.0, sustain: 0.6, release: 3.0 } },
-        { type: 'triangle', freq: 392.0, volume: 0.25, detune: 2, pan: -0.2, adsr: { attack: 2.5, decay: 1.5, sustain: 0.5, release: 3.5 } },
-        { type: 'sine', freq: 523.25, volume: 0.15, detune: 0, pan: 0.2, adsr: { attack: 3.0, decay: 2.0, sustain: 0.4, release: 4.0 } }
-      ],
-      droneSequencerBpm: 82, droneSequencerLinkToMatrix: true,
-      droneSequencerVoices: [
-        { name: 'Sub', type: 'sine', steps: [true, false, false, false, true, false, false, false, true, false, false, false, true, false, false, false], pitch: new Array(16).fill(48), volume: new Array(16).fill(0.4), adsr: { attack: 0.2, decay: 0.3, sustain: 0.5, release: 0.5 } },
-        { name: 'Bass', type: 'sine', steps: [false, false, true, false, false, false, true, false, false, false, true, false, false, false, true, false], pitch: [48, 48, 52, 48, 48, 48, 55, 48, 48, 48, 52, 48, 48, 48, 55, 48], volume: new Array(16).fill(0.3), adsr: { attack: 0.1, decay: 0.2, sustain: 0.4, release: 0.4 } },
-        { name: 'Lead', type: 'sine', steps: [false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true], pitch: [60, 64, 67, 72, 76, 72, 67, 64, 60, 64, 67, 72, 76, 72, 67, 64], volume: new Array(16).fill(0.2), adsr: { attack: 0.05, decay: 0.2, sustain: 0.3, release: 0.5 } },
-        { name: 'Perc', type: 'auto', steps: [false, false, false, false, true, false, false, false, false, false, false, false, true, false, false, false], pitch: new Array(16).fill(36), volume: new Array(16).fill(0.15), adsr: { attack: 0.02, decay: 0.1, sustain: 0.1, release: 0.2 } }
-      ]
-    }
-  },
-  {
-    name: "Midnight Lullaby",
-    description: "Tender, intimate tones wrapped in soft warmth and gentle motion.",
-    icon: Music,
-    settings: {
-      baseFreq: 174.61, freqRange: 349.23, freqMod: 60, ampMod: 0.6, cutoffMod: 1500, qMod: 3,
-      scanSpeed: 0.25, scanScale: 1.3, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "w/2 + Math.sin(t*0.15 + i*0.35) * w/4", formulaY: "h/2 + Math.cos(t*0.12 + i*0.3) * h/4",
-      activePreset: 2, enabledVoices: [true, true, true, true, false, false, false, false, true, true, true, true, false, false, false, false],
-      isSequencerEnabled: false, bpm: 55,
-      scaleName: 'Minor' as const, rootNoteIndex: 5, isEvolving: true, mutationAmount: 0.03,
-      sequenceLength: 32, quantizeAmount: 1.0,
-      characterEffect: 'sweeten' as const, movementEffect: 'doubler' as const,
-      diffusionEffect: 'space' as const, textureEffect: 'cassette' as const,
-      characterParams: { compression: 0.6, warmth: 0.75, bass: 0.55 },
-      movementParams: { delay: 0.35, mix: 0.4, detune: 0.15 },
-      diffusionParams: { size: 0.9, decay: 0.88, brightness: 0.4, mix: 0.8, predelay: 0.4 },
-      textureParams: { bandwidth: 0.45, noise: 0.15, wow: 0.25 },
-      adsr: { attack: 2.0, decay: 1.0, sustain: 0.7, release: 3.0 }
-    }
-  },
-  {
-    // Showcase for PLAN 16 and 17: hue picks the note (red is the root), greys keep
-    // still, and everything is snapped to C pentatonic with a slow glide between notes.
-    name: "Colour Wheel",
-    description: "Hue plays the note, red is the root and greys stay still; always in key.",
-    icon: Sparkles,
-    settings: {
-      baseFreq: 130.81, freqRange: 392, freqMod: 200, ampMod: 0.8, cutoffMod: 3000, qMod: 3,
-      scanSpeed: 0.3, scanScale: 1.0, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "w/2 + Math.sin(t*0.7 + i*0.39) * w*0.42", formulaY: "h/2 + Math.cos(t*0.5 + i*0.61) * h*0.42",
-      activePreset: 2, enabledVoices: new Array(16).fill(true), isSequencerEnabled: false, bpm: 72,
-      scaleName: 'Pentatonic Major' as const, rootNoteIndex: 0, isEvolving: false, mutationAmount: 0.05,
-      sequenceLength: 32, quantizeAmount: 1.0,
-      pitchMode: 'octaves' as const, colourMode: 'oklab' as const, scaleLock: true, glide: 0.12, pitchModSemis: 12,
-      characterEffect: 'sweeten' as const, movementEffect: 'vibrato' as const,
-      diffusionEffect: 'space' as const, textureEffect: 'filter' as const,
-      characterParams: { compression: 0.5, warmth: 0.6, bass: 0.5 },
-      movementParams: { rate: 0.2, depth: 0.2 },
-      diffusionParams: { size: 0.8, decay: 0.85, brightness: 0.6, mix: 0.6, predelay: 0.3 },
-      textureParams: { cutoff: 0.4, resonance: 0.15, mode: 0.0 },
-      adsr: { attack: 0.3, decay: 0.4, sustain: 0.7, release: 1.2 }
-    }
-  },
-  {
-    // Showcase for PLAN 16 and 17: a vertical line of voices sweeps left and right;
-    // lighter (OKLab) is higher, in equal semitones, snapped to D Dorian.
-    name: "Even Steps",
-    description: "Lighter is higher: a line of voices sweeps the picture in even, in-key steps.",
-    icon: Zap,
-    settings: {
-      baseFreq: 146.83, freqRange: 880, freqMod: 200, ampMod: 0.8, cutoffMod: 4000, qMod: 4,
-      scanSpeed: 0.4, scanScale: 1.0, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "w/2 + Math.sin(t*0.6) * w*0.45", formulaY: "(i + 0.5) * h / n",
-      activePreset: 0, enabledVoices: new Array(16).fill(true), isSequencerEnabled: false, bpm: 90,
-      scaleName: 'Dorian' as const, rootNoteIndex: 2, isEvolving: false, mutationAmount: 0.05,
-      sequenceLength: 32, quantizeAmount: 1.0,
-      pitchMode: 'octaves' as const, colourMode: 'oklab' as const, scaleLock: true, glide: 0.03, pitchModSemis: 12,
-      characterEffect: 'sweeten' as const, movementEffect: 'doubler' as const,
-      diffusionEffect: 'space' as const, textureEffect: 'filter' as const,
-      characterParams: { compression: 0.5, warmth: 0.5, bass: 0.5 },
-      movementParams: { delay: 0.3, mix: 0.3, detune: 0.2 },
-      diffusionParams: { size: 0.6, decay: 0.7, brightness: 0.6, mix: 0.45, predelay: 0.2 },
-      textureParams: { cutoff: 0.075, resonance: 0.1, mode: 0.0 },
-      adsr: { attack: 0.05, decay: 0.2, sustain: 0.8, release: 0.4 }
-    },
-    mapping: { frequency: 'lightness' as const, amplitude: 'brightness' as const }
-  },
-  {
-    // Showcase for PLAN 6 and S4: sixteen fixed pitches over five and a half octaves,
-    // E1 to C7, each lifted by the equal-loudness contour so the low end is heard.
-    name: "Deep to Bright",
-    description: "E1 to C7 in one line of voices, each as loud to the ear as the next.",
-    icon: Waves,
-    settings: {
-      baseFreq: 41.2, freqRange: 2052, freqMod: 0, ampMod: 1.0, cutoffMod: 6000, qMod: 2,
-      scanSpeed: 0.3, scanScale: 1.0, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "w/2 + Math.sin(t*0.5) * w*0.4", formulaY: "(i + 0.5) * h / n",
-      activePreset: 0, enabledVoices: new Array(16).fill(true), isSequencerEnabled: false, bpm: 80,
-      scaleName: 'Pentatonic Minor' as const, rootNoteIndex: 4, isEvolving: false, mutationAmount: 0.05,
-      sequenceLength: 32, quantizeAmount: 1.0,
-      pitchMode: 'octaves' as const, colourMode: 'oklab' as const, scaleLock: true, glide: 0.08, pitchModSemis: 0,
-      loudnessContour: 1.0, autoLevel: true, triggerThreshold: 0.1,
-      characterEffect: 'sweeten' as const, movementEffect: 'none' as const,
-      diffusionEffect: 'space' as const, textureEffect: 'filter' as const,
-      characterParams: { compression: 0.4, warmth: 0.5, bass: 0.5 },
-      movementParams: { rate: 0.2, depth: 0.2 },
-      diffusionParams: { size: 0.6, decay: 0.7, brightness: 0.5, mix: 0.35, predelay: 0.2 },
-      textureParams: { cutoff: 0.652, resonance: 0.1, mode: 0.0 },
-      adsr: { attack: 0.2, decay: 0.3, sustain: 0.8, release: 0.8 }
-    },
-    mapping: { frequency: 'y' as const, amplitude: 'brightness' as const }
-  },
-  {
-    // Showcase for S4's Auto Level: only the brightest spots sound, so one to a handful of
-    // voices play at a time, and a lone highlight is as clear as a crowd of them.
-    name: "Highlights",
-    description: "Only the brightest spots sing; one alone is as clear as a crowd.",
-    icon: Sparkles,
-    settings: {
-      baseFreq: 196, freqRange: 1100, freqMod: 200, ampMod: 1.0, cutoffMod: 5000, qMod: 3,
-      scanSpeed: 0.35, scanScale: 1.0, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "w/2 + Math.sin(t*0.37 + i*1.7) * w*0.46", formulaY: "h/2 + Math.cos(t*0.29 + i*2.3) * h*0.46",
-      activePreset: 2, enabledVoices: new Array(16).fill(true), isSequencerEnabled: false, bpm: 80,
-      scaleName: 'Pentatonic Major' as const, rootNoteIndex: 7, isEvolving: false, mutationAmount: 0.05,
-      sequenceLength: 32, quantizeAmount: 1.0,
-      pitchMode: 'octaves' as const, colourMode: 'oklab' as const, scaleLock: true, glide: 0.06, pitchModSemis: 12,
-      loudnessContour: 0.7, autoLevel: true, triggerThreshold: 0.6,
-      characterEffect: 'sweeten' as const, movementEffect: 'vibrato' as const,
-      diffusionEffect: 'space' as const, textureEffect: 'filter' as const,
-      characterParams: { compression: 0.3, warmth: 0.5, bass: 0.4 },
-      movementParams: { rate: 0.3, depth: 0.15 },
-      diffusionParams: { size: 0.85, decay: 0.85, brightness: 0.7, mix: 0.55, predelay: 0.3 },
-      textureParams: { cutoff: 0.275, resonance: 0.1, mode: 0.0 },
-      adsr: { attack: 0.08, decay: 0.3, sustain: 0.7, release: 1.0 }
-    }
-  },
-  {
-    // Showcase for PLAN 14m (S10): four voices an octave apart, each with a tone of its own.
-    name: "Quartet",
-    description: "Four voices, from bass to treble, each following a point of its own.",
-    icon: Music,
-    settings: {
-      baseFreq: 98, freqRange: 784, freqMod: 200, ampMod: 1.0, cutoffMod: 4500, qMod: 3,
-      scanSpeed: 0.35, scanScale: 1.0, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "w*0.14 + (i + 0.5) / n * w*0.8", formulaY: "h/2 + Math.sin(t*0.45 + i*1.3) * h*0.38",
-      activePreset: 1, enabledVoices: new Array(16).fill(true), voiceCount: 4 as const, isSequencerEnabled: false, bpm: 72,
-      scaleName: 'Dorian' as const, rootNoteIndex: 7, isEvolving: false, mutationAmount: 0.05,
-      sequenceLength: 32, quantizeAmount: 1.0,
-      pitchMode: 'octaves' as const, colourMode: 'oklab' as const, scaleLock: true, glide: 0.07, pitchModSemis: 12,
-      characterEffect: 'sweeten' as const, movementEffect: 'vibrato' as const,
-      diffusionEffect: 'space' as const, textureEffect: 'filter' as const,
-      characterParams: { compression: 0.3, warmth: 0.6, bass: 0.4 },
-      movementParams: { rate: 0.3, depth: 0.12 },
-      diffusionParams: { size: 0.75, decay: 0.75, brightness: 0.55, mix: 0.4, predelay: 0.25 },
-      textureParams: { cutoff: 0.6, resonance: 0.1, mode: 0.0 },
-      adsr: { attack: 0.15, decay: 0.3, sustain: 0.8, release: 0.9 }
-    }
-  },
-  {
-    // Showcase for PLAN 14m's Play on change: eight points cross the picture, and each one
-    // sounds a short note only where the colour under it changes.
-    name: "Skipping Stones",
-    description: "Eight points skim the picture and ring only where its colours change.",
-    icon: Droplets,
-    settings: {
-      baseFreq: 196, freqRange: 1175, freqMod: 200, ampMod: 1.0, cutoffMod: 5500, qMod: 2,
-      scanSpeed: 0.5, scanScale: 1.0, scanCenterX: 0.5, scanCenterY: 0.5,
-      formulaX: "w/2 + Math.sin(t*0.4 + i*0.39) * w*0.46", formulaY: "(i + 0.5) * h / n",
-      activePreset: 0, enabledVoices: new Array(16).fill(true), voiceCount: 8 as const, playOnChange: true, changeAmount: 0.1,
-      isSequencerEnabled: false, bpm: 84,
-      scaleName: 'Pentatonic Major' as const, rootNoteIndex: 2, isEvolving: false, mutationAmount: 0.05,
-      sequenceLength: 32, quantizeAmount: 1.0,
-      pitchMode: 'octaves' as const, colourMode: 'oklab' as const, scaleLock: true, glide: 0.005, pitchModSemis: 12,
-      triggerThreshold: 0.05,
-      characterEffect: 'sweeten' as const, movementEffect: 'none' as const,
-      diffusionEffect: 'space' as const, textureEffect: 'filter' as const,
-      characterParams: { compression: 0.3, warmth: 0.5, bass: 0.4 },
-      movementParams: { rate: 0.2, depth: 0.2 },
-      diffusionParams: { size: 0.85, decay: 0.8, brightness: 0.65, mix: 0.45, predelay: 0.2 },
-      textureParams: { cutoff: 0.7, resonance: 0.1, mode: 0.0 },
-      adsr: { attack: 0.02, decay: 0.25, sustain: 0.35, release: 0.9 }
-    }
-  },
-  ...RACK_PATCHES,
-  FIRST_LIGHT
-];
-
 // A finger leaves no pointer behind to pull the scan points towards, but the browser
 // reports its last tap as a mouse that never leaves.
 const HAS_HOVER = typeof matchMedia !== 'function' || matchMedia('(hover: hover)').matches;
-
-// The preset lists below are checked against these, so a misspelt wave or LFO target fails
-// the typecheck instead of reaching the player.
-type Adsr = { attack: number, decay: number, sustain: number, release: number };
-// A drone or sequencer voice plays an oscillator's wave or one of the Rack's instruments.
-type VoiceWave = WaveOption | RackModel;
-type DroneVoice = { type: VoiceWave, freq: number, volume: number, detune: number, pan: number, adsr: Adsr };
-type SeqVoice = { name: string, type: VoiceWave, steps: boolean[], probability: number[], duration: number[], pitch: number[], volume: number[], adsr: Adsr };
-type SeqPresetVoice = Omit<SeqVoice, 'probability' | 'duration'> & Partial<Pick<SeqVoice, 'probability' | 'duration'>>;
-interface DronePatch {
-  name: string;
-  description: string;
-  settings: {
-    isDroneEnabled: boolean;
-    isDroneSequencerEnabled: boolean;
-    droneMasterVolume: number;
-    droneFilterCutoff: number;
-    droneFilterResonance: number;
-    droneSpread?: number;
-    droneLfoFreq?: number;
-    droneLfoAmount?: number;
-    droneLfoTarget?: LfoTarget;
-    droneSaturation?: number;
-    droneReverbSend?: number;
-    droneSubAmount?: number;
-    droneVoices: DroneVoice[];
-    droneSequencerBpm: number;
-    droneSequencerSwing?: number;
-    droneSequencerLinkToMatrix: boolean;
-    droneSequencerVoices: SeqPresetVoice[];
-  };
-}
-interface DronePreset {
-  name: string;
-  description: string;
-  cutoff: number;
-  resonance: number;
-  spread: number;
-  lfo?: { freq: number, amount: number, target: LfoTarget };
-  saturation?: number;
-  voices: DroneVoice[];
-  rack?: RackDials;
-}
-interface SequencerPreset {
-  name: string;
-  description: string;
-  bpm: number;
-  voices: SeqPresetVoice[];
-  rack?: RackDials;
-}
-
-const DRONE_PATCHES: DronePatch[] = [
-  {
-    name: "Deep Space Drone",
-    description: "Low frequency sine waves with slow evolving filters and wide spread.",
-    settings: {
-      isDroneEnabled: true,
-      isDroneSequencerEnabled: true,
-      droneMasterVolume: 0.6,
-      droneFilterCutoff: 150,
-      droneFilterResonance: 4,
-      droneSpread: 0.15,
-      droneLfoFreq: 0.05,
-      droneLfoAmount: 300,
-      droneLfoTarget: 'cutoff',
-      droneSaturation: 0.2,
-      droneReverbSend: 0.4,
-      droneSubAmount: 0.3,
-      droneVoices: [
-        { type: 'sine', freq: 55, volume: 0.8, detune: 0, pan: -0.2, adsr: { attack: 1.5, decay: 0.5, sustain: 0.8, release: 2.0 } },
-        { type: 'sine', freq: 110, volume: 0.4, detune: 5, pan: 0.2, adsr: { attack: 2.0, decay: 0.8, sustain: 0.6, release: 2.5 } },
-        { type: 'triangle', freq: 82.41, volume: 0.3, detune: -3, pan: -0.5, adsr: { attack: 1.0, decay: 0.4, sustain: 0.5, release: 1.5 } },
-        { type: 'sine', freq: 41.2, volume: 0.5, detune: 0, pan: 0.5, adsr: { attack: 3.0, decay: 1.0, sustain: 0.9, release: 3.0 } }
-      ],
-      droneSequencerBpm: 60,
-      droneSequencerSwing: 0,
-      droneSequencerLinkToMatrix: true,
-      droneSequencerVoices: [
-        { name: 'Sub', type: 'sine', steps: [true, false, false, false, true, false, false, false, true, false, false, false, true, false, false, false], pitch: [36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36], volume: [0.8, 0.5, 0.5, 0.5, 0.8, 0.5, 0.5, 0.5, 0.8, 0.5, 0.5, 0.5, 0.8, 0.5, 0.5, 0.5], probability: new Array(16).fill(1.0), duration: new Array(16).fill(0.8), adsr: { attack: 0.1, decay: 0.2, sustain: 0.5, release: 0.5 } },
-        { name: 'Bass', type: 'triangle', steps: [false, false, true, false, false, false, true, false, false, false, true, false, false, false, true, false], pitch: [48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48], volume: [0.5, 0.5, 0.6, 0.5, 0.5, 0.5, 0.6, 0.5, 0.5, 0.5, 0.6, 0.5, 0.5, 0.5, 0.6, 0.5], probability: new Array(16).fill(0.9), duration: new Array(16).fill(0.4), adsr: { attack: 0.05, decay: 0.1, sustain: 0.3, release: 0.2 } },
-        { name: 'Pad', type: 'sine', steps: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], pitch: [60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60], volume: [0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2], probability: new Array(16).fill(0.7), duration: new Array(16).fill(1.0), adsr: { attack: 0.5, decay: 0.5, sustain: 1.0, release: 1.0 } },
-        { name: 'Perc', type: 'auto', steps: [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false], pitch: [36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36], volume: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5], probability: new Array(16).fill(0.5), duration: new Array(16).fill(0.1), adsr: { attack: 0.01, decay: 0.05, sustain: 0.1, release: 0.1 } }
-      ]
-    }
-  },
-  {
-    name: "Techno Grit",
-    description: "Aggressive square waves with a driving 16th note sequence and rhythmic LFO.",
-    settings: {
-      isDroneEnabled: true,
-      isDroneSequencerEnabled: true,
-      droneMasterVolume: 0.45,
-      droneFilterCutoff: 1200,
-      droneFilterResonance: 3,
-      droneSpread: 0.05,
-      droneLfoFreq: 1.5,
-      droneLfoAmount: 350,
-      droneLfoTarget: 'cutoff',
-      droneSaturation: 0.25,
-      droneReverbSend: 0.2,
-      droneSubAmount: 0.5,
-      droneVoices: [
-        { type: 'square', freq: 55, volume: 0.5, detune: 10, pan: -0.3, adsr: { attack: 0.01, decay: 0.1, sustain: 0.6, release: 0.1 } },
-        { type: 'square', freq: 55, volume: 0.5, detune: -10, pan: 0.3, adsr: { attack: 0.01, decay: 0.1, sustain: 0.6, release: 0.1 } },
-        { type: 'sawtooth', freq: 110, volume: 0.3, detune: 5, pan: -0.5, adsr: { attack: 0.05, decay: 0.2, sustain: 0.4, release: 0.2 } },
-        { type: 'square', freq: 110, volume: 0.3, detune: -5, pan: 0.5, adsr: { attack: 0.05, decay: 0.2, sustain: 0.4, release: 0.2 } }
-      ],
-      droneSequencerBpm: 128,
-      droneSequencerSwing: 0.1,
-      droneSequencerLinkToMatrix: true,
-      droneSequencerVoices: [
-        { name: 'Sub', type: 'sine', steps: [true, false, false, false, true, false, false, false, true, false, false, false, true, false, false, false], pitch: [36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36], volume: [1.0, 0.5, 0.5, 0.5, 1.0, 0.5, 0.5, 0.5, 1.0, 0.5, 0.5, 0.5, 1.0, 0.5, 0.5, 0.5], probability: new Array(16).fill(1.0), duration: new Array(16).fill(0.2), adsr: { attack: 0.01, decay: 0.1, sustain: 0.2, release: 0.1 } },
-        { name: 'Bass', type: 'square', steps: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], pitch: [36, 36, 36, 36, 39, 39, 39, 39, 41, 41, 41, 41, 36, 36, 36, 36], volume: [0.8, 0.6, 0.8, 0.6, 0.8, 0.6, 0.8, 0.6, 0.8, 0.6, 0.8, 0.6, 0.8, 0.6, 0.8, 0.6], probability: new Array(16).fill(1.0), duration: new Array(16).fill(0.1), adsr: { attack: 0.01, decay: 0.05, sustain: 0.3, release: 0.05 } },
-        { name: 'Lead', type: 'sawtooth', steps: [false, false, true, false, false, false, true, false, false, false, true, false, false, false, true, false], pitch: [48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48], volume: [0.6, 0.5, 0.6, 0.5, 0.6, 0.5, 0.6, 0.5, 0.6, 0.5, 0.6, 0.5, 0.6, 0.5, 0.6, 0.5], probability: new Array(16).fill(0.8), duration: new Array(16).fill(0.3), adsr: { attack: 0.01, decay: 0.1, sustain: 0.4, release: 0.1 } },
-        { name: 'Perc', type: 'auto', steps: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], pitch: [36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36], volume: [0.4, 0.3, 0.4, 0.3, 0.4, 0.3, 0.4, 0.3, 0.4, 0.3, 0.4, 0.3, 0.4, 0.3, 0.4, 0.3], probability: new Array(16).fill(0.6), duration: new Array(16).fill(0.05), adsr: { attack: 0.001, decay: 0.02, sustain: 0.0, release: 0.02 } }
-      ]
-    }
-  },
-  {
-    name: "Ambient Shimmer",
-    description: "High frequency sine waves with melodic sequencer and long release.",
-    settings: {
-      isDroneEnabled: true,
-      isDroneSequencerEnabled: true,
-      droneMasterVolume: 0.4,
-      droneFilterCutoff: 2500,
-      droneFilterResonance: 2,
-      droneSpread: 0.3,
-      droneLfoFreq: 0.2,
-      droneLfoAmount: 0.5,
-      droneLfoTarget: 'pan',
-      droneSaturation: 0.1,
-      droneReverbSend: 0.8,
-      droneSubAmount: 0.1,
-      droneVoices: [
-        { type: 'sine', freq: 440, volume: 0.4, detune: 0, pan: -0.5, adsr: { attack: 2.0, decay: 1.0, sustain: 0.7, release: 3.0 } },
-        { type: 'sine', freq: 659.25, volume: 0.3, detune: 5, pan: 0.5, adsr: { attack: 2.5, decay: 1.2, sustain: 0.6, release: 3.5 } },
-        { type: 'sine', freq: 880, volume: 0.2, detune: -5, pan: -0.2, adsr: { attack: 3.0, decay: 1.5, sustain: 0.5, release: 4.0 } },
-        { type: 'triangle', freq: 220, volume: 0.5, detune: 2, pan: 0.2, adsr: { attack: 1.5, decay: 0.8, sustain: 0.8, release: 2.5 } }
-      ],
-      droneSequencerBpm: 80,
-      droneSequencerSwing: 0,
-      droneSequencerLinkToMatrix: true,
-      droneSequencerVoices: [
-        { name: 'Sub', type: 'sine', steps: [true, false, false, false, true, false, false, false, true, false, false, false, true, false, false, false], pitch: [36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36], volume: [0.5, 0.3, 0.3, 0.3, 0.5, 0.3, 0.3, 0.3, 0.5, 0.3, 0.3, 0.3, 0.5, 0.3, 0.3, 0.3], probability: new Array(16).fill(1.0), duration: new Array(16).fill(0.9), adsr: { attack: 0.5, decay: 0.5, sustain: 0.5, release: 1.0 } },
-        { name: 'Bass', type: 'sine', steps: [false, false, true, false, false, false, true, false, false, false, true, false, false, false, true, false], pitch: [48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48], volume: [0.3, 0.3, 0.4, 0.3, 0.3, 0.3, 0.4, 0.3, 0.3, 0.3, 0.4, 0.3, 0.3, 0.3, 0.4, 0.3], probability: new Array(16).fill(0.9), duration: new Array(16).fill(0.5), adsr: { attack: 0.3, decay: 0.3, sustain: 0.4, release: 0.8 } },
-        { name: 'Lead', type: 'sine', steps: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], pitch: [60, 64, 67, 72, 76, 79, 84, 88, 91, 96, 100, 103, 108, 112, 115, 120], volume: [0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2], probability: new Array(16).fill(0.7), duration: new Array(16).fill(1.0), adsr: { attack: 1.0, decay: 1.0, sustain: 1.0, release: 2.0 } },
-        { name: 'Perc', type: 'auto', steps: [false, false, false, false, true, false, false, false, false, false, false, false, true, false, false, false], pitch: [36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36], volume: [0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4], probability: new Array(16).fill(0.5), duration: new Array(16).fill(0.2), adsr: { attack: 0.1, decay: 0.5, sustain: 0.1, release: 0.5 } }
-      ]
-    }
-  },
-  {
-    name: "Industrial Pulse",
-    description: "Sawtooth drones with a heavy, distorted rhythmic sequence and aggressive LFO.",
-    settings: {
-      isDroneEnabled: true,
-      isDroneSequencerEnabled: true,
-      droneMasterVolume: 0.45,
-      droneFilterCutoff: 600,
-      droneFilterResonance: 3,
-      droneSpread: 0.1,
-      droneLfoFreq: 2.0,
-      droneLfoAmount: 400,
-      droneLfoTarget: 'cutoff',
-      droneSaturation: 0.3,
-      droneReverbSend: 0.4,
-      droneSubAmount: 0.4,
-      droneVoices: [
-        { type: 'sawtooth', freq: 41.2, volume: 0.5, detune: 8, pan: -0.4, adsr: { attack: 0.3, decay: 0.3, sustain: 0.7, release: 0.8 } },
-        { type: 'sawtooth', freq: 41.2, volume: 0.5, detune: -8, pan: 0.4, adsr: { attack: 0.3, decay: 0.3, sustain: 0.7, release: 0.8 } },
-        { type: 'triangle', freq: 82.41, volume: 0.4, detune: 4, pan: -0.2, adsr: { attack: 0.4, decay: 0.4, sustain: 0.6, release: 1.0 } },
-        { type: 'sine', freq: 123.47, volume: 0.3, detune: 0, pan: 0.2, adsr: { attack: 0.5, decay: 0.5, sustain: 0.5, release: 1.2 } }
-      ],
-      droneSequencerBpm: 100,
-      droneSequencerSwing: 0.2,
-      droneSequencerLinkToMatrix: true,
-      droneSequencerVoices: [
-        { name: 'Sub', type: 'sine', steps: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], pitch: [28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28], volume: [1.0, 0.8, 1.0, 0.8, 1.0, 0.8, 1.0, 0.8, 1.0, 0.8, 1.0, 0.8, 1.0, 0.8, 1.0, 0.8], probability: new Array(16).fill(1.0), duration: new Array(16).fill(0.1), adsr: { attack: 0.01, decay: 0.1, sustain: 0.5, release: 0.1 } },
-        { name: 'Bass', type: 'sawtooth', steps: [true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false], pitch: [40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40, 40], volume: [0.9, 0.5, 0.9, 0.5, 0.9, 0.5, 0.9, 0.5, 0.9, 0.5, 0.9, 0.5, 0.9, 0.5, 0.9, 0.5], probability: new Array(16).fill(1.0), duration: new Array(16).fill(0.1), adsr: { attack: 0.01, decay: 0.1, sustain: 0.4, release: 0.1 } },
-        { name: 'Lead', type: 'square', steps: [false, false, false, false, true, false, false, false, false, false, false, false, true, false, false, false], pitch: [52, 52, 52, 52, 55, 55, 55, 55, 52, 52, 52, 52, 55, 55, 55, 55], volume: [0.7, 0.5, 0.7, 0.5, 0.7, 0.5, 0.7, 0.5, 0.7, 0.5, 0.7, 0.5, 0.7, 0.5, 0.7, 0.5], probability: new Array(16).fill(0.8), duration: new Array(16).fill(0.2), adsr: { attack: 0.05, decay: 0.2, sustain: 0.3, release: 0.2 } },
-        { name: 'Perc', type: 'auto', steps: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], pitch: [36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36], volume: [0.6, 0.4, 0.6, 0.4, 0.6, 0.4, 0.6, 0.4, 0.6, 0.4, 0.6, 0.4, 0.6, 0.4, 0.6, 0.4], probability: new Array(16).fill(0.6), duration: new Array(16).fill(0.05), adsr: { attack: 0.005, decay: 0.03, sustain: 0.0, release: 0.03 } }
-      ]
-    }
-  },
-  {
-    name: "Ethereal Waves",
-    description: "Wide spread oscillators with slow volume LFO and probabilistic sequencing.",
-    settings: {
-      isDroneEnabled: true,
-      isDroneSequencerEnabled: true,
-      droneMasterVolume: 0.5,
-      droneFilterCutoff: 3000,
-      droneFilterResonance: 1.5,
-      droneSpread: 0.8,
-      droneLfoFreq: 0.1,
-      droneLfoAmount: 0.8,
-      droneLfoTarget: 'volume',
-      droneSaturation: 0.3,
-      droneReverbSend: 0.6,
-      droneSubAmount: 0.2,
-      droneVoices: [
-        { type: 'sine', freq: 220, volume: 0.5, detune: 0, pan: -0.8, adsr: { attack: 4.0, decay: 2.0, sustain: 0.8, release: 5.0 } },
-        { type: 'sine', freq: 330, volume: 0.4, detune: 10, pan: 0.8, adsr: { attack: 5.0, decay: 2.5, sustain: 0.7, release: 6.0 } },
-        { type: 'sine', freq: 440, volume: 0.3, detune: -10, pan: -0.4, adsr: { attack: 6.0, decay: 3.0, sustain: 0.6, release: 7.0 } },
-        { type: 'sine', freq: 110, volume: 0.6, detune: 0, pan: 0.4, adsr: { attack: 3.0, decay: 1.5, sustain: 0.9, release: 4.0 } }
-      ],
-      droneSequencerBpm: 45,
-      droneSequencerSwing: 0,
-      droneSequencerLinkToMatrix: true,
-      droneSequencerVoices: [
-        { name: 'Lead', type: 'sine', steps: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], pitch: [72, 74, 76, 79, 81, 84, 86, 88, 91, 93, 96, 98, 100, 103, 105, 108], volume: [0.3, 0.2, 0.3, 0.2, 0.3, 0.2, 0.3, 0.2, 0.3, 0.2, 0.3, 0.2, 0.3, 0.2, 0.3, 0.2], probability: [0.4, 0.2, 0.5, 0.3, 0.6, 0.4, 0.7, 0.5, 0.8, 0.6, 0.9, 0.7, 1.0, 0.8, 0.9, 0.7], duration: new Array(16).fill(1.0), adsr: { attack: 2.0, decay: 1.0, sustain: 1.0, release: 3.0 } },
-        { name: 'Bass', type: 'sine', steps: [true, false, false, false, true, false, false, false, true, false, false, false, true, false, false, false], pitch: [48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48], volume: [0.4, 0.3, 0.3, 0.3, 0.4, 0.3, 0.3, 0.3, 0.4, 0.3, 0.3, 0.3, 0.4, 0.3, 0.3, 0.3], probability: new Array(16).fill(1.0), duration: new Array(16).fill(0.8), adsr: { attack: 1.0, decay: 1.0, sustain: 0.8, release: 2.0 } },
-        { name: 'Pad', type: 'sine', steps: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], pitch: [60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60, 60], volume: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1], probability: new Array(16).fill(0.6), duration: new Array(16).fill(1.0), adsr: { attack: 3.0, decay: 3.0, sustain: 1.0, release: 4.0 } },
-        { name: 'Perc', type: 'auto', steps: [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false], pitch: [36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36], volume: [0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2], probability: new Array(16).fill(0.3), duration: new Array(16).fill(0.1), adsr: { attack: 0.5, decay: 0.5, sustain: 0.1, release: 0.5 } }
-      ]
-    }
-  },
-  {
-    name: "Cosmic Cathedral",
-    description: "Wide reverby drone with slow arpeggiated sequencer and celestial sine waves.",
-    settings: {
-      isDroneEnabled: true,
-      isDroneSequencerEnabled: true,
-      droneMasterVolume: 0.45,
-      droneFilterCutoff: 2200,
-      droneFilterResonance: 2.5,
-      droneSpread: 0.7,
-      droneLfoFreq: 0.08,
-      droneLfoAmount: 400,
-      droneLfoTarget: 'cutoff',
-      droneSaturation: 0.15,
-      droneReverbSend: 0.9,
-      droneSubAmount: 0.2,
-      droneVoices: [
-        { type: 'sine', freq: 130.81, volume: 0.5, detune: 3, pan: -0.6, adsr: { attack: 3.0, decay: 1.5, sustain: 0.8, release: 5.0 } },
-        { type: 'sine', freq: 196.0, volume: 0.4, detune: -3, pan: 0.6, adsr: { attack: 3.5, decay: 2.0, sustain: 0.7, release: 5.5 } },
-        { type: 'sine', freq: 261.63, volume: 0.3, detune: 5, pan: -0.3, adsr: { attack: 4.0, decay: 2.5, sustain: 0.6, release: 6.0 } },
-        { type: 'triangle', freq: 65.41, volume: 0.6, detune: 0, pan: 0.3, adsr: { attack: 2.5, decay: 1.0, sustain: 0.9, release: 4.0 } }
-      ],
-      droneSequencerBpm: 70,
-      droneSequencerSwing: 0.05,
-      droneSequencerLinkToMatrix: true,
-      droneSequencerVoices: [
-        { name: 'Sub', type: 'sine', steps: [true, false, false, false, false, false, false, false, true, false, false, false, false, false, false, false], pitch: [36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36], volume: [0.6, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.6, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3], probability: new Array(16).fill(1.0), duration: new Array(16).fill(1.0), adsr: { attack: 0.8, decay: 0.5, sustain: 0.7, release: 1.5 } },
-        { name: 'Bass', type: 'sine', steps: [false, false, false, false, true, false, false, false, false, false, false, false, true, false, false, false], pitch: [48, 48, 48, 48, 52, 52, 52, 52, 48, 48, 48, 48, 55, 55, 55, 55], volume: [0.4, 0.3, 0.3, 0.3, 0.5, 0.3, 0.3, 0.3, 0.4, 0.3, 0.3, 0.3, 0.5, 0.3, 0.3, 0.3], probability: new Array(16).fill(0.9), duration: new Array(16).fill(0.8), adsr: { attack: 0.5, decay: 0.4, sustain: 0.6, release: 1.0 } },
-        { name: 'Lead', type: 'sine', steps: [true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false], pitch: [60, 60, 64, 64, 67, 67, 72, 72, 76, 76, 72, 72, 67, 67, 64, 64], volume: [0.25, 0.2, 0.25, 0.2, 0.25, 0.2, 0.25, 0.2, 0.25, 0.2, 0.25, 0.2, 0.25, 0.2, 0.25, 0.2], probability: new Array(16).fill(0.7), duration: new Array(16).fill(1.0), adsr: { attack: 1.5, decay: 1.0, sustain: 0.8, release: 2.5 } },
-        { name: 'Perc', type: 'auto', steps: [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false], pitch: [36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36], volume: [0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2], probability: new Array(16).fill(0.3), duration: new Array(16).fill(0.2), adsr: { attack: 0.3, decay: 0.3, sustain: 0.1, release: 0.5 } }
-      ]
-    }
-  },
-  {
-    name: "Neon Underground",
-    description: "Punchy sawtooth and square waves with fast glitchy sequencer and high saturation.",
-    settings: {
-      isDroneEnabled: true,
-      isDroneSequencerEnabled: true,
-      droneMasterVolume: 0.45,
-      droneFilterCutoff: 1800,
-      droneFilterResonance: 3,
-      droneSpread: 0.1,
-      droneLfoFreq: 2.0,
-      droneLfoAmount: 350,
-      droneLfoTarget: 'cutoff',
-      droneSaturation: 0.3,
-      droneReverbSend: 0.25,
-      droneSubAmount: 0.35,
-      droneVoices: [
-        { type: 'sawtooth', freq: 55, volume: 0.45, detune: 5, pan: -0.3, adsr: { attack: 0.05, decay: 0.15, sustain: 0.6, release: 0.3 } },
-        { type: 'triangle', freq: 55, volume: 0.4, detune: -5, pan: 0.3, adsr: { attack: 0.05, decay: 0.15, sustain: 0.6, release: 0.3 } },
-        { type: 'sawtooth', freq: 110, volume: 0.3, detune: 6, pan: -0.5, adsr: { attack: 0.08, decay: 0.2, sustain: 0.5, release: 0.4 } },
-        { type: 'sine', freq: 110, volume: 0.25, detune: -6, pan: 0.5, adsr: { attack: 0.08, decay: 0.2, sustain: 0.5, release: 0.4 } }
-      ],
-      droneSequencerBpm: 140,
-      droneSequencerSwing: 0.15,
-      droneSequencerLinkToMatrix: true,
-      droneSequencerVoices: [
-        { name: 'Sub', type: 'sine', steps: [true, false, false, true, false, false, true, false, true, false, false, true, false, false, true, false], pitch: [30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30], volume: [1.0, 0.5, 0.5, 0.8, 0.5, 0.5, 1.0, 0.5, 0.9, 0.5, 0.5, 0.8, 0.5, 0.5, 1.0, 0.5], probability: new Array(16).fill(1.0), duration: new Array(16).fill(0.1), adsr: { attack: 0.005, decay: 0.05, sustain: 0.3, release: 0.05 } },
-        { name: 'Bass', type: 'square', steps: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], pitch: [36, 36, 39, 36, 41, 36, 39, 36, 36, 36, 39, 36, 43, 36, 41, 36], volume: [0.8, 0.5, 0.7, 0.5, 0.8, 0.5, 0.7, 0.5, 0.8, 0.5, 0.7, 0.5, 0.9, 0.5, 0.7, 0.5], probability: new Array(16).fill(1.0), duration: new Array(16).fill(0.08), adsr: { attack: 0.005, decay: 0.03, sustain: 0.4, release: 0.03 } },
-        { name: 'Lead', type: 'sawtooth', steps: [false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true], pitch: [48, 51, 48, 53, 48, 55, 48, 53, 48, 51, 48, 53, 48, 56, 48, 53], volume: [0.5, 0.6, 0.5, 0.7, 0.5, 0.6, 0.5, 0.7, 0.5, 0.6, 0.5, 0.7, 0.5, 0.8, 0.5, 0.7], probability: [1.0, 0.9, 1.0, 0.8, 1.0, 0.7, 1.0, 0.9, 1.0, 0.9, 1.0, 0.8, 1.0, 0.6, 1.0, 0.9], duration: new Array(16).fill(0.15), adsr: { attack: 0.005, decay: 0.05, sustain: 0.5, release: 0.08 } },
-        { name: 'Perc', type: 'auto', steps: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], pitch: [42, 38, 42, 38, 42, 38, 42, 38, 42, 38, 42, 38, 42, 38, 42, 38], volume: [0.5, 0.3, 0.5, 0.3, 0.5, 0.3, 0.5, 0.3, 0.5, 0.3, 0.5, 0.3, 0.5, 0.3, 0.5, 0.3], probability: [1.0, 0.5, 0.8, 0.4, 1.0, 0.5, 0.8, 0.4, 1.0, 0.5, 0.8, 0.4, 1.0, 0.5, 0.8, 0.4], duration: new Array(16).fill(0.03), adsr: { attack: 0.001, decay: 0.02, sustain: 0.0, release: 0.02 } }
-      ]
-    }
-  },
-  {
-    name: "Frozen Tundra",
-    description: "Sparse, cold sine tones with minimal sequencing and wide stereo field.",
-    settings: {
-      isDroneEnabled: true,
-      isDroneSequencerEnabled: true,
-      droneMasterVolume: 0.35,
-      droneFilterCutoff: 350,
-      droneFilterResonance: 3,
-      droneSpread: 0.95,
-      droneLfoFreq: 0.03,
-      droneLfoAmount: 150,
-      droneLfoTarget: 'cutoff',
-      droneSaturation: 0.05,
-      droneReverbSend: 0.85,
-      droneSubAmount: 0.15,
-      droneVoices: [
-        { type: 'sine', freq: 73.42, volume: 0.4, detune: 1, pan: -0.9, adsr: { attack: 5.0, decay: 3.0, sustain: 0.7, release: 8.0 } },
-        { type: 'sine', freq: 110.0, volume: 0.3, detune: -1, pan: 0.9, adsr: { attack: 6.0, decay: 3.5, sustain: 0.6, release: 9.0 } },
-        { type: 'triangle', freq: 146.83, volume: 0.2, detune: 2, pan: -0.5, adsr: { attack: 7.0, decay: 4.0, sustain: 0.5, release: 10.0 } },
-        { type: 'sine', freq: 55.0, volume: 0.5, detune: 0, pan: 0.0, adsr: { attack: 4.0, decay: 2.0, sustain: 0.8, release: 7.0 } }
-      ],
-      droneSequencerBpm: 50,
-      droneSequencerSwing: 0,
-      droneSequencerLinkToMatrix: true,
-      droneSequencerVoices: [
-        { name: 'Sub', type: 'sine', steps: [true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false], pitch: [36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36], volume: [0.5, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2], probability: new Array(16).fill(1.0), duration: new Array(16).fill(1.0), adsr: { attack: 1.5, decay: 1.0, sustain: 0.6, release: 3.0 } },
-        { name: 'Bass', type: 'sine', steps: [false, false, false, false, false, false, false, false, true, false, false, false, false, false, false, false], pitch: [48, 48, 48, 48, 48, 48, 48, 48, 50, 50, 50, 50, 48, 48, 48, 48], volume: [0.3, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.35, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2], probability: new Array(16).fill(0.8), duration: new Array(16).fill(0.9), adsr: { attack: 1.0, decay: 0.8, sustain: 0.5, release: 2.0 } },
-        { name: 'Pad', type: 'sine', steps: [true, false, false, false, false, false, false, false, true, false, false, false, false, false, false, false], pitch: [60, 60, 60, 60, 60, 60, 60, 60, 64, 64, 64, 64, 60, 60, 60, 60], volume: [0.15, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.15, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1], probability: new Array(16).fill(0.6), duration: new Array(16).fill(1.0), adsr: { attack: 3.0, decay: 2.0, sustain: 0.9, release: 5.0 } },
-        { name: 'Perc', type: 'auto', steps: [false, false, false, false, false, false, false, false, false, false, false, false, true, false, false, false], pitch: [36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36], volume: [0.15, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.1, 0.1, 0.1], probability: new Array(16).fill(0.4), duration: new Array(16).fill(0.3), adsr: { attack: 0.2, decay: 0.3, sustain: 0.1, release: 0.5 } }
-      ]
-    }
-  },
-  {
-    name: "Volcanic Rumble",
-    description: "Deep aggressive bass with driving rhythm, high saturation, and square/sawtooth waves.",
-    settings: {
-      isDroneEnabled: true,
-      isDroneSequencerEnabled: true,
-      droneMasterVolume: 0.45,
-      droneFilterCutoff: 800,
-      droneFilterResonance: 3,
-      droneSpread: 0.06,
-      droneLfoFreq: 1.0,
-      droneLfoAmount: 300,
-      droneLfoTarget: 'cutoff',
-      droneSaturation: 0.25,
-      droneReverbSend: 0.35,
-      droneSubAmount: 0.45,
-      droneVoices: [
-        { type: 'sine', freq: 36.71, volume: 0.55, detune: 3, pan: -0.2, adsr: { attack: 0.15, decay: 0.3, sustain: 0.7, release: 0.6 } },
-        { type: 'triangle', freq: 36.71, volume: 0.5, detune: -3, pan: 0.2, adsr: { attack: 0.15, decay: 0.3, sustain: 0.7, release: 0.6 } },
-        { type: 'sine', freq: 73.42, volume: 0.35, detune: 5, pan: -0.4, adsr: { attack: 0.2, decay: 0.3, sustain: 0.6, release: 0.8 } },
-        { type: 'triangle', freq: 55.0, volume: 0.4, detune: -2, pan: 0.4, adsr: { attack: 0.2, decay: 0.35, sustain: 0.65, release: 0.8 } }
-      ],
-      droneSequencerBpm: 110,
-      droneSequencerSwing: 0.25,
-      droneSequencerLinkToMatrix: true,
-      droneSequencerVoices: [
-        { name: 'Sub', type: 'sine', steps: [true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false], pitch: [24, 24, 24, 24, 24, 24, 24, 24, 24, 24, 24, 24, 24, 24, 24, 24], volume: [1.0, 0.6, 0.9, 0.6, 1.0, 0.6, 0.9, 0.6, 1.0, 0.6, 0.9, 0.6, 1.0, 0.6, 0.9, 0.6], probability: new Array(16).fill(1.0), duration: new Array(16).fill(0.15), adsr: { attack: 0.01, decay: 0.08, sustain: 0.4, release: 0.08 } },
-        { name: 'Bass', type: 'sawtooth', steps: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], pitch: [36, 36, 36, 36, 38, 38, 38, 38, 36, 36, 36, 36, 41, 41, 41, 41], volume: [0.9, 0.6, 0.8, 0.6, 0.9, 0.6, 0.8, 0.6, 0.9, 0.6, 0.8, 0.6, 1.0, 0.7, 0.9, 0.6], probability: new Array(16).fill(1.0), duration: new Array(16).fill(0.1), adsr: { attack: 0.01, decay: 0.06, sustain: 0.5, release: 0.06 } },
-        { name: 'Lead', type: 'square', steps: [false, false, false, true, false, false, false, true, false, false, false, true, false, false, true, true], pitch: [48, 48, 48, 48, 48, 48, 48, 51, 48, 48, 48, 53, 48, 48, 48, 48], volume: [0.5, 0.4, 0.5, 0.7, 0.5, 0.4, 0.5, 0.7, 0.5, 0.4, 0.5, 0.8, 0.5, 0.4, 0.7, 0.7], probability: new Array(16).fill(0.9), duration: new Array(16).fill(0.12), adsr: { attack: 0.01, decay: 0.08, sustain: 0.4, release: 0.1 } },
-        { name: 'Perc', type: 'auto', steps: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], pitch: [36, 40, 36, 40, 36, 40, 36, 40, 36, 40, 36, 40, 36, 40, 36, 40], volume: [0.7, 0.4, 0.6, 0.4, 0.7, 0.4, 0.6, 0.4, 0.7, 0.4, 0.6, 0.4, 0.7, 0.4, 0.6, 0.4], probability: [1.0, 0.7, 0.9, 0.6, 1.0, 0.7, 0.9, 0.6, 1.0, 0.7, 0.9, 0.6, 1.0, 0.7, 0.9, 0.6], duration: new Array(16).fill(0.04), adsr: { attack: 0.002, decay: 0.02, sustain: 0.0, release: 0.02 } }
-      ]
-    }
-  },
-  {
-    name: "Stellar Nursery",
-    description: "Ethereal high-frequency tones with probabilistic sequencing and gentle sine/triangle blend.",
-    settings: {
-      isDroneEnabled: true,
-      isDroneSequencerEnabled: true,
-      droneMasterVolume: 0.4,
-      droneFilterCutoff: 3200,
-      droneFilterResonance: 1.8,
-      droneSpread: 0.85,
-      droneLfoFreq: 0.12,
-      droneLfoAmount: 0.6,
-      droneLfoTarget: 'pan',
-      droneSaturation: 0.1,
-      droneReverbSend: 0.75,
-      droneSubAmount: 0.1,
-      droneVoices: [
-        { type: 'sine', freq: 523.25, volume: 0.35, detune: 4, pan: -0.7, adsr: { attack: 3.0, decay: 2.0, sustain: 0.7, release: 5.0 } },
-        { type: 'triangle', freq: 659.25, volume: 0.25, detune: -4, pan: 0.7, adsr: { attack: 3.5, decay: 2.5, sustain: 0.6, release: 5.5 } },
-        { type: 'sine', freq: 783.99, volume: 0.2, detune: 7, pan: -0.4, adsr: { attack: 4.0, decay: 3.0, sustain: 0.5, release: 6.0 } },
-        { type: 'triangle', freq: 392.0, volume: 0.4, detune: -2, pan: 0.4, adsr: { attack: 2.5, decay: 1.5, sustain: 0.8, release: 4.5 } }
-      ],
-      droneSequencerBpm: 90,
-      droneSequencerSwing: 0,
-      droneSequencerLinkToMatrix: true,
-      droneSequencerVoices: [
-        { name: 'Sub', type: 'sine', steps: [true, false, false, false, false, false, false, false, true, false, false, false, false, false, false, false], pitch: [48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48, 48], volume: [0.4, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.4, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2], probability: new Array(16).fill(0.8), duration: new Array(16).fill(1.0), adsr: { attack: 0.8, decay: 0.5, sustain: 0.6, release: 1.5 } },
-        { name: 'Bass', type: 'triangle', steps: [false, false, true, false, false, false, true, false, false, false, true, false, false, false, true, false], pitch: [60, 60, 64, 60, 60, 60, 67, 60, 60, 60, 64, 60, 60, 60, 72, 60], volume: [0.2, 0.2, 0.3, 0.2, 0.2, 0.2, 0.3, 0.2, 0.2, 0.2, 0.3, 0.2, 0.2, 0.2, 0.35, 0.2], probability: new Array(16).fill(0.7), duration: new Array(16).fill(0.8), adsr: { attack: 0.5, decay: 0.4, sustain: 0.5, release: 1.0 } },
-        { name: 'Lead', type: 'sine', steps: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], pitch: [72, 76, 79, 84, 79, 76, 72, 67, 72, 76, 79, 84, 88, 84, 79, 76], volume: [0.2, 0.15, 0.2, 0.15, 0.2, 0.15, 0.2, 0.15, 0.2, 0.15, 0.2, 0.15, 0.25, 0.15, 0.2, 0.15], probability: [0.5, 0.3, 0.6, 0.4, 0.7, 0.3, 0.5, 0.2, 0.6, 0.4, 0.7, 0.5, 0.8, 0.3, 0.5, 0.4], duration: new Array(16).fill(1.0), adsr: { attack: 1.5, decay: 1.0, sustain: 0.8, release: 2.5 } },
-        { name: 'Perc', type: 'auto', steps: [false, false, false, true, false, false, false, true, false, false, false, true, false, false, false, true], pitch: [36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36], volume: [0.15, 0.1, 0.1, 0.2, 0.1, 0.1, 0.1, 0.2, 0.1, 0.1, 0.1, 0.2, 0.1, 0.1, 0.1, 0.25], probability: [0.3, 0.2, 0.2, 0.6, 0.3, 0.2, 0.2, 0.6, 0.3, 0.2, 0.2, 0.6, 0.3, 0.2, 0.2, 0.7], duration: new Array(16).fill(0.15), adsr: { attack: 0.1, decay: 0.2, sustain: 0.1, release: 0.3 } }
-      ]
-    }
-  },
-  {
-    name: "Warm Embrace",
-    description: "Gentle sine chord with lush harmony and soft LFO movement.",
-    settings: {
-      isDroneEnabled: true, isDroneSequencerEnabled: false,
-      droneMasterVolume: 0.4, droneFilterCutoff: 1500, droneFilterResonance: 1.5,
-      droneSpread: 0.6, droneLfoFreq: 0.08, droneLfoAmount: 200, droneLfoTarget: 'cutoff',
-      droneSaturation: 0.1, droneReverbSend: 0.7, droneSubAmount: 0.2,
-      droneVoices: [
-        { type: 'sine', freq: 130.81, volume: 0.5, detune: 1, pan: -0.3, adsr: { attack: 3.0, decay: 1.5, sustain: 0.85, release: 4.0 } },
-        { type: 'sine', freq: 164.81, volume: 0.4, detune: -1, pan: 0.3, adsr: { attack: 3.5, decay: 2.0, sustain: 0.8, release: 4.5 } },
-        { type: 'sine', freq: 196.0, volume: 0.35, detune: 2, pan: -0.5, adsr: { attack: 4.0, decay: 2.5, sustain: 0.75, release: 5.0 } },
-        { type: 'triangle', freq: 261.63, volume: 0.25, detune: 0, pan: 0.5, adsr: { attack: 4.5, decay: 3.0, sustain: 0.7, release: 5.5 } }
-      ],
-      droneSequencerBpm: 60, droneSequencerSwing: 0, droneSequencerLinkToMatrix: true,
-      droneSequencerVoices: [
-        { name: 'Sub', type: 'sine', steps: new Array(16).fill(false), pitch: new Array(16).fill(36), volume: new Array(16).fill(0.3), probability: new Array(16).fill(1.0), duration: new Array(16).fill(1.0), adsr: { attack: 0.5, decay: 0.3, sustain: 0.5, release: 1.0 } },
-        { name: 'Bass', type: 'sine', steps: new Array(16).fill(false), pitch: new Array(16).fill(48), volume: new Array(16).fill(0.2), probability: new Array(16).fill(1.0), duration: new Array(16).fill(1.0), adsr: { attack: 0.3, decay: 0.2, sustain: 0.4, release: 0.5 } },
-        { name: 'Pad', type: 'sine', steps: new Array(16).fill(false), pitch: new Array(16).fill(60), volume: new Array(16).fill(0.1), probability: new Array(16).fill(1.0), duration: new Array(16).fill(1.0), adsr: { attack: 1.0, decay: 0.5, sustain: 0.8, release: 1.5 } },
-        { name: 'Perc', type: 'auto', steps: new Array(16).fill(false), pitch: new Array(16).fill(36), volume: new Array(16).fill(0.1), probability: new Array(16).fill(1.0), duration: new Array(16).fill(0.5), adsr: { attack: 0.05, decay: 0.1, sustain: 0.1, release: 0.2 } }
-      ]
-    }
-  },
-  {
-    name: "Ocean Lullaby",
-    description: "Gentle wave-like sine oscillations with slow pan LFO and wide stereo.",
-    settings: {
-      isDroneEnabled: true, isDroneSequencerEnabled: true,
-      droneMasterVolume: 0.35, droneFilterCutoff: 1000, droneFilterResonance: 2,
-      droneSpread: 0.9, droneLfoFreq: 0.05, droneLfoAmount: 0.7, droneLfoTarget: 'pan',
-      droneSaturation: 0.05, droneReverbSend: 0.85, droneSubAmount: 0.15,
-      droneVoices: [
-        { type: 'sine', freq: 110, volume: 0.45, detune: 2, pan: -0.6, adsr: { attack: 4.0, decay: 2.0, sustain: 0.8, release: 5.0 } },
-        { type: 'sine', freq: 164.81, volume: 0.35, detune: -2, pan: 0.6, adsr: { attack: 5.0, decay: 2.5, sustain: 0.7, release: 6.0 } },
-        { type: 'triangle', freq: 220, volume: 0.25, detune: 3, pan: -0.3, adsr: { attack: 6.0, decay: 3.0, sustain: 0.6, release: 7.0 } },
-        { type: 'sine', freq: 82.41, volume: 0.55, detune: 0, pan: 0.0, adsr: { attack: 3.0, decay: 1.5, sustain: 0.9, release: 4.0 } }
-      ],
-      droneSequencerBpm: 55, droneSequencerSwing: 0, droneSequencerLinkToMatrix: true,
-      droneSequencerVoices: [
-        { name: 'Sub', type: 'sine', steps: [true, false, false, false, false, false, false, false, true, false, false, false, false, false, false, false], pitch: new Array(16).fill(36), volume: [0.4, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.4, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2], probability: new Array(16).fill(1.0), duration: new Array(16).fill(1.0), adsr: { attack: 1.0, decay: 0.5, sustain: 0.7, release: 2.0 } },
-        { name: 'Wave', type: 'sine', steps: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], pitch: [48, 50, 52, 55, 57, 55, 52, 50, 48, 50, 52, 55, 57, 55, 52, 50], volume: new Array(16).fill(0.15), probability: new Array(16).fill(0.7), duration: new Array(16).fill(0.8), adsr: { attack: 1.5, decay: 1.0, sustain: 0.8, release: 2.5 } },
-        { name: 'Chime', type: 'triangle', steps: [false, false, false, true, false, false, false, true, false, false, false, true, false, false, false, true], pitch: [72, 72, 72, 76, 72, 72, 72, 79, 72, 72, 72, 76, 72, 72, 72, 72], volume: new Array(16).fill(0.1), probability: new Array(16).fill(0.4), duration: new Array(16).fill(0.3), adsr: { attack: 0.05, decay: 0.3, sustain: 0.2, release: 0.8 } },
-        { name: 'Perc', type: 'auto', steps: new Array(16).fill(false), pitch: new Array(16).fill(36), volume: new Array(16).fill(0.1), probability: new Array(16).fill(0.3), duration: new Array(16).fill(0.2), adsr: { attack: 0.1, decay: 0.2, sustain: 0.1, release: 0.3 } }
-      ]
-    }
-  },
-  {
-    name: "Healing Bells",
-    description: "Pure harmonic sine tones with bell-like intervals and gentle reverb.",
-    settings: {
-      isDroneEnabled: true, isDroneSequencerEnabled: true,
-      droneMasterVolume: 0.35, droneFilterCutoff: 3500, droneFilterResonance: 1,
-      droneSpread: 0.7, droneLfoFreq: 0.06, droneLfoAmount: 100, droneLfoTarget: 'cutoff',
-      droneSaturation: 0.05, droneReverbSend: 0.9, droneSubAmount: 0.1,
-      droneVoices: [
-        { type: 'sine', freq: 261.63, volume: 0.4, detune: 0, pan: -0.5, adsr: { attack: 3.0, decay: 2.0, sustain: 0.7, release: 5.0 } },
-        { type: 'sine', freq: 329.63, volume: 0.35, detune: 1, pan: 0.5, adsr: { attack: 3.5, decay: 2.5, sustain: 0.65, release: 5.5 } },
-        { type: 'sine', freq: 392.0, volume: 0.3, detune: -1, pan: -0.3, adsr: { attack: 4.0, decay: 3.0, sustain: 0.6, release: 6.0 } },
-        { type: 'sine', freq: 523.25, volume: 0.2, detune: 0, pan: 0.3, adsr: { attack: 4.5, decay: 3.5, sustain: 0.55, release: 6.5 } }
-      ],
-      droneSequencerBpm: 70, droneSequencerSwing: 0, droneSequencerLinkToMatrix: true,
-      droneSequencerVoices: [
-        { name: 'Root', type: 'sine', steps: [true, false, false, false, false, false, false, false, true, false, false, false, false, false, false, false], pitch: new Array(16).fill(48), volume: [0.5, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.5, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2], probability: new Array(16).fill(1.0), duration: new Array(16).fill(1.0), adsr: { attack: 0.8, decay: 0.5, sustain: 0.7, release: 1.5 } },
-        { name: 'Bell 1', type: 'sine', steps: [false, false, true, false, false, false, true, false, false, false, true, false, false, false, true, false], pitch: [60, 60, 64, 60, 60, 60, 67, 60, 60, 60, 64, 60, 60, 60, 72, 60], volume: new Array(16).fill(0.2), probability: new Array(16).fill(0.7), duration: new Array(16).fill(0.5), adsr: { attack: 0.02, decay: 0.5, sustain: 0.3, release: 1.5 } },
-        { name: 'Bell 2', type: 'sine', steps: [false, false, false, true, false, false, false, true, false, false, false, true, false, false, false, true], pitch: [67, 67, 67, 72, 67, 67, 67, 76, 67, 67, 67, 72, 67, 67, 67, 67], volume: new Array(16).fill(0.15), probability: new Array(16).fill(0.5), duration: new Array(16).fill(0.4), adsr: { attack: 0.01, decay: 0.4, sustain: 0.2, release: 1.2 } },
-        { name: 'Perc', type: 'auto', steps: new Array(16).fill(false), pitch: new Array(16).fill(36), volume: new Array(16).fill(0.1), probability: new Array(16).fill(0.2), duration: new Array(16).fill(0.2), adsr: { attack: 0.05, decay: 0.1, sustain: 0.1, release: 0.3 } }
-      ]
-    }
-  },
-  {
-    name: "Starlit Canopy",
-    description: "Twinkling high-frequency tones beneath a warm low drone blanket.",
-    settings: {
-      isDroneEnabled: true, isDroneSequencerEnabled: true,
-      droneMasterVolume: 0.4, droneFilterCutoff: 2800, droneFilterResonance: 1.5,
-      droneSpread: 0.8, droneLfoFreq: 0.04, droneLfoAmount: 0.5, droneLfoTarget: 'volume',
-      droneSaturation: 0.08, droneReverbSend: 0.8, droneSubAmount: 0.2,
-      droneVoices: [
-        { type: 'sine', freq: 65.41, volume: 0.6, detune: 1, pan: -0.2, adsr: { attack: 3.0, decay: 1.5, sustain: 0.85, release: 4.0 } },
-        { type: 'sine', freq: 130.81, volume: 0.4, detune: -1, pan: 0.2, adsr: { attack: 3.5, decay: 2.0, sustain: 0.8, release: 4.5 } },
-        { type: 'triangle', freq: 196.0, volume: 0.3, detune: 2, pan: -0.4, adsr: { attack: 4.0, decay: 2.5, sustain: 0.7, release: 5.0 } },
-        { type: 'sine', freq: 261.63, volume: 0.2, detune: 0, pan: 0.4, adsr: { attack: 4.5, decay: 3.0, sustain: 0.65, release: 5.5 } }
-      ],
-      droneSequencerBpm: 80, droneSequencerSwing: 0, droneSequencerLinkToMatrix: true,
-      droneSequencerVoices: [
-        { name: 'Bass', type: 'sine', steps: [true, false, false, false, true, false, false, false, true, false, false, false, true, false, false, false], pitch: new Array(16).fill(36), volume: [0.5, 0.3, 0.3, 0.3, 0.5, 0.3, 0.3, 0.3, 0.5, 0.3, 0.3, 0.3, 0.5, 0.3, 0.3, 0.3], probability: new Array(16).fill(1.0), duration: new Array(16).fill(0.8), adsr: { attack: 0.3, decay: 0.3, sustain: 0.5, release: 0.8 } },
-        { name: 'Pad', type: 'sine', steps: [true, false, false, false, false, false, false, false, true, false, false, false, false, false, false, false], pitch: [48, 48, 48, 48, 48, 48, 48, 48, 52, 52, 52, 52, 52, 52, 52, 52], volume: new Array(16).fill(0.2), probability: new Array(16).fill(0.8), duration: new Array(16).fill(1.0), adsr: { attack: 2.0, decay: 1.0, sustain: 0.8, release: 3.0 } },
-        { name: 'Twinkle', type: 'sine', steps: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], pitch: [72, 79, 84, 76, 72, 84, 79, 76, 72, 79, 84, 76, 72, 84, 79, 76], volume: new Array(16).fill(0.1), probability: [0.3, 0.2, 0.4, 0.2, 0.3, 0.4, 0.2, 0.3, 0.3, 0.2, 0.4, 0.2, 0.3, 0.4, 0.2, 0.3], duration: new Array(16).fill(0.2), adsr: { attack: 0.01, decay: 0.2, sustain: 0.1, release: 0.5 } },
-        { name: 'Perc', type: 'auto', steps: [false, false, false, false, false, false, false, false, false, false, false, false, true, false, false, false], pitch: new Array(16).fill(36), volume: new Array(16).fill(0.1), probability: new Array(16).fill(0.3), duration: new Array(16).fill(0.15), adsr: { attack: 0.05, decay: 0.15, sustain: 0.1, release: 0.3 } }
-      ]
-    }
-  }
-];
-
-const DRONE_PRESETS: DronePreset[] = [
-  {
-    name: "Deep Space",
-    description: "Low-frequency rumbles and ethereal high-frequency sparkles.",
-    cutoff: 400,
-    resonance: 4,
-    spread: 0.8,
-    voices: [
-      { type: 'sine', freq: 55, volume: 0.6, detune: 2, pan: -0.4, adsr: { attack: 1.0, decay: 0.5, sustain: 0.8, release: 2.0 } },
-      { type: 'sine', freq: 110, volume: 0.4, detune: -2, pan: 0.4, adsr: { attack: 1.5, decay: 0.8, sustain: 0.7, release: 2.5 } },
-      { type: 'sine', freq: 164.81, volume: 0.3, detune: 0, pan: -0.2, adsr: { attack: 2.0, decay: 1.0, sustain: 0.6, release: 3.0 } },
-      { type: 'sine', freq: 220, volume: 0.2, detune: 4, pan: 0.2, adsr: { attack: 2.5, decay: 1.2, sustain: 0.5, release: 3.5 } }
-    ]
-  },
-  {
-    name: "Industrial Hum",
-    description: "Gritty, resonant textures with a mechanical feel.",
-    cutoff: 1200,
-    resonance: 8,
-    spread: 0.3,
-    voices: [
-      { type: 'square', freq: 60, volume: 0.5, detune: 10, pan: -0.2, adsr: { attack: 0.1, decay: 0.2, sustain: 0.9, release: 0.5 } },
-      { type: 'sawtooth', freq: 120, volume: 0.3, detune: -10, pan: 0.2, adsr: { attack: 0.2, decay: 0.3, sustain: 0.8, release: 0.6 } },
-      { type: 'square', freq: 180, volume: 0.2, detune: 5, pan: -0.5, adsr: { attack: 0.3, decay: 0.4, sustain: 0.7, release: 0.7 } },
-      { type: 'sawtooth', freq: 240, volume: 0.1, detune: -5, pan: 0.5, adsr: { attack: 0.4, decay: 0.5, sustain: 0.6, release: 0.8 } }
-    ]
-  },
-  {
-    name: "Angelic Choir",
-    description: "Soft, harmonic sine waves creating a peaceful atmosphere.",
-    cutoff: 2500,
-    resonance: 1,
-    spread: 0.9,
-    voices: [
-      { type: 'sine', freq: 220, volume: 0.4, detune: 1, pan: -0.6, adsr: { attack: 2.0, decay: 1.0, sustain: 1.0, release: 4.0 } },
-      { type: 'sine', freq: 330, volume: 0.3, detune: -1, pan: 0.6, adsr: { attack: 2.5, decay: 1.5, sustain: 0.9, release: 4.5 } },
-      { type: 'sine', freq: 440, volume: 0.2, detune: 2, pan: -0.3, adsr: { attack: 3.0, decay: 2.0, sustain: 0.8, release: 5.0 } },
-      { type: 'sine', freq: 660, volume: 0.1, detune: -2, pan: 0.3, adsr: { attack: 3.5, decay: 2.5, sustain: 0.7, release: 5.5 } }
-    ]
-  },
-  {
-    name: "Vortex",
-    description: "Swirling, detuned saw waves with wide stereo spread.",
-    cutoff: 800,
-    resonance: 12,
-    spread: 1.0,
-    voices: [
-      { type: 'sawtooth', freq: 82.41, volume: 0.5, detune: 15, pan: -0.8, adsr: { attack: 0.5, decay: 0.5, sustain: 0.7, release: 1.0 } },
-      { type: 'sawtooth', freq: 164.81, volume: 0.4, detune: -15, pan: 0.8, adsr: { attack: 0.6, decay: 0.6, sustain: 0.6, release: 1.2 } },
-      { type: 'sawtooth', freq: 246.94, volume: 0.3, detune: 10, pan: -0.4, adsr: { attack: 0.7, decay: 0.7, sustain: 0.5, release: 1.4 } },
-      { type: 'sawtooth', freq: 329.63, volume: 0.2, detune: -10, pan: 0.4, adsr: { attack: 0.8, decay: 0.8, sustain: 0.4, release: 1.6 } }
-    ]
-  },
-  {
-    name: "Subterranean",
-    description: "Ultra-low frequency rumbles from deep below the earth.",
-    cutoff: 200,
-    resonance: 6,
-    spread: 0.5,
-    voices: [
-      { type: 'triangle', freq: 30, volume: 0.7, detune: 3, pan: -0.3, adsr: { attack: 2.0, decay: 1.0, sustain: 0.9, release: 3.0 } },
-      { type: 'sine', freq: 45, volume: 0.6, detune: -2, pan: 0.3, adsr: { attack: 2.5, decay: 1.5, sustain: 0.85, release: 3.5 } },
-      { type: 'triangle', freq: 60, volume: 0.5, detune: 1, pan: -0.5, adsr: { attack: 3.0, decay: 2.0, sustain: 0.8, release: 4.0 } },
-      { type: 'sine', freq: 80, volume: 0.4, detune: -1, pan: 0.5, adsr: { attack: 3.5, decay: 2.5, sustain: 0.75, release: 4.5 } }
-    ]
-  },
-  {
-    name: "Crystal Caves",
-    description: "High-pitched shimmering tones with crystalline detune.",
-    cutoff: 4000,
-    resonance: 2,
-    spread: 0.7,
-    voices: [
-      { type: 'triangle', freq: 880, volume: 0.3, detune: 20, pan: -0.6, adsr: { attack: 0.8, decay: 0.4, sustain: 0.6, release: 1.5 } },
-      { type: 'triangle', freq: 1200, volume: 0.25, detune: -25, pan: 0.6, adsr: { attack: 1.0, decay: 0.5, sustain: 0.5, release: 1.8 } },
-      { type: 'triangle', freq: 1600, volume: 0.2, detune: 30, pan: -0.3, adsr: { attack: 1.2, decay: 0.6, sustain: 0.4, release: 2.0 } },
-      { type: 'triangle', freq: 2000, volume: 0.15, detune: -18, pan: 0.3, adsr: { attack: 1.5, decay: 0.8, sustain: 0.3, release: 2.5 } }
-    ]
-  },
-  {
-    name: "Dark Matter",
-    description: "Thick, dissonant square waves creating an ominous wall of sound.",
-    cutoff: 600,
-    resonance: 10,
-    spread: 0.4,
-    voices: [
-      { type: 'square', freq: 40, volume: 0.6, detune: 25, pan: -0.4, adsr: { attack: 0.3, decay: 0.2, sustain: 0.95, release: 0.8 } },
-      { type: 'square', freq: 42, volume: 0.55, detune: -30, pan: 0.4, adsr: { attack: 0.35, decay: 0.25, sustain: 0.9, release: 0.9 } },
-      { type: 'square', freq: 80, volume: 0.4, detune: 18, pan: -0.2, adsr: { attack: 0.4, decay: 0.3, sustain: 0.85, release: 1.0 } },
-      { type: 'square', freq: 100, volume: 0.35, detune: -22, pan: 0.2, adsr: { attack: 0.5, decay: 0.35, sustain: 0.8, release: 1.2 } }
-    ]
-  },
-  {
-    name: "Solar Wind",
-    description: "Gentle sawtooth currents sweeping across the stereo field.",
-    cutoff: 1800,
-    resonance: 3,
-    spread: 1.0,
-    voices: [
-      { type: 'sawtooth', freq: 150, volume: 0.35, detune: 5, pan: -0.9, adsr: { attack: 1.5, decay: 0.8, sustain: 0.7, release: 2.5 } },
-      { type: 'sawtooth', freq: 225, volume: 0.3, detune: -7, pan: 0.9, adsr: { attack: 2.0, decay: 1.0, sustain: 0.6, release: 3.0 } },
-      { type: 'sawtooth', freq: 337, volume: 0.25, detune: 3, pan: -0.5, adsr: { attack: 2.5, decay: 1.2, sustain: 0.55, release: 3.5 } },
-      { type: 'sawtooth', freq: 500, volume: 0.2, detune: -4, pan: 0.5, adsr: { attack: 3.0, decay: 1.5, sustain: 0.5, release: 4.0 } }
-    ]
-  },
-  {
-    name: "Tibetan Bowl",
-    description: "Pure sine harmonics in perfect ratios evoking singing bowls.",
-    cutoff: 3500,
-    resonance: 1,
-    spread: 0.6,
-    voices: [
-      { type: 'sine', freq: 130.81, volume: 0.5, detune: 0, pan: -0.4, adsr: { attack: 4.0, decay: 2.0, sustain: 0.9, release: 6.0 } },
-      { type: 'sine', freq: 261.63, volume: 0.4, detune: 1, pan: 0.4, adsr: { attack: 4.5, decay: 2.5, sustain: 0.85, release: 6.5 } },
-      { type: 'sine', freq: 392.44, volume: 0.3, detune: -1, pan: -0.2, adsr: { attack: 5.0, decay: 3.0, sustain: 0.8, release: 7.0 } },
-      { type: 'sine', freq: 523.25, volume: 0.25, detune: 0, pan: 0.2, adsr: { attack: 5.5, decay: 3.5, sustain: 0.75, release: 7.5 } }
-    ]
-  },
-  {
-    name: "Machine Room",
-    description: "Aggressive mechanical squares with tight panning and heavy resonance.",
-    cutoff: 900,
-    resonance: 14,
-    spread: 0.2,
-    voices: [
-      { type: 'square', freq: 50, volume: 0.6, detune: 0, pan: -0.15, adsr: { attack: 0.02, decay: 0.05, sustain: 0.95, release: 0.1 } },
-      { type: 'square', freq: 100, volume: 0.5, detune: 3, pan: 0.15, adsr: { attack: 0.02, decay: 0.05, sustain: 0.9, release: 0.1 } },
-      { type: 'square', freq: 150, volume: 0.4, detune: -3, pan: -0.1, adsr: { attack: 0.03, decay: 0.06, sustain: 0.85, release: 0.12 } },
-      { type: 'square', freq: 200, volume: 0.3, detune: 5, pan: 0.1, adsr: { attack: 0.03, decay: 0.06, sustain: 0.8, release: 0.12 } }
-    ]
-  },
-  {
-    name: "Northern Lights",
-    description: "Slowly evolving sine and triangle blend with aurora-like movement.",
-    cutoff: 2000,
-    resonance: 2.5,
-    spread: 0.9,
-    voices: [
-      { type: 'sine', freq: 180, volume: 0.4, detune: 25, pan: -0.7, adsr: { attack: 5.0, decay: 3.0, sustain: 0.7, release: 7.0 } },
-      { type: 'triangle', freq: 270, volume: 0.35, detune: -30, pan: 0.7, adsr: { attack: 6.0, decay: 3.5, sustain: 0.65, release: 8.0 } },
-      { type: 'sine', freq: 400, volume: 0.3, detune: 20, pan: -0.4, adsr: { attack: 7.0, decay: 4.0, sustain: 0.6, release: 9.0 } },
-      { type: 'triangle', freq: 600, volume: 0.2, detune: -35, pan: 0.4, adsr: { attack: 8.0, decay: 5.0, sustain: 0.55, release: 10.0 } }
-    ]
-  },
-  {
-    name: "Tectonic Plates",
-    description: "Very low frequency rumbles at the threshold of hearing.",
-    cutoff: 100,
-    resonance: 5,
-    spread: 0.3,
-    voices: [
-      { type: 'sine', freq: 20, volume: 0.8, detune: 2, pan: -0.2, adsr: { attack: 4.0, decay: 2.0, sustain: 0.95, release: 5.0 } },
-      { type: 'triangle', freq: 30, volume: 0.7, detune: -3, pan: 0.2, adsr: { attack: 4.5, decay: 2.5, sustain: 0.9, release: 5.5 } },
-      { type: 'sine', freq: 40, volume: 0.6, detune: 1, pan: -0.3, adsr: { attack: 5.0, decay: 3.0, sustain: 0.85, release: 6.0 } },
-      { type: 'triangle', freq: 55, volume: 0.5, detune: -2, pan: 0.3, adsr: { attack: 5.5, decay: 3.5, sustain: 0.8, release: 6.5 } }
-    ]
-  },
-  {
-    // Showcase for PLAN 6: the volume LFO as a tremolo on the drone's bus, in percent.
-    // At 70 % the drone swings between 30 % and 100 % of its level and never above it;
-    // the same slider used to swing each voice's gain by up to ±1000.
-    name: "Tremolo Choir",
-    description: "A warm chord pulsing at 4 Hz, 70 % deep, never over its level.",
-    cutoff: 1800,
-    resonance: 2,
-    spread: 0.2,
-    lfo: { freq: 4, amount: 0.7, target: 'volume' as const },
-    saturation: 0.05,
-    voices: [
-      { type: 'triangle', freq: 130.81, volume: 0.5, detune: -3, pan: -0.4, adsr: { attack: 1.0, decay: 0.5, sustain: 0.8, release: 2.0 } },
-      { type: 'sine', freq: 196.0, volume: 0.4, detune: 3, pan: 0.4, adsr: { attack: 1.0, decay: 0.5, sustain: 0.8, release: 2.0 } },
-      { type: 'sine', freq: 329.63, volume: 0.3, detune: -2, pan: -0.2, adsr: { attack: 1.0, decay: 0.5, sustain: 0.8, release: 2.0 } },
-      { type: 'triangle', freq: 493.88, volume: 0.2, detune: 2, pan: 0.2, adsr: { attack: 1.0, decay: 0.5, sustain: 0.8, release: 2.0 } }
-    ]
-  }
-];
-
-const SEQUENCER_PRESETS: SequencerPreset[] = [
-  {
-    name: "Minimal Pulse",
-    description: "A clean, driving 4/4 rhythm with a simple bassline.",
-    bpm: 124,
-    voices: [
-      { name: 'Kick', type: 'sine', steps: [true, false, false, false, true, false, false, false, true, false, false, false, true, false, false, false], pitch: new Array(16).fill(36), volume: new Array(16).fill(0.8), probability: new Array(16).fill(1.0), duration: new Array(16).fill(0.1), adsr: { attack: 0.01, decay: 0.1, sustain: 0.0, release: 0.1 } },
-      { name: 'Bass', type: 'triangle', steps: [false, false, true, false, false, false, true, false, false, false, true, false, false, false, true, false], pitch: [36, 36, 39, 36, 36, 36, 41, 36, 36, 36, 39, 36, 36, 36, 43, 36], volume: new Array(16).fill(0.6), probability: new Array(16).fill(0.9), duration: new Array(16).fill(0.2), adsr: { attack: 0.05, decay: 0.2, sustain: 0.3, release: 0.2 } },
-      { name: 'Hats', type: 'auto', steps: [false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true], pitch: new Array(16).fill(72), volume: new Array(16).fill(0.3), probability: new Array(16).fill(0.7), duration: new Array(16).fill(0.05), adsr: { attack: 0.001, decay: 0.02, sustain: 0.0, release: 0.02 } },
-      { name: 'Lead', type: 'sine', steps: [false, false, false, false, false, false, false, false, true, false, true, false, false, true, false, false], pitch: [60, 63, 65, 67, 70, 72, 75, 77, 60, 63, 65, 67, 70, 72, 75, 77], volume: new Array(16).fill(0.4), probability: new Array(16).fill(0.6), duration: new Array(16).fill(0.4), adsr: { attack: 0.1, decay: 0.3, sustain: 0.5, release: 0.4 } }
-    ]
-  },
-  {
-    name: "Dreamy Arp",
-    description: "Soft, cascading melodies with long release times.",
-    bpm: 90,
-    voices: [
-      { name: 'Low', type: 'sine', steps: [true, false, false, false, false, false, false, false, true, false, false, false, false, false, false, false], pitch: new Array(16).fill(48), volume: new Array(16).fill(0.5), probability: new Array(16).fill(1.0), duration: new Array(16).fill(0.8), adsr: { attack: 0.5, decay: 0.5, sustain: 0.5, release: 1.0 } },
-      { name: 'Mid', type: 'sine', steps: [true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false], pitch: [60, 64, 67, 72, 60, 64, 67, 72, 60, 64, 67, 72, 60, 64, 67, 72], volume: new Array(16).fill(0.3), probability: new Array(16).fill(0.8), duration: new Array(16).fill(0.4), adsr: { attack: 0.2, decay: 0.4, sustain: 0.6, release: 0.8 } },
-      { name: 'High', type: 'sine', steps: [false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true], pitch: [72, 76, 79, 84, 72, 76, 79, 84, 72, 76, 79, 84, 72, 76, 79, 84], volume: new Array(16).fill(0.2), probability: new Array(16).fill(0.6), duration: new Array(16).fill(0.3), adsr: { attack: 0.1, decay: 0.3, sustain: 0.5, release: 1.2 } },
-      { name: 'Perc', type: 'auto', steps: [false, false, false, false, true, false, false, false, false, false, false, false, true, false, false, false], pitch: new Array(16).fill(36), volume: new Array(16).fill(0.2), probability: new Array(16).fill(0.4), duration: new Array(16).fill(0.1), adsr: { attack: 0.05, decay: 0.2, sustain: 0.1, release: 0.5 } }
-    ]
-  },
-  {
-    name: "Glitch Hop",
-    description: "Complex, syncopated rhythms with varying probabilities.",
-    bpm: 110,
-    voices: [
-      { name: 'Kick', type: 'sine', steps: [true, false, false, true, false, false, true, false, false, true, false, false, true, false, false, false], pitch: new Array(16).fill(36), volume: new Array(16).fill(0.7), probability: new Array(16).fill(1.0), duration: new Array(16).fill(0.1), adsr: { attack: 0.01, decay: 0.1, sustain: 0.0, release: 0.1 } },
-      { name: 'Snare', type: 'auto', steps: [false, false, false, false, true, false, false, false, false, false, false, false, true, false, false, false], pitch: new Array(16).fill(48), volume: new Array(16).fill(0.6), probability: new Array(16).fill(0.9), duration: new Array(16).fill(0.05), adsr: { attack: 0.001, decay: 0.05, sustain: 0.0, release: 0.05 } },
-      { name: 'Glitch', type: 'square', steps: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], pitch: [48, 52, 55, 60, 64, 67, 72, 76, 48, 52, 55, 60, 64, 67, 72, 76], volume: new Array(16).fill(0.3), probability: [0.2, 0.4, 0.1, 0.5, 0.3, 0.6, 0.2, 0.4, 0.1, 0.5, 0.3, 0.6, 0.2, 0.4, 0.1, 0.5], duration: new Array(16).fill(0.05), adsr: { attack: 0.001, decay: 0.02, sustain: 0.1, release: 0.02 } },
-      { name: 'Lead', type: 'sawtooth', steps: [false, true, false, false, true, false, true, true, false, false, true, false, false, true, false, true], pitch: [60, 62, 64, 65, 67, 69, 71, 72, 60, 62, 64, 65, 67, 69, 71, 72], volume: new Array(16).fill(0.4), probability: new Array(16).fill(0.7), duration: new Array(16).fill(0.2), adsr: { attack: 0.05, decay: 0.1, sustain: 0.4, release: 0.2 } }
-    ]
-  },
-  {
-    name: "Solar Winds",
-    description: "Bright, shimmering textures that evolve over time.",
-    bpm: 75,
-    voices: [
-      { name: 'Drone', type: 'sine', steps: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], pitch: new Array(16).fill(60), volume: new Array(16).fill(0.2), probability: new Array(16).fill(1.0), duration: new Array(16).fill(1.0), adsr: { attack: 1.0, decay: 1.0, sustain: 1.0, release: 2.0 } },
-      { name: 'Sparkle', type: 'sine', steps: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], pitch: [72, 79, 84, 91, 96, 103, 108, 115, 72, 79, 84, 91, 96, 103, 108, 115], volume: new Array(16).fill(0.15), probability: new Array(16).fill(0.5), duration: new Array(16).fill(0.5), adsr: { attack: 0.5, decay: 0.5, sustain: 0.5, release: 1.5 } },
-      { name: 'Bass', type: 'sine', steps: [true, false, false, false, true, false, false, false, true, false, false, false, true, false, false, false], pitch: new Array(16).fill(36), volume: new Array(16).fill(0.4), probability: new Array(16).fill(0.9), duration: new Array(16).fill(0.8), adsr: { attack: 0.2, decay: 0.4, sustain: 0.6, release: 0.8 } },
-      { name: 'Effect', type: 'auto', steps: [false, false, true, false, false, false, true, false, false, false, true, false, false, false, true, false], pitch: new Array(16).fill(60), volume: new Array(16).fill(0.1), probability: new Array(16).fill(0.3), duration: new Array(16).fill(0.2), adsr: { attack: 0.1, decay: 0.8, sustain: 0.1, release: 0.8 } }
-    ]
-  },
-  {
-    name: "Acid Rain",
-    description: "Squelchy, resonant basslines with high-energy percussion.",
-    bpm: 132,
-    voices: [
-      { name: 'Kick', type: 'sine', steps: [true, false, false, false, true, false, false, false, true, false, false, false, true, false, false, false], pitch: [36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36], volume: new Array(16).fill(0.9), probability: new Array(16).fill(1.0), duration: new Array(16).fill(0.1), adsr: { attack: 0.005, decay: 0.15, sustain: 0.0, release: 0.1 } },
-      { name: '303', type: 'sawtooth', steps: [true, true, false, true, true, false, true, true, false, true, true, false, true, true, false, true], pitch: [36, 48, 36, 39, 48, 36, 41, 48, 36, 43, 48, 36, 39, 48, 36, 41], volume: new Array(16).fill(0.6), probability: new Array(16).fill(1.0), duration: new Array(16).fill(0.2), adsr: { attack: 0.01, decay: 0.2, sustain: 0.2, release: 0.1 } },
-      { name: 'Hats', type: 'auto', steps: [false, false, true, false, false, false, true, false, false, false, true, false, false, false, true, false], pitch: new Array(16).fill(72), volume: new Array(16).fill(0.4), probability: new Array(16).fill(0.8), duration: new Array(16).fill(0.05), adsr: { attack: 0.001, decay: 0.05, sustain: 0.0, release: 0.05 } },
-      { name: 'Lead', type: 'square', steps: [false, false, false, false, true, true, true, true, false, false, false, false, true, true, true, true], pitch: [60, 63, 65, 67, 72, 75, 77, 84, 60, 63, 65, 67, 72, 75, 77, 84], volume: new Array(16).fill(0.3), probability: new Array(16).fill(0.7), duration: new Array(16).fill(0.1), adsr: { attack: 0.05, decay: 0.1, sustain: 0.3, release: 0.2 } }
-    ]
-  },
-  {
-    name: "Cyber Jazz",
-    description: "Complex chords and syncopated rhythms with a futuristic feel.",
-    bpm: 105,
-    voices: [
-      { name: 'Kick', type: 'sine', steps: [true, false, false, true, false, false, true, false, false, true, false, false, true, false, false, false], pitch: [36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36], volume: new Array(16).fill(0.7), probability: new Array(16).fill(1.0), duration: new Array(16).fill(0.1), adsr: { attack: 0.01, decay: 0.1, sustain: 0.0, release: 0.1 } },
-      { name: 'Keys', type: 'sine', steps: [true, false, false, false, true, false, false, false, true, false, false, false, true, false, false, false], pitch: [60, 64, 67, 71, 60, 64, 67, 71, 60, 64, 67, 71, 60, 64, 67, 71], volume: new Array(16).fill(0.4), probability: new Array(16).fill(0.9), duration: new Array(16).fill(0.6), adsr: { attack: 0.2, decay: 0.4, sustain: 0.6, release: 0.8 } },
-      { name: 'Bass', type: 'sine', steps: [false, true, false, false, false, true, false, false, false, true, false, false, false, true, false, false], pitch: [36, 41, 43, 48, 36, 41, 43, 48, 36, 41, 43, 48, 36, 41, 43, 48], volume: new Array(16).fill(0.5), probability: new Array(16).fill(0.8), duration: new Array(16).fill(0.3), adsr: { attack: 0.1, decay: 0.2, sustain: 0.4, release: 0.3 } },
-      { name: 'Hats', type: 'auto', steps: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], pitch: new Array(16).fill(72), volume: [0.1, 0.2, 0.1, 0.3, 0.1, 0.2, 0.1, 0.3, 0.1, 0.2, 0.1, 0.3, 0.1, 0.2, 0.1, 0.3], probability: new Array(16).fill(0.9), duration: new Array(16).fill(0.02), adsr: { attack: 0.001, decay: 0.01, sustain: 0.0, release: 0.01 } }
-    ]
-  },
-  {
-    name: "Ambient Drift",
-    description: "Slow, evolving melodic textures.",
-    bpm: 60,
-    voices: [
-      { name: "Pad 1", type: "sine", steps: [true, false, false, false, true, false, false, false, true, false, false, false, true, false, false, false], pitch: [48, 52, 55, 60, 48, 52, 55, 60, 48, 52, 55, 60, 48, 52, 55, 60], volume: new Array(16).fill(0.5), probability: new Array(16).fill(1.0), duration: new Array(16).fill(1.0), adsr: { attack: 2.0, decay: 1.0, sustain: 0.8, release: 3.0 } },
-      { name: "Pad 2", type: "sine", steps: [false, false, true, false, false, false, true, false, false, false, true, false, false, false, true, false], pitch: [60, 64, 67, 72, 60, 64, 67, 72, 60, 64, 67, 72, 60, 64, 67, 72], volume: new Array(16).fill(0.4), probability: new Array(16).fill(0.8), duration: new Array(16).fill(1.0), adsr: { attack: 2.5, decay: 1.5, sustain: 0.7, release: 3.5 } },
-      { name: "Pluck", type: "triangle", steps: [false, true, false, true, false, true, false, true, false, true, false, true, false, true, false, true], pitch: [72, 76, 79, 84, 72, 76, 79, 84, 72, 76, 79, 84, 72, 76, 79, 84], volume: new Array(16).fill(0.2), probability: new Array(16).fill(0.6), duration: new Array(16).fill(0.3), adsr: { attack: 0.01, decay: 0.3, sustain: 0.1, release: 0.5 } },
-      { name: "Bass", type: "sine", steps: [true, false, false, false, false, false, false, false, true, false, false, false, false, false, false, false], pitch: [36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36], volume: new Array(16).fill(0.6), probability: new Array(16).fill(1.0), duration: new Array(16).fill(1.0), adsr: { attack: 0.5, decay: 0.5, sustain: 0.5, release: 1.0 } }
-    ]
-  },
-  {
-    name: "Techno Pulse",
-    description: "Driving 4/4 beat with industrial accents.",
-    bpm: 128,
-    voices: [
-      { name: "Kick", type: "sine", steps: [true, false, false, false, true, false, false, false, true, false, false, false, true, false, false, false], pitch: new Array(16).fill(36), volume: new Array(16).fill(0.9), probability: new Array(16).fill(1.0), duration: new Array(16).fill(0.1), adsr: { attack: 0.01, decay: 0.1, sustain: 0, release: 0.1 } },
-      { name: "Clap", type: "auto", steps: [false, false, false, false, true, false, false, false, false, false, false, false, true, false, false, false], pitch: new Array(16).fill(60), volume: new Array(16).fill(0.7), probability: new Array(16).fill(0.8), duration: new Array(16).fill(0.05), adsr: { attack: 0.01, decay: 0.05, sustain: 0, release: 0.05 } },
-      { name: "Hat", type: "auto", steps: [false, false, true, false, false, false, true, false, false, false, true, false, false, false, true, false], pitch: new Array(16).fill(84), volume: new Array(16).fill(0.5), probability: new Array(16).fill(0.9), duration: new Array(16).fill(0.02), adsr: { attack: 0.01, decay: 0.02, sustain: 0, release: 0.02 } },
-      { name: "Synth", type: "sawtooth", steps: [true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true], pitch: [36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36, 36].map(p => p + (Math.random() > 0.5 ? 12 : 0)), volume: new Array(16).fill(0.3), probability: new Array(16).fill(0.7), duration: new Array(16).fill(0.1), adsr: { attack: 0.01, decay: 0.05, sustain: 0.2, release: 0.1 } }
-    ]
-  },
-  {
-    name: "Gentle Cascade",
-    description: "Soft descending arpeggios over a warm bass heartbeat.",
-    bpm: 85,
-    voices: [
-      { name: "Bass", type: "sine", steps: [true, false, false, false, false, false, false, false, true, false, false, false, false, false, false, false], pitch: new Array(16).fill(40), volume: new Array(16).fill(0.5), probability: new Array(16).fill(1.0), duration: new Array(16).fill(0.6), adsr: { attack: 0.08, decay: 0.4, sustain: 0.3, release: 0.5 } },
-      { name: "Arp", type: "sine", steps: [true, false, true, false, true, false, true, false, true, false, true, false, true, false, true, false], pitch: [72, 72, 69, 69, 67, 67, 64, 64, 72, 72, 69, 69, 67, 67, 64, 64], volume: [0.4, 0.3, 0.35, 0.3, 0.35, 0.3, 0.3, 0.25, 0.4, 0.3, 0.35, 0.3, 0.35, 0.3, 0.3, 0.25], probability: new Array(16).fill(0.85), duration: new Array(16).fill(0.35), adsr: { attack: 0.05, decay: 0.25, sustain: 0.2, release: 0.4 } },
-      { name: "Chime", type: "triangle", steps: [false, false, false, true, false, false, false, false, false, false, false, true, false, false, false, false], pitch: [84, 84, 84, 84, 84, 84, 84, 84, 88, 88, 88, 88, 88, 88, 88, 88], volume: new Array(16).fill(0.2), probability: new Array(16).fill(0.6), duration: new Array(16).fill(0.5), adsr: { attack: 0.01, decay: 0.4, sustain: 0.1, release: 0.6 } },
-      { name: "Pad", type: "sine", steps: [true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false], pitch: [60, 60, 60, 60, 60, 60, 60, 60, 64, 64, 64, 64, 64, 64, 64, 64], volume: new Array(16).fill(0.25), probability: new Array(16).fill(1.0), duration: new Array(16).fill(2.0), adsr: { attack: 1.0, decay: 0.8, sustain: 0.6, release: 1.5 } }
-    ]
-  },
-  {
-    name: "Crystalline Arp",
-    description: "Sparkling ascending patterns like light through a prism.",
-    bpm: 100,
-    voices: [
-      { name: "Bass", type: "triangle", steps: [true, false, false, false, false, false, false, false, true, false, false, false, false, false, false, false], pitch: new Array(16).fill(43), volume: new Array(16).fill(0.4), probability: new Array(16).fill(1.0), duration: new Array(16).fill(0.5), adsr: { attack: 0.05, decay: 0.3, sustain: 0.3, release: 0.4 } },
-      { name: "Crystal 1", type: "sine", steps: [true, false, false, true, false, false, true, false, false, true, false, false, true, false, false, true], pitch: [60, 60, 60, 64, 64, 64, 67, 67, 67, 72, 72, 72, 76, 76, 76, 79], volume: [0.35, 0.3, 0.3, 0.35, 0.3, 0.3, 0.35, 0.3, 0.3, 0.35, 0.3, 0.3, 0.35, 0.3, 0.3, 0.35], probability: new Array(16).fill(0.9), duration: new Array(16).fill(0.3), adsr: { attack: 0.01, decay: 0.2, sustain: 0.15, release: 0.4 } },
-      { name: "Crystal 2", type: "sine", steps: [false, false, true, false, false, true, false, false, true, false, false, true, false, false, true, false], pitch: [67, 67, 72, 72, 76, 76, 79, 79, 84, 84, 79, 79, 76, 76, 72, 72], volume: new Array(16).fill(0.25), probability: new Array(16).fill(0.7), duration: new Array(16).fill(0.25), adsr: { attack: 0.01, decay: 0.15, sustain: 0.1, release: 0.35 } },
-      { name: "Shimmer", type: "sine", steps: [false, true, false, false, false, true, false, false, false, true, false, false, false, true, false, false], pitch: new Array(16).fill(96), volume: new Array(16).fill(0.1), probability: new Array(16).fill(0.5), duration: new Array(16).fill(0.15), adsr: { attack: 0.005, decay: 0.1, sustain: 0.0, release: 0.2 } }
-    ]
-  },
-  {
-    name: "Twilight Waltz",
-    description: "A dreamy 3/4 feel with gentle melodic motion.",
-    bpm: 92,
-    voices: [
-      { name: "Bass", type: "sine", steps: [true, false, false, false, false, false, true, false, false, false, false, false, true, false, false, false], pitch: [41, 41, 41, 41, 41, 41, 45, 45, 45, 45, 45, 45, 43, 43, 43, 43], volume: new Array(16).fill(0.45), probability: new Array(16).fill(1.0), duration: new Array(16).fill(0.5), adsr: { attack: 0.06, decay: 0.3, sustain: 0.3, release: 0.4 } },
-      { name: "Melody", type: "triangle", steps: [false, false, true, false, false, true, false, false, true, false, false, true, false, false, true, false], pitch: [65, 65, 69, 69, 69, 72, 72, 72, 74, 74, 74, 72, 72, 72, 69, 69], volume: [0.35, 0.35, 0.4, 0.35, 0.35, 0.38, 0.35, 0.35, 0.4, 0.35, 0.35, 0.38, 0.35, 0.35, 0.38, 0.35], probability: new Array(16).fill(0.85), duration: new Array(16).fill(0.4), adsr: { attack: 0.04, decay: 0.25, sustain: 0.25, release: 0.5 } },
-      { name: "Harmony", type: "sine", steps: [true, false, false, false, false, false, true, false, false, false, false, false, true, false, false, false], pitch: [60, 60, 60, 60, 60, 60, 64, 64, 64, 64, 64, 64, 62, 62, 62, 62], volume: new Array(16).fill(0.2), probability: new Array(16).fill(0.9), duration: new Array(16).fill(1.2), adsr: { attack: 0.5, decay: 0.5, sustain: 0.4, release: 0.8 } },
-      { name: "Bell", type: "sine", steps: [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true], pitch: new Array(16).fill(84), volume: new Array(16).fill(0.15), probability: new Array(16).fill(0.4), duration: new Array(16).fill(0.3), adsr: { attack: 0.005, decay: 0.3, sustain: 0.05, release: 0.5 } }
-    ]
-  },
-  {
-    name: "Peaceful Meadow",
-    description: "Birdsong-inspired patterns over a warm harmonic bed.",
-    bpm: 76,
-    voices: [
-      { name: "Ground", type: "sine", steps: [true, false, false, false, false, false, false, false, true, false, false, false, false, false, false, false], pitch: new Array(16).fill(48), volume: new Array(16).fill(0.4), probability: new Array(16).fill(1.0), duration: new Array(16).fill(1.5), adsr: { attack: 0.3, decay: 0.6, sustain: 0.5, release: 1.0 } },
-      { name: "Harmony", type: "sine", steps: [false, false, false, false, true, false, false, false, false, false, false, false, true, false, false, false], pitch: [55, 55, 55, 55, 55, 55, 55, 55, 57, 57, 57, 57, 57, 57, 57, 57], volume: new Array(16).fill(0.3), probability: new Array(16).fill(0.9), duration: new Array(16).fill(1.0), adsr: { attack: 0.2, decay: 0.5, sustain: 0.4, release: 0.8 } },
-      { name: "Bird 1", type: "sine", steps: [false, true, false, false, false, false, true, false, false, false, true, false, false, false, false, true], pitch: [84, 88, 84, 84, 84, 84, 91, 84, 84, 84, 86, 84, 84, 84, 84, 89], volume: [0.15, 0.2, 0.15, 0.15, 0.15, 0.15, 0.18, 0.15, 0.15, 0.15, 0.17, 0.15, 0.15, 0.15, 0.15, 0.2], probability: new Array(16).fill(0.5), duration: new Array(16).fill(0.12), adsr: { attack: 0.005, decay: 0.08, sustain: 0.0, release: 0.15 } },
-      { name: "Bird 2", type: "triangle", steps: [false, false, false, true, false, false, false, false, false, true, false, false, false, false, true, false], pitch: [79, 79, 79, 81, 79, 79, 79, 79, 79, 83, 79, 79, 79, 79, 84, 79], volume: new Array(16).fill(0.12), probability: new Array(16).fill(0.4), duration: new Array(16).fill(0.1), adsr: { attack: 0.005, decay: 0.06, sustain: 0.0, release: 0.12 } }
-    ]
-  },
-  {
-    name: "Music Box",
-    description: "Delicate plucked notes reminiscent of a vintage music box.",
-    bpm: 108,
-    voices: [
-      { name: "Melody", type: "sine", steps: [true, false, true, false, true, false, false, true, false, true, false, true, false, false, true, false], pitch: [72, 72, 76, 76, 79, 79, 79, 84, 84, 81, 81, 79, 79, 79, 76, 76], volume: [0.4, 0.35, 0.38, 0.35, 0.4, 0.35, 0.35, 0.42, 0.38, 0.38, 0.35, 0.4, 0.35, 0.35, 0.38, 0.35], probability: new Array(16).fill(0.9), duration: new Array(16).fill(0.2), adsr: { attack: 0.005, decay: 0.2, sustain: 0.05, release: 0.4 } },
-      { name: "Counter", type: "sine", steps: [false, true, false, false, false, true, false, false, false, false, true, false, false, true, false, false], pitch: [67, 64, 67, 67, 67, 69, 67, 67, 67, 67, 72, 67, 67, 69, 67, 67], volume: new Array(16).fill(0.25), probability: new Array(16).fill(0.7), duration: new Array(16).fill(0.18), adsr: { attack: 0.005, decay: 0.15, sustain: 0.05, release: 0.3 } },
-      { name: "Bass", type: "triangle", steps: [true, false, false, false, false, false, false, false, true, false, false, false, false, false, false, false], pitch: [48, 48, 48, 48, 48, 48, 48, 48, 52, 52, 52, 52, 52, 52, 52, 52], volume: new Array(16).fill(0.3), probability: new Array(16).fill(1.0), duration: new Array(16).fill(0.4), adsr: { attack: 0.03, decay: 0.25, sustain: 0.2, release: 0.3 } },
-      { name: "Sparkle", type: "sine", steps: [false, false, false, false, false, false, true, false, false, false, false, false, false, false, true, false], pitch: new Array(16).fill(96), volume: new Array(16).fill(0.08), probability: new Array(16).fill(0.45), duration: new Array(16).fill(0.08), adsr: { attack: 0.002, decay: 0.06, sustain: 0.0, release: 0.15 } }
-    ]
-  },
-  {
-    name: "Starlight Drift",
-    description: "Slow, evolving tones that shimmer like distant stars.",
-    bpm: 65,
-    voices: [
-      { name: "Deep", type: "sine", steps: [true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false], pitch: new Array(16).fill(36), volume: new Array(16).fill(0.45), probability: new Array(16).fill(1.0), duration: new Array(16).fill(3.0), adsr: { attack: 1.5, decay: 1.0, sustain: 0.6, release: 2.0 } },
-      { name: "Tone 1", type: "sine", steps: [false, false, false, false, true, false, false, false, false, false, false, false, true, false, false, false], pitch: [55, 55, 55, 55, 55, 55, 55, 55, 57, 57, 57, 57, 57, 57, 57, 57], volume: new Array(16).fill(0.3), probability: new Array(16).fill(0.8), duration: new Array(16).fill(2.0), adsr: { attack: 1.0, decay: 0.8, sustain: 0.5, release: 1.5 } },
-      { name: "Tone 2", type: "triangle", steps: [false, false, false, false, false, false, false, false, true, false, false, false, false, false, false, false], pitch: [67, 67, 67, 67, 67, 67, 67, 67, 69, 69, 69, 69, 69, 69, 69, 69], volume: new Array(16).fill(0.2), probability: new Array(16).fill(0.6), duration: new Array(16).fill(1.5), adsr: { attack: 0.8, decay: 0.6, sustain: 0.4, release: 1.2 } },
-      { name: "Star", type: "sine", steps: [false, false, true, false, false, false, false, true, false, false, false, true, false, false, true, false], pitch: [84, 84, 88, 84, 84, 84, 84, 91, 84, 84, 84, 86, 84, 84, 93, 84], volume: new Array(16).fill(0.1), probability: new Array(16).fill(0.35), duration: new Array(16).fill(0.2), adsr: { attack: 0.01, decay: 0.15, sustain: 0.0, release: 0.3 } }
-    ]
-  }
-];
-
-// The menus' lists: the plain presets, then the Rack's.
-const DRONES: DronePreset[] = [...DRONE_PRESETS, ...RACK_DRONES];
-const SEQUENCES: SequencerPreset[] = [...SEQUENCER_PRESETS, ...RACK_SEQUENCES];
 
 interface PixelData {
   r: number;
@@ -2435,7 +411,7 @@ export default function App() {
   const [visualPalette, setVisualPalette] = useState<string[]>(['#ff3b30', '#ffffff', '#007aff']);
   const [visualPaletteName, setVisualPaletteName] = useState<string>('');
   const [visualBackgroundFilter, setVisualBackgroundFilter] = useState<BackgroundFilterId>('none');
-  const [autoPalette, setAutoPalette] = useState<string[]>([]);
+  const [autoPalette] = useState(() => liveValue<string[]>([]));
   const autoPaletteFrameCountRef = useRef(0);
 
   const [enabledVoices, setEnabledVoices] = useState<boolean[]>(new Array(SAMPLE_POINTS).fill(true));
@@ -2533,7 +509,7 @@ export default function App() {
 
   const [isSequencerGenerative, setIsSequencerGenerative] = useState(false);
   const [sequencerMutationRate, setSequencerMutationRate] = useState(0.05);
-  const [currentDroneStep, setCurrentDroneStep] = useState(0);
+  const [currentDroneStep] = useState(() => liveValue(0));
   const [selectedDroneSequencerVoice, setSelectedDroneSequencerVoice] = useState(0);
   const [selectedDroneSequencerStep, setSelectedDroneSequencerStep] = useState(0);
   const [isDroneEvolving, setIsDroneEvolving] = useState(false);
@@ -2693,7 +669,7 @@ export default function App() {
 
   const [videoDuration, setVideoDuration] = useState(0);
   const scanPointsRef = useRef<ScanPoint[]>([]);
-  const [videoCurrentTime, setVideoCurrentTime] = useState(0);
+  const [videoCurrentTime] = useState(() => liveValue(0));
   const [videoRange, setVideoRange] = useState<[number, number]>([0, 100]); // percentage
   const [isRecording, setIsRecording] = useState(false);
   const [recordingFrame, setRecordingFrame] = useState<{ w: number; h: number } | null>(null); // the shape being recorded, visuals only
@@ -2710,7 +686,7 @@ export default function App() {
   const [recordingProgress, setRecordingProgress] = useState(0);
   const [recordingResolution, setRecordingResolution] = useState<'720p' | '1080p' | '1440p' | '4k' | '1080v' | '1440v'>('1080p');
   const [recordingCapture, setRecordingCapture] = useState<'visualization' | 'full'>('visualization');
-  const [recordingElapsed, setRecordingElapsed] = useState(0);
+  const [recordingElapsed] = useState(() => liveValue(0));
   const [isWebcamActive, setIsWebcamActive] = useState(false);
   const [isWebcamReady, setIsWebcamReady] = useState(false);
   const [isVideoAudioRouted, setIsVideoAudioRouted] = useState(false);
@@ -4097,6 +2073,25 @@ export default function App() {
     }
   };
 
+  // One of the pictures or videos the app ships with (src/demos), and the patch made for it.
+  const showDemo = (demo: Demo, url: string) => {
+    if (isWebcamActive) void toggleWebcam();
+    setImage(demo.clip ? null : url);
+    setVideoUrl(demo.clip ? url : null);
+    setMediaType(demo.clip ? 'video' : 'image');
+    setVideoRange([0, 100]);
+    applyPatch(PATCHES.findIndex(p => p.name === demo.patch));
+    setVisualPalette(demo.palette);
+    setScanTime(0);
+    scanTimeRef.current = 0;
+    setIsLoaded(true);
+    setIsSynthMatrixEnabled(true);
+    setIsPlaying(true);
+    // The panel covers a phone's whole screen; step aside to show the picture.
+    if (window.innerWidth < 640) setShowSettings(false);
+    trackMediaLoaded(demo.clip ? 'video' : 'image', 'demo');
+  };
+
   // Recording Compositing Loop — throttled to target FPS to avoid GPU overload
   useEffect(() => {
     if (!isRecording) return;
@@ -4204,7 +2199,7 @@ export default function App() {
     }
 
     setRecordingProblem(null);
-    setRecordingElapsed(0);
+    recordingElapsed.set(0);
     if (!recordingFormat) {
       recordingFailed("This browser can't record this. Try Audio, or another browser.");
       return;
@@ -4281,7 +2276,7 @@ export default function App() {
     const startTimer = () => {
       recordingStartTimeRef.current = Date.now();
       recordingTimerRef.current = setInterval(() => {
-        setRecordingElapsed(Math.floor((Date.now() - recordingStartTimeRef.current) / 1000));
+        recordingElapsed.set(Math.floor((Date.now() - recordingStartTimeRef.current) / 1000));
       }, 1000);
     };
 
@@ -4298,7 +2293,7 @@ export default function App() {
       captureRef.current = null;
       setIsRecording(false);
       setRecordingFrame(null);
-      setRecordingElapsed(0);
+      recordingElapsed.set(0);
       // Stop any display media tracks
       stream.getTracks().forEach(t => { if (t.readyState === 'live' && t.kind === 'video') t.stop(); });
       if (file.size > 0) downloadRecording(file);
@@ -4328,7 +2323,7 @@ export default function App() {
   };
 
   const stopRecording = () => {
-    trackRecordingComplete(recordingElapsed, recordingMode);
+    trackRecordingComplete(recordingElapsed.get(), recordingMode);
     captureRef.current?.stop();
     if (recordingTimerRef.current) {
       clearInterval(recordingTimerRef.current);
@@ -5099,7 +3094,7 @@ export default function App() {
         const compB = 255 - imageData[idx + 2];
         newAutoPalette.push(`rgb(${compR}, ${compG}, ${compB})`);
       }
-      setAutoPalette(newAutoPalette);
+      autoPalette.set(newAutoPalette);
     }
 
     // Precompute constants outside the voice loop
@@ -5693,7 +3688,7 @@ export default function App() {
       let shown = -1;
       const now = audioContextRef.current?.currentTime ?? 0;
       while (uiQueue.length && uiQueue[0].time <= now) shown = uiQueue.shift()!.step;
-      if (shown >= 0 && !isBouncing()) setCurrentDroneStep(shown);
+      if (shown >= 0 && !isBouncing()) currentDroneStep.set(shown);
       animationFrameId = requestAnimationFrame(draw);
     };
     animationFrameId = requestAnimationFrame(draw);
@@ -6063,7 +4058,7 @@ export default function App() {
                 }}
                 onTimeUpdate={(e) => {
                   const video = e.currentTarget;
-                  setVideoCurrentTime(video.currentTime);
+                  videoCurrentTime.set(video.currentTime);
 
                   // Handle loop range
                   const start = (videoRange[0] / 100) * video.duration;
@@ -6168,9 +4163,7 @@ export default function App() {
                   <Circle className={`w-3.5 h-3.5 ${isRecording ? 'fill-current' : ''}`} />
                 </button>
                 {isRecording && (
-                  <span className="text-[10px] font-mono font-bold text-red-400 px-1.5 tabular-nums min-w-[36px] text-center">
-                    {formatRecordingTime(recordingElapsed)}
-                  </span>
+                  <RecordingClock seconds={recordingElapsed} format={formatRecordingTime} />
                 )}
                 <div className="w-px h-3 bg-white/10 mx-0.5" />
                 <button aria-expanded={showRecordingSettings}
@@ -6451,10 +4444,7 @@ export default function App() {
                       />
                       
                       {/* Playhead */}
-                      <div 
-                        className="absolute h-full w-0.5 bg-white z-10 transition-all duration-100"
-                        style={{ left: `${(videoCurrentTime / videoDuration) * 100}%` }}
-                      />
+                      <Playhead time={videoCurrentTime} duration={videoDuration} />
 
                       {/* Start Handle */}
                       <input aria-label="Loop start, percent of the video" 
@@ -7664,7 +5654,7 @@ export default function App() {
                         </div>
                         <div className={`seq-grid w-full grid grid-cols-8 gap-1 @sm:gap-2 min-w-0 py-1 @sm:py-3`}>
                           {v.steps.map((active, sIdx) => (
-                            <button aria-label={`${v.name} step ${sIdx + 1}`} aria-pressed={active} onClick={pressByKey}
+                            <StepButton step={sIdx} playing={currentDroneStep} aria-label={`${v.name} step ${sIdx + 1}`} aria-pressed={active} onClick={pressByKey}
                               key={sIdx}
                               onMouseDown={(e) => {
                                 const isCurrentlySelected = selectedDroneSequencerVoice === vIdx && selectedDroneSequencerStep === sIdx;
@@ -7702,7 +5692,7 @@ export default function App() {
                                 active 
                                   ? 'bg-emerald-500 border-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.4)]' 
                                   : 'bg-white/5 border-white/5 hover:bg-white/10'
-                              } ${currentDroneStep === sIdx ? 'ring-2 ring-white/40' : ''} ${selectedDroneSequencerVoice === vIdx && selectedDroneSequencerStep === sIdx ? 'border-white ring-2 ring-white/50 scale-110 z-10 shadow-[0_0_15px_rgba(255,255,255,0.3)]' : ''}`}
+                              } ${selectedDroneSequencerVoice === vIdx && selectedDroneSequencerStep === sIdx ? 'border-white ring-2 ring-white/50 scale-110 z-10 shadow-[0_0_15px_rgba(255,255,255,0.3)]' : ''}`}
                             >
                               {selectedDroneSequencerVoice === vIdx && selectedDroneSequencerStep === sIdx && (
                                 <motion.div 
@@ -7710,7 +5700,7 @@ export default function App() {
                                   className="absolute -top-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-white rounded-full shadow-[0_0_8px_white]"
                                 />
                               )}
-                            </button>
+                            </StepButton>
                           ))}
                         </div>
                       </div>
@@ -8248,11 +6238,7 @@ export default function App() {
                   </div>
                   <div className={`bg-white/5 rounded-3xl border border-white/10 ${isPerformanceMode ? 'p-4' : 'p-6'}`}>
                     <div className="flex h-8 w-full rounded-xl overflow-hidden shadow-2xl border border-white/10">
-                      {autoPalette.length > 0 ? autoPalette.map((c, i) => (
-                        <div key={i} className="flex-1" style={{ backgroundColor: c }} />
-                      )) : (
-                        <div className="w-full flex items-center justify-center bg-white/5 text-[10px] text-white/20 uppercase font-black tracking-widest">Sampling Media...</div>
-                      )}
+                      <SampledColours palette={autoPalette} />
                     </div>
                     <p className="text-[10px] text-white/30 uppercase font-bold tracking-widest mt-4 text-center">Colors extracted from background</p>
                   </div>
@@ -8646,6 +6632,7 @@ export default function App() {
                   </motion.div>
 
                 </div>
+                <DemoGallery onPick={() => { void initAudio(); }} onShow={showDemo} />
               </section>
 
               {/* Scanning Presets — choose scan pattern */}

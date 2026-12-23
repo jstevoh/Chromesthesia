@@ -1,6 +1,6 @@
 // Sound check for the four effect sliders that did nothing (roadmap 1.49): Doubler's Detune,
 // Cassette's Wow, Broken's Mix and Collage's Density. Bundles src/audio/effectNodes.ts (the
-// code the app runs), reads the patches from App.tsx, and renders in headless Chromium
+// code the app runs), reads the patches from src/presets, and renders in headless Chromium
 // through OfflineAudioContext, next to the effects as they were (copied below):
 //   sliders  each slider at 0, its default, and 1: the pitch bend of a 440 Hz sine in cents,
 //            the distortion of a 220 Hz one, the echoes of a click; and the level
@@ -11,9 +11,9 @@
 //            samples, next to the largest with it standing still
 //   node scripts/dead-sliders-check.mjs
 import { createRequire } from 'node:module';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { load } from './patch-app.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const esbuild = require('esbuild');
@@ -24,20 +24,11 @@ const bundle = esbuild.buildSync({
   bundle: true, write: false, format: 'iife', globalName: 'E', target: 'es2020',
 }).outputFiles[0].text;
 
-// Every patch's effects, as text: "xEffect: 'name' as const" and its "xParams: { ... }".
-const app = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
+// Every scanner patch that uses one of the four effects, with its settings for them.
 const MINE = ['doubler', 'collage', 'cassette', 'broken'];
-const patches = [];
-let patch = null;
-for (const line of app.split('\n')) {
-  const name = line.match(/^\s+name: ['"](.+?)['"],/);
-  if (name) patch = { name: name[1], effects: {} };
-  if (!patch) continue;
-  for (const [, slot, effect] of line.matchAll(/(movement|diffusion|texture)Effect: '(\w+)' as const/g)) if (MINE.includes(effect)) patch.effects[slot] = { effect };
-  const params = line.match(/^\s+(movement|diffusion|texture)Params: (\{.*?\}),/);
-  const at = params && patch.effects[params[1]];
-  if (at) { at.params = new Function(`return ${params[2]}`)(); if (!patches.includes(patch)) patches.push(patch); }
-}
+const patches = load('presets/index.ts').PATCHES.map(({ name, settings: s }) => ({ name, effects: Object.fromEntries(
+  ['movement', 'diffusion', 'texture'].filter(slot => MINE.includes(s[`${slot}Effect`])).map(slot => [slot, { effect: s[`${slot}Effect`], params: s[`${slot}Params`] }])) }))
+  .filter(p => Object.keys(p.effects).length);
 
 const b = await chromium.launch();
 const pg = await b.newPage();

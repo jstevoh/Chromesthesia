@@ -236,12 +236,12 @@ async function visit(name, o) {
   r.reloaded = await a.switches(); if (r.reloaded.join() !== 'true,false,true,true') fail(`after a reload the switches are ${r.reloaded}`);
   await a.count(16); if ((await a.switches()).join() !== own.join()) fail('back at 16, the patch’s own voices are not as they were');
   // Play on change: a picture of one colour plays once and rests; a busy one goes on.
-  await a.patch('Skipping Stones'); await shot('change');
+  await a.picture(BUSY); await a.patch('Skipping Stones'); await shot('change'); // a reload opens on another picture
   r.busyLufs = loudness(await a.save(), 6);
-  await a.picture(EVEN); { const w = await a.save(); r.evenLufs = loudness(w, 6); r.evenEndLufs = loudness(w, 9); }
+  // By the eighth second the first note's reverb is gone; under -70 LUFS nothing counts as heard.
+  await a.picture(EVEN); r.evenLufs = loudness(await a.save(), 8);
   if (r.busyLufs < -35) fail(`Play on change over a busy picture: ${r.busyLufs.toFixed(1)} LUFS`);
-  // What is left is the first note's reverb, still fading.
-  if (r.evenLufs > r.busyLufs - 25 || r.evenEndLufs > r.evenLufs - 6) fail(`Play on change over one colour goes on at ${r.evenLufs.toFixed(1)}, then ${r.evenEndLufs.toFixed(1)} LUFS`);
+  if (r.evenLufs > -60) fail(`Play on change over one colour goes on at ${r.evenLufs.toFixed(1)} LUFS`);
   await a.ctx.close();
 }
 const only = args.includes('--app') ? 'app' : 'all'; // --app leaves out the levels, for a quick look
