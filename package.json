@@ -12,6 +12,7 @@
     "lint": "tsc --noEmit",
     "deploy:static": "vite build && echo 'Static build ready in dist/ \u2014 deploy to any static host (Vercel, Netlify, GitHub Pages, etc.)'",
     "check:ui": "node scripts/ui-check.mjs dist",
+    "check:first-run": "node scripts/first-run-check.mjs dist",
     "check:menus": "node scripts/menu-check.mjs dist",
     "check:pitch": "node scripts/perceptual-check.mjs",
     "check:pitch-app": "node scripts/pitch-app-check.mjs dist",
@@ -29,7 +30,7 @@
     "check:scanner": "node scripts/scanner-envelope-check.mjs",
     "check:scanner-app": "node scripts/scanner-app-check.mjs dist",
     "check:patch-effects": "node scripts/patch-effects-check.mjs dist",
-    "check:first-run": "node scripts/first-run-check.mjs dist"
+    "check:share": "node scripts/share-check.mjs dist"
   },
   "dependencies": {
     "@distube/ytdl-core": "^4.16.12",
