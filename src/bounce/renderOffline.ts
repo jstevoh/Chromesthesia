@@ -5,6 +5,7 @@ import { encodePcm24, wavHeader } from '../audio/wavCapture';
 
 export const BOUNCE_RATE = 48000; // Hz: always, so a file doesn't depend on the device's output
 export const FRAME = 1 / 60; // s
+const QUANTUM = 128; // samples: Web Audio's block, where a render can pause
 const FADE = 0.03; // s: at the end, so cutting a held note doesn't click
 const CHUNK = 1 << 16; // frames encoded at a time
 
@@ -21,7 +22,6 @@ export interface OfflineRender {
 
 /** Render `ctx` to its end. Rejects with what onFrame threw, or with the abort reason. */
 export async function renderOffline({ ctx, onFrame, signal }: OfflineRender): Promise<AudioBuffer> {
-  const seconds = ctx.length / ctx.sampleRate;
   let failure: unknown = null;
   let frame = 0;
   // Each pause books the next one: booking them all first costs a long render dearly.
@@ -33,7 +33,7 @@ export async function renderOffline({ ctx, onFrame, signal }: OfflineRender): Pr
     // A render can't be stopped. Unbooked, it runs to its end without us.
     if (failure !== null) return;
     const next = ++frame * FRAME;
-    if (next < seconds - FRAME) void ctx.suspend(next).then(() => { step(); return ctx.resume(); });
+    if (next * ctx.sampleRate < ctx.length - QUANTUM) void ctx.suspend(next).then(() => { step(); return ctx.resume(); });
   };
   step();
   if (failure !== null) throw failure;

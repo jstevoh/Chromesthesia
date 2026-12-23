@@ -4429,7 +4429,7 @@ export default function App() {
       textureNodesRef, droneCharacterNodesRef, droneMovementNodesRef, droneDiffusionNodesRef,
       droneTextureNodesRef, seqCharacterNodesRef, seqMovementNodesRef, seqDiffusionNodesRef,
       seqTextureNodesRef, audioStreamDestRef, noiseBufferRef, scannerLevelGainRef, oscillatorsRef,
-      droneUnitGainRef, droneSeqGainRef, droneOutputRef, droneReverbGainRef, droneOscillatorsRef,
+      droneUnitGainRef, droneSeqGainRef, droneOutputRef, droneReverbRef, droneOscillatorsRef,
       droneSubOscillatorsRef, droneLfoRef, droneLfoGainRef, droneSequencerVoicesRef,
     ],
     startRefs: [
