@@ -25,6 +25,7 @@
     "check:video": "node scripts/video-check.mjs dist",
     "check:scan-under-points": "node scripts/scan-under-points-check.mjs dist",
     "check:types": "node scripts/types-check.mjs",
+    "check:mapping": "node scripts/mapping-check.mjs dist",
     "check:pitch": "node scripts/perceptual-check.mjs",
     "check:formula-parser": "node scripts/formula-parser-check.mjs",
     "check:formula": "node scripts/formula-check.mjs dist",

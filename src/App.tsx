@@ -12,6 +12,9 @@ import FormulaField from './components/FormulaField';
 import { ScanFormula } from './lib/scanFormula';
 import ScanningVisuals from './components/ScanningVisuals';
 import { errorOnce } from './lib/errorOnce';
+import MappingPicker from './components/MappingPicker';
+import { CLASSIC_MAPPING, DEFAULT_MAPPING, activeMapping, applyMapping, ownControls, type Borrowed, type MappingControls } from './mapping/presets';
+import { namedHue, wheelPitchClass, type HueWheel } from './mapping/wheels';
 import PitchColourPanel from './components/PitchColourPanel';
 import RackPanel from './components/RackPanel';
 import { Rack } from './rack/rack';
@@ -22,7 +25,7 @@ import { buildDroneOutput, DRONE_DRIVE, type DroneOutput } from './audio/droneSa
 import { DroneEnvelope, buildDroneReverb, type DroneReverb } from './audio/droneEnvelope';
 import { generateReverbIR } from './audio/reverbIR';
 import { buildOutputStage, loudnessWeight, voiceCountGain, lfoDepth, tremolo, LFO_RANGES, BUS_BUDGET, CEILING_DB_DEFAULT, LOUDNESS_CONTOUR_DEFAULT, type OutputStage, type LfoTarget } from './audio/headroom';
-import { SCALES, quantizeFrequency, rgbToHsl, readColour, voiceFrequency, voiceSpacingSemis, evolveBaseFreq, evolveFreqRange, type PitchMode, type ColourMode } from './lib/perceptual';
+import { SCALES, quantizeFrequency, rgbToHsl, readColour, voiceFrequency, voiceSpacingSemis, unisonCents, evolveBaseFreq, evolveFreqRange, type PitchMode, type ColourMode } from './lib/perceptual';
 import {
   CHARACTER_EFFECTS, MOVEMENT_EFFECTS, DIFFUSION_EFFECTS, TEXTURE_EFFECTS, WAVE_TABLES,
   type CharacterEffect, type MovementEffect, type DiffusionEffect, type TextureEffect,
@@ -2398,20 +2401,8 @@ export default function App() {
     }))
   );
 
-  const initialMapping: Record<SoundParam, ImageTrait> = {
-    frequency: 'hue',
-    amplitude: 'brightness',
-    cutoff: 'lightness',
-    q: 'saturation',
-    pan: 'x',
-    attack: 'brightness',
-    decay: 'saturation',
-    sustain: 'lightness',
-    release: 'hue'
-  };
-
   const [voiceMappings, setVoiceMappings] = useState<Record<SoundParam, ImageTrait>[]>(
-    new Array(SAMPLE_POINTS).fill(null).map(() => ({ ...initialMapping }))
+    new Array(SAMPLE_POINTS).fill(null).map(() => ({ ...CLASSIC_MAPPING }))
   );
   
   const [selectedVoice, setSelectedVoice] = useState<number>(0);
@@ -2513,6 +2504,7 @@ export default function App() {
   // Perceptual mapping (PLAN 16, 17): pitch in equal semitones, colour read in OKLab,
   // the scale able to snap the scanner on its own, and a glide for the free feel.
   const [pitchMode, setPitchMode] = useState<PitchMode>('octaves');
+  const [hueWheel, setHueWheel] = useState<HueWheel>('even');
   const [colourMode, setColourMode] = useState<ColourMode>('oklab');
   const [isScaleLocked, setIsScaleLocked] = useState(false);
   const [glide, setGlide] = useState(0.05);
@@ -2555,13 +2547,39 @@ export default function App() {
   const [seqDiffusionParams, setSeqDiffusionParams] = useState<EffectParams>({});
   const [seqTextureParams, setSeqTextureParams] = useState<EffectParams>({});
 
+  // Mapping presets (src/mapping, PLAN 14d) move these controls and can put them back.
+  const mappingControls: MappingControls = {
+    voiceMappings, pitchMode, hueWheel, baseFreq, freqRange, isScaleLocked,
+    formulaX, formulaY, scanSpeed, isScanSpeedSynced, scanCenterX, scanCenterY, scanScale,
+  };
+  const [borrowed, setBorrowed] = useState<Borrowed | null>(null);
+  const mappingPreset = activeMapping(mappingControls);
+  const setMappingControls = (c: MappingControls) => {
+    setVoiceMappings(c.voiceMappings); setPitchMode(c.pitchMode); setHueWheel(c.hueWheel);
+    setBaseFreq(c.baseFreq); setFreqRange(c.freqRange); setIsScaleLocked(c.isScaleLocked);
+    setFormulaX(c.formulaX); setFormulaY(c.formulaY); setScanSpeed(c.scanSpeed); setIsScanSpeedSynced(c.isScanSpeedSynced);
+    setScanCenterX(c.scanCenterX); setScanCenterY(c.scanCenterY); setScanScale(c.scanScale);
+    if (c.formulaX !== formulaX || c.formulaY !== formulaY) {
+      setActivePreset(SCAN_PRESETS.findIndex(p => p.formulaX === c.formulaX && p.formulaY === c.formulaY));
+    }
+    hueStateRef.current.fill(null);
+    pitchOffsetRef.current.fill(null);
+  };
+  /** Reset's mapping; the register it goes with is Reset's own. */
+  const setDefaultMapping = useCallback(() => {
+    setVoiceMappings(new Array(SAMPLE_POINTS).fill(null).map(() => ({ ...DEFAULT_MAPPING.mapping })));
+    setPitchMode(DEFAULT_MAPPING.pitchMode);
+    setHueWheel(DEFAULT_MAPPING.hueWheel);
+    setIsScaleLocked(true);
+    setBorrowed(null);
+  }, []);
+
   const resetToDefaults = () => {
     setBaseFreq(110);
     setFreqRange(880);
     setFreqMod(200);
-    setPitchMode('octaves');
+    setDefaultMapping();
     setColourMode('oklab');
-    setIsScaleLocked(false);
     setGlide(0.05);
     setPitchModSemis(12);
     setRack(null);
@@ -2584,7 +2602,6 @@ export default function App() {
       release: 0.8
     })));
     setEnabledVoices(new Array(SAMPLE_POINTS).fill(true));
-    setVoiceMappings(new Array(SAMPLE_POINTS).fill(null).map(() => ({ ...initialMapping })));
     setCharacterEffect('none');
     setMovementEffect('none');
     setDiffusionEffect('none');
@@ -2743,7 +2760,9 @@ export default function App() {
       setAdsr(new Array(SAMPLE_POINTS).fill(null).map(() => ({ ...s.adsr })));
     }
     const pm = (patch as { mapping?: Partial<Record<SoundParam, ImageTrait>> }).mapping;
-    setVoiceMappings(new Array(SAMPLE_POINTS).fill(null).map(() => ({ ...initialMapping, ...pm })));
+    setVoiceMappings(new Array(SAMPLE_POINTS).fill(null).map(() => ({ ...CLASSIC_MAPPING, ...pm })));
+    setHueWheel('even');
+    setBorrowed(null);
     // Disable drone and sequencer modules when switching scanner patches
     // so they don't bleed through as background noise
     setIsDroneEnabled(false);
@@ -3255,9 +3274,8 @@ export default function App() {
     setBaseFreq(110);
     setFreqRange(880);
     setFreqMod(200);
-    setPitchMode('octaves');
+    setDefaultMapping();
     setColourMode('oklab');
-    setIsScaleLocked(false);
     setGlide(0.05);
     setPitchModSemis(12);
     setAmpMod(1.0);
@@ -3268,7 +3286,7 @@ export default function App() {
     setScanCenterX(0.5);
     setScanCenterY(0.5);
     
-  }, [isWebcamActive, stopAllAudio]);
+  }, [isWebcamActive, stopAllAudio, setDefaultMapping]);
 
   // Update Chroma Console Effects
   useEffect(() => {
@@ -4510,7 +4528,7 @@ export default function App() {
   // What is remembered on the device between visits (roadmap 1.27). Presets are kept by
   // name, so one added to a list doesn't rename the ones after it.
   const patchNow: Patch = {
-    baseFreq, freqRange, freqMod, pitchMode, colourMode, isScaleLocked, glide, pitchModSemis, ampMod,
+    baseFreq, freqRange, freqMod, pitchMode, hueWheel, colourMode, isScaleLocked, glide, pitchModSemis, ampMod,
     cutoffMod, qMod, scanSpeed, isScanSpeedSynced, voiceWaveShapes, formulaX, formulaY, scanCenterX,
     scanCenterY, scanScale, scanPointSize, triggerThreshold, adsr, voiceMappings, enabledVoices,
     isSynthMatrixEnabled, synthMatrixVolume, loudnessContour, autoLevel, mouseInfluence, rack,
@@ -4546,7 +4564,7 @@ export default function App() {
     return at < 0 ? null : at;
   };
   const loadPatch = (saved: Partial<Patch>) => applyFields<Patch>(saved, {
-    baseFreq: setBaseFreq, freqRange: setFreqRange, freqMod: setFreqMod, pitchMode: setPitchMode,
+    baseFreq: setBaseFreq, freqRange: setFreqRange, freqMod: setFreqMod, pitchMode: setPitchMode, hueWheel: setHueWheel,
     colourMode: setColourMode, isScaleLocked: setIsScaleLocked, glide: setGlide,
     pitchModSemis: setPitchModSemis, ampMod: setAmpMod, cutoffMod: setCutoffMod, qMod: setQMod,
     scanSpeed: setScanSpeed, isScanSpeedSynced: setIsScanSpeedSynced,
@@ -4768,7 +4786,7 @@ export default function App() {
     isWebcamActive, mediaType, isSequencerEnabled, bpm, adjustedScale,
     quantizeAmount, mutationAmount, isEvolving, mouseInfluence, enabledVoices,
     isScanSpeedSynced, isPerformanceMode, visualColorMode,
-    pitchMode, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex,
+    pitchMode, hueWheel, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex,
     loudnessContour, autoLevel, droneSequencerSyncToGlobal
   });
   synthParamsRef.current = {
@@ -4778,7 +4796,7 @@ export default function App() {
     isWebcamActive, mediaType, isSequencerEnabled, bpm, adjustedScale,
     quantizeAmount, mutationAmount, isEvolving, mouseInfluence, enabledVoices,
     isScanSpeedSynced, isPerformanceMode, visualColorMode,
-    pitchMode, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex,
+    pitchMode, hueWheel, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex,
     loudnessContour, autoLevel, droneSequencerSyncToGlobal
   };
 
@@ -4825,7 +4843,7 @@ export default function App() {
       isWebcamActive, mediaType, isSequencerEnabled, bpm, adjustedScale,
       quantizeAmount, mutationAmount, isEvolving, mouseInfluence, enabledVoices,
       isScanSpeedSynced, isPerformanceMode, visualColorMode,
-      pitchMode, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex,
+      pitchMode, hueWheel, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex,
       loudnessContour, autoLevel
     } = synthParamsRef.current;
 
@@ -5056,7 +5074,8 @@ export default function App() {
             saturation: colour.saturation,
             lightness: colour.lightness,
             x: x / currentW,
-            y: y / currentH
+            y: y / currentH,
+            height: 1 - y / currentH
           };
 
           const voiceMapping = voiceMappings[i];
@@ -5068,6 +5087,7 @@ export default function App() {
             mode: pitchMode, i, n: SAMPLE_POINTS, baseFreq, freqRange, freqMod, pitchModSemis,
             trait: freqTrait, traitIsHue: voiceMapping.frequency === 'hue', hasHue: colour.hasHue,
             rootPc: rootNoteIndex, prevOffset: pitchOffsetRef.current[i],
+            huePc: hueWheel === 'even' ? undefined : wheelPitchClass(hueWheel, namedHue(colour.hue, colourMode)),
           });
           pitchOffsetRef.current[i] = pitch.offset;
           let freq = pitch.freq;
@@ -5090,7 +5110,8 @@ export default function App() {
             : ampTrait > onThreshold;   // currently off: need to exceed threshold to turn on
 
           // Standard scanning synthesis for all voices
-          osc.frequency.setTargetAtTime(freq, audioNow, Math.max(0.005, glide));
+          const cents = pitchMode === 'picture' ? unisonCents(i, SAMPLE_POINTS) : 0;
+          osc.frequency.setTargetAtTime(freq * Math.pow(2, cents / 1200), audioNow, Math.max(0.005, glide));
 
           // The gate shapes the note (scannerEnvelope.ts); the picture sets its level. The
           // bus carries the overall level (voiceCountGain); each voice carries its trait and
@@ -6333,7 +6354,7 @@ export default function App() {
       {isVisualsEnabled && isScannerHeard && (
         <SoundLegend
           legend={legend} hintsUp={firstRun.showHints} mappings={voiceMappings} enabled={enabledVoices}
-          pitchMode={pitchMode} pitchModSemis={pitchModSemis} freqMod={freqMod} colourMode={colourMode}
+          pitchMode={pitchMode} pitchModSemis={pitchModSemis} freqMod={freqMod} freqRange={freqRange} hueWheel={hueWheel} colourMode={colourMode}
           rootNoteIndex={rootNoteIndex} scale={(isScaleLocked || isSequencerEnabled) && quantizeAmount > 0 ? adjustedScale : null}
         />
       )}
@@ -6383,7 +6404,7 @@ export default function App() {
                     </div>
                     <h3 className="text-lg font-black uppercase tracking-tighter text-white">Core Modules</h3>
                     <p className="text-xs text-white/70 leading-relaxed font-medium">
-                      **Optical Synth**: Translates pixels into 16 voices (Hue = Pitch, Brightness = Volume). **Drone Unit**: Generates evolving atmospheric textures. **Poly Sequencer**: Creates rhythmic patterns and melodies synced to the global BPM.
+                      **Optical Synth**: Translates pixels into 16 voices (Picture to Sound in the Optical panel picks how: by colour or by height). **Drone Unit**: Generates evolving atmospheric textures. **Poly Sequencer**: Creates rhythmic patterns and melodies synced to the global BPM.
                     </p>
                   </div>
 
@@ -8516,7 +8537,7 @@ export default function App() {
                         className="w-full accent-emerald-500 h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer" 
                       />
                     </div>
-                    {pitchMode === 'octaves' ? (
+                    {pitchMode === 'picture' ? null : pitchMode === 'octaves' ? (
                     <div className="space-y-3">
                       <div className="flex justify-between items-baseline">
                         <span className="text-[10px] text-white/80 uppercase font-black tracking-widest">Pitch Mod</span>
@@ -8692,6 +8713,12 @@ export default function App() {
               </section>
 
               <RackPanel rack={rack} setRack={setRack} compact={isPerformanceMode} />
+
+              <MappingPicker
+                active={mappingPreset}
+                onPick={(p) => { const next = applyMapping(mappingControls, borrowed, p); setMappingControls(next.controls); setBorrowed(next.borrowed); }}
+                onUndo={borrowed ? () => { setMappingControls(ownControls(mappingControls, borrowed)); setBorrowed(null); } : undefined}
+              />
 
               <PitchColourPanel
                 pitchMode={pitchMode} setPitchMode={setPitchMode}
@@ -8922,7 +8949,7 @@ export default function App() {
                     <button aria-label={`Reset voice ${selectedVoice + 1}`} 
                       onClick={() => {
                         const newMappings = [...voiceMappings];
-                        newMappings[selectedVoice] = { ...initialMapping };
+                        newMappings[selectedVoice] = { ...(mappingPreset?.mapping ?? CLASSIC_MAPPING) };
                         const newAdsr = [...adsr];
                         newAdsr[selectedVoice] = { attack: 0.1, decay: 0.2, sustain: 0.5, release: 0.8 };
                         const newShapes = [...voiceWaveShapes];
@@ -9053,7 +9080,8 @@ export default function App() {
                             <option value="saturation">Saturation</option>
                             <option value="lightness">Lightness</option>
                             <option value="x">X Position</option>
-                            <option value="y">Y Position</option>
+                            <option value="height">Height (up)</option>
+                            <option value="y">Y Position (down)</option>
                           </select>
                         </div>
                       ))}
