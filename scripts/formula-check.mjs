@@ -4,7 +4,8 @@
 //   2. In a built dist/ in headless Chromium, on a 1440 px desktop and a 390 px phone:
 //      bad formulas are typed into the X formula while the scanner plays. For each, the
 //      scan frames (calls to a voice's pan) and the different places the first point is
-//      drawn at are counted over two seconds, and the message under the box is read.
+//      drawn at are counted until there are three of each, or ten seconds have gone, and
+//      the message under the box is read.
 // The app part also runs on a build of main for the "before" numbers.
 //   node scripts/formula-check.mjs [distDir] [--shots dir]
 import { createRequire } from 'node:module';
@@ -77,6 +78,8 @@ const hook = () => {
     if (pans.has(this)) { first ??= this; if (this === first) m.frames++; }
     return target.apply(this, a);
   };
+  // A machine with few cores starts in performance mode, which draws the line another way.
+  Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 8 });
   // The scan line starts at the first point.
   const move = Path2D.prototype.moveTo;
   Path2D.prototype.moveTo = function (x, y) { m.places.add(Math.round(x)); return move.call(this, x, y); };
@@ -99,6 +102,8 @@ const type = (box, text) => box.evaluate(async (el, text) => {
 }, text);
 
 const GOOD = '(t * 90 + i * 20) % w';
+// The scan is moving once it has made this many frames, at as many different places.
+const MOVING = 3;
 const CASES = [
   ['wi', 'wi'],
   ['half typed', 'w/2 + Math.sin(t'],
@@ -139,8 +144,11 @@ await Promise.all([
     const box = pg.locator('section', { hasText: 'Mathematical Path Editor' }).last().locator('textarea').first();
     const count = async () => {
       await pg.evaluate(() => { const m = window.__scan; m.frames = 0; m.places.clear(); });
-      await pg.waitForTimeout(2000);
-      return pg.evaluate(() => ({ frames: window.__scan.frames, places: window.__scan.places.size }));
+      // A slow machine draws a frame or two a second, so give a moving scan the time it needs.
+      const t0 = Date.now(), moving = ([f, p]) => window.__scan.frames >= f && window.__scan.places.size >= p;
+      await pg.waitForFunction(moving, [MOVING, MOVING], { timeout: 10_000, polling: 100 }).catch(() => {});
+      const s = (Date.now() - t0) / 1000;
+      return pg.evaluate((s) => ({ frames: window.__scan.frames, places: window.__scan.places.size, s }), s);
     };
     const message = () => box.evaluate(el => {
       const p = document.getElementById(el.getAttribute('aria-describedby'));
@@ -172,11 +180,11 @@ await Promise.all([
 await b.close(); srv.close();
 
 for (const [k, r] of Object.entries(out)) {
-  const s = c => `${c.frames} frames, ${c.places} places`;
+  const s = c => `${c.frames} frames, ${c.places} places in ${c.s.toFixed(1)} s`;
   console.log(`${k.padEnd(22)} before: ${s(r.before)}  bad: ${s(r.after)}  put right: ${s(r.fixed)}  message: ${r.message?.text ?? 'none'}`);
-  if (r.before.frames < 3 || r.before.places < 3) { fails.push(`${k}: the scan wasn't moving before (the check is broken)`); continue; }
+  if (r.before.frames < MOVING || r.before.places < MOVING) { fails.push(`${k}: the scan wasn't moving before (the check is broken)`); continue; }
   for (const [when, c] of [['with the bad formula in', r.after], ['after it was put right', r.fixed]]) {
-    if (c.frames < 3 || c.places < 3) fails.push(`${k}: the scan stopped ${when} (${s(c)} in 2 s)`);
+    if (c.frames < MOVING || c.places < MOVING) fails.push(`${k}: the scan stopped ${when} (${s(c)})`);
   }
   if (!k.endsWith('frame fault')) {
     if (!r.message) fails.push(`${k}: no message under the formula`);

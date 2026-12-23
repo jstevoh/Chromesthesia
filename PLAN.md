@@ -278,7 +278,9 @@ the right edge. Any other error in a scan frame is reported and the loop carries
 Chromium, on a desktop and a phone): with `wi`, a half-typed formula, one giving no
 number, one giving a function, one failing after its try, and a frame that throws, 0
 before in all eight runs, 4 to 8 after. With `wi` put right again, 0 before, 6 to 14
-after. All 139 formulas that ship are taken, and none moves by a pixel.
+after. All 139 formulas that ship are taken, and none moves by a pixel. The
+check itself waits up to ten seconds for three frames, since a CI runner draws about two
+a second.
 
 *Still to do:* the parser (1.23) replaces `compile()` in scanFormula.ts and nothing
 else. A formula that never returns (an endless loop inside a function) still hangs the
