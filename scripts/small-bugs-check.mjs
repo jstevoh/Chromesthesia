@@ -204,10 +204,14 @@ const parts = {
     ok(sound, `crash ${name}: the recording is lost`);
     if (sound) {
       ok(sound.db > -60 && Math.abs(sound.seconds - asked) < 1.2, `crash ${name}: ${sound.seconds.toFixed(1)} s at ${sound.db.toFixed(1)} dB saved of ${asked.toFixed(1)} s`);
-      const again = await pg.locator('[data-testid="crash-screen"] a[download]').evaluate(async (a) => {
-        const r = a.getBoundingClientRect();
-        return { bytes: (await (await fetch(a.href)).blob()).size, name: a.download, tall: r.height, on: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight };
-      }).catch(() => null);
+      // Tapped, not fetched: the live site's policy refuses fetch() on a blob: address.
+      const link = pg.locator('[data-testid="crash-screen"] a[download]'), more = pg.waitForEvent('download', { timeout: 5000 }).catch(() => null);
+      const again = await link.evaluate((a) => {
+        const r = a.getBoundingClientRect(); a.click();
+        return { name: a.download, tall: r.height, on: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight };
+      }, null, { timeout: 5000 }).catch(() => null);
+      const twice = again && await more;
+      if (twice) again.bytes = fs.statSync(await twice.path()).size;
       ok(again && again.bytes === fs.statSync(await file.path()).size && again.tall >= 44 && again.on && /\.\w+$/.test(again.name), `crash ${name}: the message doesn't offer the recording again: ${JSON.stringify(again)}`);
     }
     if (shots) await pg.screenshot({ path: path.join(shots, `crash-${name}.png`) });
