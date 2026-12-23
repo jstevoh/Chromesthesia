@@ -50,9 +50,10 @@ const hook = (ms) => {
 };
 
 const ui = {
-  // Opens a panel unless what is needed from it is already on the page (the title toggles it).
+  // Opens a panel unless it is open (the title toggles it). Its button says which: on a phone, opening one panel
+  // closes the last, and what is in that one stays on the page while it slides away.
   panel: async (pg, t, has) => {
-    if (!await pg.locator(has).count()) await pg.evaluate(t => document.querySelector(`button[title="${t}"]`).click(), t);
+    await pg.evaluate(t => { const b = document.querySelector(`button[title="${t}"]`); if (b.getAttribute('aria-expanded') !== 'true') b.click(); }, t);
     await pg.locator(has).first().waitFor({ state: 'attached' }); await pg.waitForTimeout(500);
   },
   title: (pg, t) => pg.evaluate(t => { const b = document.querySelector(`button[title="${t}"]`); if (!b) throw new Error('no button ' + t); b.click(); }, t),

@@ -96,7 +96,8 @@ await Promise.all([
   await pg.goto(url, { waitUntil: 'networkidle' }); await pg.waitForTimeout(1000);
   const has = (t) => pg.locator(`button[title="${t}"]`).count();
   const click = (t) => pg.evaluate(t => { const e = document.querySelector(`button[title="${t}"]`); if (!e) throw new Error('no button ' + t); e.click(); }, t);
-  const optical = async () => { if (!await pg.locator('#image-input-settings').count()) { await click('Optical Settings'); await pg.locator('#image-input-settings').waitFor({ state: 'attached' }); } };
+  // Its button says if the panel is open: one that is sliding away is still on the page.
+  const optical = async () => { if (!await pg.locator('button[title="Optical Settings"][aria-expanded="true"]').count()) await click('Optical Settings'); await pg.locator('#image-input-settings').waitFor({ state: 'attached' }); };
   const play = async () => { if (await has('Play')) { await click('Play'); await pg.waitForTimeout(300); } };
   // Two fresh reads, so nothing from before a change is left (a still picture is read once).
   const scanned = async (still) => {
