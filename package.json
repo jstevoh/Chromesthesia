@@ -14,6 +14,7 @@
     "check:ui": "node scripts/ui-check.mjs dist",
     "check:first-run": "node scripts/first-run-check.mjs dist",
     "check:menus": "node scripts/menu-check.mjs dist",
+    "check:video": "node scripts/video-check.mjs dist",
     "check:pitch": "node scripts/perceptual-check.mjs",
     "check:pitch-app": "node scripts/pitch-app-check.mjs dist",
     "check:seq": "node scripts/seq-envelope-check.mjs",

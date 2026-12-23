@@ -16,6 +16,8 @@ import { scheduleStepEnvelope, fadeOutStep } from './lib/stepEnvelope';
 import { StepScheduler, startTicker, swungStepDuration } from './lib/stepScheduler';
 import { GateEnvelope, envelopeTimes, setVoiceLevel, ENVELOPE_LEAD } from './audio/scannerEnvelope';
 import { createAudioContext, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
+import { routeVideoSound } from './audio/videoSound';
+import { useObjectUrlCleanup } from './lib/useObjectUrlCleanup';
 import { audioFormats, videoFormats, pickFormat, downloadRecording } from './audio/recordingFormats';
 import { startWavCapture, type Capture } from './audio/wavCapture';
 import { startMediaCapture } from './audio/mediaCapture';
@@ -2311,6 +2313,8 @@ export default function App() {
   // State
   const [image, setImage] = useState<string | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  useObjectUrlCleanup(image);
+  useObjectUrlCleanup(videoUrl);
   const [mediaType, setMediaType] = useState<'image' | 'video'>('image');
   const [isPlaying, setIsPlaying] = useState(false);
   // The audio context's state, shown when it stops behind the player's back (PLAN 8).
@@ -2652,6 +2656,7 @@ export default function App() {
   const samplingCtxRef = useRef<CanvasRenderingContext2D | null>(null);
   const cachedImageDataRef = useRef<Uint8ClampedArray | null>(null);
   const cachedImageKeyRef = useRef<string | null>(null);
+  const imageLoadsRef = useRef(0); // counts <img> loads: the cache key, in place of its address
   const voiceWaveStateRef = useRef<string[]>(new Array(SAMPLE_POINTS).fill(''));
   const visualsCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -2688,7 +2693,6 @@ export default function App() {
     limiterCeilingRef.current = limiterCeiling;
     outputStageRef.current?.setCeiling(limiterCeiling);
   }, [limiterCeiling]);
-  const videoAudioSourceRef = useRef<MediaElementAudioSourceNode | null>(null);
   const periodicWavesRef = useRef<Record<string, PeriodicWave>>({});
   const webcamVideoRef = useRef<HTMLVideoElement | null>(null);
   const webcamStreamRef = useRef<MediaStream | null>(null);
@@ -4117,7 +4121,7 @@ export default function App() {
 
   // Handle Media Upload
   const handleMediaUpload = (e: ChangeEvent<HTMLInputElement>) => {
-    // Start the audio here, while the gesture may still count, not in onload (PLAN 8).
+    // Start the audio here, while the gesture may still count (PLAN 8).
     void initAudio();
     if (isWebcamActive) {
       toggleWebcam();
@@ -4125,26 +4129,23 @@ export default function App() {
     const file = e.target.files?.[0];
     if (file) {
       const isVideo = file.type.startsWith('video/');
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const result = event.target?.result as string;
-        if (isVideo) {
-          setVideoUrl(result);
-          setImage(null);
-          setMediaType('video');
-        } else {
-          setImage(result);
-          setVideoUrl(null);
-          setMediaType('image');
-        }
-        setVideoRange([0, 100]);
-        setScanTime(0);
-        scanTimeRef.current = 0;
-        setIsPlaying(false);
-        setIsLoaded(true);
-        trackMediaLoaded(mediaType === 'video' ? 'video' : 'image', 'upload');
-      };
-      reader.readAsDataURL(file);
+      // An address for the file, not its contents as text (PLAN 10).
+      const result = URL.createObjectURL(file);
+      if (isVideo) {
+        setVideoUrl(result);
+        setImage(null);
+        setMediaType('video');
+      } else {
+        setImage(result);
+        setVideoUrl(null);
+        setMediaType('image');
+      }
+      setVideoRange([0, 100]);
+      setScanTime(0);
+      scanTimeRef.current = 0;
+      setIsPlaying(false);
+      setIsLoaded(true);
+      trackMediaLoaded(isVideo ? 'video' : 'image', 'upload');
     }
   };
 
@@ -4867,7 +4868,7 @@ export default function App() {
       // For static images, only redraw when image or resolution changes; cache pixel data
       const img = imageRef.current;
       if (img.naturalWidth > 0) {
-        const cacheKey = `${img.src}|${sampleW}x${sampleH}`;
+        const cacheKey = `${imageLoadsRef.current}|${sampleW}x${sampleH}`;
         if (cacheKey !== cachedImageKeyRef.current || !cachedImageDataRef.current) {
           if (canvas.width !== sampleW || canvas.height !== sampleH) {
             canvas.width = sampleW;
@@ -5579,31 +5580,13 @@ export default function App() {
     setSequencerMutationRate(visualsEvolutionAmount);
   }, [isEvolutionLinked, isVisualsEvolving, visualsEvolutionAmount]);
 
-  // Handle Video Audio Routing
+  // Every video plays through the master bus; the toggle puts the scanner's effects first (PLAN 10)
   useEffect(() => {
-    if (!audioContextRef.current || !videoRef.current || !masterGainRef.current) return;
-    
-    const ctx = audioContextRef.current;
-    const video = videoRef.current;
-    
-    if (!videoAudioSourceRef.current) {
-      try {
-        videoAudioSourceRef.current = ctx.createMediaElementSource(video);
-      } catch (e) {
-        console.warn("Could not create media element source:", e);
-      }
-    }
-    
-    if (videoAudioSourceRef.current) {
-      videoAudioSourceRef.current.disconnect();
-      video.muted = false;
-      if (isVideoAudioRouted) {
-        videoAudioSourceRef.current.connect(masterGainRef.current);
-      } else {
-        videoAudioSourceRef.current.connect(ctx.destination);
-      }
-    }
-  }, [isVideoAudioRouted, videoUrl, isLoaded]);
+    const ctx = audioContextRef.current, video = videoRef.current;
+    const target = isVideoAudioRouted ? characterNodesRef.current?.input : masterGainRef.current;
+    if (!ctx || !video || !target) return;
+    return routeVideoSound(ctx, video, target);
+  }, [isVideoAudioRouted, videoUrl, mediaType, isWebcamActive, isLoaded]);
 
   // Draw Visualizer
   useEffect(() => {
@@ -5798,6 +5781,7 @@ export default function App() {
                   setScanCenterY(y);
                 }}
                 onLoad={(e) => {
+                  imageLoadsRef.current++;
                   const img = e.currentTarget;
                   const canvas = canvasRef.current;
                   if (canvas) {
