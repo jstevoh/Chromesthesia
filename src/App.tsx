@@ -605,6 +605,8 @@ export default function App() {
     hueStateRef.current.fill(null);
     pitchOffsetRef.current.fill(null);
   };
+  // The scan preset the formulas really are, or -1: every patch brings a path of its own.
+  const shownScan = SCAN_PRESETS.findIndex(p => p.formulaX === formulaX && p.formulaY === formulaY);
   /** Reset's mapping; the register it goes with is Reset's own. */
   const setDefaultMapping = useCallback(() => {
     setVoiceMappings(new Array(SAMPLE_POINTS).fill(null).map(() => ({ ...DEFAULT_MAPPING.mapping })));
@@ -1315,7 +1317,8 @@ export default function App() {
       setVideoRange([0, 100]);
       setScanTime(0);
       scanTimeRef.current = 0;
-      setIsPlaying(false);
+      // A video waits for Play (1.58); a picture is played at once if the player is on.
+      if (isVideo) setIsPlaying(false);
       setIsLoaded(true);
       trackMediaLoaded(isVideo ? 'video' : 'image', 'upload');
     }
@@ -4312,7 +4315,7 @@ export default function App() {
                 <div className={`grid gap-4 ${isPerformanceMode ? 'grid-cols-1 mt-4' : 'grid-cols-2 gap-6 mt-6'}`}>
                   <div className="space-y-3">
                     <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/60">
-                      <span>Drone Saturation</span>
+                      <span>Saturation</span>
                       <span className="text-emerald-400">{(droneSaturation * 100).toFixed(0)}%</span>
                     </div>
                     <input aria-label="Drone saturation" 
@@ -5342,7 +5345,7 @@ export default function App() {
                     </div>
                   </div>
                 </section>
-                <p className="text-[10px] text-white/20 uppercase tracking-widest font-black mt-4 text-center">Shift+Click steps to toggle quickly</p>
+                <p className="pointer-coarse:hidden text-[10px] text-white/20 uppercase tracking-widest font-black mt-4 text-center">Shift+Click steps to toggle quickly</p>
               </div>
             </section>
           </div>
@@ -5863,7 +5866,7 @@ export default function App() {
                 <label className={`text-[11px] text-white/40 uppercase tracking-[0.3em] block font-black ${isPerformanceMode ? 'mb-4' : 'mb-6'}`}>Scanning Presets</label>
                 <div className="space-y-4">
                   <select aria-label="Scanning preset"
-                    value={activePreset}
+                    value={shownScan}
                     onChange={(e) => {
                       const idx = parseInt(e.target.value);
                       const preset = SCAN_PRESETS[idx];
@@ -5875,16 +5878,17 @@ export default function App() {
                     }}
                     className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-4 text-[11px] text-white outline-none focus:border-emerald-500/50 font-black uppercase tracking-widest"
                   >
+                    {shownScan < 0 && <option value={-1} disabled className="bg-[#0f172a]">Custom path</option>}
                     {SCAN_PRESETS.map((preset, idx) => (
                       <option key={preset.name} value={idx} className="bg-[#0f172a]">
                         {preset.name}
                       </option>
                     ))}
                   </select>
-                  {activePreset !== undefined && SCAN_PRESETS[activePreset] && (
+                  {(
                     <div className="p-4 bg-white/5 rounded-xl border border-white/10">
                       <p className="text-[10px] text-white/60 font-black uppercase tracking-widest leading-relaxed">
-                        {SCAN_PRESETS[activePreset].description}
+                        {SCAN_PRESETS[shownScan]?.description ?? 'A path of its own, not one of these. Its formulas are in the path editor below.'}
                       </p>
                     </div>
                   )}

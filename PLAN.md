@@ -62,6 +62,7 @@ The numbers stay as they are.
 | 1.59 | The first note starts on its pitch (shipped 2026-12-22) | 10 (found), 31 |
 | 1.60 | The background holds still behind a picture, and for anyone who asks their system for less motion (shipped 2026-12-22) | 23, 29 (found), 31 |
 | 1.61 | Drive, Fuzz and Crush no longer hollow out notes with Mix under 100% (shipped 2026-12-22; called 1.54 until then) | 1.49 (found), 31 |
+| 1.62 | A picture uploaded while playing is heard at once, and the Scanning Presets menu says when a patch has a path of its own (shipped 2026-12-23) | 24 (found), 31 |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
 native core needs one audio boundary to stand behind, and it cannot run `new Function`.
@@ -90,7 +91,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.30 | Mapping presets with their sources named, and better defaults (S3) (shipped 2026-12-22) | 14d |
 | 1.31 | A legend on the canvas and each point's note name, so the sound reads (S11) (shipped 2026-12-22) | 14n |
 | 1.32 | Fewer, clearer voices: 4, 8 or 16 (S10) (shipped 2026-12-22) | 14m |
-| 1.33 | Share a patch by link (shipped 2026-12-22) | 14a, 31 |
+| 1.33 | Share a patch by link (shipped 2026-12-22) | 14a, 33 |
 | 1.34 | Installable and offline (PWA, the build precached, the fonts shipped with it (28)); also the bundle the apps will wrap (shipped 2026-12-22) | 14h |
 | 1.35 | Phone pass: zoom allowed, 44 px targets everywhere, iPad width (768 px) added to `check:ui`. *Menus part shipped 2026-12-06 (section 23): every panel at 768 px and 390 px in `check:menus`, 40 px targets under a finger. The rest shipped 2026-12-22 (section 23, "The rest of the phone pass").* | 11, 15, 23 |
 | 1.36 | Accessibility pass: labels, keyboard focus, contrast (shipped 2026-12-22). *Panel text contrast and the 10 px floor shipped with section 23.* | 29, 23 |
@@ -108,6 +109,32 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 **Exit bar for phase 1:** no open item in sections 1 to 13 that touches sound, every
 check in CI and green, `check:ui` clean at 390, 768 and 1440 px, and a first-time
 visitor hears sound after one tap.
+
+**Where the exit bar stands (tested 2026-12-23): not met.** On a real iPhone the live app made
+no sound and its menus could not be used, while every check was green. All the checks run in
+headless Chromium on Linux, and "phone" in them is Chromium in a 390 px window with touch
+turned on. That is not Safari and not a phone.
+
+| Exit bar | In emulated Chromium | On a real phone |
+|---|---|---|
+| No open sound item in sections 1 to 13 | met: each is shipped, or looked at and left (tape hiss, 10) | **fails:** no sound on the owner's iPhone |
+| Every check in CI and green | met: 61 of 61 on main at `bd2688f` | not covered: no check runs WebKit or a device |
+| `check:ui` clean at 390, 768 and 1440 px | met | **fails:** the Optical panel opened mostly off the screen |
+| Sound after one tap on a first visit | met (`check:first-run`) | **fails** on the owner's iPhone |
+
+*Only ever tried in Chromium,* so not proven in Safari or on any phone: starting the audio and
+resuming it after a call or a lock (8); layout, touch targets and pinch zoom (23); recording
+formats and WAV (9); Export WAV (14e); install, updates and offline (14h); patch links and patch
+files (30, 33); the camera, uploaded videos and their first frame (10, 31); MIDI (14b); the
+content security policy (11); speed and frame rate (13); the crash screen (26); the preset
+browser (32). No screen reader has been tried (29).
+
+*Found while testing, still open:* the points' light trails never fade. The canvas is drawn onto
+itself without being cleared, so the picture goes under a pale haze: at 390 px 57 % of it is
+covered after 77 frames and all of it after about 300, some 5 s at 60 frames a second. That canvas
+is always 640 by 360, so on an upright phone the round points are drawn as tall ovals. On a phone on
+its side the header takes half the height and a panel gets about 170 px. A video's loop range
+sits across the middle of the picture. These are with the iPhone layout work.
 
 ### Phase 2: the apps
 
@@ -224,29 +251,33 @@ above.
 | 4 | Patches play their effects' defaults, not their settings | Shipped 2026-12-22 |
 | 5 | The drone's saturation is silent at 0 and a square wave above | Shipped 2026-12-22 |
 | 6 | The limiter lets the output clip | Shipped 2026-11-29 (with S4) |
-| 7 | Timing on animation frames, with no lookahead | Shipped 2026-11-29 (sequencer; scanner clock open) |
+| 7 | Timing on animation frames, with no lookahead | Shipped 2026-11-29 (sequencer) and 2026-12-22 (scanner) |
 | 8 | Starting and resuming the audio | Shipped 2026-11-29 |
 | 9 | Recordings named for a format they are not | Shipped 2026-12-22 |
-| 10 | Controls that do nothing | Open (video sound, uploads and cache key shipped 2026-12-22) |
-| 11 | The server, the keys and the hosting | Open |
-| 12 | The workflows | Open |
-| 13 | One file, and almost no type checking | Open |
-| 14 | Features | Proposed |
+| 10 | Controls that do nothing | Shipped 2026-12-22 |
+| 11 | The server, the keys and the hosting | Shipped 2026-12-22, but for the keys (Needs the owner) |
+| 12 | The workflows | Shipped 2026-12-22, but for the service account (Needs the owner) |
+| 13 | One file, and almost no type checking | Open: 1.20 to 1.22, the rest of the audio out of `App.tsx` |
+| 14 | Features | 14a, b, d (S3), e, h, m and n shipped 2026-12-22; the rest proposed |
 | 15 | The look: ChromaGlass's styles and an icon | Shipped 2026-11-29 |
 | 16 | Pitch in equal hertz, and the scale only with the sequencer (S1) | Shipped 2026-11-29 |
 | 17 | Greys get a hue, hue jumps at red, brightness is the RGB mean (S2) | Shipped 2026-11-29 |
-| 18 | Sound research S3 to S11 (see 14 and 18) | S4 shipped 2026-11-29; S3 and S11 2026-12-22 |
+| 18 | Sound research S3 to S11 (see 14 and 18) | S4 shipped 2026-11-29; S3, S10 and S11 2026-12-22 |
 | 19 | Illusion and synaesthesia research S12 to S30 | Proposed, on hold |
 | 20 | Hugging Face (on hold) | Proposed, on hold |
 | 21 | Native apps (on hold) | Proposed, on hold |
 | 22 | Licence: MIT to the Business Source License | Shipped 2026-11-29 |
-| 23 | Menus: cut-off text and hard-to-use controls | Shipped 2026-12-06 |
-| 24 | The first visit: one tap to sound | Shipped 2026-12-22 |
+| 23 | Menus: cut-off text and hard-to-use controls | Shipped 2026-12-06 and 2026-12-22; broken on a real iPhone (exit bar) |
+| 24 | The first visit: one tap to sound | Shipped 2026-12-22; silent on a real iPhone (exit bar) |
 | 25 | The app opens as it was left | Shipped 2026-12-22 |
 | 26 | A crash leaves a message, not a blank page with the sound on | Shipped 2026-12-22 |
+| 27 | The Rack: voices built like modular ones | Shipped 2026-12-22 and 2026-12-23 |
 | 28 | Nothing is counted without a yes, and a privacy page | Shipped 2026-12-22 |
 | 29 | Labels, keyboard and contrast | Shipped 2026-12-22 |
-| 31 | Small bugs the other work came across | Shipped 2026-12-22 |
+| 30 | Your patches: saved by name, and as files | Shipped 2026-12-22 |
+| 31 | Small bugs the other work came across | Shipped 2026-12-22 and 2026-12-23 |
+| 32 | The preset browser | Shipped 2026-12-22 |
+| 33 | A patch in a link | Shipped 2026-12-22 |
 
 Items 1 to 5 are what someone playing it hears first. Item 13 makes every later fix
 safer, so it can be taken in small steps alongside them rather than all at once.
@@ -618,7 +649,7 @@ browser runs the scan loop at about 4 frames a second, so single patches scatter
 dB; the means are steadier.
 
 The drone's trim was set for item 5's full-scale square; it was set again, to 0.65, when
-item 5 shipped (2026-12-22). *Still to do:* neither check is in CI yet (item 12). Found on the way: the twelve `DRONE_PATCHES` (whole drone and
+item 5 shipped (2026-12-22). Both checks are in CI since 1.13. Found on the way: the twelve `DRONE_PATCHES` (whole drone and
 sequencer scenes) can only be reached through "I'm Feeling Lucky"; nothing lists them (the preset browser does since 1.29, item 32).
 
 **The balance set again, shipped 2026-12-22 (roadmap 1.55).** Taking out the constant offset
@@ -869,7 +900,8 @@ Found on the way:
   the voice glides from its default pitch and cutoff. The level went with 1.07, the glide with
   1.59 (section 31).
 - Midnight Synthwave, Ghost Machine, Stardust Memory, Ancient Echoes and Midnight Lullaby
-  play the check's test card at about -50 to -60 LUFS, before and after. Left open.
+  play the check's test card at about -50 to -60 LUFS, before and after. (Since 1.55 every patch has a
+  trim, and the quietest is at -26.8 LUFS.)
 
 *Measured* by `npm run check:scanner` (OfflineAudioContext, the scan loop emulated at 60
 and 15 fps): on gates cut short in every stage, the largest step between two samples went
@@ -913,9 +945,10 @@ patches), which narrows the drone's lead over the scanner noted in item 5. If th
 too quiet, `BUS_BUDGET.drone` is the one number to change.
 
 *Found on the way:* Reset left the drone's voices, filter, spread, saturation, sub and gain,
-and the effects, on the last patch's settings (fixed with 1.56, section 31). *Open:* a patch's tape hiss sounds at
--69 dB whether or not anything plays through it; and `check:headroom-app` starts from a
-random first patch whose effects stay on, which moves its readings by up to 15 LU a run.
+and the effects, on the last patch's settings (fixed with 1.56, section 31). A patch's tape hiss
+sounds at -69 dB whether or not anything plays through it (looked at and left, section 31).
+`check:headroom-app` started from a random first patch, which moved its readings by up to 15 LU a
+run; since 1.26 a fresh browser always opens on First Light.
 
 **Video sound, uploads and the cache key shipped 2026-12-22 (roadmap 1.10).** Each
 `<video>` element gets its own source (`src/audio/videoSound.ts`) and always plays into the
@@ -944,8 +977,8 @@ The levels with the toggle on follow the patch's effects: measured again after 1
 the patches their own settings, the later video on desktop read −5.8 dB, and −22 to −27 dB with 1.26's opening patch.
 
 Found on the way: an uploaded video started moving at once (`autoPlay`) though the synth was
-stopped, without sound until Play (fixed with 1.58, section 31). *Still open:* the header's mute button has no
-name for a screen reader. `check:pitch-app` and `check:scanner-app` can read silent when
+stopped, without sound until Play (fixed with 1.58, section 31). The header's mute button had no
+name for a screen reader (it has since 1.36). `check:pitch-app` and `check:scanner-app` can read silent when
 another check runs beside them; both pass alone.
 
 **Shipped 2026-12-22 for the filters and the step preview (roadmap 1.12).** The six looks
@@ -1308,7 +1341,7 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
 - **14a. Save and share a patch.** JSON import and export, `localStorage`, and a link
   that carries the patch, with the formulas run through a safe expression parser rather
   than `new Function` (item 2). `localStorage` shipped as 1.27 (item 25) and files as 1.28
-  (item 30), and links as 1.33 (item 31).
+  (item 30), and links as 1.33 (item 33).
 - **14b. Web MIDI.** CCs to the scan's speed, centre and scale and to the effects; a
   keyboard that sets the root and the scale; and the sixteen scan voices sent out as MIDI
   notes to a DAW, which makes the image a MIDI sequencer.
@@ -1542,7 +1575,7 @@ elements across the five panels 256 to 0 (desktop) and 284 to 0 (phone); phone h
 and footer controls off screen 5 to 0; phone header buttons under 44 px 15 to 0; icon
 none to 200.
 
-*Still to do:* the check needs Playwright, so it is not yet in CI (item 12). The
+The check is in CI since 1.13. The
 omnibrains.org page should show the new icon and look; that site's repository is not
 reachable from this project.
 
@@ -1591,7 +1624,7 @@ cents before, 0 after; the largest step on a saturated hue sweep through red 5.3
 semitones before, 0.07 after.
 
 *Still to do:* the hue tracker resets when a patch loads but not when the media
-changes; the auto wave shape still reads HSL hue. Neither check is in CI yet (item 12).
+changes; the auto wave shape still reads HSL hue. Both checks are in CI since 1.13.
 
 ## 18. Order for the sound research
 
@@ -1830,8 +1863,8 @@ times the first sound). Desktop 1440 px and phone 390 px:
 *Found:* the app scans the whole picture but crops it to fill the screen, so on any picture
 of another shape the points are drawn away from the colours they play, worst on a phone
 (54% of a square picture is off the screen). The demo avoids it by its shape. Fixed below.
-Uploading from the Optical panel still stops the player, so the new picture is silent until
-Play.
+Uploading from the Optical panel stopped the player, so the new picture was silent until
+Play (fixed with 1.62, section 31).
 
 **Demo pictures and videos, shipped 2026-12-22 (roadmap 1.41).** The app's own art was already
 drawn by its code (the first visit's lake, the art behind I'm Feeling Lucky), so there was
@@ -1873,7 +1906,7 @@ demo picked in the built app at 1440 px and on a 390 px phone.
 | Loudness of each, 30 s through Export WAV, upright and wide (presets aim at -22 LUFS) | | -26.0 to -19.2 LUFS, peak 0.48 |
 
 *Found:* on a phone the points' light trails cover much of a bright picture within a few
-seconds (seen in a headless browser at a few frames a second; not yet checked on a real one).
+seconds. Seen on a real iPhone since; they never fade ("Where the exit bar stands", above).
 
 **The colour under each point, shipped 2026-12-22 (roadmap 1.50).** The scan reads only the
 part of the picture that `object-cover` leaves on the screen (`src/lib/shownPart.ts`), for
@@ -1970,7 +2003,7 @@ moved, saved, moved again, then opened. Main could do none of this, so there is 
 All 154 shipped formulas open. Nine damaged, oversized, other-version or hostile files are
 refused or lose only the bad parts, and call nothing outside. Not tried on a real phone.
 
-## 31. A patch in a link (shipped 2026-12-22)
+## 33. A patch in a link (shipped 2026-12-22)
 
 Roadmap 1.33. "Share a link" in Your patches opens a phone's share sheet, or copies the link;
 where the browser allows neither it shows the link to copy. Whoever opens it gets the sound
@@ -2257,6 +2290,22 @@ Check: `npm run check:small-bugs` (built app, 1440 px and by touch at 390 px, ab
 0.4; Crush 25.3 and 0.0. At 100 % Mix all three are the old sound (within -112 dB).
 
 Pictures: https://claude.ai/artifact/SR28jjt83nPuTq7rPomRgw
+
+**From testing phase 1 as a whole, shipped 2026-12-23 (roadmap 1.62).**
+
+- *A picture uploaded while playing* from the Optical panel stopped the player. It is played at
+  once now, as a demo is. Uploaded while stopped it waits, and a video still waits for Play (1.58).
+- *Scanning Presets* said "Horizontal Scan" for all 50 patches, and none of them uses it: each has a
+  path of its own. The menu now says "Custom path" unless the formulas are really a preset's.
+- The drone's "Drone Saturation" label ran into its number on a phone; it is "Saturation", as in
+  the Mixer. The Seq panel's Shift+Click hint is hidden on a touch screen, which has no Shift.
+
+*Measured* by two new parts of `npm run check:small-bugs`, `picture` and `path`:
+
+| Desktop / phone size | before | after |
+|---|---|---|
+| Level 2 s after uploading a picture while playing (-18 dB before it) | silent / silent | -17.9 / -19.5 dB |
+| Path shown for the opening patch | Horizontal Scan | Custom path |
 
 *Looked at and left:* tape hiss with nothing playing (it is what the Cassette effect is, and Stop
 silences it); the Voice Activity bars (12 px to tap, but Voice Selection under them does the
