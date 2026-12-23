@@ -107,7 +107,8 @@ await Promise.all([
   let copied = false, back = false;
   if (msg) {
     ok(msg.heading && !msg.sideways, `${name}: no heading, or the page scrolls sideways`);
-    ok(msg.buttons.length === 2 && msg.buttons.every(x => x.h >= 44 && x.on && !x.cut), `${name}: a button is small, cut or off screen: ${JSON.stringify(msg.buttons)}`);
+    // Three: the app has played, so its sound is saved and "Start fresh" is offered (1.27).
+    ok(msg.buttons.length === 3 && msg.buttons.every(x => x.h >= 44 && x.on && !x.cut), `${name}: a button is small, cut or off screen: ${JSON.stringify(msg.buttons)}`);
     const press = async (text) => { const r = await pg.locator('[data-testid="crash-screen"] button', { hasText: text }).boundingBox(); await tap(r.x + r.width / 2, r.y + r.height / 2); };
     await press('Copy'); await pg.waitForTimeout(400);
     copied = (await pg.evaluate(() => navigator.clipboard.readText())).includes('crash-check broke this render');
@@ -168,6 +169,7 @@ await Promise.all([
   await pg.waitForTimeout(800);
   const msg = await message(pg);
   ok(msg, 'blocked: no message with storage refused');
+  ok(msg?.buttons.length === 2, `blocked: nothing is saved, so two buttons, not ${msg?.buttons.length}`);
   console.log(`blocked  message ${msg ? 'shown' : 'none'}`);
   await ctx.close();
 })(),

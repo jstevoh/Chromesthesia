@@ -78,7 +78,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | | PR | From |
 |---|---|---|
 | 1.26 | First run: a bundled demo picture and patch, one "Tap to play" that starts the sound, and three short hints on a phone and a desktop (shipped 2026-12-22) | 24 |
-| 1.27 | Settings and the last patch remembered on the device | 14a |
+| 1.27 | Settings and the last patch remembered on the device (shipped 2026-12-22) | 14a, 25 |
 | 1.28 | Save, load, import and export a patch as a file | 14a |
 | 1.29 | A preset browser: every scanner patch, drone scene (the twelve `DRONE_PATCHES` nothing lists today) and sequencer preset, with favourites | 6 (found) |
 | 1.30 | Mapping presets with their sources named, and better defaults (S3) | 14d |
@@ -235,6 +235,8 @@ above.
 | 21 | Native apps (on hold) | Proposed, on hold |
 | 22 | Licence: MIT to the Business Source License | Shipped 2026-11-29 |
 | 23 | Menus: cut-off text and hard-to-use controls | Shipped 2026-12-06 |
+| 24 | The first visit: one tap to sound | Shipped 2026-12-22 |
+| 25 | The app opens as it was left | Shipped 2026-12-22 |
 | 26 | A crash leaves a message, not a blank page with the sound on | Shipped 2026-12-22 |
 | 28 | Nothing is counted without a yes, and a privacy page | Shipped 2026-12-22 |
 
@@ -1106,7 +1108,8 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
 
 - **14a. Save and share a patch.** JSON import and export, `localStorage`, and a link
   that carries the patch, with the formulas run through a safe expression parser rather
-  than `new Function` (item 2).
+  than `new Function` (item 2). `localStorage` shipped as 1.27 (item 25), and files (1.28)
+  and links (1.33) reuse its format.
 - **14b. Web MIDI.** CCs to the scan's speed, centre and scale and to the effects; a
   keyboard that sets the root and the scale; and the sixteen scan voices sent out as MIDI
   notes to a DAW, which makes the image a MIDI sequencer.
@@ -1568,6 +1571,38 @@ Distance on screen from a point to the colour it plays, mean / worst:
 The points' area and the recording's frame are the same in all four recordings (100 % each way).
 
 What is left is the 8-bit colour steps and the scan's 320 x 180 pixels.
+
+## 25. The app opens as it was left (shipped 2026-12-22)
+
+Every visit after the first opened on a random patch, drone and sequencer, and the volume
+and every other slider went back to its default. Now (roadmap 1.27) it opens on the patch,
+panels' settings, look, volume and recording choices the last visit left, stopped, with a
+new generated picture. First Light opens on the demo picture it was made for.
+
+- `src/patch/patchFormat.ts` is the saved format: `{ app, version, data }`, with a reader
+  for each field. A field that is missing or makes no sense is left out and the rest loads;
+  numbers are brought into range; presets are kept by name. A `Patch` is the sound and the
+  look; `Settings` (volume, limiter ceiling, scan overlay, recording) stay on the device.
+- `src/patch/deviceStore.ts` writes it, once a second if something changed and when the page
+  is hidden or left. A first visit saves nothing until it has played, so it stays a first visit.
+- `loadPatch` in `App.tsx` hands a patch to the app. The effect lists and wave shapes moved
+  to `src/lib/choices.ts`, so the format checks against what the menus show.
+- Not remembered: the picture (1.28 can carry one), playing, mute, and "Perf", which can only
+  be switched off by a reload.
+
+**For 1.28 and 1.33.** Formulas are saved as text and still run as code, so a patch from
+someone else must wait for 1.23. A partial patch leaves the other fields as they are, so load
+one over the defaults. Loading while the sound runs must also rebuild the effects, as
+`applyPatch` does.
+
+Check: `npm run check:remember` (built app, about 30 s), desktop 1440 px and phone 390 px,
+every slider and menu moved and then an immediate reload:
+
+| | main | this |
+|---|---|---|
+| Controls that read as they were left | 44 of 384 desktop, 45 of 384 phone (before the Rack) | 389 of 389 desktop, 386 of 386 phone on a Rack patch |
+| Shipped patches and presets unchanged by the format | n/a | 86 of 86 |
+| Damaged, other-version or refused storage | n/a | opens and plays, no page errors, good fields kept |
 
 ## 26. A crash leaves a message, not a blank page with the sound on (shipped 2026-12-22)
 
