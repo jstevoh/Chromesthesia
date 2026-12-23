@@ -74,7 +74,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 
 | | PR | From |
 |---|---|---|
-| 1.26 | First run: a bundled demo picture and patch, one "Tap to play" that starts the sound, and three short hints on a phone and a desktop | new |
+| 1.26 | First run: a bundled demo picture and patch, one "Tap to play" that starts the sound, and three short hints on a phone and a desktop (shipped 2026-12-22) | 24 |
 | 1.27 | Settings and the last patch remembered on the device | 14a |
 | 1.28 | Save, load, import and export a patch as a file | 14a |
 | 1.29 | A preset browser: every scanner patch, drone scene (the twelve `DRONE_PATCHES` nothing lists today) and sequencer preset, with favourites | 6 (found) |
@@ -86,7 +86,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.35 | Phone pass: zoom allowed, 44 px targets everywhere, iPad width (768 px) added to `check:ui`. *Menus part shipped 2026-12-06 (section 23): every panel at 768 px and 390 px in `check:menus`, 40 px targets under a finger. Left: zoom, 44 px in the panels, the header's animation frames, the footer.* | 11, 15, 23 |
 | 1.36 | Accessibility pass: labels (2 of 83 buttons have one today), keyboard focus, contrast. *Panel text contrast and the 10 px floor shipped with section 23.* | new, 23 |
 | 1.37 | Speed: no whole-tree re-render on every sequencer step or palette frame | 13 |
-| 1.38 | Page metadata: title, description (still says "AI-powered"), a share image, so links look right | 11 |
+| 1.38 | Page metadata: title, description (still says "AI-powered"), a share image, so links look right (shipped 2026-12-22) | 11 |
 | 1.39 | Analytics only with consent, or removed; a short privacy page (the stores ask for one) | 11 |
 | 1.40 | A content security policy (after 1.23 removes `new Function`) | 11 |
 | 1.41 | Demo pictures and videos the app ships with, each one the owner's or with a licence noted | new |
@@ -727,7 +727,7 @@ tone's level in the app's output, at the default 50% volume, desktop and phone a
 | Address text read while scanning | 1.19 million characters a second (at headless frame rates) | 0 |
 
 The levels with the toggle on follow the patch's effects: measured again after 1.05 gave
-the patches their own settings, the later video on desktop read −5.8 dB.
+the patches their own settings, the later video on desktop read −5.8 dB, and −22 to −27 dB with 1.26's opening patch.
 
 Found on the way, still open: an uploaded video starts moving at once (`autoPlay`) though
 the synth is stopped, now without sound until Play; and the header's mute button has no
@@ -753,10 +753,28 @@ name for a screen reader. `check:pitch-app` fails on main too ("Colour Wheel did
   the key by HTTP referrer and API in Google Cloud.
 - GA4 starts with no consent prompt (`main.tsx`); there is no CSP (and `new Function`
   would need `'unsafe-eval'` under one); `index.html` sets `user-scalable=no,
-  maximum-scale=1.0`, which stops zoom; the page's description still says "AI-powered".
+  maximum-scale=1.0`, which stops zoom. The page's description said "AI-powered" until
+  1.38, below.
 - `npm audit` reports 14 issues (2 critical, 6 high), mostly through firebase and the
   build tools; the direct one is vite 6.4.1's dev-server file read, and the dev server
   listens only on localhost.
+
+**The page's words and share picture (1.38) shipped 2026-12-22.** A link to the app showed
+only its name and a line about AI, which the app has none of. `index.html` now has a title
+that says what it does, a true description, the canonical address, and the Open Graph and
+Twitter tags chat apps read. The picture, `public/share-1.jpg`, is the first visit's demo
+picture (24, 1.26) with sixteen scan points crossing it over the name, so the link shows what opens;
+`scripts/share-image.mjs` draws it. The name stays inside the middle square, which is all
+some apps keep. The Home Screen name stays "Chromesthesia".
+
+*Measured* by `npm run check:share` (the built page read without running it, as a crawler
+does): problems 15 to 0; share tags 0 to 11; title 13 to 40 characters; description 110 to
+152, no "AI"; picture none to 1200 x 630, 84 KB (some apps drop one over 300 KB).
+
+*For later:* crawlers keep a picture by its address, so a redrawn one needs a new name
+(`share-2.jpg`). Patch links (1.33) should carry the patch after a `#`: `og:url` is the bare
+address, so a patch in a `?query` could be dropped when the link is shared. All links show
+the same picture, as hosting is static.
 
 ## 12. The workflows
 
@@ -1108,6 +1126,49 @@ fields under 24 px (mouse) or 40 px (finger; a range counts its height); sliders
 *Found:* the footer's "I'm Feeling Lucky" wraps to three lines at 768 px (part of 1.35).
 Sequencer step buttons can't reach 44 px in 8 columns on a 390 px phone (40 px with 4 px
 gaps); 44 px would need 4 columns. The check is not in CI yet (1.13).
+
+## 24. The first visit: one tap to sound (shipped 2026-12-22)
+
+A newcomer used to land on random art with a random patch, silent, and the only way to
+hear it was a dim 32 px Play icon in the header. Now a first visit (roadmap 1.26) opens on
+a picture that is always the same, under one "Tap to play"; a tap anywhere on the picture
+starts it. Three hints follow: tap the picture to scan there, play your own photo or video
+(opens the file picker, and the new picture plays straight away), get a new picture and
+sound. Once something has been played on the device, later visits open as before.
+
+- `src/firstRun/demoPicture.ts` draws the picture, dusk over a lake, on a canvas: ours, so
+  no rights to clear, and nothing to download. It is drawn in the screen's own shape.
+- `src/firstRun/firstLight.ts` is its patch, "First Light", also last in the patch list:
+  the points stand in a row and rise and fall as a wave, hue picks a note in C pentatonic,
+  and the dark is silent. The drone and sequencer are off but loaded with sounds in the
+  same key (Warm Embrace, Gentle Cascade), so their buttons have something to play.
+- `useFirstRun.ts` and `FirstRun.tsx` hold the steps and the screens. A `first_run`
+  analytics event says whether the demo was played and how the hints were left.
+
+**Fixed on the way: tapping the picture did nothing.** The app has always had code to move
+the scan to where the picture is clicked, and to pull the points towards the mouse, but
+`<main>` lay over the picture and took every click. It now lets them through. The pull is
+for a mouse only: a phone reports its last tap as a mouse that never leaves.
+
+Check: `npm run check:first-run` (built app, fresh browser, about 40 s; run it alone, as it
+times the first sound). Desktop 1440 px and phone 390 px:
+
+| | main | this |
+|---|---|---|
+| "Tap to play" on the picture | none | 64 px tall, on screen at both widths |
+| One tap in the middle of the picture | no audio context, silent | running, peak 0.37 desktop, 0.37 phone |
+| Tap to first sound (headless) | never | 1149 ms desktop, 259 ms phone |
+| Scanned picture cropped off the screen | 38% desktop, 54% phone | 0% |
+| Tap a quarter of the way across: points' centre | not moved there (0.52 desktop, 0.95 phone) | 0.27 at both widths |
+| Hints | none | 3, uncut, between header and footer, 48 px targets on the phone |
+| Own file from the hint | n/a | plays without another tap |
+| Next visit | n/a | no first-run screen |
+
+*Found:* the app scans the whole picture but crops it to fill the screen, so on any picture
+of another shape the points are drawn away from the colours they play, worst on a phone
+(54% of a square picture is off the screen). The demo avoids it by its shape; the fix is to
+sample the part that is shown, in `updateSound`. Uploading from the Optical panel still
+stops the player, so the new picture is silent until Play.
 
 ## Beside ChromaGlass
 
