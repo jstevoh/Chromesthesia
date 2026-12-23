@@ -12,8 +12,6 @@ interface ScanningVisualsProps {
   height: number;
   isPlaying: boolean;
   transparency: number;
-  colorMode: 'preset' | 'auto';
-  manualColor: string;
   palette: string[];
   trippy: number;
   subtle: number;
@@ -28,8 +26,6 @@ const ScanningVisuals: React.FC<ScanningVisualsProps> = ({
   height,
   isPlaying,
   transparency,
-  colorMode,
-  manualColor,
   palette,
   trippy,
   subtle,
@@ -42,13 +38,13 @@ const ScanningVisuals: React.FC<ScanningVisualsProps> = ({
 
   // Store ALL props in a single ref to avoid stale closures AND dependency array issues
   const propsRef = useRef({
-    isPlaying, transparency, colorMode, manualColor, palette,
+    isPlaying, transparency, palette,
     trippy, subtle, width, height, performanceMode, pointSize
   });
 
   // Sync props to ref on every render
   propsRef.current = {
-    isPlaying, transparency, colorMode, manualColor, palette,
+    isPlaying, transparency, palette,
     trippy, subtle, width, height, performanceMode, pointSize
   };
 
@@ -76,8 +72,6 @@ const ScanningVisuals: React.FC<ScanningVisualsProps> = ({
       const {
         isPlaying: currentIsPlaying,
         transparency: currentTransparency,
-        colorMode: currentColorMode,
-        manualColor: currentManualColor,
         palette: currentPalette,
         trippy: currentTrippy,
         subtle: currentSubtle,
@@ -146,9 +140,7 @@ const ScanningVisuals: React.FC<ScanningVisualsProps> = ({
         ctx.globalAlpha = Math.max(0.6, currentTransparency);
 
         let baseColor = 'rgba(255, 255, 255, 0.7)';
-        if (currentColorMode === 'manual') {
-          baseColor = currentManualColor;
-        } else if ((currentColorMode === 'preset' || currentColorMode === 'auto') && currentPalette.length > 0) {
+        if (currentPalette.length > 0) {
           baseColor = currentPalette[0];
         }
 
@@ -166,9 +158,7 @@ const ScanningVisuals: React.FC<ScanningVisualsProps> = ({
         } else {
           // Chromatic aberration (3-pass) with stronger colors
           let baseColors = ['rgba(255, 50, 50, 0.5)', 'rgba(255, 255, 255, 0.7)', 'rgba(50, 200, 255, 0.5)'];
-          if (currentColorMode === 'manual') {
-            baseColors = [currentManualColor, currentManualColor, currentManualColor];
-          } else if ((currentColorMode === 'preset' || currentColorMode === 'auto') && currentPalette.length >= 3) {
+          if (currentPalette.length >= 3) {
             baseColors = currentPalette.slice(0, 3);
           }
 
@@ -198,9 +188,7 @@ const ScanningVisuals: React.FC<ScanningVisualsProps> = ({
         const p = points[i];
         let pointColor: string;
 
-        if (currentColorMode === 'manual') {
-          pointColor = currentManualColor;
-        } else if ((currentColorMode === 'preset' || currentColorMode === 'auto') && currentPalette.length > 0) {
+        if (currentPalette.length > 0) {
           pointColor = currentPalette[i % currentPalette.length];
         } else {
           const hue = (frameNow / 20 + i * 20) % 360;

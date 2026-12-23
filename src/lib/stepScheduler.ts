@@ -36,6 +36,8 @@ export class StepScheduler {
   skipped = 0;
   /** Whose clock `nextTime` is on (the AudioContext), so a new one restarts the grid. */
   clock: unknown = null;
+  /** Start times of the last steps scheduled, for a part that plays on the same grid. */
+  readonly recent: number[] = [];
 
   constructor(opts: StepSchedulerOptions) {
     this.opts = opts;
@@ -49,9 +51,11 @@ export class StepScheduler {
   start(now: number, step = 0, delay = 0.05) {
     this.nextTime = now + delay;
     this.nextStep = step % this.steps;
+    this.recent.length = 0;
   }
 
   stop() {
+    this.recent.length = 0;
     this.nextTime = null;
   }
 
@@ -83,6 +87,8 @@ export class StepScheduler {
       const step = this.nextStep;
       const time = Math.max(this.nextTime, now);
       this.advance();
+      this.recent.push(time);
+      if (this.recent.length > 32) this.recent.shift();
       this.opts.onStep(step, time);
       scheduled++;
     }

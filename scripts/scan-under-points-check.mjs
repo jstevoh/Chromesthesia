@@ -57,15 +57,18 @@ const hook = () => {
   navigator.mediaDevices.getUserMedia = async () => window.__stream(...window.__camera);
 
   // What the scan last read: the only canvases of these two sizes are its own.
+  window.__blank = 0; // reads with nothing drawn in them
   const get = CanvasRenderingContext2D.prototype.getImageData;
   CanvasRenderingContext2D.prototype.getImageData = function (...a) {
     const d = get.apply(this, a);
-    if ((d.width === 320 && d.height === 180) || (d.width === 160 && d.height === 90)) window.__scan = { w: d.width, h: d.height, data: d.data.slice(), n: (window.__scan?.n || 0) + 1 };
+    if ((d.width === 320 && d.height === 180) || (d.width === 160 && d.height === 90)) window.__scan = { w: d.width, h: d.height, data: d.data.slice(), n: (window.__scan?.n || 0) + 1 }, window.__blank += d.data.every(v => v === 0);
     return d;
   };
   // Where the recorder last put the picture and the points on its own canvas.
   const draw = CanvasRenderingContext2D.prototype.drawImage;
   CanvasRenderingContext2D.prototype.drawImage = function (src, ...a) {
+    // By the standard a video without a current frame draws nothing. Chromium draws the last one.
+    if (src instanceof HTMLVideoElement && src.readyState < 2) return;
     if (this.canvas.style.left === '-9999px' && window.__recording) {
       const w = src.videoWidth || src.naturalWidth || src.width, h = src.videoHeight || src.naturalHeight || src.height;
       const full = a.length === 8 ? a : [0, 0, w, h, a[0], a[1], a[2] ?? w, a[3] ?? h];
@@ -109,7 +112,17 @@ await Promise.all([
   const measure = async (what, [w, h]) => {
     const style = await pg.addStyleTag({ content: 'body::after{display:none!important} body *{visibility:hidden!important;transition:none!important} img[alt="Background"],video{visibility:visible!important;opacity:1!important;filter:none!important;transition:none!important}' });
     await pg.waitForTimeout(200);
-    const shot = (await pg.screenshot({ scale: 'css', clip: await pg.locator('img[alt="Background"],video').first().boundingBox() })).toString('base64');
+    const take = async () => (await pg.screenshot({ scale: 'css', clip: await pg.locator('img[alt="Background"],video').first().boundingBox() })).toString('base64');
+    // The map is nowhere black, so a black screenshot is a video not painted yet: take another.
+    const black = (shot) => pg.evaluate(async (shot) => {
+      const i = new Image(); i.src = 'data:image/png;base64,' + shot; await i.decode();
+      const c = new OffscreenCanvas(1, 1).getContext('2d'); c.drawImage(i, i.width / 2, i.height / 2, 1, 1, 0, 0, 1, 1);
+      return c.getImageData(0, 0, 1, 1).data[2] < 40;
+    }, shot);
+    let shot = await take();
+    for (let i = 0; i < 20 && await black(shot); i++) { await pg.waitForTimeout(250); shot = await take(); }
+    if (await black(shot)) fails.push(`${name}, ${what}: the media never showed`);
+    if (await pg.evaluate(() => window.__scan.data.every(v => v === 0))) fails.push(`${name}, ${what}: the scan read nothing`);
     await style.evaluate(e => e.remove());
     const m = await pg.evaluate(async ([shot, w, h]) => {
       const i = new Image(); i.src = 'data:image/png;base64,' + shot; await i.decode();
@@ -210,8 +223,17 @@ await Promise.all([
     await upload({ name: 'map.webm', mimeType: 'video/webm', buffer: Buffer.from(webm, 'base64') });
     await pg.waitForFunction(() => document.querySelector('video')?.readyState >= 2, null, { timeout: 15000 });
     // Held on one frame: a lossy clip's frames differ, and both readings must see the same one.
-    await pg.evaluate(() => document.querySelector('video').pause()); await pg.waitForTimeout(200);
+    await pg.evaluate(() => document.querySelector('video').pause());
+    await pg.waitForFunction(() => { const v = document.querySelector('video'); return v.paused && !v.seeking && v.readyState >= 2; }, null, { timeout: 15000 });
     await scanned(false); await measure(what, size);
+    // A video has no frame to give while it seeks, as at every loop: the scan must keep the last one.
+    const seeks = await pg.evaluate(async () => {
+      const v = document.querySelector('video'), n = window.__scan.n; window.__blank = 0;
+      for (let t = performance.now(); performance.now() - t < 2500;) { v.currentTime = Math.random(); await new Promise(f => requestAnimationFrame(f)); }
+      return { blank: window.__blank, reads: window.__scan.n - n };
+    });
+    r[what].blankWhileSeeking = `${seeks.blank} of ${seeks.reads}`;
+    if (seeks.blank || !seeks.reads) fails.push(`${name}, ${what}: ${seeks.blank} of ${seeks.reads} scans while seeking read nothing`);
   }
 
   // --- The camera, and performance mode on it

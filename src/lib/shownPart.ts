@@ -23,6 +23,8 @@ function shownPart(el: Media): Rect {
 
 /** Fills the scan's canvas with what is on the screen, squeezed to the canvas's shape. */
 export function drawShownPart(ctx: CanvasRenderingContext2D, el: Media) {
+  // No frame yet, or between two while seeking: keep what the scan last had.
+  if (el instanceof HTMLVideoElement && el.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
   const p = shownPart(el), { width, height } = ctx.canvas;
   // A see-through picture must not keep the last picture, or the last crop, behind it.
   ctx.clearRect(0, 0, width, height);

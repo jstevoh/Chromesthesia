@@ -82,6 +82,11 @@ export function trackFeelingLucky() {
   track('feeling_lucky');
 }
 
+/** A crash (roadmap 1.24): its kind and the error's type. The message may quote what was typed, so it stays in the browser. */
+export function trackCrash(kind: string, errorName: string) {
+  track('app_crash', { kind, error_name: errorName });
+}
+
 // ─── Playback ─────────────────────────────────────────────────────
 
 export function trackPlaybackStart(modules: { synthMatrix: boolean; drone: boolean; sequencer: boolean }) {

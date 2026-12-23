@@ -92,7 +92,12 @@ await Promise.all([...Array(LOADS).keys()].map(async (n) => {
     if (!shown?.includes(name)) throw new Error(`picked ${shown}, not ${name}`);
     await pg.waitForTimeout(150);
     await off(pg, 'Toggle Sequencer'); await off(pg, 'Toggle Drone'); await pg.waitForTimeout(100);
-    if (!loads[n].length) { await click(pg, 'Play'); await pg.waitForTimeout(1000); }
+    if (!loads[n].length) {
+      await click(pg, 'Play');
+      // From the first sound on: on a busy machine it can come seconds after the click.
+      await pg.waitForFunction(() => window.__m.c.some(blocks => blocks.some(x => x.some(v => Math.abs(v) > 1e-3))), null, { timeout: 30000, polling: 100 });
+      await pg.waitForTimeout(1000);
+    }
     await pg.waitForTimeout(SETTLE_MS);
     await pg.evaluate(() => window.__m.reset()); await pg.waitForTimeout(LISTEN_MS);
     loads[n].push({ name, ...await pg.evaluate(() => {
