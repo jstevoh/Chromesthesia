@@ -106,31 +106,23 @@ export function swungStepDuration(bpm: number, swing: number, step: number): num
 }
 
 // A timer that keeps going in a background tab. Workers' timers aren't throttled the
-// way the page's are; if a Worker can't be made or can't load, it falls back to setInterval.
-// Its address is made once and kept: Safari reads a worker's script after `new Worker`
-// returns, so revoking the address straight away left it without one and nothing ticked.
-const TICKER = `let id=null;onmessage=e=>{clearInterval(id);if(e.data>0)id=setInterval(()=>postMessage(0),e.data)}`;
-let tickerUrl: string | null = null;
-
+// way the page's are; if a Worker can't be made, it falls back to setInterval.
 export function startWallTicker(cb: () => void, ms = TICK_MS): () => void {
-  let id: ReturnType<typeof setInterval> | undefined;
-  const onPage = () => { id ??= setInterval(cb, ms); };
-  let w: Worker;
   try {
-    tickerUrl ??= URL.createObjectURL(new Blob([TICKER], { type: 'text/javascript' }));
-    w = new Worker(tickerUrl);
+    const src = `let id=null;onmessage=e=>{clearInterval(id);if(e.data>0)id=setInterval(()=>postMessage(0),e.data)}`;
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    const w = new Worker(url);
+    URL.revokeObjectURL(url);
+    w.onmessage = () => cb();
+    w.postMessage(ms);
+    return () => {
+      w.postMessage(0);
+      w.terminate();
+    };
   } catch {
-    onPage();
+    const id = setInterval(cb, ms);
     return () => clearInterval(id);
   }
-  w.onmessage = () => cb();
-  w.onerror = onPage;
-  w.postMessage(ms);
-  return () => {
-    w.onmessage = w.onerror = null;
-    w.terminate();
-    clearInterval(id);
-  };
 }
 
 /** The ticker for whatever plays: in a bounce it runs on the render's clock. */

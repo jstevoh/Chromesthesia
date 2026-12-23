@@ -64,7 +64,8 @@ const boxes = (pg, sel) => pg.evaluate((sel) => [...document.querySelectorAll(se
 // Where the scan points are, as fractions of the picture: the mean of the last circles drawn
 // on the points' canvas (three a point). Its pixels won't do, they hold a long trail.
 const pointsAt = (pg) => pg.evaluate(async () => {
-  window.__arcs = []; await new Promise(r => setTimeout(r, 1200));
+  // 1.2 s of frames, or on a machine that draws very slowly the first whole frame after that.
+  window.__arcs = []; for (let t = 0; t < 1200 || (window.__arcs.length < 48 && t < 20000); t += 200) await new Promise(r => setTimeout(r, 200));
   const a = window.__arcs.slice(-48), mean = (k) => a.reduce((s, p) => s + p[k], 0) / a.length;
   return a.length ? { x: mean(0), y: mean(1) } : null;
 });
@@ -120,7 +121,10 @@ for (const [name, o] of Object.entries(screens)) {
   }
 
   // Next visit.
-  await pg.reload(); await pg.waitForTimeout(2000);
+  // WebKit reports whatever the page being left was still loading as an error of the page.
+  const known = errs.length; await pg.reload();
+  if (webkit) errs.push(...errs.splice(known).filter(e => !/due to access control checks\.$/.test(e)));
+  await pg.waitForTimeout(2000);
   r.again = (await boxes(pg, '[data-testid="tap-to-play"], [data-testid="first-hints"]')).length;
   if (r.again) fail('the first-run screen is back on the next visit');
 

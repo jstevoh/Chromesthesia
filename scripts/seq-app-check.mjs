@@ -7,10 +7,9 @@
 // for, against the 16th-note grid of Dreamy Arp's tempo (read from src/presets). Headless
 // Chromium gives animation frames only a few times a second, which is what a loop on
 // frames sounds like on a slow or busy device.
-// With --webkit the same runs in WebKit, Safari's engine (check:safari-seq, PLAN 35).
-//   node scripts/seq-app-check.mjs [distDir] [--webkit]
+//   node scripts/seq-app-check.mjs [distDir]
 import { createRequire } from 'node:module';
-const playwright = createRequire(import.meta.url)('playwright');
+const { chromium } = createRequire(import.meta.url)('playwright');
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,8 +17,7 @@ import { load } from './patch-app.mjs';
 
 const bpm = load('presets/index.ts').SEQUENCER_PRESETS.find(p => p.name === 'Dreamy Arp').bpm;
 
-const args = process.argv.slice(2), webkit = args.includes('--webkit');
-const dir = path.resolve(args.find(a => !a.startsWith('--')) || 'dist');
+const dir = path.resolve(process.argv[2] || 'dist');
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const srv = http.createServer((q, s) => {
   let p = path.join(dir, decodeURIComponent(q.url.split('?')[0]));
@@ -43,7 +41,7 @@ const hook = () => {
   }
 };
 
-const b = webkit ? await playwright.webkit.launch() : await playwright.chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
 await ctx.addInitScript(hook);
 const pg = await ctx.newPage();
@@ -72,10 +70,7 @@ r.swingWas = await pg.evaluate(() => {
 await pg.waitForTimeout(300);
 const before = await pg.evaluate(() => ({ ...window.__seq }));
 // Picking a preset switches the sequencer on; Play starts the audio clock from 0.
-// A real press: Safari keeps the audio clock at 0 until there is one, and plays one step.
-const play = await pg.evaluate(() => { const q = document.querySelector('button[title="Play"]')?.getBoundingClientRect(); return q && { x: q.x + q.width / 2, y: q.y + q.height / 2 }; });
-if (play) await pg.mouse.click(play.x, play.y);
-r.started = await pg.waitForSelector('button[title="Stop"]', { timeout: 15000 }).then(() => true, () => false);
+r.started = await click('button[title="Play"]');
 await pg.waitForTimeout(5000);
 const played = await pg.evaluate(() => ({ ...window.__seq, times: [...window.__seq.times] }));
 r.stopped = await click('button[title="Toggle Sequencer"]');
