@@ -86,7 +86,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.35 | Phone pass: zoom allowed, 44 px targets everywhere, iPad width (768 px) added to `check:ui`. *Menus part shipped 2026-12-06 (section 23): every panel at 768 px and 390 px in `check:menus`, 40 px targets under a finger. Left: zoom, 44 px in the panels, the header's animation frames, the footer.* | 11, 15, 23 |
 | 1.36 | Accessibility pass: labels (2 of 83 buttons have one today), keyboard focus, contrast. *Panel text contrast and the 10 px floor shipped with section 23.* | new, 23 |
 | 1.37 | Speed: no whole-tree re-render on every sequencer step or palette frame | 13 |
-| 1.38 | Page metadata: title, description (still says "AI-powered"), a share image, so links look right | 11 |
+| 1.38 | Page metadata: title, description (still says "AI-powered"), a share image, so links look right (shipped 2026-12-22) | 11 |
 | 1.39 | Analytics only with consent, or removed; a short privacy page (the stores ask for one) | 11 |
 | 1.40 | A content security policy (after 1.23 removes `new Function`) | 11 |
 | 1.41 | Demo pictures and videos the app ships with, each one the owner's or with a licence noted | new |
@@ -723,10 +723,28 @@ no sample over full scale; the 37 patches average -33.1 LUFS before, -31.9 after
   the key by HTTP referrer and API in Google Cloud.
 - GA4 starts with no consent prompt (`main.tsx`); there is no CSP (and `new Function`
   would need `'unsafe-eval'` under one); `index.html` sets `user-scalable=no,
-  maximum-scale=1.0`, which stops zoom; the page's description still says "AI-powered".
+  maximum-scale=1.0`, which stops zoom. The page's description said "AI-powered" until
+  1.38, below.
 - `npm audit` reports 14 issues (2 critical, 6 high), mostly through firebase and the
   build tools; the direct one is vite 6.4.1's dev-server file read, and the dev server
   listens only on localhost.
+
+**The page's words and share picture (1.38) shipped 2026-12-22.** A link to the app showed
+only its name and a line about AI, which the app has none of. `index.html` now has a title
+that says what it does, a true description, the canonical address, and the Open Graph and
+Twitter tags chat apps read. The picture, `public/share-1.jpg`, is the first visit's demo
+picture (24, 1.26) with sixteen scan points crossing it over the name, so the link shows what opens;
+`scripts/share-image.mjs` draws it. The name stays inside the middle square, which is all
+some apps keep. The Home Screen name stays "Chromesthesia".
+
+*Measured* by `npm run check:share` (the built page read without running it, as a crawler
+does): problems 15 to 0; share tags 0 to 11; title 13 to 40 characters; description 110 to
+152, no "AI"; picture none to 1200 x 630, 84 KB (some apps drop one over 300 KB).
+
+*For later:* crawlers keep a picture by its address, so a redrawn one needs a new name
+(`share-2.jpg`). Patch links (1.33) should carry the patch after a `#`: `og:url` is the bare
+address, so a patch in a `?query` could be dropped when the link is shared. All links show
+the same picture, as hosting is static.
 
 ## 12. The workflows
 
