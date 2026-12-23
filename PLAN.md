@@ -56,6 +56,7 @@ The numbers stay as they are.
 | 1.45 | Effect sliders change only their own setting while playing, and the texture filter's cutoff has no jump at 50% (shipped 2026-12-22) | 4 (found) |
 | 1.49 | Doubler's Detune, Cassette's Wow, Broken's Mix and Collage's Density work; they did nothing before (shipped 2026-12-22) | 1.45 (found) |
 | 1.54 | Drive, Fuzz and Crush with Mix under 100% hollow out some notes: the dry sound meets a late copy of itself. Fuzz and Crush start at 80% | 1.49 (found) |
+| 1.55 | Every scanner patch at one loudness, and the drones raised to sit a little under them (shipped 2026-12-22) | 6 |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
 native core needs one audio boundary to stand behind, and it cannot run `new Function`.
@@ -614,6 +615,37 @@ dB; the means are steadier.
 The drone's trim was set for item 5's full-scale square; it was set again, to 0.65, when
 item 5 shipped (2026-12-22). *Still to do:* neither check is in CI yet (item 12). Found on the way: the twelve `DRONE_PATCHES` (whole drone and
 sequencer scenes) can only be reached through "I'm Feeling Lucky"; nothing lists them.
+
+**The balance set again, shipped 2026-12-22 (roadmap 1.55).** Taking out the constant offset
+(1.44) made scanner patches up to 13 dB louder, and the gentle saturation (1.06) and the
+sustain (1.08) made the drones quieter, so the drones had fallen well under the scanner.
+`src/audio/levels.ts` holds a trim in dB for each preset:
+
+- *Scanner patches* come to -22 LUFS at the default volumes, the middle of the Rack's eight
+  patches (section 27), which were within 4 LU of it already and have no trim. The trim is after the
+  patch's effects, so its tone doesn't change. It is held to +18 dB. Two of the quietest,
+  Stardust Memory and Prism Shard, stop there, 4 to 5 LU under the rest.
+- *Drones* aim at -25 LUFS. A drone with deep notes stops short, because `check:drone`
+  allows no peak over 0.75 with Drone Gain at 100 %; that check now plays them with their
+  trims. The trim multiplies Drone Gain, whose slider keeps its 0 to 100 %.
+- "Reset Optical Synth to Defaults" also clears the patch's name and trim. A video routed
+  through the scanner's effects has the patch's trim taken back out of it.
+
+*Measured* over three pictures with the app's own Export WAV, which runs the scan loop at 60
+frames a second (the live headless browser gives it about 4):
+
+| LUFS | Before | After |
+|---|---|---|
+| 45 scanner patches, middle | -22.0 | -21.9 |
+| quietest to loudest | -44.8 to -14.5 (30 LU) | -26.8 to -20.0 (7 LU) |
+| 27 drones, middle | -33.7 | -27.4 |
+| quietest to loudest | -38.2 to -25.4 | -31.2 to -25.2 |
+| Middle drone under the middle patch | 11.7 LU | 5.5 LU |
+
+`npm run check:levels` (about a minute) renders every drone, plays the twelve patches most
+likely to stand out, and fails for a preset with no trim. `node scripts/levels-check.mjs dist
+--all` plays every patch and prints the trim it needs: run it after changing a patch.
+The picture still matters: one patch can be up to 8 LU from its own mean on a dark or a grey picture.
 
 ## 7. Timing on animation frames, with no lookahead
 

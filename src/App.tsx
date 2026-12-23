@@ -43,6 +43,7 @@ import { ScannerClock, type ScannerStep } from './audio/scannerClock';
 import { createAudioContext, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
 import { routeVideoSound } from './audio/videoSound';
 import { drawShownPart, pointsRect, viewfinder } from './lib/shownPart';
+import { scannerTrim, droneTrim } from './audio/levels';
 import { useObjectUrlCleanup } from './lib/useObjectUrlCleanup';
 import { useReleaseOnUnmount } from './crash/useReleaseOnUnmount';
 import { audioFormats, videoFormats, pickFormat, downloadRecording } from './audio/recordingFormats';
@@ -2575,6 +2576,7 @@ export default function App() {
   }, []);
 
   const resetToDefaults = () => {
+    setActivePatch(null);
     setBaseFreq(110);
     setFreqRange(880);
     setFreqMod(200);
@@ -2804,9 +2806,15 @@ export default function App() {
     })));
     trackDronePatchApplied(patchIdx);
     setActiveDronePatch(patchIdx);
+    setActiveDronePreset(null);
   };
 
   const [activeDronePreset, setActiveDronePreset] = useState<number | null>(null);
+  // Every preset at one level (levels.ts). A drone is a patch or a preset, whichever came last.
+  const patchTrim = scannerTrim(activePatch === null ? undefined : PATCHES[activePatch]?.name);
+  const droneLevel = droneMasterVolume * droneTrim(
+    activeDronePreset !== null ? DRONE_PRESETS[activeDronePreset]?.name
+      : activeDronePatch !== null ? DRONE_PATCHES[activeDronePatch]?.name : undefined);
 
   const applyDronePreset = (presetIdx: number) => {
     const preset = DRONE_PRESETS[presetIdx];
@@ -2821,6 +2829,7 @@ export default function App() {
     if (preset.saturation !== undefined) setDroneSaturation(preset.saturation);
     setIsDroneEnabled(true);
     setActiveDronePreset(presetIdx);
+    setActiveDronePatch(null);
   };
 
   const [activeSequencerPreset, setActiveSequencerPreset] = useState<number | null>(null);
@@ -2912,6 +2921,7 @@ export default function App() {
     diffIn.connect(diffOut);
     diffOut.connect(textIn);
     textIn.connect(textOut);
+    textOut.gain.value = patchTrim;
     textOut.connect(masterGain);
     // Output stage (PLAN 6): a real limiter, then a soft clip that never passes the ceiling.
     const outputStage = buildOutputStage(ctx, limiterCeilingRef.current);
@@ -3084,7 +3094,7 @@ export default function App() {
     droneUnitGain.gain.value = DRONE_DRIVE;
     droneSeqGain.gain.value = droneSequencerOverallVolumeRef.current;
     // The drone's saturation, then its volume and budget (PLAN 5).
-    const droneOutput = buildDroneOutput(ctx, droneSaturation, droneMasterVolume);
+    const droneOutput = buildDroneOutput(ctx, droneSaturation, droneLevel);
     // Bus budgets (PLAN 6): fixed trims so each bus's sliders keep their 0-100 % meaning.
     const seqTrim = ctx.createGain();
     seqTrim.gain.value = BUS_BUDGET.sequencer;
@@ -3266,9 +3276,8 @@ export default function App() {
     setDroneLfoTarget('cutoff');
     setDroneReverbSend(0);
     setIsEvolving(false);
-    // Reset Patches
+    // The drone keeps its voices through a Reset, so it keeps its patch, and that patch's level.
     setActivePatch(null);
-    setActiveDronePatch(null);
     
     // Reset specific synth params to defaults
     setBaseFreq(110);
@@ -5305,6 +5314,12 @@ export default function App() {
     }
   }, [volume, synthMatrixVolume, isMuted, isPlaying]);
 
+  // The patch's trim, after its effects
+  useEffect(() => {
+    const ctx = audioContextRef.current;
+    if (ctx) textureNodesRef.current?.output.gain.setTargetAtTime(patchTrim, ctx.currentTime, 0.05);
+  }, [patchTrim, isPlaying]);
+
   // Update Master Bus Effects
   useEffect(() => {
     if (!audioContextRef.current) return;
@@ -5377,7 +5392,7 @@ export default function App() {
     }
 
     droneOutputRef.current?.setSaturation(droneSaturation);
-    droneOutputRef.current?.setVolume(droneMasterVolume, now);
+    droneOutputRef.current?.setVolume(droneLevel, now);
     droneReverbRef.current?.setSend(droneReverbSend, now);
 
     // The voices' settings apply through a release too, so its tail follows the sliders. A
@@ -5405,7 +5420,7 @@ export default function App() {
 
     // The gain the voices share only carries the tremolo: the envelopes open and close them.
     droneUnitGainRef.current?.gain.setTargetAtTime(trem.base, now, 0.1);
-  }, [isDroneEnabled, droneVoices, droneMasterVolume, droneFilterCutoff, droneFilterResonance, isPlaying, droneSpread, droneLfoFreq, droneLfoAmount, droneLfoTarget, droneSaturation, droneReverbSend, droneSubAmount]);
+  }, [isDroneEnabled, droneVoices, droneLevel, droneFilterCutoff, droneFilterResonance, isPlaying, droneSpread, droneLfoFreq, droneLfoAmount, droneLfoTarget, droneSaturation, droneReverbSend, droneSubAmount]);
 
   // Drone Sequencer Loop
   useEffect(() => {
@@ -5651,8 +5666,8 @@ export default function App() {
     const ctx = audioContextRef.current, video = videoRef.current;
     const target = isVideoAudioRouted ? characterNodesRef.current?.input : masterGainRef.current;
     if (!ctx || !video || !target) return;
-    return routeVideoSound(ctx, video, target);
-  }, [isVideoAudioRouted, videoUrl, mediaType, isWebcamActive, isLoaded]);
+    return routeVideoSound(ctx, video, target, isVideoAudioRouted ? 1 / patchTrim : 1);
+  }, [isVideoAudioRouted, patchTrim, videoUrl, mediaType, isWebcamActive, isLoaded]);
 
   // Draw Visualizer
   useEffect(() => {
