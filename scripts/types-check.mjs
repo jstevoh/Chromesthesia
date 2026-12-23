@@ -1,7 +1,7 @@
 // Does the typecheck see mistakes in React code (PLAN 13, roadmap 1.16)?
 // Without @types/react and @types/react-dom every hook, setter and JSX prop is `any` and
 // `npm run lint` passes whatever they are given. This plants one mistake at a time, in
-// memory, in a small component or in App.tsx itself, and each must be an error on its line.
+// memory, in a small component, in App.tsx or in a preset list, and each must be an error on its line.
 //   node scripts/types-check.mjs
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,11 +36,12 @@ return ${jsx}; };
 createRoot(document.body).render(<Probe />);`;
 const good = component('setN(n + 1);', '<div ref={r} onClick={e => setN(e.clientX)}>{n}</div>');
 const app = ts.sys.readFile(APP);
-// The first `from` after `after` in App.tsx, changed to `to`.
-const inApp = (after, from, to) => {
-  const at = app.search(after), i = at < 0 ? -1 : app.indexOf(from, at);
-  if (i < 0) throw new Error(`${from} not found after ${after} in src/App.tsx`);
-  return app.slice(0, i) + to + app.slice(i + from.length);
+// A source file with the first `from` after `after` changed to `to`.
+const inFile = (name, after, from, to) => {
+  const file = path.join(root, 'src', name), text = ts.sys.readFile(file) ?? '';
+  const at = text.search(after), i = at < 0 ? -1 : text.indexOf(from, at);
+  if (i < 0) throw new Error(`${from} not found after ${after} in src/${name}`);
+  return [file, text.slice(0, i) + to + text.slice(i + from.length)];
 };
 
 const clean = [['a correct component', PROBE, good], ['App.tsx as it ships', APP, app]];
@@ -49,11 +50,11 @@ const planted = [
   ['a prop that does not exist', PROBE, component('', '<div bogusProp />')],
   ['a handler given a number', PROBE, component('', '<button onClick={5} />')],
   ['a misspelt event field', PROBE, component('', '<div onClick={e => setN(e.clientZ)} />')],
-  ['a wrong wave in a drone patch', APP, inApp(/^const DRONE_PATCHES\b/m, "type: 'sine'", "type: 'sinus'")],
-  ['a wrong LFO target in a drone patch', APP, inApp(/^const DRONE_PATCHES\b/m, "droneLfoTarget: 'cutoff'", "droneLfoTarget: 'cutof'")],
-  ['a wrong wave in a drone preset', APP, inApp(/^const DRONE_PRESETS\b/m, "type: 'sine'", "type: 'sinus'")],
-  ['a wrong wave in a sequencer preset', APP, inApp(/^const SEQUENCER_PRESETS\b/m, "type: 'sine'", "type: 'sinus'")],
-  ['a recording quality that does not exist', APP, inApp(/\{ id: 'studio'/, "'studio'", "'studoi'")],
+  ['a wrong wave in a drone patch', ...inFile('presets/dronePatches.ts', /^export const DRONE_PATCHES\b/m, "type: 'sine'", "type: 'sinus'")],
+  ['a wrong LFO target in a drone patch', ...inFile('presets/dronePatches.ts', /^export const DRONE_PATCHES\b/m, "droneLfoTarget: 'cutoff'", "droneLfoTarget: 'cutof'")],
+  ['a wrong wave in a drone preset', ...inFile('presets/dronePresets.ts', /^export const DRONE_PRESETS\b/m, "type: 'sine'", "type: 'sinus'")],
+  ['a wrong wave in a sequencer preset', ...inFile('presets/sequencerPresets.ts', /^export const SEQUENCER_PRESETS\b/m, "type: 'sine'", "type: 'sinus'")],
+  ['a recording quality that does not exist', ...inFile('App.tsx', /\{ id: 'studio'/, "'studio'", "'studoi'")],
 ];
 
 let failed = 0;

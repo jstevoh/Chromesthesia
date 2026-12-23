@@ -1,7 +1,7 @@
 // Check for roadmap 1.55: the presets play at one level, and the drones sit near the scanner.
 //   drones    every drone preset and patch at its own settings, rendered from the app's
 //             modules in an OfflineAudioContext, with its sustain, saturation, tremolo and reverb
-//   listed    every scanner patch and drone in App.tsx has a trim in src/audio/levels.ts
+//   listed    every scanner patch and drone in src/presets has a trim in src/audio/levels.ts
 //   scanner   the built app's own Export WAV, 10 s of a patch over a picture, K-weighted and
 //             gated (BS.1770) from the third second. An export runs the scan loop 60 times a
 //             second and always the same way; live, a headless browser gives it about 4.
@@ -14,6 +14,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { load } from './patch-app.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const esbuild = require('esbuild');
@@ -26,14 +27,8 @@ const fails = [], f1 = (v) => v.toFixed(1), db = (x) => 20 * Math.log10(x);
 const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
 
 // The lists, from the source.
-const app = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
-const list = (name) => {
-  const at = app.search(new RegExp(`^const ${name}\\b`, 'm'));
-  if (at < 0) throw new Error(`${name} not found in App.tsx`);
-  return app.slice(app.indexOf('= [', at) + 2, app.indexOf('\n];', at) + 2);
-};
-const rack = [...fs.readFileSync(path.join(root, 'src/rack/patches.ts'), 'utf8').matchAll(/^  patch\('([^']+)'/gm)].map(m => m[1]);
-const classic = [...[...list('PATCHES').matchAll(/^    name: "([^"]+)"/gm)].map(m => m[1]), 'First Light'];
+const { PATCHES, DRONE_PRESETS, DRONE_PATCHES } = load('presets/index.ts');
+const rack = PATCHES.filter(p => p.settings.rack).map(p => p.name), classic = PATCHES.filter(p => !p.settings.rack).map(p => p.name);
 if (classic.length < 30 || rack.length < 8) throw new Error(`only ${classic.length} patches and ${rack.length} Rack patches found`);
 const bundle = (contents, format, globalName) => esbuild.buildSync({
   stdin: { contents, resolveDir: path.join(root, 'src/audio'), loader: 'ts' }, bundle: true, write: false, format, globalName, target: 'es2022',
@@ -51,7 +46,7 @@ let droneRows;
   const pg = await b.newPage();
   await pg.setContent('<!doctype html><title>check</title>');
   await pg.addScriptTag({ content: bundle("export * from './droneSaturation'; export * from './droneEnvelope'; export * from './reverbIR'; export * from './headroom'; export * from './levels'; export * from './droneDefaults';", 'iife', 'D') });
-  await pg.addScriptTag({ content: esbuild.transformSync(`window.PRESETS = ${list('DRONE_PRESETS')};\nwindow.PATCHES = ${list('DRONE_PATCHES')};`, { loader: 'ts' }).code });
+  await pg.addScriptTag({ content: `window.PRESETS = ${JSON.stringify(DRONE_PRESETS)};\nwindow.PATCHES = ${JSON.stringify(DRONE_PATCHES)};` });
   const drones = await pg.evaluate(async () => {
     const D = window.D, SR = 48000, FROM = SR * 4, LEN = SR * 10, MASTER = 0.5;
     const K = [[[1.53512485958697, -2.69169618940638, 1.19839281085285], [-1.69065929318241, 0.73248077421585]], [[1, -2, 1], [-1.99004745483398, 0.99007225036621]]];
@@ -91,7 +86,7 @@ let droneRows;
     return out;
   });
   await pg.close();
-  if (drones.length < 20) fails.push(`only ${drones.length} drones read from App.tsx`);
+  if (drones.length < 20) fails.push(`only ${drones.length} drones read from src/presets`);
   for (const d of drones) if (!(d.name in DRONE_TRIM)) fails.push(`the drone ${d.name} has no trim in levels.ts`);
   drones.sort((x, y) => x.lufs - y.lufs);
   if (all) for (const d of drones) console.log(`  ${d.name.padEnd(22)} ${f1(d.lufs)} LUFS with ${f1(db(droneTrim(d.name)))} dB; at the target with ${f1(DRONE_TARGET - d.lufs + db(droneTrim(d.name)))}`);

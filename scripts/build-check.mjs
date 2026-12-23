@@ -1,5 +1,5 @@
 // What the build ships and what the project installs (PLAN 11 and 13, roadmap 1.15):
-// every direct package is used, React sits in its own chunk, an error in production
+// every direct package is used, React and the presets sit in their own chunks, an error in production
 // reaches the console (desktop and phone), and `npm run dev` opens the app.
 //   node scripts/build-check.mjs [distDir]
 import { createRequire } from 'node:module';
@@ -47,6 +47,12 @@ r.gzipKB = Math.round(js.reduce((n, { src }) => n + zlib.gzipSync(src).length, 0
 // A string only react-dom's client has.
 r.reactDomIn = js.filter(({ src }) => src.includes('__reactContainer$')).map(({ f }) => f.replace(/-[\w-]{8}\.js$/, ''));
 if (r.reactDomIn.join() !== 'vendor-react') fails.push(`react-dom is in ${r.reactDomIn.join(', ') || 'no chunk'}, not vendor-react`);
+// The presets (1.17) are data: out of the app's chunk, and asked for by the page itself, beside
+// the app, so the first tap waits for nothing more. One name from each list, as the source has it.
+const lists = ['scanPatterns', 'patches', 'dronePatches', 'dronePresets', 'sequencerPresets'].map(f => fs.readFileSync(path.join(root, `src/presets/${f}.ts`), 'utf8').match(/description: "([^"]+)"/)[1]);
+r.presetsIn = [...new Set(lists.flatMap(d => { const at = js.filter(({ src }) => src.includes(d)); return at.length ? at.map(({ f }) => f) : ['no chunk']; }))];
+if (r.presetsIn.length !== 1 || !r.presetsIn[0].startsWith('presets-')) fails.push(`presets are in ${r.presetsIn.join(', ')}, not in one chunk of their own`);
+else if (!new RegExp(`rel="modulepreload"[^>]*${r.presetsIn[0]}`).test(fs.readFileSync(path.join(dir, 'index.html'), 'utf8'))) fails.push('index.html does not preload the presets chunk, so the first tap waits for it');
 for (const [f, n] of Object.entries(r.chunksKB)) if (n > 500) fails.push(`${f} is ${n} kB, over 500`);
 
 // --- In a browser: an error in the built app is in the console, and dev starts.
