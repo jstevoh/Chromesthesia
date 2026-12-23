@@ -46,6 +46,7 @@
     "check:timing": "node scripts/seq-timing-check.mjs",
     "check:native-formula": "node scripts/native-formula-check.mjs",
     "check:native-patches": "node scripts/native-patches-check.mjs",
+    "check:native-rack": "node scripts/native-rack-check.mjs",
     "check:native-sound": "node scripts/native-sound-check.mjs",
     "check:levels": "node scripts/levels-check.mjs dist",
     "check:headroom": "node scripts/headroom-check.mjs",
