@@ -6427,7 +6427,6 @@ export default function App() {
             </div>
           )}
         </AnimatePresence>
-        {!firstRun.isFirstRun && !firstRun.showHints && !isPlaying && !isRecording && <UpdateCard />}
         {firstRun.showStart && (
           <TapToPlay
             onPlay={async () => {
@@ -6450,6 +6449,7 @@ export default function App() {
             }}
           />
         )}
+        {!firstRun.isFirstRun && !firstRun.showHints && !isPlaying && !isRecording && <UpdateCard />}
         {!firstRun.isFirstRun && !firstRun.showHints && <ConsentCard />}
       </motion.main>
       {isVisualsEnabled && isScannerHeard && (
