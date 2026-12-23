@@ -2,6 +2,7 @@ import { CEILING_RANGE, type LfoTarget } from '../audio/headroom';
 import { BACKGROUND_FILTERS } from '../lib/backgroundFilters';
 import { SCALES, type ColourMode, type PitchMode } from '../lib/perceptual';
 import { CHARACTER_EFFECTS, DIFFUSION_EFFECTS, MOVEMENT_EFFECTS, TEXTURE_EFFECTS, WAVE_TABLES, type EffectParams, type ImageTrait, type SoundParam, type WaveOption } from '../lib/choices';
+import { HUE_WHEELS } from '../mapping/wheels';
 import { RACK_MODELS, type RackSettings } from '../rack/settings';
 
 // The saved format (roadmap 1.27): a patch, which is the whole sound and look, and the
@@ -56,7 +57,7 @@ function readFields<F extends Fields>(fields: F, from: Record<string, unknown>):
 const VOICES = 16, STEPS = 16;
 const wave = oneOf<WaveOption>(['sine', 'triangle', 'square', 'sawtooth', 'auto', ...Object.keys(WAVE_TABLES) as (keyof typeof WAVE_TABLES)[]]);
 const adsr = group({ attack: num(0, 60), decay: num(0, 60), sustain: unit, release: num(0, 60) });
-const trait = oneOf<ImageTrait>(['brightness', 'hue', 'saturation', 'lightness', 'x', 'y']);
+const trait = oneOf<ImageTrait>(['brightness', 'hue', 'saturation', 'lightness', 'x', 'y', 'height']);
 const mapping = group({ frequency: trait, amplitude: trait, cutoff: trait, q: trait, pan: trait, attack: trait, decay: trait, sustain: trait, release: trait } satisfies Record<SoundParam, Reader<ImageTrait>>);
 const character = oneOf(CHARACTER_EFFECTS.map(e => e.id));
 const movement = oneOf(MOVEMENT_EFFECTS.map(e => e.id));
@@ -73,7 +74,7 @@ const colour: Reader<string> = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.t
 export const PATCH = {
   // Scanner
   baseFreq: num(1, 20000), freqRange: num(0, 20000), freqMod: num(0, 20000),
-  pitchMode: oneOf<PitchMode>(['octaves', 'linear']), colourMode: oneOf<ColourMode>(['oklab', 'hsl']),
+  pitchMode: oneOf<PitchMode>(['octaves', 'linear', 'picture']), hueWheel: oneOf(HUE_WHEELS), colourMode: oneOf<ColourMode>(['oklab', 'hsl']),
   isScaleLocked: flag, glide: num(0.001, 10), pitchModSemis: num(0, 60),
   ampMod: num(0, 5), cutoffMod: num(0, 20000), qMod: num(0, 50),
   scanSpeed: num(0, 10), isScanSpeedSynced: flag,

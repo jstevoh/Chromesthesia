@@ -44,9 +44,9 @@ for (const steps of [null, ...Object.values(P.SCALES)]) for (let rootPc = 0; roo
 out.wheel = { hues, wrong };
 if (wrong) fails.push(`wheel: ${wrong} of ${hues} hues show another note than they play`);
 if (P.noteName(440) !== 'A4' || P.noteName(261.63) !== 'C4') fails.push(`440 Hz is called ${P.noteName(440)}, 261.63 Hz ${P.noteName(261.63)}`);
-const say = (frequency, more = {}) => P.describeSound({ mappings: [{ frequency, amplitude: 'brightness' }], enabled: [true], pitchMode: 'octaves', pitchModSemis: 12, freqMod: 200, ...more });
-out.words = { hue: say('hue').pitch, y: say('y').pitch, x: say('x').pitch, brightness: say('brightness').pitch, still: say('x', { pitchModSemis: 0 }).pitch };
-if (out.words.y !== 'Lower down is higher' || say('hue').kind !== 'wheel' || say('hue', { pitchMode: 'linear' }).kind !== 'ramp' || say('x', { pitchModSemis: 0 }).kind !== 'still') fails.push(`words: ${JSON.stringify(out.words)}`);
+const say = (frequency, more = {}) => P.describeSound({ mappings: [{ frequency, amplitude: 'brightness' }], enabled: [true], pitchMode: 'octaves', pitchModSemis: 12, freqMod: 200, freqRange: 880, hueWheel: 'even', ...more });
+out.words = { hue: say('hue').pitch, y: say('y').pitch, height: say('height', { pitchMode: 'picture' }).pitch, x: say('x').pitch, brightness: say('brightness').pitch, still: say('x', { pitchModSemis: 0 }).pitch };
+if (out.words.y !== 'Lower down is higher' || out.words.height !== 'Higher up is higher' || say('hue').kind !== 'wheel' || say('hue', { pitchMode: 'linear' }).kind !== 'ramp' || say('x', { pitchModSemis: 0 }).kind !== 'still') fails.push(`words: ${JSON.stringify(out.words)}`);
 
 // ---------- The built app ----------
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.png': 'image/png' };
