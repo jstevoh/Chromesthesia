@@ -20,7 +20,7 @@ import RackPanel from './components/RackPanel';
 import { Rack } from './rack/rack';
 import { RACK_VOICE_LEVEL, type RackModel, type RackSettings } from './rack/settings';
 import { DRONE_DIALS, SEQ_DIALS, type RackDials } from './rack/bank';
-import { RackSection, oscillatorWave, prepareRack } from './rack/section';
+import { prepareRack } from './rack/section';
 import { SCAN_PRESETS, PATCHES, DRONE_PATCHES, DRONES, SEQUENCER_PRESETS, SEQUENCES, type DroneVoice, type SeqVoice, type VoiceWave } from './presets';
 import PresetBrowser, { BrowseButton } from './browser/PresetBrowser';
 import { idOf, type Entry, type Tab } from './browser/catalogue';
@@ -32,7 +32,7 @@ import { CHANGE_RANGE, ChangeGate } from './voices/onChange';
 import { buildDrone, type Drone, type DroneSettings } from './audio/drone';
 import { DRONE_DEFAULTS, defaultDroneVoices } from './audio/droneDefaults';
 import { buildMasterBus, type MasterBus } from './audio/masterBus';
-import { loudnessWeight, voiceCountGain, lfoDepth, LFO_RANGES, BUS_BUDGET, CEILING_DB_DEFAULT, LOUDNESS_CONTOUR_DEFAULT, type LfoTarget } from './audio/headroom';
+import { loudnessWeight, voiceCountGain, lfoDepth, LFO_RANGES, CEILING_DB_DEFAULT, LOUDNESS_CONTOUR_DEFAULT, type LfoTarget } from './audio/headroom';
 import { SCALES, quantizeFrequency, rgbToHsl, readColour, voiceFrequency, voiceSpacingSemis, unisonCents, evolveBaseFreq, evolveFreqRange, type PitchMode, type ColourMode } from './lib/perceptual';
 import {
   CHARACTER_EFFECTS, MOVEMENT_EFFECTS, DIFFUSION_EFFECTS, TEXTURE_EFFECTS, WAVE_TABLES,
@@ -45,8 +45,8 @@ import { useLinkedPatch } from './patch/useLinkedPatch';
 import { LinkNote } from './patch/LinkNote';
 import { pictureData, type OpenedPatch } from './patch/patchFile';
 import { PATCH_KEY, SETTINGS_KEY, readStored, useAutosave } from './patch/deviceStore';
-import { scheduleStepEnvelope, fadeOutStep } from './lib/stepEnvelope';
 import { BACKGROUND_FILTERS, backgroundFilterCss, type BackgroundFilterId } from './lib/backgroundFilters';
+import { buildSequencer, mutateStep, type Sequencer } from './audio/sequencer';
 import { StepScheduler, startTicker, swungStepDuration } from './lib/stepScheduler';
 import { GateEnvelope, envelopeTimes, setVoiceLevel, glideTo, startAt, ENVELOPE_LEAD } from './audio/scannerEnvelope';
 import { buildEffects, type Effects } from './audio/effectChain';
@@ -506,12 +506,8 @@ export default function App() {
   const [isScanSpeedSynced, setIsScanSpeedSynced] = useState(false);
 
   const [droneSequencerOverallVolume, setDroneSequencerOverallVolume] = useState(1.0);
-  const droneSequencerOverallVolumeRef = useRef(droneSequencerOverallVolume);
   useEffect(() => {
-    droneSequencerOverallVolumeRef.current = droneSequencerOverallVolume;
-    if (droneSeqGainRef.current && audioContextRef.current) {
-      droneSeqGainRef.current.gain.setTargetAtTime(droneSequencerOverallVolume, audioContextRef.current.currentTime, 0.05);
-    }
+    if (audioContextRef.current) sequencerRef.current?.setLevel(droneSequencerOverallVolume, audioContextRef.current.currentTime);
   }, [droneSequencerOverallVolume]);
   const [isVisualsEvolving, setIsVisualsEvolving] = useState(false);
   const [visualsEvolutionAmount, setVisualsEvolutionAmount] = useState(0.3);
@@ -943,11 +939,8 @@ export default function App() {
   const lfoGainRef = useRef<GainNode | null>(null);
 
     // Drone & Sequence Module Refs
-    const droneSequencerVoicesRef = useRef<{ osc: OscillatorNode; gain: GainNode; filter: BiquadFilterNode; panner: StereoPannerNode }[]>([]);
     const droneRef = useRef<Drone | null>(null);
-    const droneSeqGainRef = useRef<GainNode | null>(null);
-    const seqRackRef = useRef<RackSection | null>(null);
-  const droneSequencerClockRef = useRef<number>(0);
+    const sequencerRef = useRef<Sequencer | null>(null);
   const droneSequencerLastStepRef = useRef<number>(-1);
   const droneSequencerSchedulerRef = useRef<StepScheduler | null>(null);
   const [scannerClock] = useState(() => new ScannerClock());
@@ -1038,50 +1031,13 @@ export default function App() {
     }
     oscillatorsRef.current = newOscillators;
 
-    // Drone and sequencer
-    const droneSeqGain = ctx.createGain();
-    droneSeqGain.gain.value = droneSequencerOverallVolumeRef.current;
-    // Bus budgets (PLAN 6): fixed trims so each bus's sliders keep their 0-100 % meaning.
-    const seqTrim = ctx.createGain();
-    seqTrim.gain.value = BUS_BUDGET.sequencer;
-
     // The drone
     droneRef.current = buildDrone(ctx, { settings: droneSettings, effects: effects.drone, to: masterBus.input });
 
-    // Sequencer Chain Connections
-    droneSeqGain.connect(seqTrim);
-    seqTrim.connect(effects.sequencer.input);
-    const seqRackSection = new RackSection(ctx);
-    seqRackSection.output(effects.sequencer.output, masterBus.input);
-
-    droneSeqGainRef.current = droneSeqGain;
-    seqRackRef.current = seqRackSection;
-
-    // Initialize Drone Sequencer Voices
-    const newSequencerVoices = [];
-    for (let i = 0; i < 4; i++) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      const filter = ctx.createBiquadFilter();
-      const panner = ctx.createStereoPanner();
-
-      const vType = droneSequencerVoices[i].type;
-      osc.type = vType === 'auto' ? (i === 3 ? 'square' : 'sine') : oscillatorWave(vType);
-      gain.gain.value = 0;
-      filter.type = 'lowpass';
-      filter.frequency.value = 2000;
-      panner.pan.value = (i % 2 === 0 ? -0.3 : 0.3);
-
-      // A Rack voice has a filter of its own, so it skips the oscillator's.
-      osc.connect(filter);
-      seqRackSection.voice(i, filter, gain);
-      gain.connect(panner);
-      panner.connect(droneSeqGain);
-
-      osc.start();
-      newSequencerVoices.push({ osc, gain, filter, panner });
-    }
-    droneSequencerVoicesRef.current = newSequencerVoices;
+    sequencerRef.current = buildSequencer(ctx, {
+      level: droneSequencerOverallVolume, waves: droneSequencerVoices.map(v => v.type),
+      effects: effects.sequencer, to: masterBus.input,
+    });
   };
 
   // Starts the audio (PLAN 8, roadmap 1.02). Call it synchronously at the top of every
@@ -1509,7 +1465,7 @@ export default function App() {
     graphRefs: [
       audioContextRef, masterBusRef, synthMatrixGainRef, effectsRef, audioStreamDestRef,
       scannerLevelGainRef, rackRef, oscillatorsRef,
-      droneRef, droneSeqGainRef, droneSequencerVoicesRef, seqRackRef,
+      droneRef, sequencerRef,
     ],
     startRefs: [
       [periodicWavesRef, () => ({})],
@@ -2064,35 +2020,16 @@ export default function App() {
     }
   }, [generateProceduralArt, applyPatch, applyDronePatch, applySequencerPreset, initAudio, isGeneratingArt]);
 
-  const playStep = useCallback((vIdx: number, sIdx: number) => {
-    if (!audioContextRef.current || !droneSequencerVoicesRef.current[vIdx]) return;
-    const audioNow = audioContextRef.current.currentTime;
-    const voice = droneSequencerVoicesRef.current[vIdx];
-    const vSettings = droneSequencerVoices[vIdx];
-    
-    let midiNote = vSettings.pitch[sIdx];
-    
-    // Quantization Link
-    if (droneSequencerLinkToMatrix) {
-      const freq = 440 * Math.pow(2, (midiNote - 69) / 12);
-      const quantizedFreq = quantizeFrequency(freq, adjustedScale);
-      midiNote = 69 + 12 * Math.log2(quantizedFreq / 440);
-    }
+  /** What the sequencer's steps play by, for its loop and for the step preview. */
+  const stepSettings = () => ({
+    volumes: droneSequencerMasterVolumesRef.current, bpm: effectiveBpm,
+    scale: droneSequencerLinkToMatrix ? adjustedScale : null,
+  });
 
-    const freq = 440 * Math.pow(2, (midiNote - 69) / 12);
-    const stepVol = vSettings.volume[sIdx] * droneSequencerMasterVolumesRef.current[vIdx];
-    const adsr = vSettings.adsr;
-    const duration = vSettings.duration[sIdx] ?? 0.5;
-    const baseStepDuration = 60 / (effectiveBpm * 4); // 16th notes
-    const noteDuration = baseStepDuration * duration;
-    
-    voice.osc.type = vSettings.type === 'auto' ? (vIdx === 3 ? 'square' : 'sine') : oscillatorWave(vSettings.type);
-    voice.osc.frequency.setValueAtTime(freq, audioNow);
-    
-    // Trigger ADSR (src/lib/stepEnvelope.ts, PLAN item 3)
-    scheduleStepEnvelope(voice.gain.gain, audioNow, stepVol, noteDuration, adsr);
-    seqRackRef.current?.step(vIdx, audioNow, freq, vSettings.volume[sIdx], noteDuration);
-  }, [droneSequencerVoices, droneSequencerMasterVolumes, droneSequencerLinkToMatrix, scaleName, rootNoteIndex, adjustedScale, effectiveBpm]);
+  const playStep = (vIdx: number, sIdx: number) => {
+    if (!audioContextRef.current) return;
+    sequencerRef.current?.playVoice(vIdx, droneSequencerVoices[vIdx], sIdx, audioContextRef.current.currentTime, stepSettings());
+  };
 
   // The scan path: a formula that fails leaves the last good one playing (PLAN item 2).
   const scanXRef = useRef(new ScanFormula((_t, i, n, w) => (i / n) * w));
@@ -2671,18 +2608,13 @@ export default function App() {
   }, [isDroneEnabled, droneVoices, droneLevel, droneFilterCutoff, droneFilterResonance, isPlaying, droneSpread, droneLfoFreq, droneLfoAmount, droneLfoTarget, droneSaturation, droneReverbSend, droneSubAmount, droneRack]);
 
   useEffect(() => {
-    seqRackRef.current?.set(droneSequencerVoices.map(v => v.type), seqRack);
+    sequencerRef.current?.setRack(droneSequencerVoices.map(v => v.type), seqRack);
   }, [droneSequencerVoices, seqRack, isPlaying]);
 
   // Drone Sequencer Loop
   useEffect(() => {
-    if (!isPlaying || !isDroneSequencerEnabled || !audioContextRef.current || droneSequencerVoicesRef.current.length === 0) {
-      if (audioContextRef.current) {
-        const now = audioContextRef.current.currentTime;
-        // Drop any envelope still scheduled and fade out over 50 ms.
-        droneSequencerVoicesRef.current.forEach(v => fadeOutStep(v.gain.gain, now));
-        seqRackRef.current?.release();
-      }
+    if (!isPlaying || !isDroneSequencerEnabled || !sequencerRef.current) {
+      if (audioContextRef.current) sequencerRef.current?.stop(audioContextRef.current.currentTime);
       droneSequencerSchedulerRef.current?.stop();
       return;
     }
@@ -2691,84 +2623,13 @@ export default function App() {
     // item 7): a Worker timer schedules each step about 100 ms ahead at its grid time,
     // and the step grid's highlight follows from a queue in the animation frame.
     const stepLength = (step: number) => swungStepDuration(effectiveBpm, droneSequencerSwing, step);
-    const baseStepDuration = 60 / (effectiveBpm * 4); // 16th notes
     const uiQueue: { step: number; time: number }[] = [];
 
     const playSeqStep = (nextStep: number, audioNow: number) => {
-        droneSequencerLastStepRef.current = nextStep;
-        uiQueue.push({ step: nextStep, time: audioNow });
-
-        // Generative Evolution
-        if (isSequencerGenerative) {
-          setDroneSequencerVoices(prev => {
-            let newVoices: typeof prev | null = null;
-            
-            prev.forEach((voice, i) => {
-              if (Math.random() < sequencerMutationRate) {
-                if (!newVoices) {
-                  newVoices = prev.map(v => ({
-                    ...v,
-                    steps: [...v.steps],
-                    pitch: [...v.pitch],
-                    duration: [...v.duration]
-                  }));
-                }
-                
-                const r = Math.random();
-                if (r < 0.4) {
-                  // Flip step
-                  newVoices[i].steps[nextStep] = !newVoices[i].steps[nextStep];
-                } else if (r < 0.7) {
-                  // Shift pitch (within reasonable range)
-                  const currentPitch = newVoices[i].pitch[nextStep];
-                  const shift = Math.random() > 0.5 ? 2 : -2;
-                  newVoices[i].pitch[nextStep] = Math.max(24, Math.min(108, currentPitch + shift));
-                } else {
-                  // Change duration
-                  newVoices[i].duration[nextStep] = Math.random() * 0.9 + 0.1;
-                }
-              }
-            });
-            
-            return newVoices || prev;
-          });
-        }
-
-        droneSequencerVoicesRef.current.forEach((voice, i) => {
-          const vSettings = droneSequencerVoicesRefState.current[i];
-          
-          // Probability Check
-          const prob = vSettings.probability[nextStep] ?? 1.0;
-          const shouldTrigger = vSettings.steps[nextStep] && Math.random() < prob;
-
-          if (shouldTrigger) {
-            let midiNote = vSettings.pitch[nextStep];
-            
-            // Quantization Link
-            if (droneSequencerLinkToMatrix) {
-              const freq = 440 * Math.pow(2, (midiNote - 69) / 12);
-              const quantizedFreq = quantizeFrequency(freq, adjustedScale);
-              midiNote = 69 + 12 * Math.log2(quantizedFreq / 440);
-            }
-
-            const freq = 440 * Math.pow(2, (midiNote - 69) / 12);
-            const stepVol = vSettings.volume[nextStep] * droneSequencerMasterVolumesRef.current[i];
-            const adsr = vSettings.adsr;
-            const duration = vSettings.duration[nextStep] ?? 0.5;
-            const noteDuration = baseStepDuration * duration;
-            
-            // One voice that fails to schedule must not stop the others or the loop.
-            try {
-              voice.osc.type = vSettings.type === 'auto' ? (i === 3 ? 'square' : 'sine') : oscillatorWave(vSettings.type);
-              voice.osc.frequency.setValueAtTime(freq, audioNow);
-              // Trigger ADSR (src/lib/stepEnvelope.ts, PLAN item 3)
-              scheduleStepEnvelope(voice.gain.gain, audioNow, stepVol, noteDuration, adsr);
-              seqRackRef.current?.step(i, audioNow, freq, vSettings.volume[nextStep], noteDuration);
-            } catch (err) {
-              console.warn('Sequencer voice', i, 'step', nextStep, err);
-            }
-          }
-        });
+      droneSequencerLastStepRef.current = nextStep;
+      uiQueue.push({ step: nextStep, time: audioNow });
+      if (isSequencerGenerative) setDroneSequencerVoices(prev => mutateStep(prev, nextStep, sequencerMutationRate));
+      sequencerRef.current?.playStep(droneSequencerVoicesRefState.current, nextStep, audioNow, stepSettings());
     };
 
     // One scheduler for the sequencer's life, so a change of tempo, swing or scale

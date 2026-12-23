@@ -74,7 +74,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.15 | Delete `server.ts` and its packages; `dev` is plain `vite`; tidy dependencies and the React chunk; keep `console.error` in production (shipped 2026-12-22) | 11, 13 |
 | 1.16 | Install the React type packages and fix what they find (shipped 2026-12-22) | 13 |
 | 1.17 | Preset data out of `App.tsx` into `src/presets/`, in a chunk of its own (shipped 2026-12-22) | 13 |
-| 1.18 to 1.22 | The audio graph into `src/audio/`, one module a PR: master bus (1.18, shipped 2026-12-22), effects (1.19, shipped 2026-12-22), drone (1.20, shipped 2026-12-22), sequencer, scanner, each with an offline check | 13 |
+| 1.18 to 1.22 | The audio graph into `src/audio/`, one module a PR: master bus (1.18, shipped 2026-12-22), effects (1.19, shipped 2026-12-22), drone (1.20, shipped 2026-12-22), sequencer (1.21, shipped 2026-12-22), scanner, each with an offline check | 13 |
 | 1.23 | A safe expression parser for the formulas, replacing `new Function`, with a grammar written down so the native core can implement the same one (shipped 2026-12-22: `docs/formula-grammar.md`) | 2, 14a |
 | 1.24 | An error boundary and a small crash log, so a render error shows a message instead of a blank page (shipped 2026-12-22) | 26 |
 | 1.25 | `strict`, for the whole app at once (shipped 2026-12-22) | 13 |
@@ -1225,6 +1225,25 @@ sound is the same:
   with its sliders moved, and Warm Voltage on the Rack) differ by at most -124 dB before and after.
 - A cancelled export now takes the drone apart too, the Rack's voices with it
   (`RackSection.disconnect`).
+
+**The sequencer in a module of its own, shipped 2026-12-22 (roadmap 1.21).** `buildSequencer`
+in `src/audio/sequencer.ts` builds the Poly Sequencer's four voices, level, budget and Rack
+section, for the live app and for Export WAV. `App.tsx` holds one ref to it instead of three
+to its nodes, and calls `setLevel`, `setRack`, `playStep`, `playVoice` (the step preview) and
+`stop`. A step's note was worked out twice, in the loop and in the preview, and now once.
+Generative mode's changes are `mutateStep` there. When steps fall is still
+`src/lib/stepScheduler.ts`'s, which didn't change. The sound and the timing are the same:
+
+- `check:sequencer` (6 s) steps it next to the code as it was
+  (`scripts/fixtures/sequencer-before.mjs`, cut out of `App.tsx` by script): all 20 presets, the
+  Rack's six included, then swing, scale link, level, mixer, tempo, probability, Generative mode,
+  waves changed while playing, Stop and Play, and previewed steps. In 35 cases no sample differs
+  by more than 3e-8, a float's last bits. A level 0.1 dB out differs by 0.0015 and steps one
+  sample late by 0.006, so the comparison would see either.
+- Ten-second exports of four sequences from the whole app, before and after: at most -124.5 dB
+  apart, as two exports from the build before are.
+- A cancelled export now takes the sequencer's voices and Rack section apart too
+  (`RackSection.disconnect()`); they used to be left connected.
 
 **The presets in files of their own, shipped 2026-12-22 (roadmap 1.17).** The scan patterns,
 scanner patches, drone scenes, drone presets and sequencer presets are in `src/presets/`, one
