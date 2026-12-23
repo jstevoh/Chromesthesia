@@ -2,9 +2,9 @@
 // 60 times a second of sound, where the live app has an animation frame, so the engine can
 // set its voices for the next frame. It knows nothing of what plays; see useBounce.ts.
 import { encodePcm24, wavHeader } from '../audio/wavCapture';
+import { FRAME } from './offlineClock';
 
 export const BOUNCE_RATE = 48000; // Hz: always, so a file doesn't depend on the device's output
-export const FRAME = 1 / 60; // s
 const QUANTUM = 128; // samples: Web Audio's block, where a render can pause
 const FADE = 0.03; // s: at the end, so cutting a held note doesn't click
 const CHUNK = 1 << 16; // frames encoded at a time

@@ -85,7 +85,7 @@ async function perform(ctx: OfflineAudioContext, now: () => BounceEngine, signal
       ctx, signal,
       onFrame: (time) => {
         clock.roll(() => flushSync(() => { clock.advance(time); }));
-        clock.roll(() => now().frame(time));
+        clock.roll(() => { now().frame(time); clock.endFrame(); });
         onTime(time);
       },
     });

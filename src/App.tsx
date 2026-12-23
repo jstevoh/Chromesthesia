@@ -31,8 +31,7 @@ import { useReleaseOnUnmount } from './crash/useReleaseOnUnmount';
 import { audioFormats, videoFormats, pickFormat, downloadRecording } from './audio/recordingFormats';
 import { startWavCapture, type Capture } from './audio/wavCapture';
 import { startMediaCapture } from './audio/mediaCapture';
-import { every, isBouncing } from './bounce/offlineClock';
-import { FRAME } from './bounce/renderOffline';
+import { every, isBouncing, FRAME } from './bounce/offlineClock';
 import { useBounce } from './bounce/useBounce';
 import { BouncePanel, BounceProgress } from './bounce/BouncePanel';
 import RecordingFormatPicker from './components/RecordingFormatPicker';
@@ -4449,7 +4448,7 @@ export default function App() {
       masterBusReverbWetRef, masterBusReverbDryRef, characterNodesRef, movementNodesRef, diffusionNodesRef,
       textureNodesRef, droneCharacterNodesRef, droneMovementNodesRef, droneDiffusionNodesRef,
       droneTextureNodesRef, seqCharacterNodesRef, seqMovementNodesRef, seqDiffusionNodesRef,
-      seqTextureNodesRef, audioStreamDestRef, noiseBufferRef, scannerLevelGainRef, oscillatorsRef,
+      seqTextureNodesRef, audioStreamDestRef, noiseBufferRef, scannerLevelGainRef, rackRef, oscillatorsRef,
       droneUnitGainRef, droneSeqGainRef, droneOutputRef, droneReverbRef, droneOscillatorsRef,
       droneSubOscillatorsRef, droneLfoRef, droneLfoGainRef, droneSequencerVoicesRef,
     ],

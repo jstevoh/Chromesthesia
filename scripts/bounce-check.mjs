@@ -120,14 +120,21 @@ const judge = (id, w, seconds) => {
   need(l > -50, `${id}: silent, ${l.toFixed(1)} dB`);
 };
 const S = 10;
+const patch = async (pg, titled, label) => {
+  await titled('Optical Settings'); await pg.waitForTimeout(600);
+  await pg.locator('select').filter({ hasText: 'Select a Patch Preset' }).first().selectOption({ label });
+  await titled('Optical Settings'); await pg.waitForTimeout(600);
+};
 
-// Desktop, the first visit's picture and patch, nothing playing yet.
-async function firstLight() {
+// Desktop, nothing playing yet: an export, then the same patch recorded as it plays, from
+// the same start, with the panel's own Start in Audio mode.
+async function asLive(name, choose) {
+  const id = `desktop, ${name}`;
   const { ctx, pg, press, titled, bounce } = await open('desktop', { viewport: { width: 1440, height: 900 } });
+  if (choose) await patch(pg, titled, name);
   await titled('Recording Settings'); await pg.waitForTimeout(700);
   const w = await bounce(S);
-  judge('desktop, First Light', w, S);
-  // Recorded as it plays, from the same start: the panel's own Start, in Audio mode.
+  judge(id, w, S);
   await press(pg.locator('.menu-panel button').filter({ hasText: /^Audio$/ }));
   await press(pg.locator('.menu-panel button').filter({ hasText: /^Start Recording$/ }));
   await pg.waitForTimeout(S * 1000);
@@ -137,18 +144,20 @@ async function firstLight() {
   const d = level(w) - level(live), B = bands(w), L = bands(live), off = B.map((v, i) => v - L[i]);
   // Only the octaves with sound in them: 25 dB under the loudest says nothing.
   const worst = Math.max(...off.filter((_, i) => L[i] > Math.max(...L) - 25).map(Math.abs));
-  console.log(`desktop, First Light: ${d.toFixed(1)} dB from the live recording; octaves ${OCTAVES.map((f, i) => `${f}: ${off[i].toFixed(1)}`).join(', ')}`);
-  rows.push({ id: 'as live', level: d, octaves: off });
-  need(Math.abs(d) < 3, `desktop: the export is ${d.toFixed(1)} dB from the live sound`);
-  need(worst < 6, `desktop: an octave of the export is ${worst.toFixed(1)} dB from the live sound`);
+  console.log(`${id}: ${d.toFixed(1)} dB from the live recording; octaves ${OCTAVES.map((f, i) => `${f}: ${off[i].toFixed(1)}`).join(', ')}`);
+  rows.push({ id: `${id}, as live`, level: d, octaves: off });
+  need(Math.abs(d) < 3, `${id}: the export is ${d.toFixed(1)} dB from the live sound`);
+  need(worst < 6, `${id}: an octave of the export is ${worst.toFixed(1)} dB from the live sound`);
   await ctx.close();
 }
+const firstLight = () => asLive('First Light', false);
+const theRack = () => asLive('Ladder Steps', true); // the Rack's own engine, off its worklet
 
 // Desktop, everything at once and playing.
 async function everything() {
   const { ctx, pg, press, titled, dialog, bounce, heard } = await open('desktop', { viewport: { width: 1440, height: 900 } });
+  await patch(pg, titled, 'Midnight Synthwave');
   await titled('Optical Settings'); await pg.waitForTimeout(600);
-  await pg.locator('select').filter({ hasText: 'Select a Patch Preset' }).first().selectOption({ label: 'Midnight Synthwave' });
   // At its own 5 % the patch evolves too little to show whether it was put back.
   await pg.locator('span').filter({ hasText: /^Mutation Rate$/ }).locator('xpath=../following-sibling::*').first().fill('1');
   await titled('Optical Settings'); await pg.waitForTimeout(600);
@@ -193,7 +202,7 @@ async function phone() {
 }
 
 // One after the other: side by side they would time each other.
-for (const f of [firstLight, everything, phone]) await f().catch(e => fails.push(`${f.name}: ${e.message.split('\n').slice(0, 3).join(' ')}`));
+for (const f of [firstLight, theRack, everything, phone]) await f().catch(e => fails.push(`${f.name}: ${e.message.split('\n').slice(0, 3).join(' ')}`));
 await b.close(); srv.close();
 if (jsonOut) fs.writeFileSync(jsonOut, JSON.stringify({ rows, fails }, null, 2));
 if (fails.length) { console.error('FAIL\n' + fails.join('\n')); process.exit(1); }

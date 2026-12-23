@@ -1033,6 +1033,9 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
   (Chromium adds voices up in no fixed order, so the last bits vary); with the settings not
   put back in between they differ by -22 dB, which the check fails. *Found and fixed:* the
   master bus effects set before the first Play reached no node until moved again.
+  The Rack (item 27) plays in it too: its engine runs between the render's frames, because an
+  offline render doesn't wait for a worklet's messages; its Ladder Steps is within 0.1 dB of
+  live in every octave.
   *Left:* videos and the camera (each frame would have to be sought), an export that loops
   without a seam, the video of a bounce, and Firefox, which can't pause an offline render
   (Mozilla bug 1265406; the panel says so).
