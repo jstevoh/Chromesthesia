@@ -13,6 +13,7 @@ import { buildOutputStage, loudnessWeight, voiceCountGain, lfoDepth, tremolo, LF
 import { SCALES, quantizeFrequency, rgbToHsl, readColour, voiceFrequency, voiceSpacingSemis, evolveBaseFreq, evolveFreqRange, type PitchMode, type ColourMode } from './lib/perceptual';
 import { scheduleStepEnvelope, fadeOutStep } from './lib/stepEnvelope';
 import { StepScheduler, startTicker, swungStepDuration } from './lib/stepScheduler';
+import { GateEnvelope, envelopeTimes, setVoiceLevel, ENVELOPE_LEAD } from './audio/scannerEnvelope';
 import { createAudioContext, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
 import { watchHeaderHeight } from './lib/headerHeight';
 import {
@@ -308,6 +309,17 @@ const amountToParams = (effectId: string, amount: number): EffectParams => {
   params[defs[0].id] = amount; // primary param takes the amount
   return params;
 };
+
+// A click in an effect selector: a new effect starts from its defaults, the current one keeps
+// its settings. Only the selectors do this; a patch brings its own settings (PLAN 4).
+const pickEffect = (current: string, next: string, setEffect: (e: any) => void, setParams: (p: EffectParams) => void) => {
+  if (next === current) return;
+  setEffect(next);
+  setParams(getDefaultParams(next));
+};
+
+// The settings each effect module was last given, to tell which one a change is for.
+const lastEffectParams = new WeakMap<object, EffectParams>();
 
 interface ScanPreset {
   name: string;
@@ -2554,33 +2566,6 @@ export default function App() {
   const [seqDiffusionParams, setSeqDiffusionParams] = useState<EffectParams>({});
   const [seqTextureParams, setSeqTextureParams] = useState<EffectParams>({});
 
-  // Initialize params when effect changes
-  const prevEffectsRef = useRef<Record<string, string>>({});
-  useEffect(() => {
-    const effects: [string, string, (p: EffectParams) => void][] = [
-      ['character', characterEffect, setCharacterParams],
-      ['movement', movementEffect, setMovementParams],
-      ['diffusion', diffusionEffect, setDiffusionParams],
-      ['texture', textureEffect, setTextureParams],
-      ['droneCharacter', droneCharacterEffect, setDroneCharacterParams],
-      ['droneMovement', droneMovementEffect, setDroneMovementParams],
-      ['droneDiffusion', droneDiffusionEffect, setDroneDiffusionParams],
-      ['droneTexture', droneTextureEffect, setDroneTextureParams],
-      ['seqCharacter', seqCharacterEffect, setSeqCharacterParams],
-      ['seqMovement', seqMovementEffect, setSeqMovementParams],
-      ['seqDiffusion', seqDiffusionEffect, setSeqDiffusionParams],
-      ['seqTexture', seqTextureEffect, setSeqTextureParams],
-    ];
-    effects.forEach(([key, effect, setter]) => {
-      if (prevEffectsRef.current[key] !== effect) {
-        prevEffectsRef.current[key] = effect;
-        setter(getDefaultParams(effect));
-      }
-    });
-  }, [characterEffect, movementEffect, diffusionEffect, textureEffect,
-      droneCharacterEffect, droneMovementEffect, droneDiffusionEffect, droneTextureEffect,
-      seqCharacterEffect, seqMovementEffect, seqDiffusionEffect, seqTextureEffect]);
-
   const resetToDefaults = () => {
     setBaseFreq(110);
     setFreqRange(880);
@@ -2642,7 +2627,7 @@ export default function App() {
   const audioContextRef = useRef<AudioContext | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
-  const oscillatorsRef = useRef<{ osc: OscillatorNode; noiseSource?: AudioBufferSourceNode; gain: GainNode; filter: BiquadFilterNode; panner: StereoPannerNode }[]>([]);
+  const oscillatorsRef = useRef<{ osc: OscillatorNode; noiseSource?: AudioBufferSourceNode; gain: GainNode; envelope: GateEnvelope; filter: BiquadFilterNode; panner: StereoPannerNode }[]>([]);
   const noiseBufferRef = useRef<AudioBuffer | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const samplingCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -2733,6 +2718,11 @@ export default function App() {
     setTriggerThreshold(hs.triggerThreshold ?? 0.1);
     hueStateRef.current.fill(null);
     pitchOffsetRef.current.fill(null);
+    // Build the scanner's effects afresh. Two patches can share an effect type, and the
+    // in-place update below only reaches some of an effect's settings.
+    [characterNodesRef, movementNodesRef, diffusionNodesRef, textureNodesRef].forEach(r => {
+      if (r.current) r.current.currentEffect = '';
+    });
     setCharacterEffect(s.characterEffect);
     setMovementEffect(s.movementEffect);
     setDiffusionEffect(s.diffusionEffect);
@@ -3034,6 +3024,8 @@ export default function App() {
       noiseSource.loop = true;
       
       const gain = ctx.createGain();
+      const envGain = ctx.createGain();
+      const envelope = new GateEnvelope(envGain.gain);
       const filter = ctx.createBiquadFilter();
       const panner = ctx.createStereoPanner();
 
@@ -3045,13 +3037,14 @@ export default function App() {
       osc.connect(filter);
       noiseSource.connect(filter);
       filter.connect(gain);
-      gain.connect(panner);
+      gain.connect(envGain);
+      envGain.connect(panner);
       panner.connect(scannerLevelGain);
 
       osc.start();
       noiseSource.playbackRate.value = 0;
       noiseSource.start();
-      newOscillators.push({ osc, noiseSource, gain, filter, panner });
+      newOscillators.push({ osc, noiseSource, gain, envelope, filter, panner });
     }
     oscillatorsRef.current = newOscillators;
 
@@ -3269,9 +3262,12 @@ export default function App() {
       const amount = Object.values(params)[0] ?? 0.5; // primary param for backward compat
       if (!moduleRef.current) return;
       const { input, output, effectNodes, currentEffect } = moduleRef.current;
+      const unchanged = lastEffectParams.get(moduleRef.current) === params;
+      lastEffectParams.set(moduleRef.current, params);
 
       // If effect type hasn't changed, just update parameters if possible
       if (currentEffect === effect && (effect === 'none' || (effectNodes.length > 0 && isPlaying))) {
+        if (unchanged) return; // another module's change ran this effect: leave this one's nodes alone
         effectNodes.forEach(node => {
           try {
             if (node instanceof BiquadFilterNode) {
@@ -5005,7 +5001,7 @@ export default function App() {
     let weightSum = 0, weightCount = 0;
     for (let i = 0; i < SAMPLE_POINTS; i += voiceStep) {
       try {
-        const { osc, noiseSource, gain, filter, panner } = oscillatorsRef.current[i];
+        const { osc, noiseSource, gain, envelope, filter, panner } = oscillatorsRef.current[i];
 
         let x = rawX[i];
         let y = rawY[i];
@@ -5040,7 +5036,7 @@ export default function App() {
         newPoints.push({ x: x * vizScaleX, y: y * vizScaleY });
 
         if (!enabledVoices[i]) {
-          gain.gain.setTargetAtTime(0, audioNow, 0.05);
+          envelope.fade(audioNow + ENVELOPE_LEAD, 0.05);
           voiceStatesRef.current[i] = false;
           continue;
         }
@@ -5129,34 +5125,23 @@ export default function App() {
           osc.frequency.setTargetAtTime(freq, audioNow, Math.max(0.005, glide));
           if (noiseSource) (noiseSource as any).playbackRate.setTargetAtTime(0, audioNow, 0.01);
 
-          if (isTriggered && !voiceStatesRef.current[i]) {
-            // GATE ON: Attack -> Decay -> Sustain
-            voiceStatesRef.current[i] = true;
-            // Minimum 30ms attack to prevent clicks/buzzing from rapid gating
-            const attackTime = Math.max(0.03, voiceAdsr.attack * traits[voiceMapping.attack] * 2);
-            const decayTime = Math.max(0.02, voiceAdsr.decay * traits[voiceMapping.decay] * 2);
-            const sustainLevel = Math.max(0.1, voiceAdsr.sustain * traits[voiceMapping.sustain]);
-            // The bus carries the level (voiceCountGain); each voice carries its trait and
-            // its equal-loudness weight (S4).
-            const peakLevel = ampTrait * voiceWeight * ampMod * (isMuted ? 0 : 1);
-
-            gain.gain.cancelScheduledValues(audioNow);
-            gain.gain.setValueAtTime(gain.gain.value, audioNow);
-            gain.gain.linearRampToValueAtTime(peakLevel, audioNow + attackTime);
-            gain.gain.linearRampToValueAtTime(peakLevel * sustainLevel, audioNow + attackTime + decayTime);
-          } else if (!isTriggered && voiceStatesRef.current[i]) {
-            // GATE OFF: Release — minimum 50ms to avoid clicks
-            voiceStatesRef.current[i] = false;
-            const releaseTime = Math.max(0.05, voiceAdsr.release * traits[voiceMapping.release] * 3);
-            gain.gain.cancelScheduledValues(audioNow);
-            gain.gain.setValueAtTime(gain.gain.value, audioNow);
-            gain.gain.linearRampToValueAtTime(0, audioNow + releaseTime);
-          } else if (isTriggered && voiceStatesRef.current[i]) {
-            // SUSTAINING: smoothly track amplitude changes instead of ignoring them
-            const targetLevel = ampTrait * voiceWeight * ampMod * (isMuted ? 0 : 1);
-            const sustainLevel = Math.max(0.1, voiceAdsr.sustain * traits[voiceMapping.sustain]);
-            gain.gain.setTargetAtTime(targetLevel * sustainLevel, audioNow, 0.08);
+          // The gate shapes the note (scannerEnvelope.ts); the picture sets its level. The
+          // bus carries the overall level (voiceCountGain); each voice carries its trait and
+          // its equal-loudness weight (S4). A closed gate rings out at its last level.
+          const envAt = audioNow + ENVELOPE_LEAD;
+          const times = envelopeTimes(voiceAdsr, {
+            attack: traits[voiceMapping.attack], decay: traits[voiceMapping.decay],
+            sustain: traits[voiceMapping.sustain], release: traits[voiceMapping.release],
+          });
+          if (isTriggered) {
+            const opening = !voiceStatesRef.current[i];
+            setVoiceLevel(gain.gain, envAt, ampTrait * voiceWeight * ampMod * (isMuted ? 0 : 1), opening, envelope.levelAt(envAt));
+            if (opening) envelope.open(envAt, times);
+            else envelope.track(envAt, times.sustain);
+          } else if (voiceStatesRef.current[i]) {
+            envelope.close(envAt, times.release);
           }
+          voiceStatesRef.current[i] = isTriggered;
 
           const cutoffTrait = traits[voiceMapping.cutoff];
           // Raise minimum cutoff to 800Hz so fundamentals aren't buried
@@ -5244,10 +5229,7 @@ export default function App() {
       // Fade out all oscillators
       if (audioContextRef.current) {
         const now = audioContextRef.current.currentTime;
-        oscillatorsRef.current.forEach(({ gain }) => {
-          gain.gain.cancelScheduledValues(now);
-          gain.gain.setTargetAtTime(0, now, 0.1);
-        });
+        oscillatorsRef.current.forEach(({ envelope }) => envelope.fade(now + ENVELOPE_LEAD, 0.1));
       }
     }
   }, [isPlaying]);
@@ -7126,7 +7108,7 @@ export default function App() {
                       {CHARACTER_EFFECTS.map((eff) => (
                         <button
                           key={eff.id}
-                          onClick={() => { setDroneCharacterEffect(eff.id as any); trackEffectChange('drone', 'character', eff.id); }}
+                          onClick={() => { pickEffect(droneCharacterEffect, eff.id, setDroneCharacterEffect, setDroneCharacterParams); trackEffectChange('drone', 'character', eff.id); }}
                           className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
                             droneCharacterEffect === eff.id
                               ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg'
@@ -7170,7 +7152,7 @@ export default function App() {
                       {MOVEMENT_EFFECTS.map((eff) => (
                         <button
                           key={eff.id}
-                          onClick={() => { setDroneMovementEffect(eff.id as any); trackEffectChange('drone', 'movement', eff.id); }}
+                          onClick={() => { pickEffect(droneMovementEffect, eff.id, setDroneMovementEffect, setDroneMovementParams); trackEffectChange('drone', 'movement', eff.id); }}
                           className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
                             droneMovementEffect === eff.id
                               ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg'
@@ -7214,7 +7196,7 @@ export default function App() {
                       {DIFFUSION_EFFECTS.map((eff) => (
                         <button
                           key={eff.id}
-                          onClick={() => { setDroneDiffusionEffect(eff.id as any); trackEffectChange('drone', 'diffusion', eff.id); }}
+                          onClick={() => { pickEffect(droneDiffusionEffect, eff.id, setDroneDiffusionEffect, setDroneDiffusionParams); trackEffectChange('drone', 'diffusion', eff.id); }}
                           className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
                             droneDiffusionEffect === eff.id
                               ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg'
@@ -7258,7 +7240,7 @@ export default function App() {
                       {TEXTURE_EFFECTS.map((eff) => (
                         <button
                           key={eff.id}
-                          onClick={() => { setDroneTextureEffect(eff.id as any); trackEffectChange('drone', 'texture', eff.id); }}
+                          onClick={() => { pickEffect(droneTextureEffect, eff.id, setDroneTextureEffect, setDroneTextureParams); trackEffectChange('drone', 'texture', eff.id); }}
                           className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
                             droneTextureEffect === eff.id
                               ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg'
@@ -7782,7 +7764,7 @@ export default function App() {
                         {CHARACTER_EFFECTS.map((eff) => (
                           <button
                             key={eff.id}
-                            onClick={() => { setSeqCharacterEffect(eff.id as any); trackEffectChange('sequencer', 'character', eff.id); }}
+                            onClick={() => { pickEffect(seqCharacterEffect, eff.id, setSeqCharacterEffect, setSeqCharacterParams); trackEffectChange('sequencer', 'character', eff.id); }}
                             className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
                               seqCharacterEffect === eff.id
                                 ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-500/20'
@@ -7826,7 +7808,7 @@ export default function App() {
                         {MOVEMENT_EFFECTS.map((eff) => (
                           <button
                             key={eff.id}
-                            onClick={() => { setSeqMovementEffect(eff.id as any); trackEffectChange('sequencer', 'movement', eff.id); }}
+                            onClick={() => { pickEffect(seqMovementEffect, eff.id, setSeqMovementEffect, setSeqMovementParams); trackEffectChange('sequencer', 'movement', eff.id); }}
                             className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
                               seqMovementEffect === eff.id
                                 ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-500/20'
@@ -7870,7 +7852,7 @@ export default function App() {
                         {DIFFUSION_EFFECTS.map((eff) => (
                           <button
                             key={eff.id}
-                            onClick={() => { setSeqDiffusionEffect(eff.id as any); trackEffectChange('sequencer', 'diffusion', eff.id); }}
+                            onClick={() => { pickEffect(seqDiffusionEffect, eff.id, setSeqDiffusionEffect, setSeqDiffusionParams); trackEffectChange('sequencer', 'diffusion', eff.id); }}
                             className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
                               seqDiffusionEffect === eff.id
                                 ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-500/20'
@@ -7914,7 +7896,7 @@ export default function App() {
                         {TEXTURE_EFFECTS.map((eff) => (
                           <button
                             key={eff.id}
-                            onClick={() => { setSeqTextureEffect(eff.id as any); trackEffectChange('sequencer', 'texture', eff.id); }}
+                            onClick={() => { pickEffect(seqTextureEffect, eff.id, setSeqTextureEffect, setSeqTextureParams); trackEffectChange('sequencer', 'texture', eff.id); }}
                             className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
                               seqTextureEffect === eff.id
                                 ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg'
@@ -9133,7 +9115,7 @@ export default function App() {
                       {CHARACTER_EFFECTS.map((eff) => (
                         <button
                           key={eff.id}
-                          onClick={() => { setCharacterEffect(eff.id as any); trackEffectChange('main', 'character', eff.id); }}
+                          onClick={() => { pickEffect(characterEffect, eff.id, setCharacterEffect, setCharacterParams); trackEffectChange('main', 'character', eff.id); }}
                           className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
                             characterEffect === eff.id
                               ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-500/20'
@@ -9177,7 +9159,7 @@ export default function App() {
                       {MOVEMENT_EFFECTS.map((eff) => (
                         <button
                           key={eff.id}
-                          onClick={() => { setMovementEffect(eff.id as any); trackEffectChange('main', 'movement', eff.id); }}
+                          onClick={() => { pickEffect(movementEffect, eff.id, setMovementEffect, setMovementParams); trackEffectChange('main', 'movement', eff.id); }}
                           className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
                             movementEffect === eff.id
                               ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-500/20'
@@ -9221,7 +9203,7 @@ export default function App() {
                       {DIFFUSION_EFFECTS.map((eff) => (
                         <button
                           key={eff.id}
-                          onClick={() => { setDiffusionEffect(eff.id as any); trackEffectChange('main', 'diffusion', eff.id); }}
+                          onClick={() => { pickEffect(diffusionEffect, eff.id, setDiffusionEffect, setDiffusionParams); trackEffectChange('main', 'diffusion', eff.id); }}
                           className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
                             diffusionEffect === eff.id
                               ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-500/20'
@@ -9265,7 +9247,7 @@ export default function App() {
                       {TEXTURE_EFFECTS.map((eff) => (
                         <button
                           key={eff.id}
-                          onClick={() => { setTextureEffect(eff.id as any); trackEffectChange('main', 'texture', eff.id); }}
+                          onClick={() => { pickEffect(textureEffect, eff.id, setTextureEffect, setTextureParams); trackEffectChange('main', 'texture', eff.id); }}
                           className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
                             textureEffect === eff.id
                               ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-500/20'
