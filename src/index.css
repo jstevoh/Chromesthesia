@@ -1,5 +1,5 @@
-@import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap');
 @import "tailwindcss";
+@import "./fonts.css";
 @import "./menus.css";
 @import "./a11y/a11y.css";
 

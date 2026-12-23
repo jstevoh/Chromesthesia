@@ -72,7 +72,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.18 to 1.22 | The audio graph into `src/audio/`, one module a PR: master bus, effects, drone, sequencer, scanner, each with an offline check | 13 |
 | 1.23 | A safe expression parser for the formulas, replacing `new Function`, with a grammar written down so the native core can implement the same one (shipped 2026-12-22: `docs/formula-grammar.md`) | 2, 14a |
 | 1.24 | An error boundary and a small crash log, so a render error shows a message instead of a blank page (shipped 2026-12-22) | 26 |
-| 1.25 | `strict`, one directory at a time (can run alongside the rest) | 13 |
+| 1.25 | `strict`, for the whole app at once (shipped 2026-12-22) | 13 |
 
 **1C. What makes it worth paying for.** In this order; S numbers are the sound research.
 
@@ -996,14 +996,14 @@ those needs firebase 13, a breaking release: see *Found* in 13.
 page. The browser now refuses any script or style written into the page, text run as code
 (`eval`, `new Function`), and anything to or from a host that is not listed.
 
-- Allowed from outside: Google Fonts, and for people who said yes to counting the hosts
-  Google lists for Analytics without ads. `blob:` is allowed for scripts, because the WAV
+- Allowed from outside: only, for people who said yes to counting, the hosts Google lists
+  for Analytics without ads. `blob:` is allowed for scripts, because the WAV
   recorder's worklet and the sequencer's timer are made that way; making one takes a script
   already running, so it opens nothing to an injected tag.
 - `public/privacy.html` had its styles in the page; they are now `public/privacy.css`.
 - **Adding something from a new host, an inline script or a `<style>`?** It will work in
   `npm run dev` and be refused live. Change the policy in `firebase.json`, or ship the file with
-  the app. When 1.34 ships the fonts, take the two Google Fonts hosts out.
+  the app.
 - `npm run check` now gives every check that loads `dist/` the live headers, read from
   `firebase.json` by `scripts/live-headers.mjs`, so each feature's own check runs under the
   policy. The reader was compared once with superstatic, the matcher Firebase's own tools use:
@@ -1141,6 +1141,20 @@ the `@` alias, `metadata.json`) are deleted.
 *Found:* firebase 13 is out and clears the last 4 audit reports; it needs its own look at
 analytics before moving (no roadmap line yet).
 
+**Strict type checking, shipped 2026-12-22 (roadmap 1.25).** `strict` is on in
+`tsconfig.json` for every file, so `npm run lint` and the CI job stop a part used before it
+exists, a value that may be missing, and a parameter with no type.
+
+- By the day it was turned on, 11 errors were left, all in `src/audio/effectSettings.ts`:
+  the table of what each effect slider sets was typed as "any name, any value". Each setting
+  now has its own name and kind. None was a fault in the app, and the built files are the
+  same byte for byte.
+- `check:types` plants five more mistakes, 14 in all: 9 of 14 caught before, 14 of 14 now.
+  It fails if `strict` is ever taken out.
+- *Left:* `any` written by hand still hides mistakes, mostly the effects' node lists in
+  `App.tsx` and `effectSettings.ts`; 1.18 to 1.22 can type those as they move.
+  `noUncheckedIndexedAccess`, which is not part of `strict`, gives 491 errors.
+
 **The presets in files of their own, shipped 2026-12-22 (roadmap 1.17).** The scan patterns,
 scanner patches, drone scenes, drone presets and sequencer presets are in `src/presets/`, one
 file a list, with their types; `App.tsx` and the checks import them from its `index.ts`. They
@@ -1216,6 +1230,7 @@ app still redraws when they do (every 2 to 3 s, and on the steps that mutate).
   installed (they are since 1.16), so React and JSX are untyped: a file with `useState<number>(0); setN('x');`
   and `<div bogusProp/>` passes `tsc`. `--strict` gives 2,113 errors, 1,857 of them
   "JSX element implicitly has type any" (TS7026), which the two type packages remove.
+  (`strict` is on since 1.25, with 0 errors.)
 - Leftovers from the template: `experimentalDecorators`, `useDefineForClassFields:
   false`, `allowJs`, an unused `@` alias to the root, `metadata.json`.
 - No tests and no ESLint (though the code has `eslint-disable` comments); `lint` is
@@ -1229,7 +1244,7 @@ app still redraws when they do (every 2 to 3 s, and on the steps that mutate).
 *Do, in this order:* install the two type packages and fix what they find; move the
 preset data into `src/presets/`; move the audio graph into `src/audio/` (the scanner, the
 drone, the sequencer, the effects and the master bus, each building its own nodes and
-exposing a small API); `strict` one directory at a time; a first test per audio module
+exposing a small API); `strict` (done, 1.25); a first test per audio module
 through `OfflineAudioContext`, beginning with items 1, 3 and 5.
 
 ## 14. Features
@@ -1322,8 +1337,34 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
   bars, on item 7's scheduler.
 - **14g. A mixer per module.** Meters, solo and mute for the scanner, the drone and the
   sequencer, and stems recorded apart.
-- **14h. Installable and offline.** It needs no server, so a PWA with its build
-  precached plays anywhere.
+- **14h. Installable and offline (shipped 2026-12-22, roadmap 1.34).** It needs no server,
+  so a PWA with its build precached plays anywhere.
+  *Shipped:* `src/pwa/`. A service worker keeps the whole build (`sw.js`, written after each
+  build by `precache.ts` with every file's hash), `public/manifest.webmanifest` and an icon
+  Android can crop make it installable, and Geist ships with the app. The guide says how to
+  install: a button where the browser offers it, the steps on an iPhone, iPad or Mac Safari.
+  *Updates:* online, the page always comes from the network, so opening the app gives the
+  newest build the first time; the kept copy answers only when the network fails or takes
+  over 4 s. A tab or app left open looks again when it comes back into view, once an hour at
+  most, and offers the new version while nothing plays. A deploy that arrives in part is
+  refused whole, and the build before is kept for tabs still running it.
+  *Measured* by `npm run check:offline` (about 40 s), desktop and phone:
+
+  | | main | this |
+  |---|---:|---:|
+  | Opens with no network | no | yes, 0.2 s |
+  | A tap gives sound with no network (peak) | - | 0.36 |
+  | Files that answer with their own bytes offline | 0 of 22 | 22 of 22 |
+  | Opens when the server never answers | no | after 4.2 s |
+  | Visits until a new deploy shows | 1 | 1 |
+  | Other sites asked on a first visit | 2 | 0 |
+
+  Pictures: https://claude.ai/artifact/VC2ahsdm4dqcHBYwkzM15f
+
+  Videos and sound files are kept once picked, never up front (`ON_DEMAND` in
+  `precache.ts`). *For 2.01:* the bundle to wrap is `dist/`; a web view without service
+  workers skips this one. *Not covered:* a real iPhone or Android device, and a picture or
+  video of your own is not kept between visits.
 
 *Added 2026-11-29 from the sound research* (`research/image-to-sound-ideas.html` in the
 project files; suggestions S1 to S11). The owner asked for all of them, each with its
@@ -1996,9 +2037,8 @@ at 1440, 768, 390 and 360 px:
 Visitor numbers from this date count only people who said yes, so they are lower than before
 and not comparable.
 
-*Found, open:* the fonts come from Google Fonts, which sees every visitor's internet address;
-the privacy page says so. Shipping the font files with the app would end that, and offline
-use (1.34) needs it anyway.
+*Found, since fixed (1.34):* the fonts came from Google Fonts, which saw every visitor's
+internet address. They ship with the app now.
 
 ## 29. Labels, keyboard and contrast (shipped 2026-12-22)
 

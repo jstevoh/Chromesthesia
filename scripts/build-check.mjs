@@ -28,7 +28,7 @@ const byTool = {
   '@types/node': /\bprocess\./.test(code), // the build config's types
 };
 // A package's types are used when the package is.
-const used = n => byTool[n] || (n.startsWith('@types/') && deps.includes(n.slice(7))) || new RegExp(`(from|import|require\\(|@import)\\s*['"]${n.replace(/[/\\^$*+?.()|[\]{}-]/g, '\\$&')}(/[^'"]*)?['"]`).test(code);
+const used = n => byTool[n] || (n.startsWith('@types/') && deps.includes(n.slice(7))) || new RegExp(`(from|import|require\\(|@import|url\\()\\s*['"]${n.replace(/[/\\^$*+?.()|[\]{}-]/g, '\\$&')}(/[^'"]*)?['"]`).test(code);
 r.packages = { runtime: deps.length, dev: dev.length, installed: Object.keys(lock.packages).filter(k => k && !lock.packages[k].optional).length };
 r.unused = [...deps, ...dev].filter(n => !used(n));
 r.inBoth = deps.filter(n => dev.includes(n));
