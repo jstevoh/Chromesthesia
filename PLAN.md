@@ -89,11 +89,11 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.34 | Installable and offline (PWA, the build precached, the fonts shipped with it (28)); also the bundle the apps will wrap | 14h |
 | 1.35 | Phone pass: zoom allowed, 44 px targets everywhere, iPad width (768 px) added to `check:ui`. *Menus part shipped 2026-12-06 (section 23): every panel at 768 px and 390 px in `check:menus`, 40 px targets under a finger. The rest shipped 2026-12-22 (section 23, "The rest of the phone pass").* | 11, 15, 23 |
 | 1.36 | Accessibility pass: labels, keyboard focus, contrast (shipped 2026-12-22). *Panel text contrast and the 10 px floor shipped with section 23.* | 29, 23 |
-| 1.37 | Speed: no whole-tree re-render on every sequencer step or palette frame | 13 |
+| 1.37 | Speed: no whole-tree re-render on every sequencer step or palette frame (shipped 2026-12-22) | 13 |
 | 1.38 | Page metadata: title, description (still says "AI-powered"), a share image, so links look right (shipped 2026-12-22) | 11 |
 | 1.39 | Analytics only with consent; a short privacy page (the stores ask for one) (shipped 2026-12-22) | 28 |
 | 1.40 | A content security policy (after 1.23 removes `new Function`) (shipped 2026-12-22) | 11 |
-| 1.41 | Demo pictures and videos the app ships with, each one the owner's or with a licence noted | new |
+| 1.41 | Demo pictures and videos the app ships with, each one the owner's or with a licence noted (shipped 2026-12-22) | 24 |
 | 1.42 | An offline bounce to WAV, faster than real time (14e); doubles as the way to make demo clips (shipped 2026-12-22) | 14e |
 | 1.43 | Web MIDI: CCs in, notes out (14b) (shipped 2026-12-22) | 14b |
 | 1.51 | The Rack: a second set of voices for the scan points, built like modular ones (wavefolder and low pass gate, ladder filter, strings, bells, tape echo, moving reverb), with eight showcase patches (shipped 2026-12-22) | 27 |
@@ -202,7 +202,7 @@ Not scheduled. Each is still one PR when it comes up.
 - **No server, no cloud costs.** Purchases are checked on the device; share links
   carry the patch in the URL; nothing needs a database.
 - **Demo media rights.** A store listing and the bundled demo need pictures the owner
-  has rights to (1.41).
+  has rights to. *Done in 1.41:* all of it is drawn by our own code; `MEDIA.md` lists every file.
 - **The formula parser is a boundary.** Writing its grammar down in 1.23 is what lets
   the core and the share links agree.
 
@@ -1138,13 +1138,41 @@ are installed, so hooks, setters and JSX props are checked by `npm run lint`.
   patch's effect settings are inferred with optional keys; a type on `PATCHES` like the
   ones above clears them).
 
+**Only what moves redraws, shipped 2026-12-22 (roadmap 1.37).** Four things that change by
+themselves while the app plays were App state, so each change ran the whole app again: the
+sequencer's lit step, the sampled palette, the video's playhead (about 4 times a second)
+and the recording clock (once a second). They are now `liveValue`s (`src/live/`): a value
+outside React's tree that only the small part showing it follows (`LiveParts.tsx`), and
+that the visuals' canvas reads as it draws. Use one for anything new that moves by itself.
+Measured by `npm run check:speed`, 4 s a scene, the phone's processor slowed 4 times:
+
+| | Whole app, renders/s | Components rendered/s | Script, style and layout, ms/s |
+|---|---|---|---|
+| Sequencer, desktop | 6.0 → 0 | 629 → 48 | 83 → 57 |
+| Sequencer, phone | 6.1 → 0 | 643 → 49 | 278 → 232 |
+| Auto palette and sequencer, desktop | 8.2 → 0 | 626 → 3 | 71 → 40 |
+| Auto palette and sequencer, phone | 9.6 → 0 | 732 → 4 | 254 → 193 |
+| The same with a Rack patch, desktop | 8.0 → 0 | 607 → 3 | 57 → 39 |
+| The same with a Rack patch, phone | 8.5 → 0 | 645 → 3 | 228 → 170 |
+| Video with auto palette, desktop | 6.5 → 0 | 357 → 4 | 53 → 39 |
+| Video with auto palette, phone | 6.2 → 0 | 340 → 3 | 242 → 218 |
+| Recording that video, desktop | 6.9 → 0 | 377 → 4 | 343 → 318 |
+
+With nothing but the scanner playing, the page does about 40 ms/s on the desktop and 180 on
+the phone, so the sequencer and palette now add little to that. The time between frames did
+not change measurably (33 to 83 ms before and after): without a GPU, painting decides
+it here, and it was not measured on a real phone.
+
+*Left as it is:* Evolve and the sequencer's Generative mode change real settings, so the
+app still redraws when they do (every 2 to 3 s, and on the steps that mutate).
+
 **Read in the code; the type check was run.**
 
 - `App.tsx` is one component: 134 `useState`, 82 `useRef`, 24 `useEffect`. About 2,060
   lines are preset data (lines 67–2125), about 3,300 audio, about 3,600 JSX, and the
   effect chain's wiring is written out three times (about 2780–2995). Every sequencer
-  step (`setCurrentDroneStep`) and every sixth frame in auto-palette mode re-renders the
-  whole tree.
+  step (`setCurrentDroneStep`) and every sixth frame in auto-palette mode re-rendered the
+  whole tree (until 1.37).
 - `tsconfig.json` has no `strict`, and `@types/react` and `@types/react-dom` were not
   installed (they are since 1.16), so React and JSX are untyped: a file with `useState<number>(0); setN('x');`
   and `<div bogusProp/>` passes `tsc`. `--strict` gives 2,113 errors, 1,857 of them
@@ -1653,6 +1681,48 @@ of another shape the points are drawn away from the colours they play, worst on 
 (54% of a square picture is off the screen). The demo avoids it by its shape. Fixed below.
 Uploading from the Optical panel still stops the player, so the new picture is silent until
 Play.
+
+**Demo pictures and videos, shipped 2026-12-22 (roadmap 1.41).** The app's own art was already
+drawn by its code (the first visit's lake, the art behind I'm Feeling Lucky), so there was
+nothing to replace, but a visitor with no picture to hand could hear only those. The Optical
+panel now has eight demos under its inputs, each opening with the patch it was made for and
+playing at once:
+
+| Demo | Kind | Patch | Why the two fit |
+|---|---|---|---|
+| Lake at Dusk | picture | First Light | the first visit's |
+| Rose Window | picture | Temple Metal | dark lead between the panes, so each pane is struck |
+| Night City | picture | Ladder Steps | lit windows are the notes of a sixteenth line, walls its rests |
+| Meadow | picture | Glass Strings | a flower under a point is a pluck |
+| Aurora | picture | Bowed Horizon | wide soft colour for held notes that slide |
+| Lanterns | video, 12 s loop | Music Box Weather | small lights far apart, a bell for each |
+| Koi Pond | video, 12 s loop | Low Gate Garden | a fish passing under a point is a soft knock |
+| Lava Lamp | video, 12 s loop | Slow Voltage | blobs meet and part, chords open and close |
+
+- `src/demos/pictures.ts` and `films.ts` draw them, so they are ours. A picture is drawn on
+  the device in its screen's shape and downloads nothing. A video is H.264 with no sound track,
+  filmed from `films.ts` by `scripts/demo-films.mjs`, upright and wide; one file is fetched, when
+  it is picked, and kept whole in memory so it loops without the network.
+- On a phone the panel steps aside for the picture. A video that can't be fetched says so and
+  leaves what was playing.
+- `MEDIA.md` lists every picture, video and sound file in the repo with where it came from.
+
+Check: `npm run check:demos` (about a minute): the media list, the video files, a minute of
+each demo scanned by its patch with the app's own colour, pitch and formula code, and every
+demo picked in the built app at 1440 px and on a 390 px phone.
+
+| | main | this |
+|---|---|---|
+| Pictures and videos to pick in the app | 0 | 8 |
+| Media files without a noted source | 9 of 9 | 0 of 15 |
+| Added to the first load, gzipped | | 7 KB of code in its own chunk, no media |
+| A video, when picked | | 424 to 629 KB |
+| Different notes in a minute, each demo | | 9 to 22 |
+| Longest silence | | 2.8 s (Koi Pond, wide) |
+| Loudness of each, 30 s through Export WAV, upright and wide (presets aim at -22 LUFS) | | -26.0 to -19.2 LUFS, peak 0.48 |
+
+*Found:* on a phone the points' light trails cover much of a bright picture within a few
+seconds (seen in a headless browser at a few frames a second; not yet checked on a real one).
 
 **The colour under each point, shipped 2026-12-22 (roadmap 1.50).** The scan reads only the
 part of the picture that `object-cover` leaves on the screen (`src/lib/shownPart.ts`), for

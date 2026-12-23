@@ -1,4 +1,5 @@
 import React, { useRef, useEffect } from 'react';
+import type { LiveValue } from '../live/liveValue';
 
 interface Point {
   x: number;
@@ -12,7 +13,8 @@ interface ScanningVisualsProps {
   height: number;
   isPlaying: boolean;
   transparency: number;
-  palette: string[];
+  /** Read on every frame: the sampled colours change without a render. */
+  palette: string[] | LiveValue<string[]>;
   trippy: number;
   subtle: number;
   performanceMode?: boolean;
@@ -72,12 +74,12 @@ const ScanningVisuals: React.FC<ScanningVisualsProps> = ({
       const {
         isPlaying: currentIsPlaying,
         transparency: currentTransparency,
-        palette: currentPalette,
         trippy: currentTrippy,
         subtle: currentSubtle,
         performanceMode: isPerfMode,
         pointSize: currentPointSize
       } = propsRef.current;
+      const { palette: given } = propsRef.current, currentPalette = Array.isArray(given) ? given : given.get();
 
       // When not playing, clear and keep polling
       if (!currentIsPlaying) {

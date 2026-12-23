@@ -20,7 +20,7 @@ const b = await chromium.launch();
 const pg = await b.newPage({ viewport: { width: W, height: H } });
 await pg.setContent(`<!doctype html><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@500;600">
 <body style="margin:0"><canvas width="${W}" height="${H}"></canvas>`, { waitUntil: 'networkidle' });
-await pg.addScriptTag({ content: code.replace('export function', 'function') + '\nwindow.drawDemoPicture = drawDemoPicture;' });
+await pg.addScriptTag({ content: code.replaceAll('export function', 'function').replace(/export \{[^}]*\};?/, '') + '\nwindow.drawDemoPicture = drawDemoPicture;' });
 const drawn = await pg.evaluate(async ({ W, H, icon }) => {
   const load = s => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = s; });
   const [picture, logo] = await Promise.all([load(window.drawDemoPicture(W / H)), load(icon)]);
