@@ -92,6 +92,9 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.41 | Demo pictures and videos the app ships with, each one the owner's or with a licence noted | new |
 | 1.42 | An offline bounce to WAV, faster than real time (14e); doubles as the way to make demo clips (shipped 2026-12-22) | 14e |
 | 1.43 | Web MIDI: CCs in, notes out (14b) | 14b |
+| 1.51 | The Rack: a second set of voices for the scan points, built like modular ones (wavefolder and low pass gate, ladder filter, strings, bells, tape echo, moving reverb), with eight showcase patches (shipped 2026-12-22) | 27 |
+| 1.52 | The drone and the sequencer can play the Rack's voices too, and share its space; showcase drone and sequencer presets for them | 27 |
+| 1.53 | Rack modulation: the picture, a slow random or a clocked random patched to any Rack dial, like cables | 27 |
 
 **Exit bar for phase 1:** no open item in sections 1 to 13 that touches sound, every
 check in CI and green, `check:ui` clean at 390, 768 and 1440 px, and a first-time
@@ -1411,6 +1414,43 @@ the Mixer's render throw and opens it, at 1440 px and by touch at 390 px:
 
 *Found, open:* a recording in progress is lost in a crash (read in the code, not run). The
 take could be stopped and saved as the app goes.
+
+## 27. The Rack: voices built like modular ones (shipped 2026-12-22)
+
+The owner asked for sounds that can rival a Eurorack. Every scan point was one oscillator
+through one filter, whose tone never moved during a note, so the character had to come from
+the effects. The Rack (roadmap 1.51) is a second set of voices for the same sixteen points.
+A patch chooses it; every older patch plays its oscillators as before.
+
+- `src/rack/voices.ts`: four instruments. **Fold**, a sine with FM folded over on itself,
+  closed by a low pass gate whose level and tone fall together. **Ladder**, two saws and a
+  sub through a four-pole filter that saturates inside. **String**, plucked, or bowed with
+  Hold. **Bell**, twelve modes from harmonic bars to plate metal. Each voice drifts slowly.
+- `space.ts`: a tape-like echo and an eight-line reverb that moves, with an octave shimmer.
+- `striker.ts` decides when a point plays a note: when its gate opens or its note changes.
+  Notes that land together can roll (Strum).
+- A second instrument can hold a **bed** under the others, played by the four lowest points.
+- It is plain TypeScript in one audio worklet (`rack.worklet.ts`), loaded when a patch first
+  asks for it. Where it can't load, the oscillators play.
+- `patches.ts`: eight showcase patches, first in the patch menu. The panel is Optical
+  Settings, Rack.
+
+Checks: `npm run check:rack` (Node, about 20 s) and `npm run check:rack-app` (built app,
+about 65 s).
+
+| | measured | limit |
+|---|---|---|
+| Tuning, 55 to 880 Hz, every instrument | 5 cents off at most | 6 |
+| Start of a note against when it was asked for | 0 samples | 1 |
+| Loudness of the eight patches | 4.3 LU apart | 7 |
+| Sixteen held voices with all effects | 7 to 12% of a core | 50% |
+| Crackle over 12 kHz in the held patches, against the sound | -62 dB or lower | -60 dB |
+| In the app, against First Light | from level to 8 dB quieter | 9 dB |
+
+*Overlaps:* 1.29 (the preset browser) should group patches by Rack instrument; the menu has
+the two groups Rack and Classic until then. 1.32 (fewer, clearer voices): the Rack patches
+already use 2 to 7 of the 16 points, so that line is now about the Classic patches and the
+control itself. 2C's native core has the Rack's DSP free of Web Audio to start from.
 
 ## Beside ChromaGlass
 

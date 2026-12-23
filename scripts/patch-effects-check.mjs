@@ -39,11 +39,12 @@ const literal = (name) => {
   if (at < 0 || end < 0) throw new Error(`${name} not found in src/App.tsx`);
   return app.slice(at, at + end + 2);
 };
-// First Light, the first visit's patch, has a module of its own that PATCHES imports.
-const firstLight = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/firstRun/firstLight.ts'), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
-const icons = [...new Set([...(literal('PATCHES') + firstLight).matchAll(/icon: (\w+)/g)].map(m => m[1]))];
+// First Light, the first visit's patch, and the Rack's have modules of their own that PATCHES imports.
+const source = (file) => fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../src', file), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
+const firstLight = source('firstRun/firstLight.ts'), rack = source('rack/patches.ts');
+const icons = [...new Set([...(literal('PATCHES') + firstLight).matchAll(/icon: (\w+)/g), ...rack.matchAll(/^  patch\(.*, (\w+),$/gm)].map(m => m[1]))];
 const { PATCHES, EFFECT_PARAMS } = new Function(ts.transpile(
-  `const SAMPLE_POINTS = 16; ${icons.map(i => `const ${i} = 0;`).join(' ')}\n${literal('EFFECT_PARAMS')}\n${firstLight}\n${literal('PATCHES')}\nreturn { PATCHES, EFFECT_PARAMS };`))();
+  `const SAMPLE_POINTS = 16; ${icons.map(i => `const ${i} = 0;`).join(' ')}\n${literal('EFFECT_PARAMS')}\n${firstLight}\n${rack}\n${literal('PATCHES')}\nreturn { PATCHES, EFFECT_PARAMS };`))();
 const SLOTS = ['character', 'movement', 'diffusion', 'texture'];
 const defaults = (e) => Object.fromEntries((EFFECT_PARAMS[e] || []).map(d => [d.id, d.default]));
 const wanted = (patch) => SLOTS.map(k => {
@@ -180,7 +181,9 @@ for (const r of rows) {
   if (kind[2] === 'cascade') heard.push(['delay s', 0.2 + p[2].time * 0.6, r.fresh.filter(n => n.node === 'Delay').at(-1)?.delayTime]);
   if (kind[3] === 'filter') heard.push(['cutoff Hz', p[3].cutoff < 0.5 ? p[3].cutoff * 4000 + 200 : (p[3].cutoff - 0.5) * 8000 + 500, r.fresh.filter(n => n.node === 'BiquadFilter').at(-1)?.frequency]);
   for (const [what, want, got] of heard) count('audio', got !== undefined && near(want, got), `${r.name} ${what} ${show(got)}, the patch means ${show(want)}`);
-  count('switch', r.fresh.length > 0 && sameNodes(r.fresh, r.switched), `${r.name} has other nodes when picked while playing`);
+  // A patch with no effects (the Rack's) must leave none of the last patch's behind.
+  const some = r.want.some(w => w.effect !== 'none');
+  count('switch', r.fresh.length > 0 === some && sameNodes(r.fresh, r.switched), `${r.name} has other nodes when picked while playing`);
   if (r.others) count('others', sameNodes(r.switched, r.others), `${r.name} changed when a drone effect did`);
   console.log(r.name.padEnd(20), kind.join('/').padEnd(34), heard.map(([w, a, g]) => `${w} ${show(g)} (patch ${show(a)})`).join('  '));
 }
