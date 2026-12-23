@@ -8,7 +8,7 @@ const MIN_GAP = 0.09; // s between strikes of one voice: sixteenths up to 160 BP
 const NEW_NOTE = 0.8; // semitones: less than the smallest step of a scale, more than drift
 const ROLL = 0.045;   // s between notes that land together, at full strum
 
-export interface ScanVoice { hz: number; level: number; bright: number; pan: number; open: boolean }
+export interface ScanVoice { hz: number; level: number; bright: number; pan: number; open: boolean; /** Whether a note starts now, for a scan that decides that itself. */ strike?: boolean }
 
 export class Striker {
   private last: { at: number; hz: number; struck: boolean; sent: boolean; due: number }[];
@@ -20,7 +20,7 @@ export class Striker {
     const l = this.last[voice];
     if (!v.open && !l.sent) return null;
     const moved = l.hz === 0 || Math.abs(12 * Math.log2(v.hz / l.hz)) > NEW_NOTE;
-    const strike = v.open && (!l.struck || moved) && at - l.at >= MIN_GAP;
+    const strike = v.open && (v.strike ?? (!l.struck || moved)) && at - l.at >= MIN_GAP;
     // A strike that is still rolling comes first: a close that overtook it would leave the
     // note it starts held for ever.
     let when = Math.max(at, l.due);

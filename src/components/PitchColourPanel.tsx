@@ -1,6 +1,7 @@
 // Pitch & Colour controls for the scanner (PLAN 16 and 17): how the voices are
 // spaced, how colour is read, and the scale that snaps the scanner, which now works
 // without the step sequencer.
+import { bandSemis, type VoiceCount } from '../voices/voices';
 import { SCALES, NOTE_NAMES, voiceSpacingSemis, type PitchMode, type ColourMode, type ScaleName } from '../lib/perceptual';
 
 type Props = {
@@ -12,7 +13,7 @@ type Props = {
   scaleName: ScaleName; setScaleName: (v: ScaleName) => void;
   quantizeAmount: number; setQuantizeAmount: (v: number) => void;
   glide: number; setGlide: (v: number) => void;
-  baseFreq: number; freqRange: number; voices: number;
+  baseFreq: number; freqRange: number; voices: VoiceCount;
   compact?: boolean;
 };
 
@@ -36,7 +37,8 @@ function Segmented<T extends string>({ value: v, options, onChange, name }: { va
 
 export default function PitchColourPanel(p: Props) {
   const snapping = p.isScaleLocked || p.isSequencerEnabled;
-  const spacing = voiceSpacingSemis(p.voices, p.baseFreq, p.freqRange);
+  const few = p.voices !== 16 && p.pitchMode !== 'picture';
+  const spacing = p.voices === 16 ? voiceSpacingSemis(p.voices, p.baseFreq, p.freqRange) : bandSemis(p.voices, p.baseFreq, p.freqRange);
   return (
     <section data-testid="pitch-colour" className="border-t border-white/10 pt-10">
       <div className="flex items-center justify-between mb-6">
@@ -48,12 +50,12 @@ export default function PitchColourPanel(p: Props) {
           <div className="space-y-2">
             <div className="flex justify-between items-baseline">
               <span className={label}>Voice Spacing</span>
-              <span className={value}>{{ octaves: `${spacing.toFixed(1)} st`, linear: 'Hz', picture: 'None' }[p.pitchMode]}</span>
+              <span className={value}>{{ octaves: `${spacing.toFixed(1)} st`, linear: few ? `${spacing.toFixed(1)} st` : 'Hz', picture: 'None' }[p.pitchMode]}</span>
             </div>
             <Segmented name="Voice spacing" value={p.pitchMode} onChange={p.setPitchMode}
               options={[['octaves', 'Semitones'], ['linear', 'Hertz'], ['picture', 'Picture']]} />
             <p className="text-[10px] text-white/40 leading-relaxed">
-              {{
+              {few ? `Each of the ${p.voices} voices keeps to a register of its own.` : {
                 octaves: 'Equal steps in the picture are equal steps in the ear.',
                 linear: 'Voices are equal hertz apart, wide at the bottom and close at the top.',
                 picture: 'Every voice covers the whole range, so the picture alone sets the pitch.',
