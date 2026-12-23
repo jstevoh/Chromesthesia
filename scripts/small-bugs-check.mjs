@@ -1,4 +1,4 @@
-// In-app check for roadmap 1.56 to 1.60 and 1.62, small bugs the other checks came across. Serves a
+// In-app check for roadmap 1.56 to 1.60 and 1.63, small bugs the other checks came across. Serves a
 // built dist/ to headless Chromium, on a 1440 px desktop and by touch on a 390 px phone:
 //   reset    - after a drone patch with an effect on it, Reset brings back the plain drone (its
 //              four sines and nothing else), and leaves the scanner's sliders where the panel's

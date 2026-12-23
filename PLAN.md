@@ -62,7 +62,7 @@ The numbers stay as they are.
 | 1.59 | The first note starts on its pitch (shipped 2026-12-22) | 10 (found), 31 |
 | 1.60 | The background holds still behind a picture, and for anyone who asks their system for less motion (shipped 2026-12-22) | 23, 29 (found), 31 |
 | 1.61 | Drive, Fuzz and Crush no longer hollow out notes with Mix under 100% (shipped 2026-12-22; called 1.54 until then) | 1.49 (found), 31 |
-| 1.62 | A picture uploaded while playing is heard at once, and the Scanning Presets menu says when a patch has a path of its own (shipped 2026-12-23) | 24 (found), 31 |
+| 1.63 | A picture uploaded while playing is heard at once, and the Scanning Presets menu says when a patch has a path of its own (shipped 2026-12-23) | 24 (found), 31 |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
 native core needs one audio boundary to stand behind, and it cannot run `new Function`.
@@ -1864,7 +1864,7 @@ times the first sound). Desktop 1440 px and phone 390 px:
 of another shape the points are drawn away from the colours they play, worst on a phone
 (54% of a square picture is off the screen). The demo avoids it by its shape. Fixed below.
 Uploading from the Optical panel stopped the player, so the new picture was silent until
-Play (fixed with 1.62, section 31).
+Play (fixed with 1.63, section 31).
 
 **Demo pictures and videos, shipped 2026-12-22 (roadmap 1.41).** The app's own art was already
 drawn by its code (the first visit's lake, the art behind I'm Feeling Lucky), so there was
@@ -2291,7 +2291,7 @@ Check: `npm run check:small-bugs` (built app, 1440 px and by touch at 390 px, ab
 
 Pictures: https://claude.ai/artifact/SR28jjt83nPuTq7rPomRgw
 
-**From testing phase 1 as a whole, shipped 2026-12-23 (roadmap 1.62).**
+**From testing phase 1 as a whole, shipped 2026-12-23 (roadmap 1.63).**
 
 - *A picture uploaded while playing* from the Optical panel stopped the player. It is played at
   once now, as a demo is. Uploaded while stopped it waits, and a video still waits for Play (1.58).
