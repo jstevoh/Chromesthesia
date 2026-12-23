@@ -95,20 +95,20 @@ const run = async (name, [width, height]) => {
     return t.spot([...t.panel(a).querySelectorAll('button')].find(e => /^close/i.test(e.getAttribute('aria-label') || '')));
   }, [kind, arg]);
   const tap = async p => { await pg.touchscreen.tap(p.x, p.y); };
-  // The panel's box once it has stopped moving, or null once it has gone.
+  // The panel's box once its slide has ended (its transform is gone then, however slow the
+  // frames), or null once it has left. A slide that never ends gives the box where it hangs.
   const settled = async (label, open) => {
-    let last = '', same = 0; // it waits off the screen before it starts to move, on a busy computer
-    for (let i = 0; i < 40; i++) {
-      const now = await pg.evaluate(l => { const p = window.__t.panel(l); return p && JSON.stringify([p.getBoundingClientRect().toJSON(), getComputedStyle(p).opacity]); }, label);
-      same = now && now === last ? same + 1 : 0;
-      if (open ? same >= 2 && JSON.parse(now)[1] === '1' : !now) return now && JSON.parse(now)[0];
-      last = now;
-      await pg.waitForTimeout(150);
+    let at = null;
+    for (let i = 0; i < 100; i++) {
+      at = await pg.evaluate(l => { const p = window.__t.panel(l); if (!p) return null; const c = getComputedStyle(p); return { box: p.getBoundingClientRect().toJSON(), done: c.opacity === '1' && (c.transform === 'none' || new DOMMatrix(c.transform).isIdentity) }; }, label);
+      if (open ? at?.done : !at) break;
+      await pg.waitForTimeout(100);
     }
-    return null;
+    return at && at.box;
   };
 
   await pg.goto(url, { waitUntil: 'networkidle' });
+  await pg.waitForSelector('[data-testid=tap-to-play]', { timeout: 15000 }).catch(() => {}); // reported below
   await pg.waitForTimeout(800);
   await shot('start');
   const start = await spot('css', '[data-testid=tap-to-play]');
@@ -147,7 +147,18 @@ const run = async (name, [width, height]) => {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: y0 }] });
     for (let k = 1; k <= 8; k++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y0 + (y1 - y0) * k / 8 }] });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await pg.waitForTimeout(500);
+    // The menu glides on after the finger lifts, longer on a slow machine, and a tap while it
+    // moves only stops it, as on any phone: aim once it has stood still for 300 ms and 10 frames.
+    await pg.evaluate(l => new Promise(done => {
+      const all = [window.__t.panel(l), ...window.__t.panel(l).querySelectorAll('*')].filter(e => /auto|scroll/.test(getComputedStyle(e).overflowY));
+      let last = '', frames = 0, since = performance.now();
+      const look = () => {
+        const now = all.map(e => e.scrollTop).join();
+        if (now !== last) { last = now; frames = 0; since = performance.now(); } else frames++;
+        if (frames >= 10 && performance.now() - since >= 300) done(); else requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    }), label);
     if (await scrolled(label) <= was) bad.push('a drag does not scroll it');
     // The first control on screen that says whether it is on changes when tapped.
     const press = await pg.evaluate(l => {

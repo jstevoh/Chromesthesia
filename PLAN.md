@@ -1930,6 +1930,14 @@ Pictures: https://claude.ai/artifact/MTGbe5gAy7PGhVTJQHYceU
 
 *Not covered:* a real iPhone. The check runs in Chromium that says it is Safari.
 
+*Fixed 2026-12-23:* `check:phone` failed twice on main. It tapped 500 ms after its own swipe, and on
+a slow machine the menu was still gliding, so the tap only stopped it. It now waits until menus stand
+still, by watching them. Four copies at once, each slowed 3 times: 3 of 8 runs passed before, 7 of 8 after.
+
+*Fixed 2026-12-23:* `check:filters-step` could take a panel for open while it was sliding away, since on
+a phone opening one panel now closes the last. It and `check:scan-under-points` now read the panel button's
+`aria-expanded`; new checks should too. Four copies at once: 3 of 4 passed before, 7 of 7 after.
+
 ## 24. The first visit: one tap to sound (shipped 2026-12-22)
 
 A newcomer used to land on random art with a random patch, silent, and the only way to
