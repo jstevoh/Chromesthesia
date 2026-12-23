@@ -68,14 +68,17 @@ const url = `http://localhost:${srv.address().port}/`;
 const hook = () => {
   let seed = 7919;
   Math.random = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
-  const m = window.__scan = { frames: 0, places: new Set(), failNext: 0 };
-  // A scan frame sets every voice's pan; count the calls on the first voice's.
-  let first = null;
+  const m = window.__scan = {
+    pans: new Map(), places: new Set(), failNext: 0,
+    get frames() { return [...this.pans.values()].sort((a, b) => b - a)[3] ?? 0; },
+  };
+  // A scan frame sets the pan of every voice that is on. The drone has panners too, one or
+  // two, so the frames are the calls on the fourth most-set pan.
   const pans = new WeakSet(), pan = Object.getOwnPropertyDescriptor(StereoPannerNode.prototype, 'pan').get;
   Object.defineProperty(StereoPannerNode.prototype, 'pan', { get() { const p = pan.call(this); pans.add(p); return p; } });
   const target = AudioParam.prototype.setTargetAtTime;
   AudioParam.prototype.setTargetAtTime = function (...a) {
-    if (pans.has(this)) { first ??= this; if (this === first) m.frames++; }
+    if (pans.has(this)) m.pans.set(this, (m.pans.get(this) ?? 0) + 1);
     return target.apply(this, a);
   };
   // A machine with few cores starts in performance mode, which draws the line another way.
@@ -143,7 +146,7 @@ await Promise.all([
     await pg.evaluate(() => document.querySelector('button[title="Play"]').click()); await pg.waitForTimeout(1000);
     const box = pg.locator('section', { hasText: 'Mathematical Path Editor' }).last().locator('textarea').first();
     const count = async () => {
-      await pg.evaluate(() => { const m = window.__scan; m.frames = 0; m.places.clear(); });
+      await pg.evaluate(() => { const m = window.__scan; m.pans.clear(); m.places.clear(); });
       // A slow machine draws a frame or two a second, so give a moving scan the time it needs.
       const t0 = Date.now(), moving = ([f, p]) => window.__scan.frames >= f && window.__scan.places.size >= p;
       await pg.waitForFunction(moving, [MOVING, MOVING], { timeout: 10_000, polling: 100 }).catch(() => {});
