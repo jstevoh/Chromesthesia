@@ -24,6 +24,7 @@
     "check:reset": "node scripts/reset-check.mjs dist",
     "check:scanner": "node scripts/scanner-envelope-check.mjs",
     "check:scanner-app": "node scripts/scanner-app-check.mjs dist",
+    "check:patch-effects": "node scripts/patch-effects-check.mjs dist",
     "check:first-run": "node scripts/first-run-check.mjs dist"
   },
   "dependencies": {
