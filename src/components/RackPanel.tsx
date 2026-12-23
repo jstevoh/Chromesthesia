@@ -4,29 +4,36 @@ import { RACK_DEFAULT, RACK_MODELS, type RackModel, type RackSettings } from '..
 type Props = { rack: RackSettings | null; setRack: (r: RackSettings | null) => void; compact?: boolean };
 type Dial = { [K in keyof RackSettings]: RackSettings[K] extends number ? K : never }[keyof RackSettings];
 
-const NAMES: Record<RackModel, string> = { fold: 'Fold', ladder: 'Ladder', string: 'String', bell: 'Bell' };
+export const NAMES: Record<RackModel, string> = { fold: 'Fold', ladder: 'Ladder', string: 'String', bell: 'Bell' };
 const ABOUT: Record<RackModel, string> = {
   fold: 'A sine folded over on itself, closed by a low pass gate.',
   ladder: 'Two saws and a sub through a warm four-pole filter.',
   string: 'A plucked string. Turn Hold up to bow it.',
   bell: 'Struck bars and metal, tuned modes ringing.',
 };
-const TIMBRE: Record<RackModel, string> = { fold: 'Folds', ladder: 'Resonance', string: 'Pick', bell: 'Metal' };
+export const TIMBRE: Record<RackModel, string> = { fold: 'Folds', ladder: 'Resonance', string: 'Pick', bell: 'Metal' };
 
-const label = 'text-[10px] text-white/80 uppercase font-black tracking-widest';
+export const label = 'text-[10px] text-white/80 uppercase font-black tracking-widest';
 const value = 'font-mono text-[10px] font-black text-emerald-400';
 const slider = 'w-full accent-emerald-500 h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer';
+
+type DialProps = { name: string; value: number; onChange: (v: number) => void; min?: number; max?: number; show?: (v: number) => string; prefix?: string };
+export function RackDial({ name, value: v, onChange, min = 0, max = 1, show = v => `${Math.round(v * 100)}%`, prefix = 'Rack' }: DialProps) {
+  return (
+    <div className="space-y-3">
+      <div className="flex justify-between items-baseline"><span className={label}>{name}</span><span className={value}>{show(v)}</span></div>
+      <input type="range" aria-label={`${prefix} ${name.toLowerCase()}`} min={min} max={max} step="0.01" value={v}
+        onChange={e => onChange(parseFloat(e.target.value))} className={slider} />
+    </div>
+  );
+}
+export const ms = (v: number) => `${Math.round(v * 1000)} ms`;
 
 export default function RackPanel({ rack, setRack, compact }: Props) {
   const pick = (m: RackModel | null) => setRack(m && { ...(rack ?? RACK_DEFAULT), model: m });
   const set = <K extends keyof RackSettings>(k: K, v: RackSettings[K]) => rack && setRack({ ...rack, [k]: v });
-  const dial = (k: Dial, name: string, min = 0, max = 1, show = (v: number) => `${Math.round(v * 100)}%`) => rack && (
-    <div className="space-y-3">
-      <div className="flex justify-between items-baseline"><span className={label}>{name}</span><span className={value}>{show(rack[k])}</span></div>
-      <input type="range" aria-label={`Rack ${name.toLowerCase()}`} min={min} max={max} step="0.01" value={rack[k]}
-        onChange={e => set(k, parseFloat(e.target.value))} className={slider} />
-    </div>
-  );
+  const dial = (k: Dial, name: string, min?: number, max?: number, show?: (v: number) => string) =>
+    rack && <RackDial name={name} value={rack[k]} onChange={v => set(k, v)} min={min} max={max} show={show} />;
   return (
     <section data-testid="rack" className="border-t border-white/10 pt-10">
       <div className="flex items-center justify-between mb-6">
@@ -66,7 +73,7 @@ export default function RackPanel({ rack, setRack, compact }: Props) {
           <div className="grid gap-5 grid-cols-2">
             {dial('space', 'Space')}{dial('size', 'Size')}
             {dial('shimmer', 'Shimmer')}{dial('echo', 'Echo')}
-            {dial('echoTime', 'Echo time', 0.05, 1.5, v => `${Math.round(v * 1000)} ms`)}{dial('echoFeedback', 'Repeats', 0, 0.9)}
+            {dial('echoTime', 'Echo time', 0.05, 1.5, ms)}{dial('echoFeedback', 'Repeats', 0, 0.9)}
             {dial('level', 'Level')}
           </div>
         </>}

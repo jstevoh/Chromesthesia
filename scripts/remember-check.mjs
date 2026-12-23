@@ -36,16 +36,17 @@ const literal = (name) => {
   return `${app.slice(at, at + end + 1)};`;
 };
 const source = (file) => fs.readFileSync(path.join(root, 'src', file), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
-const modules = `${source('firstRun/firstLight.ts')}\n${source('rack/patches.ts')}`;
+const modules = `${source('firstRun/firstLight.ts')}\n${source('rack/patches.ts')}\n${source('rack/sections.ts')}`;
 const names = ['PATCHES', 'DRONE_PATCHES', 'DRONE_PRESETS', 'SEQUENCER_PRESETS'], body = names.map(literal).join('\n');
+const rackLists = ['RACK_DRONES', 'RACK_SEQUENCES']; // the menus' lists are the plain ones and these
 const icons = [...new Set([...(body + modules).matchAll(/icon: ([A-Z]\w+)/g), ...modules.matchAll(/^  patch\(.*, (\w+),$/gm)].map(m => m[1]))];
-const shipped = new Function(ts.transpile(`const SAMPLE_POINTS = 16; ${icons.map(i => `const ${i} = 0;`).join(' ')}\n${modules}\n${body}\nreturn { ${names.join(', ')} };`))();
+const shipped = new Function(ts.transpile(`const SAMPLE_POINTS = 16; ${icons.map(i => `const ${i} = 0;`).join(' ')}\n${modules}\n${body}\nreturn { ${[...names, ...rackLists].join(', ')} };`))();
 const steps = (voices) => voices.map(v => ({ ...v, probability: v.probability ?? new Array(16).fill(1), duration: v.duration ?? new Array(16).fill(0.5) }));
 const sounds = [
   ...shipped.PATCHES.map(({ name, settings: { scaleLock, activePreset, adsr, ...s } }) => ({ ...Object.fromEntries(Object.entries(s).filter(([k]) => k in F.PATCH)), patchName: name, ...(adsr && { adsr: new Array(16).fill(adsr) }), ...(scaleLock !== undefined && { isScaleLocked: scaleLock }) })),
   ...shipped.DRONE_PATCHES.map(({ name, settings: s }) => ({ ...s, dronePatch: name, droneSequencerVoices: steps(s.droneSequencerVoices) })),
-  ...shipped.DRONE_PRESETS.map(p => ({ dronePreset: p.name, droneFilterCutoff: p.cutoff, droneFilterResonance: p.resonance, droneSpread: p.spread, droneVoices: p.voices, ...(p.lfo && { droneLfoFreq: p.lfo.freq, droneLfoAmount: p.lfo.amount, droneLfoTarget: p.lfo.target }) })),
-  ...shipped.SEQUENCER_PRESETS.map(p => ({ sequencerPreset: p.name, droneSequencerBpm: p.bpm, droneSequencerVoices: steps(p.voices) })),
+  ...[...shipped.DRONE_PRESETS, ...shipped.RACK_DRONES].map(p => ({ ...(p.rack && { droneRack: p.rack }), dronePreset: p.name, droneFilterCutoff: p.cutoff, droneFilterResonance: p.resonance, droneSpread: p.spread, droneVoices: p.voices, ...(p.lfo && { droneLfoFreq: p.lfo.freq, droneLfoAmount: p.lfo.amount, droneLfoTarget: p.lfo.target }) })),
+  ...[...shipped.SEQUENCER_PRESETS, ...shipped.RACK_SEQUENCES].map(p => ({ ...(p.rack && { seqRack: p.rack }), sequencerPreset: p.name, droneSequencerBpm: p.bpm, droneSequencerVoices: steps(p.voices) })),
 ];
 const RACK_PATCH = shipped.PATCHES.find(p => p.settings.rack)?.name;
 let same = 0;
@@ -54,7 +55,7 @@ for (const s of sounds) {
   catch (e) { fails.push(`format: ${s.patchName ?? s.dronePatch ?? s.dronePreset ?? s.sequencerPreset} comes back changed: ${e.message.split('\n').filter(l => /^[+-] /.test(l)).slice(0, 4).join(' ')}`); }
 }
 out.format = { sounds: sounds.length, same };
-if (!sounds.some(s => s.rack)) fails.push('format: no Rack patch read');
+if (!sounds.some(s => s.rack) || !sounds.some(s => s.droneRack) || !sounds.some(s => s.seqRack)) fails.push('format: no Rack patch, drone or sequence read');
 if (sounds.length < 60) fails.push(`format: only ${sounds.length} shipped sounds read`);
 
 // ---- the app

@@ -80,7 +80,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 |---|---|---|
 | 1.26 | First run: a bundled demo picture and patch, one "Tap to play" that starts the sound, and three short hints on a phone and a desktop (shipped 2026-12-22) | 24 |
 | 1.27 | Settings and the last patch remembered on the device (shipped 2026-12-22) | 14a, 25 |
-| 1.28 | Save, load, import and export a patch as a file | 14a |
+| 1.28 | Save, load, import and export a patch as a file (shipped 2026-12-22) | 14a, 30 |
 | 1.29 | A preset browser: every scanner patch, drone scene (the twelve `DRONE_PATCHES` nothing lists today) and sequencer preset, with favourites | 6 (found) |
 | 1.30 | Mapping presets with their sources named, and better defaults (S3) (shipped 2026-12-22) | 14d |
 | 1.31 | A legend on the canvas and each point's note name, so the sound reads (S11) (shipped 2026-12-22) | 14n |
@@ -97,7 +97,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.42 | An offline bounce to WAV, faster than real time (14e); doubles as the way to make demo clips (shipped 2026-12-22) | 14e |
 | 1.43 | Web MIDI: CCs in, notes out (14b) (shipped 2026-12-22) | 14b |
 | 1.51 | The Rack: a second set of voices for the scan points, built like modular ones (wavefolder and low pass gate, ladder filter, strings, bells, tape echo, moving reverb), with eight showcase patches (shipped 2026-12-22) | 27 |
-| 1.52 | The drone and the sequencer can play the Rack's voices too, and share its space; showcase drone and sequencer presets for them | 27 |
+| 1.52 | The drone and the sequencer can play the Rack's voices too, each with its echo and reverb; five showcase drones and five sequences (shipped 2026-12-22) | 27 |
 | 1.53 | Rack modulation: the picture, a slow random or a clocked random patched to any Rack dial, like cables | 27 |
 
 **Exit bar for phase 1:** no open item in sections 1 to 13 that touches sound, every
@@ -1171,8 +1171,8 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
 
 - **14a. Save and share a patch.** JSON import and export, `localStorage`, and a link
   that carries the patch, with the formulas run through a safe expression parser rather
-  than `new Function` (item 2). `localStorage` shipped as 1.27 (item 25), and files (1.28)
-  and links (1.33) reuse its format.
+  than `new Function` (item 2). `localStorage` shipped as 1.27 (item 25) and files as 1.28
+  (item 30); links (1.33) reuse the format.
 - **14b. Web MIDI.** CCs to the scan's speed, centre and scale and to the effects; a
   keyboard that sets the root and the scale; and the sixteen scan voices sent out as MIDI
   notes to a DAW, which makes the image a MIDI sequencer.
@@ -1206,7 +1206,7 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
   *Found:* a Rack note strummed later than its gate closes never ends. The close is played
   first, then the late strike opens the voice again, and nothing closes it (`Striker.read`
   in `src/rack/striker.ts`). With Slow Voltage's ladder held at 0.85 and sixteen gates open
-  for 0.3 s, 9 voices still sound 7.7 s later. MIDI ends them properly.
+  for 0.3 s, 9 voices still sound 7.7 s later. MIDI ends them properly. PR 64 fixed it (27).
 
   Checks: `npm run check:midi` (the logic, 1 s) and `npm run check:midi-app` (built app,
   about 50 s). Main had no MIDI, so there is no "before":
@@ -1728,9 +1728,9 @@ new generated picture. First Light opens on the demo picture it was made for.
 - Not remembered: the picture (1.28 can carry one), playing, mute, and "Perf", which can only
   be switched off by a reload.
 
-**For 1.28 and 1.33.** Formulas are saved as text and still run as code, so a patch from
-someone else must wait for 1.23. A partial patch leaves the other fields as they are, so load
-one over the defaults. Loading while the sound runs must also rebuild the effects, as
+**For 1.28 and 1.33.** Formulas are saved as text and parsed, never run as code (1.23), so a
+patch may come from anyone. A partial patch leaves the other fields as they are, so load one
+over the defaults (`openPatch`, item 30). Loading while the sound runs must also rebuild the effects, as
 `applyPatch` does.
 
 Check: `npm run check:remember` (built app, about 30 s), desktop 1440 px and phone 390 px,
@@ -1741,6 +1741,39 @@ every slider and menu moved and then an immediate reload:
 | Controls that read as they were left | 44 of 384 desktop, 45 of 384 phone (before the Rack) | 389 of 389 desktop, 386 of 386 phone on a Rack patch |
 | Shipped patches and presets unchanged by the format | n/a | 86 of 86 |
 | Damaged, other-version or refused storage | n/a | opens and plays, no page errors, good fields kept |
+
+## 30. Your patches: saved by name, and as files (shipped 2026-12-22)
+
+Roadmap 1.28. A sound could be left and found again (1.27), but not kept beside another or
+sent to anyone. "Your patches", under the shipped patches in the Optical panel, saves the
+whole sound and look by name on the device, opens and deletes them (with Undo), and writes
+and opens a file, with the picture in it if the player ticks the box.
+
+- `src/patch/patchFile.ts` is the file: the format of item 25 with a `name` and an optional
+  `picture`, called `Name.chromesthesia.json`. Opening one is reading a stranger's file:
+  4 MB at most, every field through its reader, the formulas parsed (1.23) and tried the way
+  the scanner tries a typed one, the picture only as JPEG data, never an address. What makes
+  no sense is left out, and the panel says how many settings that was.
+- `src/patch/library.ts` keeps the list (`chromesthesia.patches`, about 9 KB a patch, 200 at
+  most). The crash screen's Start fresh leaves it alone. The list holds no pictures: a
+  browser gives a site about 5 MB.
+- `openPatch` in `App.tsx` loads over the defaults, so a patch that leaves settings out does
+  not keep the last one's, and builds every effect afresh, so it can be opened while playing.
+- The volume, limiter ceiling and recording choices belong to the device, not the patch.
+
+Check: `npm run check:patch-file` (built app, about 40 s), playing, every slider and menu
+moved, saved, moved again, then opened. Main could do none of this, so there is no "before":
+
+| | desktop 1440 px | phone 390 px, a Rack patch |
+|---|---|---|
+| Controls that moved away in between | 338 of 386 | 348 of 384 |
+| Opened from the list: read as they were saved | 386 of 386 | 384 of 384 |
+| The file opened in a browser that never saw the app | 386 of 386 | 384 of 384 |
+| Its picture, at the size the scanner reads, off by at most | 2.8 of 255 | 3.3 of 255 |
+| File size with the picture | 126 KB | 93 KB |
+
+All 154 shipped formulas open. Nine damaged, oversized, other-version or hostile files are
+refused or lose only the bad parts, and call nothing outside. Not tried on a real phone.
 
 ## 26. A crash leaves a message, not a blank page with the sound on (shipped 2026-12-22)
 
@@ -1813,6 +1846,34 @@ about 65 s).
 that closed in that time was heard before its own strike, which then held the note for ever
 on patches with Hold (found by the MIDI work, 14b). A point's events now never overtake its
 waiting strike.
+
+**The drone and the sequencer (roadmap 1.52).** Each of their voices can take a Rack
+instrument as its wave. `bank.ts` has four Rack voices with an output each, and `section.ts`
+puts each in its oscillator's place, so the volume, ADSR, filter, pan, LFO and effects that
+shaped the oscillator shape it too. The section's echo and reverb come after its effects. They
+are the section's own, not the scanner's: a Classic patch has none to share. In the drone a
+note is held (strings bowed, bells rubbed) and follows a moving pitch; in the sequencer each
+step strikes, and a louder step also opens the voice. A Rack drone turns off the sub and the
+reverb send left on from before, and an LFO that came with one drone preset now goes with it
+(a deep one left the next preset silent for seconds at a time). `sections.ts` has the presets: Slow Tide, Bowed Cathedral,
+Warm Voltage, Singing Bowls, Whole System; West Coast, Night Drive, Harp and Tide, Kalimba
+Rain, Temple Clock. One touch in either panel gives all four voices an instrument. A silent
+space now costs nothing. Check: `npm run check:rack-sections-app` (about 100 s), and the
+last part of `check:rack`.
+
+| | measured | limit |
+|---|---|---|
+| Rack drones against the mean of four plain ones | from 0.7 dB louder to 1.0 quieter | 4 dB |
+| Peak of a Rack drone on its bus, Drone Gain at 100% | 0.55 at most | 0.75 |
+| Rack sequences against the mean of five plain ones | within 0.7 dB | 4 dB |
+| The section with the Rack unplugged (are its oscillators silent?) | silent | -60 LUFS |
+| Held notes bent by the LFO or moved to another pitch | 3 cents off at most | 6 |
+| A Rack drone and a Rack sequence exported, against the same recorded live | 0.0 dB, no octave over 0.1 dB off | 3 and 6 dB |
+| Four held voices | 1.5 to 2.1% of a core | 25% |
+
+In an export (1.42) the bank runs between the render's frames, and the echo and reverb is the
+same worklet with its settings given up front. A saved patch (1.27) keeps the two
+panels' dials and the new waves. The Rack's drones have their level in 1.55's list.
 
 *Overlaps:* 1.29 (the preset browser) should group patches by Rack instrument; the menu has
 the two groups Rack and Classic until then. 1.32 (fewer, clearer voices): the Rack patches

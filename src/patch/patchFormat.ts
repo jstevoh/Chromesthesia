@@ -2,8 +2,9 @@ import { CEILING_RANGE, type LfoTarget } from '../audio/headroom';
 import { BACKGROUND_FILTERS } from '../lib/backgroundFilters';
 import { SCALES, type ColourMode, type PitchMode } from '../lib/perceptual';
 import { CHARACTER_EFFECTS, DIFFUSION_EFFECTS, MOVEMENT_EFFECTS, TEXTURE_EFFECTS, WAVE_TABLES, type EffectParams, type ImageTrait, type SoundParam, type WaveOption } from '../lib/choices';
+import type { RackDials } from '../rack/bank';
+import { RACK_MODELS, type RackModel, type RackSettings } from '../rack/settings';
 import { HUE_WHEELS } from '../mapping/wheels';
-import { RACK_MODELS, type RackSettings } from '../rack/settings';
 
 // The saved format (roadmap 1.27): a patch, which is the whole sound and look, and the
 // device's own settings, which stay behind when a patch travels. Patch files (1.28) and
@@ -12,7 +13,7 @@ import { RACK_MODELS, type RackSettings } from '../rack/settings';
 // Every field has a reader that takes whatever was stored and gives back a value the app can
 // use, or undefined. A field that is missing or makes no sense is left out and the rest
 // still loads, so an old, newer or damaged save can't break the app. Formulas are kept as
-// text: they are code until 1.23, so a patch from anyone else must not be loaded before it.
+// text, which src/lib/formula.ts reads without running it as code.
 
 type Reader<T> = (v: unknown) => T | undefined;
 type Fields = Record<string, Reader<any>>;
@@ -45,7 +46,7 @@ const effectParams: Reader<EffectParams> = v => {
     ? Object.fromEntries(all.map(([k, n]) => [k, unit(n)!])) : undefined;
 };
 
-function readFields<F extends Fields>(fields: F, from: Record<string, unknown>): Partial<Values<F>> {
+export function readFields<F extends Fields>(fields: F, from: Record<string, unknown>): Partial<Values<F>> {
   const out: Partial<Values<F>> = {};
   for (const k of Object.keys(fields) as (keyof F & string)[]) {
     const v = Object.hasOwn(from, k) ? fields[k](from[k]) : undefined;
@@ -56,6 +57,8 @@ function readFields<F extends Fields>(fields: F, from: Record<string, unknown>):
 
 const VOICES = 16, STEPS = 16;
 const wave = oneOf<WaveOption>(['sine', 'triangle', 'square', 'sawtooth', 'auto', ...Object.keys(WAVE_TABLES) as (keyof typeof WAVE_TABLES)[]]);
+/** The drone's and the sequencer's voices can play a Rack instrument instead. */
+const voiceWave: Reader<WaveOption | RackModel> = v => wave(v) ?? oneOf(RACK_MODELS)(v);
 const adsr = group({ attack: num(0, 60), decay: num(0, 60), sustain: unit, release: num(0, 60) });
 const trait = oneOf<ImageTrait>(['brightness', 'hue', 'saturation', 'lightness', 'x', 'y', 'height']);
 const mapping = group({ frequency: trait, amplitude: trait, cutoff: trait, q: trait, pan: trait, attack: trait, decay: trait, sustain: trait, release: trait } satisfies Record<SoundParam, Reader<ImageTrait>>);
@@ -68,6 +71,10 @@ const rack: Reader<RackSettings | null> = v => v === null ? null : group({
   timbre: unit, tone: unit, attack: unit, decay: unit, hold: unit, body: unit, drift: unit, level: unit, strum: unit,
   space: unit, size: unit, shimmer: unit, echo: unit, echoTime: num(0.03, 1.9), echoFeedback: unit,
 } satisfies Record<keyof RackSettings, Reader<unknown>>)(v);
+const rackDials = group({
+  timbre: unit, tone: unit, decay: unit, hold: unit, body: unit, drift: unit,
+  space: unit, size: unit, shimmer: unit, echo: unit, echoTime: num(0.03, 1.9), echoFeedback: unit,
+} satisfies Record<keyof RackDials, Reader<number>>);
 const colour: Reader<string> = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : undefined;
 
 /** The sound and the look. The ranges hold every slider and every shipped patch. */
@@ -93,7 +100,8 @@ export const PATCH = {
   droneSpread: unit, droneLfoFreq: num(0, 20), droneLfoAmount: num(0, 2000),
   droneLfoTarget: oneOf<LfoTarget>(['cutoff', 'pan', 'volume', 'spread', 'resonance']),
   droneSaturation: unit, droneReverbSend: unit, droneSubAmount: unit,
-  droneVoices: list(group({ type: wave, freq: num(1, 20000), volume: unit, detune: num(-1200, 1200), pan: num(-1, 1), adsr }), 1, 8),
+  droneVoices: list(group({ type: voiceWave, freq: num(1, 20000), volume: unit, detune: num(-1200, 1200), pan: num(-1, 1), adsr }), 1, 8),
+  droneRack: rackDials, // for the voices that play a Rack instrument
   isDroneEvolving: flag, droneEvolutionAmount: unit,
   droneCharacterEffect: character, droneMovementEffect: movement, droneDiffusionEffect: diffusion, droneTextureEffect: texture,
   droneCharacterParams: effectParams, droneMovementParams: effectParams, droneDiffusionParams: effectParams, droneTextureParams: effectParams,
@@ -101,10 +109,11 @@ export const PATCH = {
   isDroneSequencerEnabled: flag, droneSequencerBpm: num(20, 300), droneSequencerSwing: unit,
   droneSequencerLinkToMatrix: flag, droneSequencerSyncToGlobal: flag,
   droneSequencerVoices: list(group({
-    name: text(80), type: wave, steps: list(flag, STEPS), probability: list(unit, STEPS), duration: list(num(0, 16), STEPS),
+    name: text(80), type: voiceWave, steps: list(flag, STEPS), probability: list(unit, STEPS), duration: list(num(0, 16), STEPS),
     pitch: list(num(0, 127), STEPS), volume: list(unit, STEPS), adsr,
   }), 4),
   droneSequencerMasterVolumes: list(unit, 4), droneSequencerOverallVolume: unit,
+  seqRack: rackDials,
   isSequencerGenerative: flag, sequencerMutationRate: unit,
   seqCharacterEffect: character, seqMovementEffect: movement, seqDiffusionEffect: diffusion, seqTextureEffect: texture,
   seqCharacterParams: effectParams, seqMovementParams: effectParams, seqDiffusionParams: effectParams, seqTextureParams: effectParams,

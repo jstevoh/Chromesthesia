@@ -19,7 +19,11 @@ import PitchColourPanel from './components/PitchColourPanel';
 import RackPanel from './components/RackPanel';
 import { Rack } from './rack/rack';
 import { RACK_PATCHES } from './rack/patches';
-import { RACK_VOICE_LEVEL, type RackSettings } from './rack/settings';
+import { RACK_VOICE_LEVEL, type RackModel, type RackSettings } from './rack/settings';
+import { DRONE_DIALS, SEQ_DIALS, type RackDials } from './rack/bank';
+import { RackSection, oscillatorWave, prepareRack } from './rack/section';
+import { RACK_DRONES, RACK_SEQUENCES } from './rack/sections';
+import RackSectionPanel, { RackWaves } from './components/RackSectionPanel';
 import HeadroomPanel from './components/HeadroomPanel';
 import { buildDroneOutput, DRONE_DRIVE, type DroneOutput } from './audio/droneSaturation';
 import { DroneEnvelope, buildDroneReverb, type DroneReverb } from './audio/droneEnvelope';
@@ -32,6 +36,8 @@ import {
   type EffectParams, type WaveOption, type ImageTrait, type SoundParam,
 } from './lib/choices';
 import { applyFields, readSaved, SETTINGS, PATCH, type Patch, type Settings } from './patch/patchFormat';
+import YourPatches from './patch/YourPatches';
+import { pictureData, type OpenedPatch } from './patch/patchFile';
 import { PATCH_KEY, SETTINGS_KEY, readStored, useAutosave } from './patch/deviceStore';
 import { scheduleStepEnvelope, fadeOutStep } from './lib/stepEnvelope';
 import { BACKGROUND_FILTERS, backgroundFilterCss, type BackgroundFilterId } from './lib/backgroundFilters';
@@ -1471,8 +1477,10 @@ const HAS_HOVER = typeof matchMedia !== 'function' || matchMedia('(hover: hover)
 // The preset lists below are checked against these, so a misspelt wave or LFO target fails
 // the typecheck instead of reaching the player.
 type Adsr = { attack: number, decay: number, sustain: number, release: number };
-type DroneVoice = { type: WaveOption, freq: number, volume: number, detune: number, pan: number, adsr: Adsr };
-type SeqVoice = { name: string, type: WaveOption, steps: boolean[], probability: number[], duration: number[], pitch: number[], volume: number[], adsr: Adsr };
+// A drone or sequencer voice plays an oscillator's wave or one of the Rack's instruments.
+type VoiceWave = WaveOption | RackModel;
+type DroneVoice = { type: VoiceWave, freq: number, volume: number, detune: number, pan: number, adsr: Adsr };
+type SeqVoice = { name: string, type: VoiceWave, steps: boolean[], probability: number[], duration: number[], pitch: number[], volume: number[], adsr: Adsr };
 type SeqPresetVoice = Omit<SeqVoice, 'probability' | 'duration'> & Partial<Pick<SeqVoice, 'probability' | 'duration'>>;
 interface DronePatch {
   name: string;
@@ -1506,12 +1514,14 @@ interface DronePreset {
   lfo?: { freq: number, amount: number, target: LfoTarget };
   saturation?: number;
   voices: DroneVoice[];
+  rack?: RackDials;
 }
 interface SequencerPreset {
   name: string;
   description: string;
   bpm: number;
   voices: SeqPresetVoice[];
+  rack?: RackDials;
 }
 
 const DRONE_PATCHES: DronePatch[] = [
@@ -2273,6 +2283,10 @@ const SEQUENCER_PRESETS: SequencerPreset[] = [
   }
 ];
 
+// The menus' lists: the plain presets, then the Rack's.
+const DRONES: DronePreset[] = [...DRONE_PRESETS, ...RACK_DRONES];
+const SEQUENCES: SequencerPreset[] = [...SEQUENCER_PRESETS, ...RACK_SEQUENCES];
+
 interface PixelData {
   r: number;
   g: number;
@@ -2683,6 +2697,9 @@ export default function App() {
   const [autoLevel, setAutoLevel] = useState(true);
   // The Rack (PLAN 27): the scan points' second set of voices; null plays the oscillators.
   const [rack, setRack] = useState<RackSettings | null>(null);
+  // The Rack's dials for the drone's and the sequencer's voices that play its instruments.
+  const [droneRack, setDroneRack] = useState<RackDials>(DRONE_DIALS);
+  const [seqRack, setSeqRack] = useState<RackDials>(SEQ_DIALS);
   const rackRef = useRef<Rack | null>(null);
   const rackSettingsRef = useRef(rack);
   useEffect(() => {
@@ -2815,19 +2832,23 @@ export default function App() {
   // Every preset at one level (levels.ts). A drone is a patch or a preset, whichever came last.
   const patchTrim = scannerTrim(activePatch === null ? undefined : PATCHES[activePatch]?.name);
   const droneLevel = droneMasterVolume * droneTrim(
-    activeDronePreset !== null ? DRONE_PRESETS[activeDronePreset]?.name
+    activeDronePreset !== null ? DRONES[activeDronePreset]?.name
       : activeDronePatch !== null ? DRONE_PATCHES[activeDronePatch]?.name : undefined);
 
   const applyDronePreset = (presetIdx: number) => {
-    const preset = DRONE_PRESETS[presetIdx];
+    const preset = DRONES[presetIdx];
     setDroneFilterCutoff(preset.cutoff);
     setDroneFilterResonance(preset.resonance);
     setDroneSpread(preset.spread);
+    // A Rack drone brings its own bass and room, so what was left on from before goes.
+    if (preset.rack) { setDroneRack(preset.rack); setDroneSubAmount(0); setDroneReverbSend(0); }
     setDroneVoices(preset.voices.map(v => ({
       ...v,
       adsr: { ...v.adsr }
     })));
     if (preset.lfo) { setDroneLfoFreq(preset.lfo.freq); setDroneLfoAmount(preset.lfo.amount); setDroneLfoTarget(preset.lfo.target); }
+    // An LFO that came with the last preset goes with it: a deep one would shut this one's filter.
+    else if (activeDronePreset !== null && DRONES[activeDronePreset].lfo) setDroneLfoAmount(0);
     if (preset.saturation !== undefined) setDroneSaturation(preset.saturation);
     setIsDroneEnabled(true);
     setActiveDronePreset(presetIdx);
@@ -2837,7 +2858,8 @@ export default function App() {
   const [activeSequencerPreset, setActiveSequencerPreset] = useState<number | null>(null);
 
   const applySequencerPreset = (presetIdx: number) => {
-    const preset = SEQUENCER_PRESETS[presetIdx];
+    const preset = SEQUENCES[presetIdx];
+    if (preset.rack) setSeqRack(preset.rack);
     setDroneSequencerBpm(preset.bpm);
     setDroneSequencerVoices(preset.voices.map(v => ({
       ...v,
@@ -2883,6 +2905,8 @@ export default function App() {
     const droneSeqGainRef = useRef<GainNode | null>(null);
     const droneOutputRef = useRef<DroneOutput | null>(null);
     const droneReverbRef = useRef<DroneReverb | null>(null);
+    const droneRackRef = useRef<RackSection | null>(null);
+    const seqRackRef = useRef<RackSection | null>(null);
     const droneSubOscillatorsRef = useRef<{ osc: OscillatorNode; gain: GainNode }[]>([]);
   const droneSequencerClockRef = useRef<number>(0);
   const droneSequencerLastStepRef = useRef<number>(-1);
@@ -3111,7 +3135,8 @@ export default function App() {
     dDiffOut.connect(dTextIn);
     dTextIn.connect(dTextOut);
     dTextOut.connect(droneOutput.input);
-    droneOutput.output.connect(masterGain);
+    const droneRackSection = new RackSection(ctx);
+    droneRackSection.output(droneOutput.output, masterGain);
     // Drone Reverb: a send after the drone's volume, so the tail follows it (PLAN 10).
     const droneReverb = buildDroneReverb(ctx, droneOutput.output, () => generateReverbIR(ctx, 4, 1.2, 0.4));
     droneReverb.output.connect(masterGain);
@@ -3127,12 +3152,15 @@ export default function App() {
     sDiffIn.connect(sDiffOut);
     sDiffOut.connect(sTextIn);
     sTextIn.connect(sTextOut);
-    sTextOut.connect(masterGain);
+    const seqRackSection = new RackSection(ctx);
+    seqRackSection.output(sTextOut, masterGain);
 
     droneUnitGainRef.current = droneUnitGain;
     droneSeqGainRef.current = droneSeqGain;
     droneOutputRef.current = droneOutput;
     droneReverbRef.current = droneReverb;
+    droneRackRef.current = droneRackSection;
+    seqRackRef.current = seqRackSection;
 
     const newDroneOscillators = [];
     const subEnvGains: GainNode[] = [];
@@ -3146,7 +3174,7 @@ export default function App() {
       const subEnvGain = ctx.createGain();
       const envelope = new DroneEnvelope([envGain.gain, subEnvGain.gain]);
 
-      osc.type = droneVoices[i].type as OscillatorType;
+      osc.type = oscillatorWave(droneVoices[i].type);
       osc.frequency.value = droneVoices[i].freq;
       osc.detune.value = droneVoices[i].detune;
       gain.gain.value = 0; // the voice's volume, set as it opens
@@ -3155,7 +3183,7 @@ export default function App() {
       filter.Q.value = droneFilterResonance;
       panner.pan.value = droneVoices[i].pan;
 
-      osc.connect(filter);
+      droneRackSection.voice(i, osc, filter);
       filter.connect(gain);
       gain.connect(envGain);
       envGain.connect(panner);
@@ -3204,14 +3232,15 @@ export default function App() {
       const panner = ctx.createStereoPanner();
 
       const vType = droneSequencerVoices[i].type;
-      osc.type = vType === 'auto' ? (i === 3 ? 'square' : 'sine') : vType as OscillatorType;
+      osc.type = vType === 'auto' ? (i === 3 ? 'square' : 'sine') : oscillatorWave(vType);
       gain.gain.value = 0;
       filter.type = 'lowpass';
       filter.frequency.value = 2000;
       panner.pan.value = (i % 2 === 0 ? -0.3 : 0.3);
 
+      // A Rack voice has a filter of its own, so it skips the oscillator's.
       osc.connect(filter);
-      filter.connect(gain);
+      seqRackSection.voice(i, filter, gain);
       gain.connect(panner);
       panner.connect(droneSeqGain);
 
@@ -4253,6 +4282,7 @@ export default function App() {
       seqTextureNodesRef, audioStreamDestRef, noiseBufferRef, scannerLevelGainRef, rackRef, oscillatorsRef,
       droneUnitGainRef, droneSeqGainRef, droneOutputRef, droneReverbRef, droneOscillatorsRef,
       droneSubOscillatorsRef, droneLfoRef, droneLfoGainRef, droneSequencerVoicesRef,
+      droneRackRef, seqRackRef,
     ],
     startRefs: [
       [periodicWavesRef, () => ({})],
@@ -4267,6 +4297,7 @@ export default function App() {
       [droneSequencerSchedulerRef, () => null],
       [droneSequencerLastStepRef, () => -1],
     ],
+    prepare: (ctx) => prepareRack(ctx, [...droneVoices, ...droneSequencerVoices].map(v => v.type)),
     build: (ctx) => {
       // The builder and the engine use only what every context has, but for what isBouncing() skips.
       audioContextRef.current = ctx as unknown as AudioContext;
@@ -4549,12 +4580,12 @@ export default function App() {
     diffusionParams, textureParams,
     isDroneEnabled, droneMasterVolume, droneFilterCutoff, droneFilterResonance, droneSpread,
     droneLfoFreq, droneLfoAmount, droneLfoTarget, droneSaturation, droneReverbSend, droneSubAmount,
-    droneVoices, isDroneEvolving, droneEvolutionAmount,
+    droneVoices, droneRack, isDroneEvolving, droneEvolutionAmount,
     droneCharacterEffect, droneMovementEffect, droneDiffusionEffect, droneTextureEffect,
     droneCharacterParams, droneMovementParams, droneDiffusionParams, droneTextureParams,
     isDroneSequencerEnabled, droneSequencerBpm, droneSequencerSwing, droneSequencerLinkToMatrix,
     droneSequencerSyncToGlobal, droneSequencerVoices, droneSequencerMasterVolumes,
-    droneSequencerOverallVolume, isSequencerGenerative, sequencerMutationRate,
+    droneSequencerOverallVolume, seqRack, isSequencerGenerative, sequencerMutationRate,
     seqCharacterEffect, seqMovementEffect, seqDiffusionEffect, seqTextureEffect, seqCharacterParams,
     seqMovementParams, seqDiffusionParams, seqTextureParams,
     masterReverbSend, masterCompression, masterSaturation, masterFilterCutoff,
@@ -4563,8 +4594,8 @@ export default function App() {
     scanPreset: SCAN_PRESETS[activePreset]?.name ?? null,
     patchName: activePatch === null ? null : PATCHES[activePatch]?.name ?? null,
     dronePatch: activeDronePatch === null ? null : DRONE_PATCHES[activeDronePatch]?.name ?? null,
-    dronePreset: activeDronePreset === null ? null : DRONE_PRESETS[activeDronePreset]?.name ?? null,
-    sequencerPreset: activeSequencerPreset === null ? null : SEQUENCER_PRESETS[activeSequencerPreset]?.name ?? null,
+    dronePreset: activeDronePreset === null ? null : DRONES[activeDronePreset]?.name ?? null,
+    sequencerPreset: activeSequencerPreset === null ? null : SEQUENCES[activeSequencerPreset]?.name ?? null,
   };
   const settingsNow: Settings = {
     volume, limiterCeiling, isVisualsEnabled, recordingMode, audioFormat, videoFormat,
@@ -4598,6 +4629,7 @@ export default function App() {
     droneSpread: setDroneSpread, droneLfoFreq: setDroneLfoFreq, droneLfoAmount: setDroneLfoAmount,
     droneLfoTarget: setDroneLfoTarget, droneSaturation: setDroneSaturation,
     droneReverbSend: setDroneReverbSend, droneSubAmount: setDroneSubAmount, droneVoices: setDroneVoices,
+    droneRack: setDroneRack, seqRack: setSeqRack,
     isDroneEvolving: setIsDroneEvolving, droneEvolutionAmount: setDroneEvolutionAmount,
     droneCharacterEffect: setDroneCharacterEffect, droneMovementEffect: setDroneMovementEffect,
     droneDiffusionEffect: setDroneDiffusionEffect, droneTextureEffect: setDroneTextureEffect,
@@ -4625,9 +4657,31 @@ export default function App() {
     scanPreset: name => setActivePreset(byName(SCAN_PRESETS, name) ?? 0),
     patchName: name => setActivePatch(byName(PATCHES, name)),
     dronePatch: name => setActiveDronePatch(byName(DRONE_PATCHES, name)),
-    dronePreset: name => setActiveDronePreset(byName(DRONE_PRESETS, name)),
-    sequencerPreset: name => setActiveSequencerPreset(byName(SEQUENCER_PRESETS, name)),
+    dronePreset: name => setActiveDronePreset(byName(DRONES, name)),
+    sequencerPreset: name => setActiveSequencerPreset(byName(SEQUENCES, name)),
   });
+  // What every control starts on, for a patch that leaves some out.
+  const [defaultPatch] = useState(() => structuredClone(patchNow));
+  /** A patch from the player's list or a file (1.28), over the defaults, playing or not. */
+  const openPatch = ({ patch, picture }: Pick<OpenedPatch, 'patch' | 'picture'>) => {
+    // As in applyPatch: build every effect afresh, and let no colour or pitch carry over.
+    [characterNodesRef, movementNodesRef, diffusionNodesRef, textureNodesRef,
+      droneCharacterNodesRef, droneMovementNodesRef, droneDiffusionNodesRef, droneTextureNodesRef,
+      seqCharacterNodesRef, seqMovementNodesRef, seqDiffusionNodesRef, seqTextureNodesRef].forEach(r => {
+      if (r.current) r.current.currentEffect = '';
+    });
+    hueStateRef.current.fill(null);
+    pitchOffsetRef.current.fill(null);
+    loadPatch({ ...structuredClone(defaultPatch), ...patch });
+    setScanTime(0);
+    scanTimeRef.current = 0;
+    if (!picture) return;
+    if (isWebcamActive) void toggleWebcam();
+    setImage(picture);
+    setVideoUrl(null);
+    setMediaType('image');
+    setIsLoaded(true);
+  };
   const loadSettings = (saved: Partial<Settings>) => applyFields<Settings>(saved, {
     volume: setVolume, limiterCeiling: setLimiterCeiling, isVisualsEnabled: setIsVisualsEnabled,
     recordingMode: setRecordingMode, audioFormat: setAudioFormat, videoFormat: setVideoFormat,
@@ -4675,7 +4729,7 @@ export default function App() {
       applyDronePatch(randomDronePatchIdx);
 
       // Random sequencer preset
-      const randomSeqPresetIdx = Math.floor(Math.random() * SEQUENCER_PRESETS.length);
+      const randomSeqPresetIdx = Math.floor(Math.random() * SEQUENCES.length);
       applySequencerPreset(randomSeqPresetIdx);
 
       // Enable drone and sequencer
@@ -4774,11 +4828,12 @@ export default function App() {
     const baseStepDuration = 60 / (effectiveBpm * 4); // 16th notes
     const noteDuration = baseStepDuration * duration;
     
-    voice.osc.type = vSettings.type === 'auto' ? (vIdx === 3 ? 'square' : 'sine') : vSettings.type as OscillatorType;
+    voice.osc.type = vSettings.type === 'auto' ? (vIdx === 3 ? 'square' : 'sine') : oscillatorWave(vSettings.type);
     voice.osc.frequency.setValueAtTime(freq, audioNow);
     
     // Trigger ADSR (src/lib/stepEnvelope.ts, PLAN item 3)
     scheduleStepEnvelope(voice.gain.gain, audioNow, stepVol, noteDuration, adsr);
+    seqRackRef.current?.step(vIdx, audioNow, freq, vSettings.volume[sIdx], noteDuration);
   }, [droneSequencerVoices, droneSequencerMasterVolumes, droneSequencerLinkToMatrix, scaleName, rootNoteIndex, adjustedScale, effectiveBpm]);
 
   // The scan path: a formula that fails leaves the last good one playing (PLAN item 2).
@@ -5397,6 +5452,8 @@ export default function App() {
     droneOutputRef.current?.setVolume(droneLevel, now);
     droneReverbRef.current?.setSend(droneReverbSend, now);
 
+    droneRackRef.current?.set(droneVoices.map(v => v.type), droneRack);
+    droneRackRef.current?.bend(droneLfoFreq, droneLfoTarget === 'spread' ? lfoD : 0);
     // The voices' settings apply through a release too, so its tail follows the sliders. A
     // voice starting from silence starts on them; one sounding glides there.
     droneOscillatorsRef.current.forEach((voice, i) => {
@@ -5407,9 +5464,11 @@ export default function App() {
         if (fresh) param.setValueAtTime(value, now); else param.setTargetAtTime(value, now, 0.1);
       };
 
-      voice.osc.type = settings.type as OscillatorType;
+      voice.osc.type = oscillatorWave(settings.type);
       glide(voice.osc.frequency, settings.freq);
-      glide(voice.osc.detune, settings.detune + (i - 1.5) * droneSpread * 100); // spread across voices
+      const cents = settings.detune + (i - 1.5) * droneSpread * 100; // spread across voices
+      glide(voice.osc.detune, cents);
+      droneRackRef.current?.hold(i, isDroneEnabled && isPlaying, settings.freq * 2 ** (cents / 1200), isPlaying ? settings.adsr.release : 3);
       glide(voice.gain.gain, settings.volume);
       glide(voice.panner.pan, settings.pan);
       glide(voice.filter.frequency, droneFilterCutoff);
@@ -5422,7 +5481,11 @@ export default function App() {
 
     // The gain the voices share only carries the tremolo: the envelopes open and close them.
     droneUnitGainRef.current?.gain.setTargetAtTime(trem.base, now, 0.1);
-  }, [isDroneEnabled, droneVoices, droneLevel, droneFilterCutoff, droneFilterResonance, isPlaying, droneSpread, droneLfoFreq, droneLfoAmount, droneLfoTarget, droneSaturation, droneReverbSend, droneSubAmount]);
+  }, [isDroneEnabled, droneVoices, droneLevel, droneFilterCutoff, droneFilterResonance, isPlaying, droneSpread, droneLfoFreq, droneLfoAmount, droneLfoTarget, droneSaturation, droneReverbSend, droneSubAmount, droneRack]);
+
+  useEffect(() => {
+    seqRackRef.current?.set(droneSequencerVoices.map(v => v.type), seqRack);
+  }, [droneSequencerVoices, seqRack, isPlaying]);
 
   // Drone Sequencer Loop
   useEffect(() => {
@@ -5431,6 +5494,7 @@ export default function App() {
         const now = audioContextRef.current.currentTime;
         // Drop any envelope still scheduled and fade out over 50 ms.
         droneSequencerVoicesRef.current.forEach(v => fadeOutStep(v.gain.gain, now));
+        seqRackRef.current?.release();
       }
       droneSequencerSchedulerRef.current?.stop();
       return;
@@ -5508,10 +5572,11 @@ export default function App() {
             
             // One voice that fails to schedule must not stop the others or the loop.
             try {
-              voice.osc.type = vSettings.type === 'auto' ? (i === 3 ? 'square' : 'sine') : vSettings.type as OscillatorType;
+              voice.osc.type = vSettings.type === 'auto' ? (i === 3 ? 'square' : 'sine') : oscillatorWave(vSettings.type);
               voice.osc.frequency.setValueAtTime(freq, audioNow);
               // Trigger ADSR (src/lib/stepEnvelope.ts, PLAN item 3)
               scheduleStepEnvelope(voice.gain.gain, audioNow, stepVol, noteDuration, adsr);
+              seqRackRef.current?.step(i, audioNow, freq, vSettings.volume[nextStep], noteDuration);
             } catch (err) {
               console.warn('Sequencer voice', i, 'step', nextStep, err);
             }
@@ -7027,7 +7092,7 @@ export default function App() {
               <section className="space-y-4">
                 <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] block font-black">Presets</label>
                 <div className="grid grid-cols-2 gap-2">
-                  {DRONE_PRESETS.map((preset, idx) => (
+                  {DRONES.map((preset, idx) => (
                     <button aria-pressed={activeDronePreset === idx}
                       key={idx}
                       onClick={() => applyDronePreset(idx)}
@@ -7057,6 +7122,9 @@ export default function App() {
                 </div>
               </section>
 
+              <RackSectionPanel waves={droneVoices.map(v => v.type)} dials={droneRack} setDials={setDroneRack} compact={isPerformanceMode}
+                setWave={wave => setDroneVoices(prev => prev.map(v => ({ ...v, type: wave })))} of="Drone" />
+
               {/* Drone Voices */}
               <section>
                 <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] block mb-6 font-black">Drone Oscillators</label>
@@ -7074,7 +7142,7 @@ export default function App() {
                               value={voice.type}
                               onChange={(e) => {
                                 const newVoices = [...droneVoices];
-                                newVoices[idx].type = e.target.value as WaveOption;
+                                newVoices[idx].type = e.target.value as VoiceWave;
                                 setDroneVoices(newVoices);
                               }}
                               className="w-full bg-black/40 text-[12px] px-2 py-1 rounded border border-white/10 text-white"
@@ -7083,6 +7151,7 @@ export default function App() {
                               <option value="triangle">Triangle</option>
                               <option value="square">Square</option>
                               <option value="sawtooth">Sawtooth</option>
+                              <RackWaves />
                             </select>
                           </div>
                           <div className="space-y-2">
@@ -7388,7 +7457,7 @@ export default function App() {
               <section className={`border-t border-white/10 ${isPerformanceMode ? 'pt-6' : 'pt-10'}`}>
                 <label className={`text-[11px] text-white/40 uppercase tracking-[0.3em] block font-black ${isPerformanceMode ? 'mb-4' : 'mb-6'}`}>Presets</label>
                 <div className={`grid gap-4 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2'}`}>
-                  {SEQUENCER_PRESETS.map((preset, idx) => (
+                  {SEQUENCES.map((preset, idx) => (
                     <button aria-pressed={activeSequencerPreset === idx}
                       key={preset.name}
                       onClick={() => applySequencerPreset(idx)}
@@ -7415,6 +7484,9 @@ export default function App() {
                   ))}
                 </div>
               </section>
+
+              <RackSectionPanel waves={droneSequencerVoices.map(v => v.type)} dials={seqRack} setDials={setSeqRack} compact={isPerformanceMode}
+                setWave={wave => setDroneSequencerVoices(prev => prev.map(v => ({ ...v, type: wave })))} of="Sequencer" />
 
               {/* Generative Mode */}
               <section className={`border-t border-white/10 ${isPerformanceMode ? 'pt-6' : 'pt-10'}`}>
@@ -7704,7 +7776,7 @@ export default function App() {
                           <select aria-label="Track waveform" 
                             value={droneSequencerVoices[selectedDroneSequencerVoice].type}
                             onChange={(e) => {
-                              const val = e.target.value as WaveOption;
+                              const val = e.target.value as VoiceWave;
                               setDroneSequencerVoices(prev => prev.map((voice, i) => 
                                 i === selectedDroneSequencerVoice ? { ...voice, type: val } : voice
                               ));
@@ -7716,6 +7788,7 @@ export default function App() {
                             <option value="square">Square</option>
                             <option value="sawtooth">Sawtooth</option>
                             <option value="auto">Noise</option>
+                            <RackWaves />
                           </select>
                         </div>
                       </div>
@@ -8446,6 +8519,11 @@ export default function App() {
                   <p className="text-[11px] leading-snug text-white/55 px-1">{PATCHES[activePatch].description}</p>
                 )}
               </section>
+
+              <YourPatches
+                patchNow={patchNow} onOpen={openPatch} compact={isPerformanceMode}
+                hasPicture={image !== null && !videoUrl && !isWebcamActive} picture={() => pictureData(imageRef.current)}
+              />
 
               {/* Signal Sources */}
               <section className={isPerformanceMode ? 'space-y-3' : 'space-y-6'}>

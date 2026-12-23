@@ -129,10 +129,17 @@ const patch = async (pg, titled, label) => {
 
 // Desktop, nothing playing yet: an export, then the same patch recorded as it plays, from
 // the same start, with the panel's own Start in Audio mode.
-async function asLive(name, choose) {
+async function asLive(name, choose, section) {
   const id = `desktop, ${name}`;
   const { ctx, pg, press, titled, bounce } = await open('desktop', { viewport: { width: 1440, height: 900 } });
   if (choose) await patch(pg, titled, name);
+  // The drone or the sequencer alone: its preset picked in its panel, the scanner off.
+  if (section) {
+    await titled('Reset Optical Synth'); await pg.waitForTimeout(500);
+    await titled(`${section} Settings`); await pg.waitForTimeout(700);
+    await pg.evaluate(n => [...document.querySelectorAll('button span')].find(e => e.textContent.trim() === n).closest('button').click(), name);
+    await titled(`${section} Settings`); await pg.waitForTimeout(700);
+  }
   await titled('Recording Settings'); await pg.waitForTimeout(700);
   const w = await bounce(S);
   judge(id, w, S);
@@ -153,6 +160,8 @@ async function asLive(name, choose) {
 }
 const firstLight = () => asLive('First Light', false);
 const theRack = () => asLive('Ladder Steps', true); // the Rack's own engine, off its worklet
+const rackDrone = () => asLive('Warm Voltage', false, 'Drone');
+const rackSequence = () => asLive('Night Drive', false, 'Sequencer');
 
 // Desktop, everything at once and playing.
 async function everything() {
@@ -203,7 +212,7 @@ async function phone() {
 }
 
 // One after the other: side by side they would time each other.
-for (const f of [firstLight, theRack, everything, phone]) await f().catch(e => fails.push(`${f.name}: ${e.message.split('\n').slice(0, 3).join(' ')}`));
+for (const f of [firstLight, theRack, rackDrone, rackSequence, everything, phone]) await f().catch(e => fails.push(`${f.name}: ${e.message.split('\n').slice(0, 3).join(' ')}`));
 await b.close(); srv.close();
 if (jsonOut) fs.writeFileSync(jsonOut, JSON.stringify({ rows, fails }, null, 2));
 if (fails.length) { console.error('FAIL\n' + fails.join('\n')); process.exit(1); }
