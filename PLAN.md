@@ -48,12 +48,12 @@ The numbers stay as they are.
 | 1.07 | The scanner's step quantisation on the audio clock, so "sync to global" holds (shipped 2026-12-22) | 7 |
 | 1.08 | Drone ADSR sliders and Drone Reverb wired; Reset clears the drone's LFO and reverb (shipped 2026-12-22) | 10 |
 | 1.09 | The scanner's attack and decay shape the note (shipped 2026-12-22) | 10 |
+| 1.50 | A scan point plays the colour under it on a picture of any shape, in recordings too (shipped 2026-12-22) | 24 (found) |
 | 1.10 | Every video routed through the master bus; uploads as object URLs; a counter for the image cache key (shipped 2026-12-22) | 10 |
 | 1.11 | Recordings named for what they are; WAV from PCM; download URLs revoked late (shipped 2026-12-22) | 9 |
 | 1.12 | Background filters and `playStep`'s tempo (shipped 2026-12-22) | 10 |
 | 1.44 | The scanner's unused noise source taken out: it put a constant offset in the output, different on every load (shipped 2026-12-22) | 4 (found) |
 | 1.45 | Effect sliders change only their own setting while playing, and the texture filter's cutoff has no jump at 50% | 4 (found) |
-| 1.50 | A scan point plays the colour under it on a picture of any shape, in recordings too (shipped 2026-12-22) | 24 (found) |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
 native core needs one audio boundary to stand behind, and it cannot run `new Function`.
