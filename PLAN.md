@@ -48,7 +48,7 @@ The numbers stay as they are.
 | 1.07 | The scanner's step quantisation on the audio clock, so "sync to global" holds | 7 |
 | 1.08 | Drone ADSR sliders and Drone Reverb wired | 10 |
 | 1.09 | The scanner's attack and decay shape the note (shipped 2026-12-22) | 10 |
-| 1.10 | Every video routed through the master bus; uploads as object URLs; a counter for the image cache key | 10 |
+| 1.10 | Every video routed through the master bus; uploads as object URLs; a counter for the image cache key (shipped 2026-12-22) | 10 |
 | 1.11 | Recordings named for what they are; WAV from PCM; download URLs revoked late (shipped 2026-12-22) | 9 |
 | 1.12 | Background filters and `playStep`'s tempo | 10 |
 | 1.44 | The scanner's unused noise source taken out: it put a constant offset in the output, different on every load (shipped 2026-12-22) | 4 (found) |
@@ -74,7 +74,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 
 | | PR | From |
 |---|---|---|
-| 1.26 | First run: a bundled demo picture and patch, one "Tap to play" that starts the sound, and three short hints on a phone and a desktop | new |
+| 1.26 | First run: a bundled demo picture and patch, one "Tap to play" that starts the sound, and three short hints on a phone and a desktop (shipped 2026-12-22) | 24 |
 | 1.27 | Settings and the last patch remembered on the device | 14a |
 | 1.28 | Save, load, import and export a patch as a file | 14a |
 | 1.29 | A preset browser: every scanner patch, drone scene (the twelve `DRONE_PATCHES` nothing lists today) and sequencer preset, with favourites | 6 (found) |
@@ -211,7 +211,7 @@ above.
 | 7 | Timing on animation frames, with no lookahead | Shipped 2026-11-29 (sequencer; scanner clock open) |
 | 8 | Starting and resuming the audio | Shipped 2026-11-29 |
 | 9 | Recordings named for a format they are not | Shipped 2026-12-22 |
-| 10 | Controls that do nothing | Open |
+| 10 | Controls that do nothing | Open (video sound, uploads and cache key shipped 2026-12-22) |
 | 11 | The server, the keys and the hosting | Open |
 | 12 | The workflows | Open |
 | 13 | One file, and almost no type checking | Open |
@@ -708,6 +708,36 @@ the old steps): attack at 1 rose in 1.31 s before, 1.22 after (asked: 1.22); dec
 fell in 0.53 and 0.83 s before, 0.48 after (asked: 0.47). `npm run check:headroom-app`:
 no sample over full scale; the 37 patches average -33.1 LUFS before, -31.9 after.
 
+**Video sound, uploads and the cache key shipped 2026-12-22 (roadmap 1.10).** Each
+`<video>` element gets its own source (`src/audio/videoSound.ts`) and always plays into the
+master bus, so the volume, mute, Stop, limiter and recorder apply to it. "Route Audio to
+Effects" now puts the scanner's four effect slots in front of that; before, ON only
+reached the master bus. Uploads are object URLs, let go when the next picture or video
+replaces them (`src/lib/useObjectUrlCleanup.ts`). The image cache key counts the picture's
+loads, so it also can't keep the old picture's pixels under the new one's address.
+
+Check: `npm run check:video` (built app, 1440 px desktop and 390 px phone by touch): a
+video with a near-full-scale 1 kHz tone, a picture, then a video with a 1.5 kHz tone. The
+tone's level in the app's output, at the default 50% volume, desktop and phone alike:
+
+| | main | this fix |
+|---|---|---|
+| First video, toggle off | −0.3 dB, peak 1.07 (past the limiter) | −6.8 dB, peak 0.53 to 0.54 |
+| First video, toggle on | −6.8 dB, no scanner effects | −11.5 to −11.9 dB, through them |
+| First video, muted | −0.3 dB | silent |
+| Later video, toggle off | not in the output (it plays outside it) | −6.8 dB |
+| Later video, toggle on | not in the output | −9.6 to −10.3 dB, through the effects |
+| Later video, muted | plays on, outside the output | silent |
+| Address held for a 447 KB picture | 595,000 characters | 64 |
+| Address text read while scanning | 1.19 million characters a second (at headless frame rates) | 0 |
+
+The levels with the toggle on follow the patch's effects: measured again after 1.05 gave
+the patches their own settings, the later video on desktop read −5.8 dB, and −22 to −27 dB with 1.26's opening patch.
+
+Found on the way, still open: an uploaded video starts moving at once (`autoPlay`) though
+the synth is stopped, now without sound until Play; and the header's mute button has no
+name for a screen reader. `check:pitch-app` fails on main too ("Colour Wheel did not play"), and `check:scanner-app` can read silent when another check runs beside it.
+
 ## 11. The server, the keys and the hosting
 
 **Read in the code.**
@@ -1101,6 +1131,49 @@ fields under 24 px (mouse) or 40 px (finger; a range counts its height); sliders
 *Found:* the footer's "I'm Feeling Lucky" wraps to three lines at 768 px (part of 1.35).
 Sequencer step buttons can't reach 44 px in 8 columns on a 390 px phone (40 px with 4 px
 gaps); 44 px would need 4 columns. The check is not in CI yet (1.13).
+
+## 24. The first visit: one tap to sound (shipped 2026-12-22)
+
+A newcomer used to land on random art with a random patch, silent, and the only way to
+hear it was a dim 32 px Play icon in the header. Now a first visit (roadmap 1.26) opens on
+a picture that is always the same, under one "Tap to play"; a tap anywhere on the picture
+starts it. Three hints follow: tap the picture to scan there, play your own photo or video
+(opens the file picker, and the new picture plays straight away), get a new picture and
+sound. Once something has been played on the device, later visits open as before.
+
+- `src/firstRun/demoPicture.ts` draws the picture, dusk over a lake, on a canvas: ours, so
+  no rights to clear, and nothing to download. It is drawn in the screen's own shape.
+- `src/firstRun/firstLight.ts` is its patch, "First Light", also last in the patch list:
+  the points stand in a row and rise and fall as a wave, hue picks a note in C pentatonic,
+  and the dark is silent. The drone and sequencer are off but loaded with sounds in the
+  same key (Warm Embrace, Gentle Cascade), so their buttons have something to play.
+- `useFirstRun.ts` and `FirstRun.tsx` hold the steps and the screens. A `first_run`
+  analytics event says whether the demo was played and how the hints were left.
+
+**Fixed on the way: tapping the picture did nothing.** The app has always had code to move
+the scan to where the picture is clicked, and to pull the points towards the mouse, but
+`<main>` lay over the picture and took every click. It now lets them through. The pull is
+for a mouse only: a phone reports its last tap as a mouse that never leaves.
+
+Check: `npm run check:first-run` (built app, fresh browser, about 40 s; run it alone, as it
+times the first sound). Desktop 1440 px and phone 390 px:
+
+| | main | this |
+|---|---|---|
+| "Tap to play" on the picture | none | 64 px tall, on screen at both widths |
+| One tap in the middle of the picture | no audio context, silent | running, peak 0.37 desktop, 0.37 phone |
+| Tap to first sound (headless) | never | 1149 ms desktop, 259 ms phone |
+| Scanned picture cropped off the screen | 38% desktop, 54% phone | 0% |
+| Tap a quarter of the way across: points' centre | not moved there (0.52 desktop, 0.95 phone) | 0.27 at both widths |
+| Hints | none | 3, uncut, between header and footer, 48 px targets on the phone |
+| Own file from the hint | n/a | plays without another tap |
+| Next visit | n/a | no first-run screen |
+
+*Found:* the app scans the whole picture but crops it to fill the screen, so on any picture
+of another shape the points are drawn away from the colours they play, worst on a phone
+(54% of a square picture is off the screen). The demo avoids it by its shape; the fix is to
+sample the part that is shown, in `updateSound`. Uploading from the Optical panel still
+stops the player, so the new picture is silent until Play.
 
 ## Beside ChromaGlass
 

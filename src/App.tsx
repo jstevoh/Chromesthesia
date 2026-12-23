@@ -16,11 +16,16 @@ import { scheduleStepEnvelope, fadeOutStep } from './lib/stepEnvelope';
 import { StepScheduler, startTicker, swungStepDuration } from './lib/stepScheduler';
 import { GateEnvelope, envelopeTimes, setVoiceLevel, ENVELOPE_LEAD } from './audio/scannerEnvelope';
 import { createAudioContext, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
+import { routeVideoSound } from './audio/videoSound';
+import { useObjectUrlCleanup } from './lib/useObjectUrlCleanup';
 import { audioFormats, videoFormats, pickFormat, downloadRecording } from './audio/recordingFormats';
 import { startWavCapture, type Capture } from './audio/wavCapture';
 import { startMediaCapture } from './audio/mediaCapture';
 import RecordingFormatPicker from './components/RecordingFormatPicker';
 import { watchHeaderHeight } from './lib/headerHeight';
+import { FIRST_LIGHT, FIRST_LIGHT_COMPANIONS, FIRST_LIGHT_PALETTE } from './firstRun/firstLight';
+import { useFirstRun } from './firstRun/useFirstRun';
+import { TapToPlay, FirstHints } from './firstRun/FirstRun';
 import {
   trackMediaLoaded,
   trackFeelingLucky,
@@ -1484,8 +1489,13 @@ const PATCHES = [
       textureParams: { cutoff: 0.6, resonance: 0.1, mode: 0.0 },
       adsr: { attack: 0.08, decay: 0.3, sustain: 0.7, release: 1.0 }
     }
-  }
+  },
+  FIRST_LIGHT
 ];
+
+// A finger leaves no pointer behind to pull the scan points towards, but the browser
+// reports its last tap as a mouse that never leaves.
+const HAS_HOVER = typeof matchMedia !== 'function' || matchMedia('(hover: hover)').matches;
 
 const DRONE_PATCHES = [
   {
@@ -2303,6 +2313,8 @@ export default function App() {
   // State
   const [image, setImage] = useState<string | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  useObjectUrlCleanup(image);
+  useObjectUrlCleanup(videoUrl);
   const [mediaType, setMediaType] = useState<'image' | 'video'>('image');
   const [isPlaying, setIsPlaying] = useState(false);
   // The audio context's state, shown when it stops behind the player's back (PLAN 8).
@@ -2644,6 +2656,7 @@ export default function App() {
   const samplingCtxRef = useRef<CanvasRenderingContext2D | null>(null);
   const cachedImageDataRef = useRef<Uint8ClampedArray | null>(null);
   const cachedImageKeyRef = useRef<string | null>(null);
+  const imageLoadsRef = useRef(0); // counts <img> loads: the cache key, in place of its address
   const voiceWaveStateRef = useRef<string[]>(new Array(SAMPLE_POINTS).fill(''));
   const visualsCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -2680,7 +2693,6 @@ export default function App() {
     limiterCeilingRef.current = limiterCeiling;
     outputStageRef.current?.setCeiling(limiterCeiling);
   }, [limiterCeiling]);
-  const videoAudioSourceRef = useRef<MediaElementAudioSourceNode | null>(null);
   const periodicWavesRef = useRef<Record<string, PeriodicWave>>({});
   const webcamVideoRef = useRef<HTMLVideoElement | null>(null);
   const webcamStreamRef = useRef<MediaStream | null>(null);
@@ -4102,7 +4114,7 @@ export default function App() {
 
   // Handle Media Upload
   const handleMediaUpload = (e: ChangeEvent<HTMLInputElement>) => {
-    // Start the audio here, while the gesture may still count, not in onload (PLAN 8).
+    // Start the audio here, while the gesture may still count (PLAN 8).
     void initAudio();
     if (isWebcamActive) {
       toggleWebcam();
@@ -4110,26 +4122,23 @@ export default function App() {
     const file = e.target.files?.[0];
     if (file) {
       const isVideo = file.type.startsWith('video/');
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const result = event.target?.result as string;
-        if (isVideo) {
-          setVideoUrl(result);
-          setImage(null);
-          setMediaType('video');
-        } else {
-          setImage(result);
-          setVideoUrl(null);
-          setMediaType('image');
-        }
-        setVideoRange([0, 100]);
-        setScanTime(0);
-        scanTimeRef.current = 0;
-        setIsPlaying(false);
-        setIsLoaded(true);
-        trackMediaLoaded(mediaType === 'video' ? 'video' : 'image', 'upload');
-      };
-      reader.readAsDataURL(file);
+      // An address for the file, not its contents as text (PLAN 10).
+      const result = URL.createObjectURL(file);
+      if (isVideo) {
+        setVideoUrl(result);
+        setImage(null);
+        setMediaType('video');
+      } else {
+        setImage(result);
+        setVideoUrl(null);
+        setMediaType('image');
+      }
+      setVideoRange([0, 100]);
+      setScanTime(0);
+      scanTimeRef.current = 0;
+      setIsPlaying(false);
+      setIsLoaded(true);
+      trackMediaLoaded(isVideo ? 'video' : 'image', 'upload');
     }
   };
 
@@ -4610,9 +4619,25 @@ export default function App() {
     return c.toDataURL('image/png');
   }, []);
 
-  // Pre-select random image, patches, and presets on first load
+  const firstRun = useFirstRun({ image, videoUrl, isPlaying, setIsPlaying });
+
+  // Pre-select random image, patches, and presets on load; a first visit opens on the
+  // demo picture and its patch instead (PLAN 24).
   useEffect(() => {
-    if (!image) {
+    if (!image && firstRun.isFirstRun) {
+      applyPatch(PATCHES.indexOf(FIRST_LIGHT));
+      setVisualPalette(FIRST_LIGHT_PALETTE);
+      // Off, but loaded with sounds in the patch's key, so the Drone and Seq buttons have
+      // something to play when they are switched on.
+      applyDronePatch(DRONE_PATCHES.findIndex(p => p.name === FIRST_LIGHT_COMPANIONS.drone));
+      applySequencerPreset(SEQUENCER_PRESETS.findIndex(p => p.name === FIRST_LIGHT_COMPANIONS.sequencer));
+      setIsDroneEnabled(false);
+      setIsDroneSequencerEnabled(false);
+      setImage(firstRun.openDemo());
+      setMediaType('image');
+      setIsLoaded(true);
+      setIsSynthMatrixEnabled(true);
+    } else if (!image) {
       // Random optical synth patch
       const randomPatchIdx = Math.floor(Math.random() * PATCHES.length);
       applyPatch(randomPatchIdx);
@@ -4836,7 +4861,7 @@ export default function App() {
       // For static images, only redraw when image or resolution changes; cache pixel data
       const img = imageRef.current;
       if (img.naturalWidth > 0) {
-        const cacheKey = `${img.src}|${sampleW}x${sampleH}`;
+        const cacheKey = `${imageLoadsRef.current}|${sampleW}x${sampleH}`;
         if (cacheKey !== cachedImageKeyRef.current || !cachedImageDataRef.current) {
           if (canvas.width !== sampleW || canvas.height !== sampleH) {
             canvas.width = sampleW;
@@ -4925,7 +4950,7 @@ export default function App() {
     }
 
     // Precompute constants outside the voice loop
-    const mousePos = mousePosRef.current;
+    const mousePos = HAS_HOVER ? mousePosRef.current : null;
     const mouseRadius = currentW * 0.3;
     const mouseRadiusSq = mouseRadius * mouseRadius;
     const vizW = isPerformanceMode ? 320 : 640;
@@ -5547,31 +5572,13 @@ export default function App() {
     setSequencerMutationRate(visualsEvolutionAmount);
   }, [isEvolutionLinked, isVisualsEvolving, visualsEvolutionAmount]);
 
-  // Handle Video Audio Routing
+  // Every video plays through the master bus; the toggle puts the scanner's effects first (PLAN 10)
   useEffect(() => {
-    if (!audioContextRef.current || !videoRef.current || !masterGainRef.current) return;
-    
-    const ctx = audioContextRef.current;
-    const video = videoRef.current;
-    
-    if (!videoAudioSourceRef.current) {
-      try {
-        videoAudioSourceRef.current = ctx.createMediaElementSource(video);
-      } catch (e) {
-        console.warn("Could not create media element source:", e);
-      }
-    }
-    
-    if (videoAudioSourceRef.current) {
-      videoAudioSourceRef.current.disconnect();
-      video.muted = false;
-      if (isVideoAudioRouted) {
-        videoAudioSourceRef.current.connect(masterGainRef.current);
-      } else {
-        videoAudioSourceRef.current.connect(ctx.destination);
-      }
-    }
-  }, [isVideoAudioRouted, videoUrl, isLoaded]);
+    const ctx = audioContextRef.current, video = videoRef.current;
+    const target = isVideoAudioRouted ? characterNodesRef.current?.input : masterGainRef.current;
+    if (!ctx || !video || !target) return;
+    return routeVideoSound(ctx, video, target);
+  }, [isVideoAudioRouted, videoUrl, mediaType, isWebcamActive, isLoaded]);
 
   // Draw Visualizer
   useEffect(() => {
@@ -5766,6 +5773,7 @@ export default function App() {
                   setScanCenterY(y);
                 }}
                 onLoad={(e) => {
+                  imageLoadsRef.current++;
                   const img = e.currentTarget;
                   const canvas = canvasRef.current;
                   if (canvas) {
@@ -6167,7 +6175,7 @@ export default function App() {
           repeat: Infinity, 
           ease: "easeInOut" 
         }}
-        className="flex-1 relative flex flex-col items-center justify-center p-4 z-10 overflow-hidden"
+        className="flex-1 relative flex flex-col items-center justify-center p-4 z-10 overflow-hidden pointer-events-none"
       >
         <AnimatePresence mode="wait">
           {(!image && !videoUrl && !isWebcamActive) ? null : (
@@ -6177,7 +6185,7 @@ export default function App() {
                 <motion.div 
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="mb-6 w-full max-w-2xl bg-black/5 p-6 rounded-3xl border border-black/5 shadow-inner"
+                  className="pointer-events-auto mb-6 w-full max-w-2xl bg-black/5 p-6 rounded-3xl border border-black/5 shadow-inner"
                 >
                   <div className="flex flex-col gap-4">
                     <div className="flex justify-between items-center text-[10px] text-white/40 uppercase tracking-widest">
@@ -6262,6 +6270,28 @@ export default function App() {
             </div>
           )}
         </AnimatePresence>
+        {firstRun.showStart && (
+          <TapToPlay
+            onPlay={async () => {
+              await initAudio();
+              trackPlaybackStart({ synthMatrix: true, drone: isDroneEnabled, sequencer: isSequencerEnabled });
+              setIsPlaying(true);
+            }}
+          />
+        )}
+        {firstRun.showHints && (
+          <FirstHints
+            onClose={() => firstRun.closeHints('closed')}
+            onLucky={() => { firstRun.closeHints('lucky'); void handleFeelingLucky(); }}
+            onPick={() => { void initAudio(); }}
+            onFile={(e) => {
+              if (!e.target.files?.length) return;
+              firstRun.playWhenLoaded();
+              handleMediaUpload(e);
+              firstRun.closeHints('own_media');
+            }}
+          />
+        )}
       </motion.main>
 
       {/* Footer Info */}

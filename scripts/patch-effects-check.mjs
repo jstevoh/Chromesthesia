@@ -39,9 +39,11 @@ const literal = (name) => {
   if (at < 0 || end < 0) throw new Error(`${name} not found in src/App.tsx`);
   return app.slice(at, at + end + 2);
 };
-const icons = [...new Set([...literal('PATCHES').matchAll(/icon: (\w+)/g)].map(m => m[1]))];
+// First Light, the first visit's patch, has a module of its own that PATCHES imports.
+const firstLight = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/firstRun/firstLight.ts'), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
+const icons = [...new Set([...(literal('PATCHES') + firstLight).matchAll(/icon: (\w+)/g)].map(m => m[1]))];
 const { PATCHES, EFFECT_PARAMS } = new Function(ts.transpile(
-  `const SAMPLE_POINTS = 16; ${icons.map(i => `const ${i} = 0;`).join(' ')}\n${literal('EFFECT_PARAMS')}\n${literal('PATCHES')}\nreturn { PATCHES, EFFECT_PARAMS };`))();
+  `const SAMPLE_POINTS = 16; ${icons.map(i => `const ${i} = 0;`).join(' ')}\n${literal('EFFECT_PARAMS')}\n${firstLight}\n${literal('PATCHES')}\nreturn { PATCHES, EFFECT_PARAMS };`))();
 const SLOTS = ['character', 'movement', 'diffusion', 'texture'];
 const defaults = (e) => Object.fromEntries((EFFECT_PARAMS[e] || []).map(d => [d.id, d.default]));
 const wanted = (patch) => SLOTS.map(k => {
