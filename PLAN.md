@@ -1133,7 +1133,9 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
   master bus effects set before the first Play reached no node until moved again.
   The Rack (item 27) plays in it too: its engine runs between the render's frames, because an
   offline render doesn't wait for a worklet's messages; its Ladder Steps is within 0.1 dB of
-  live in every octave.
+  live in every octave. An export sends no MIDI (14b): without the guard in
+  `src/midi/engine.ts` a DAW got 491 messages and 8 stuck notes while it rendered, now none
+  (`check:midi-app`).
   *Left:* videos and the camera (each frame would have to be sought), an export that loops
   without a seam, the video of a bounce, and Firefox, which can't pause an offline render
   (Mozilla bug 1265406; the panel says so).
