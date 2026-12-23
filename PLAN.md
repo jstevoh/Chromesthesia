@@ -1687,7 +1687,7 @@ demo picked in the built app at 1440 px and on a 390 px phone.
 |---|---|---|
 | Pictures and videos to pick in the app | 0 | 8 |
 | Media files without a noted source | 9 of 9 | 0 of 15 |
-| Added to the first load, gzipped | | 6 KB of code, no media |
+| Added to the first load, gzipped | | 7 KB of code in its own chunk, no media |
 | A video, when picked | | 424 to 629 KB |
 | Different notes in a minute, each demo | | 9 to 22 |
 | Longest silence | | 2.8 s (Koi Pond, wide) |
