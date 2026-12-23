@@ -1950,6 +1950,11 @@ still, by watching them. Four copies at once, each slowed 3 times: 3 of 8 runs p
 a phone opening one panel now closes the last. It and `check:scan-under-points` now read the panel button's
 `aria-expanded`; new checks should too. Four copies at once: 3 of 4 passed before, 7 of 7 after.
 
+*Fixed 2026-12-23:* `check:legend` stopped a deploy. It listened only for the pitches a voice glides to,
+but since 1.59 a voice's first note is set at once, so on a slow machine, where the first frames count,
+it called real notes wrong. It now hears both. Four copies at once: 0 of 4 passed before, 8 of 8 after;
+with the names drawn a semitone off, all of them are still reported.
+
 ## 24. The first visit: one tap to sound (shipped 2026-12-22)
 
 A newcomer used to land on random art with a random patch, silent, and the only way to
