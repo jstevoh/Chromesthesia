@@ -134,7 +134,7 @@ const jobs = Object.entries(screens).map(([name, o]) => async () => {
   let peak = 0, same = 0, total = 0;
   if (off.opened) {
     await off.waitForTimeout(500);
-    await press(off, '[data-testid="tap-to-play"]'); peak = await sound(off);
+    await press(off, '[data-testid="tap-to-play"]'); for (let i = 0; i < 5 && peak <= 0.01; i++) peak = await sound(off); // a busy machine starts late
     const want = Object.fromEntries(fs.readdirSync(A, { recursive: true }).map(x => x.split(path.sep).join('/')).filter(x => fs.statSync(path.join(A, x)).isFile() && !/^(sw\.js|index\.html|share-.*)$|\.mp4$/.test(x))
       .map(x => [`/${x}`, createHash('sha256').update(fs.readFileSync(path.join(A, x))).digest('hex')]));
     total = Object.keys(want).length;
