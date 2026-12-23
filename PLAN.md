@@ -48,6 +48,7 @@ The numbers stay as they are.
 | 1.07 | The scanner's step quantisation on the audio clock, so "sync to global" holds (shipped 2026-12-22) | 7 |
 | 1.08 | Drone ADSR sliders and Drone Reverb wired; Reset clears the drone's LFO and reverb (shipped 2026-12-22) | 10 |
 | 1.09 | The scanner's attack and decay shape the note (shipped 2026-12-22) | 10 |
+| 1.50 | A scan point plays the colour under it on a picture of any shape, in recordings too (shipped 2026-12-22) | 24 (found) |
 | 1.10 | Every video routed through the master bus; uploads as object URLs; a counter for the image cache key (shipped 2026-12-22) | 10 |
 | 1.11 | Recordings named for what they are; WAV from PCM; download URLs revoked late (shipped 2026-12-22) | 9 |
 | 1.12 | Background filters and `playStep`'s tempo (shipped 2026-12-22) | 10 |
@@ -1191,7 +1192,7 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   390x664 and 844x390 the names drawn are all notes an oscillator was sent to, none
   overlap, none sit on silent points. *Found:* the scan reads the whole picture but the
   screen crops it, so on a picture not shaped like the screen a point's name can disagree
-  with the colour under it (see 24; it needs a roadmap line).
+  with the colour under it (fixed as 1.50, see 24).
 
 ## 15. The look: ChromaGlass's styles and an icon
 
@@ -1509,9 +1510,39 @@ times the first sound). Desktop 1440 px and phone 390 px:
 
 *Found:* the app scans the whole picture but crops it to fill the screen, so on any picture
 of another shape the points are drawn away from the colours they play, worst on a phone
-(54% of a square picture is off the screen). The demo avoids it by its shape; the fix is to
-sample the part that is shown, in `updateSound`. Uploading from the Optical panel still
-stops the player, so the new picture is silent until Play.
+(54% of a square picture is off the screen). The demo avoids it by its shape. Fixed below.
+Uploading from the Optical panel still stops the player, so the new picture is silent until
+Play.
+
+**The colour under each point, shipped 2026-12-22 (roadmap 1.50).** The scan reads only the
+part of the picture that `object-cover` leaves on the screen (`src/lib/shownPart.ts`), for
+pictures, video and camera, and reads a still picture again when the screen turns or
+resizes. Recordings crop the picture to their own shape and used to stretch the points over
+it. While the visuals are recorded the live picture now takes the recording's shape, as
+large as fits the screen, with plain dark around it: every point is in the file, over its
+colour, and the screen shows what is recorded. Loading a picture while recording no longer
+changes the recording's size.
+
+*Check:* `npm run check:scan-under-points` (built app, about 1 min): pictures whose colours
+say where in the picture they are, so the pixels scanned and a screenshot can be compared.
+Distance on screen from a point to the colour it plays, mean / worst:
+
+| | main, desktop | this, desktop | main, phone | this, phone |
+|---|---|---|---|---|
+| Square picture | 133 / 243 px | 4 / 8 | 113 / 205 px | 2 / 5 |
+| Wide picture | 153 / 274 | 4 / 9 | 384 / 688 | 3 / 3 |
+| Tall picture | 591 / 1071 | 5 / 14 | 11 / 21 | 3 / 4 |
+| Tall picture, screen turned | 151 / 274 | 6 / 9 | 382 / 688 | 1 / 8 |
+| Landscape video | 39 / 100 | 5 / 19 | 275 / 518 | 5 / 9 |
+| Portrait video | 412 / 754 | 6 / 21 | 21 / 43 | 3 / 10 |
+| 4:3 camera | 42 / 81 | 6 / 10 | 182 / 331 | 3 / 6 |
+| Portrait camera | 252 / 459 | 5 / 9 | 59 / 109 | 3 / 4 |
+| Recorded, landscape (px of the video) | 137 / 251 | 4 / 7 | 137 / 251 | 4 / 8 |
+| Recorded, portrait (px of the video) | 209 / 376 | 4 / 8 | 209 / 376 | 4 / 8 |
+
+The points' area and the recording's frame are the same in all four recordings (100 % each way).
+
+What is left is the 8-bit colour steps and the scan's 320 x 180 pixels.
 
 ## 26. A crash leaves a message, not a blank page with the sound on (shipped 2026-12-22)
 
