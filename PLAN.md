@@ -1426,8 +1426,8 @@ every slider and menu moved and then an immediate reload:
 
 | | main | this |
 |---|---|---|
-| Controls that read as they were left | 44 of 384 desktop, 45 of 384 phone | 384 of 384 at both |
-| Shipped patches and presets unchanged by the format | n/a | 78 of 78 |
+| Controls that read as they were left | 44 of 384 desktop, 45 of 384 phone (before the Rack) | 389 of 389 desktop, 386 of 386 phone on a Rack patch |
+| Shipped patches and presets unchanged by the format | n/a | 86 of 86 |
 | Damaged, other-version or refused storage | n/a | opens and plays, no page errors, good fields kept |
 
 ## 26. A crash leaves a message, not a blank page with the sound on (shipped 2026-12-22)

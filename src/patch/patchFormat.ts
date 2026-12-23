@@ -2,6 +2,7 @@ import { CEILING_RANGE, type LfoTarget } from '../audio/headroom';
 import { BACKGROUND_FILTERS } from '../lib/backgroundFilters';
 import { SCALES, type ColourMode, type PitchMode } from '../lib/perceptual';
 import { CHARACTER_EFFECTS, DIFFUSION_EFFECTS, MOVEMENT_EFFECTS, TEXTURE_EFFECTS, WAVE_TABLES, type EffectParams, type ImageTrait, type SoundParam, type WaveOption } from '../lib/choices';
+import { RACK_MODELS, type RackSettings } from '../rack/settings';
 
 // The saved format (roadmap 1.27): a patch, which is the whole sound and look, and the
 // device's own settings, which stay behind when a patch travels. Patch files (1.28) and
@@ -61,6 +62,11 @@ const character = oneOf(CHARACTER_EFFECTS.map(e => e.id));
 const movement = oneOf(MOVEMENT_EFFECTS.map(e => e.id));
 const diffusion = oneOf(DIFFUSION_EFFECTS.map(e => e.id));
 const texture = oneOf(TEXTURE_EFFECTS.map(e => e.id));
+const rack: Reader<RackSettings | null> = v => v === null ? null : group({
+  model: oneOf(RACK_MODELS), bed: oneOf<RackSettings['bed']>([...RACK_MODELS, 'none']),
+  timbre: unit, tone: unit, attack: unit, decay: unit, hold: unit, body: unit, drift: unit, level: unit, strum: unit,
+  space: unit, size: unit, shimmer: unit, echo: unit, echoTime: num(0.03, 1.9), echoFeedback: unit,
+} satisfies Record<keyof RackSettings, Reader<unknown>>)(v);
 const colour: Reader<string> = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : undefined;
 
 /** The sound and the look. The ranges hold every slider and every shipped patch. */
@@ -75,6 +81,7 @@ export const PATCH = {
   scanCenterX: unit, scanCenterY: unit, scanScale: num(0.05, 5), scanPointSize: num(1, 30),
   triggerThreshold: unit, adsr: list(adsr, VOICES), voiceMappings: list(mapping, VOICES), enabledVoices: list(flag, VOICES),
   isSynthMatrixEnabled: flag, synthMatrixVolume: unit, loudnessContour: unit, autoLevel: flag, mouseInfluence: unit,
+  rack, // null plays the Classic oscillators
   // Its scale and steps
   isSequencerEnabled: flag, bpm: num(20, 300), scaleName: oneOf(Object.keys(SCALES) as (keyof typeof SCALES)[]),
   rootNoteIndex: int(0, 11), quantizeAmount: unit, sequenceLength: int(1, 256), mutationAmount: unit, isEvolving: flag,

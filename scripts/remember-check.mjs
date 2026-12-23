@@ -35,10 +35,11 @@ const literal = (name) => {
   if (at < 0 || end < 0) throw new Error(`${name} not found in src/App.tsx`);
   return `${app.slice(at, at + end + 1)};`;
 };
-const firstLight = fs.readFileSync(path.join(root, 'src/firstRun/firstLight.ts'), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
+const source = (file) => fs.readFileSync(path.join(root, 'src', file), 'utf8').replace(/^import .*$/gm, '').replace(/^export /gm, '');
+const modules = `${source('firstRun/firstLight.ts')}\n${source('rack/patches.ts')}`;
 const names = ['PATCHES', 'DRONE_PATCHES', 'DRONE_PRESETS', 'SEQUENCER_PRESETS'], body = names.map(literal).join('\n');
-const icons = [...new Set([...(body + firstLight).matchAll(/icon: (\w+)/g)].map(m => m[1]))];
-const shipped = new Function(ts.transpile(`const SAMPLE_POINTS = 16; ${icons.map(i => `const ${i} = 0;`).join(' ')}\n${firstLight}\n${body}\nreturn { ${names.join(', ')} };`))();
+const icons = [...new Set([...(body + modules).matchAll(/icon: ([A-Z]\w+)/g), ...modules.matchAll(/^  patch\(.*, (\w+),$/gm)].map(m => m[1]))];
+const shipped = new Function(ts.transpile(`const SAMPLE_POINTS = 16; ${icons.map(i => `const ${i} = 0;`).join(' ')}\n${modules}\n${body}\nreturn { ${names.join(', ')} };`))();
 const steps = (voices) => voices.map(v => ({ ...v, probability: v.probability ?? new Array(16).fill(1), duration: v.duration ?? new Array(16).fill(0.5) }));
 const sounds = [
   ...shipped.PATCHES.map(({ name, settings: { scaleLock, activePreset, adsr, ...s } }) => ({ ...Object.fromEntries(Object.entries(s).filter(([k]) => k in F.PATCH)), patchName: name, ...(adsr && { adsr: new Array(16).fill(adsr) }), ...(scaleLock !== undefined && { isScaleLocked: scaleLock }) })),
@@ -46,12 +47,14 @@ const sounds = [
   ...shipped.DRONE_PRESETS.map(p => ({ dronePreset: p.name, droneFilterCutoff: p.cutoff, droneFilterResonance: p.resonance, droneSpread: p.spread, droneVoices: p.voices, ...(p.lfo && { droneLfoFreq: p.lfo.freq, droneLfoAmount: p.lfo.amount, droneLfoTarget: p.lfo.target }) })),
   ...shipped.SEQUENCER_PRESETS.map(p => ({ sequencerPreset: p.name, droneSequencerBpm: p.bpm, droneSequencerVoices: steps(p.voices) })),
 ];
+const RACK_PATCH = shipped.PATCHES.find(p => p.settings.rack)?.name;
 let same = 0;
 for (const s of sounds) {
   try { assert.deepStrictEqual(F.readSaved(F.PATCH, F.toSaved(s)), JSON.parse(JSON.stringify(s))); same++; }
   catch (e) { fails.push(`format: ${s.patchName ?? s.dronePatch ?? s.dronePreset ?? s.sequencerPreset} comes back changed: ${e.message.split('\n').filter(l => /^[+-] /.test(l)).slice(0, 4).join(' ')}`); }
 }
 out.format = { sounds: sounds.length, same };
+if (!sounds.some(s => s.rack)) fails.push('format: no Rack patch read');
 if (sounds.length < 60) fails.push(`format: only ${sounds.length} shipped sounds read`);
 
 // ---- the app
@@ -89,7 +92,7 @@ const controls = (pg) => pg.evaluate((sel) => [
   ...[...document.querySelectorAll(sel)].map(e => `${e.tagName} ${e.value}`),
   ...[...document.querySelectorAll('.menu-panel button')].map(e => `${(e.textContent.trim() || e.title || e.getAttribute('aria-label') || e.className).slice(0, 90)} ${/(^| )bg-emerald-500( |$)/.test(e.className) ? 'on' : 'off'}`),
 ], SOUND_MENU);
-const moveAll = (pg) => pg.evaluate(async (sel) => {
+const moveAll = (pg, patch) => pg.evaluate(async ([sel, patch]) => {
   const wait = () => new Promise(r => setTimeout(r, 25));
   const put = (e, v) => {
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), 'value').set.call(e, v);
@@ -97,7 +100,7 @@ const moveAll = (pg) => pg.evaluate(async (sel) => {
   };
   let moved = 0;
   const patches = [...document.querySelectorAll('select')].find(s => [...s.options].some(o => o.text.includes('First Light')));
-  put(patches, [...patches.options].find(o => o.text.includes('Bioluminescence') || o.text.includes('Aurora'))?.value ?? patches.options[3].value);
+  put(patches, [...patches.options].find(o => o.text.includes(patch)).value);
   await wait();
   for (let i = 0; i < document.querySelectorAll(sel).length; i++) {
     const e = document.querySelectorAll(sel)[i];
@@ -107,10 +110,12 @@ const moveAll = (pg) => pg.evaluate(async (sel) => {
     moved++; await wait();
   }
   return moved;
-}, SOUND_MENU);
+}, [SOUND_MENU, patch]);
 
 const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 const screens = { desktop: { viewport: { width: 1440, height: 900 } }, phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } };
+// The phone's is a Rack patch, so the Rack's panel is there to be moved too.
+const PATCH_FOR = { desktop: 'Bioluminescence', phone: RACK_PATCH };
 const errs = [];
 const open = async (o, init) => {
   const ctx = await b.newContext(o); await ctx.addInitScript(hook); if (init) await ctx.addInitScript(init.fn, init.arg);
@@ -130,7 +135,7 @@ await Promise.all(Object.entries(screens).map(async ([name, o]) => {
   if (!await pg.evaluate(() => !!document.querySelector('[data-testid="tap-to-play"]'))) fails.push(`${name}: a first visit that never played is not a first visit any more`);
 
   await pg.evaluate(() => document.querySelector('[data-testid="tap-to-play"]')?.click()); await pg.waitForTimeout(800);
-  await openAll(pg); r.moved = await moveAll(pg);
+  await openAll(pg); r.moved = await moveAll(pg, PATCH_FOR[name]);
   await click(pg, 'Toggle Drone'); await click(pg, 'Toggle Sequencer');
   // Stopped, because a page may not start sound by itself: playing is not remembered.
   await click(pg, 'Stop'); await pg.waitForTimeout(400);
@@ -142,7 +147,8 @@ await Promise.all(Object.entries(screens).map(async ([name, o]) => {
   await openAll(pg);
   const back = await controls(pg); await shot('back');
   r.controls = left.length; r.asLeft = left.filter((c, i) => c === back[i]).length;
-  r.bytes = (await stored(pg)).patch?.length ?? 0;
+  const kept = (await stored(pg)).patch; r.bytes = kept?.length ?? 0;
+  if (name === 'phone' && kept && !JSON.parse(kept).data.rack) fails.push('phone: the Rack was not remembered');
   if (r.moved < 60) fails.push(`${name}: only ${r.moved} controls moved (the check is broken)`);
   if (r.asLeft !== left.length || back.length !== left.length) fails.push(`${name}: ${r.asLeft} of ${left.length} controls as they were left; ${left.map((c, i) => [c, back[i]]).filter(([a, z]) => a !== z).slice(0, 6).map(p => p.join(' -> ')).join('; ')}`);
   await click(pg, 'Play'); await pg.waitForTimeout(1000); r.soundDb = await listen(pg);
