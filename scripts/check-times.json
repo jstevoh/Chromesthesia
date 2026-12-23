@@ -10,6 +10,7 @@
  "speed": 75,
  "ui": 68,
  "formula": 66,
+ "browser": 60,
  "filters-step": 63,
  "menus": 60,
  "rack-app": 59,

@@ -177,7 +177,9 @@ await Promise.all(DEVICES.map(async ([name, o, min]) => {
   // The last look may catch the player starting again, just before the dialog goes.
   want(!ex.held && ex.during <= 16, `an export sends ${ex.during} messages and holds ${ex.held} notes`);
   want(ex.after > 0, 'the notes do not go on after an export');
-  await header(pg, 'Stop'); await header(pg, 'Recording Settings'); await pg.waitForTimeout(600);
+  await header(pg, 'Stop'); await header(pg, 'Recording Settings');
+  // It slides away over the Mixer, for a second or more on a busy machine, and takes its clicks.
+  await pg.waitForFunction(() => document.querySelectorAll('.menu-panel').length === 1);
 
   // ---- Knobs ----
   const vol0 = await slider(pg, 'Master Volume');
@@ -189,7 +191,9 @@ await Promise.all(DEVICES.map(async ([name, o, min]) => {
   const vol2 = await slider(pg, 'Master Volume');
   say('knob', `volume ${vol0}, knob at 127: ${vol1}, turned down to 27 in 600 messages: ${vol2} (want ${(27 / 127).toFixed(2)})`);
   want(Math.abs(vol2 - 27 / 127) < 0.011, `the volume ended at ${vol2}`);
-  await press(pg, midi.getByRole('button', { name: 'Learn a knob for Glue compression' }));
+  const learn = midi.getByRole('button', { name: 'Learn a knob for Glue compression' });
+  await press(pg, learn);
+  want(await learn.getAttribute('aria-pressed') === 'true', 'the press on Learn did not reach it');
   await shoot(pg, 'learn');
   await pg.evaluate(() => { for (const v of [0, 40, 90]) window.__midi.play(0xb2, 33, v); }); await pg.waitForTimeout(400);
   const comp = await slider(pg, 'Glue Compression');

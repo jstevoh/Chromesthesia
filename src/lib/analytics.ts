@@ -145,7 +145,7 @@ export function trackModuleToggle(module: 'drone' | 'sequencer' | 'visuals' | 's
   track('module_toggle', { module, enabled });
 }
 
-export function trackPanelOpen(panel: 'settings' | 'manual' | 'mixer' | 'drone' | 'sequencer' | 'visuals' | 'recording') {
+export function trackPanelOpen(panel: 'settings' | 'manual' | 'mixer' | 'drone' | 'sequencer' | 'visuals' | 'recording' | 'presets') {
   track('panel_open', { panel });
 }
 

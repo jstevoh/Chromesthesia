@@ -86,7 +86,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.26 | First run: a bundled demo picture and patch, one "Tap to play" that starts the sound, and three short hints on a phone and a desktop (shipped 2026-12-22) | 24 |
 | 1.27 | Settings and the last patch remembered on the device (shipped 2026-12-22) | 14a, 25 |
 | 1.28 | Save, load, import and export a patch as a file (shipped 2026-12-22) | 14a, 30 |
-| 1.29 | A preset browser: every scanner patch, drone scene (the twelve `DRONE_PATCHES` nothing lists today) and sequencer preset, with favourites | 6 (found) |
+| 1.29 | A preset browser: every scanner patch, drone, drone scene and sequencer preset, with search and favourites (shipped 2026-12-22) | 6 (found), 32 |
 | 1.30 | Mapping presets with their sources named, and better defaults (S3) (shipped 2026-12-22) | 14d |
 | 1.31 | A legend on the canvas and each point's note name, so the sound reads (S11) (shipped 2026-12-22) | 14n |
 | 1.32 | Fewer, clearer voices: 4, 8 or 16 (S10) (shipped 2026-12-22) | 14m |
@@ -619,7 +619,7 @@ dB; the means are steadier.
 
 The drone's trim was set for item 5's full-scale square; it was set again, to 0.65, when
 item 5 shipped (2026-12-22). *Still to do:* neither check is in CI yet (item 12). Found on the way: the twelve `DRONE_PATCHES` (whole drone and
-sequencer scenes) can only be reached through "I'm Feeling Lucky"; nothing lists them.
+sequencer scenes) can only be reached through "I'm Feeling Lucky"; nothing lists them (the preset browser does since 1.29, item 32).
 
 **The balance set again, shipped 2026-12-22 (roadmap 1.55).** Taking out the constant offset
 (1.44) made scanner patches up to 13 dB louder, and the gentle saturation (1.06) and the
@@ -2196,6 +2196,39 @@ Pictures: https://claude.ai/artifact/SR28jjt83nPuTq7rPomRgw
 silences it); the Voice Activity bars (12 px to tap, but Voice Selection under them does the
 same). *Not tried on a real iPhone:* the waiting video's first frame, which Safari draws only
 when the address names a time, so it does.
+
+## 32. The preset browser (shipped 2026-12-22)
+
+Roadmap 1.29. The presets were in three places (a menu in the Optical panel, two lists far
+down the Drone and Seq panels), and the 14 drone scenes in none: only a random start or the
+first visit's Drone button ever played one. "Presets", first in the top bar, opens them all in one panel, on
+the left so that a sound's own panel can be open beside it, and over the whole of a phone.
+
+- One tap plays a preset, also from a stopped app. A patch starts alone, as before; a drone,
+  a scene or a sequence joins it, and a second tap switches it off. The last line says what is on.
+- The kinds are All, Patches, Drones, Scenes, Sequences and Yours (1.28's saved patches).
+  Patches stand under their Rack instrument, or as Classic in steps or free-flowing. Search
+  looks in names, descriptions, headings and instruments. "Browse all" in the Optical, Drone
+  and Seq panels opens it on that kind.
+- A star keeps a favourite on the device (`chromesthesia.favourites`, a list of ids such as
+  `drone:Slow Tide`; renaming a preset loses its star). They stay out of patches and links.
+- `src/browser/catalogue.ts` reads the lists in `src/presets/`, so a new preset is listed
+  with nothing more to do. A new kind of preset needs a line there.
+
+*Found and fixed:* a drone picked after a scene kept the scene's volume, bass, room, LFO and
+saturation. The first visit's waiting drone is a scene, so this was every newcomer's first pick.
+A preset's saturation also stayed for the next one, and a scene's swing for the next sequence.
+
+Check: `npm run check:browser` (built app, about 50 s). `check:a11y`, `check:menus` and
+`check:ui` open the panel too, with 0 findings.
+
+| | before | after |
+|---|---|---|
+| Shipped presets a player can pick by name | 82 of 96 | 96 of 96 |
+| Deep Space picked on a first visit: volume, bass, room, LFO, saturation (its own: 0.5, 0, 0, 0, 0) | 0.4, 0.2, 0.7, 200, 0.1 | 0.5, 0, 0, 0, 0 |
+| Every preset tapped is the one shown on | no browser | 96 of 96 |
+
+Not tried on a real phone.
 
 ## Beside ChromaGlass
 
