@@ -23,7 +23,7 @@ export class Rack {
   private batch: RackEvent[] = [];
   private level: GainNode;
 
-  constructor(private ctx: AudioContext, bus: AudioNode) {
+  constructor(private ctx: BaseAudioContext, bus: AudioNode) {
     this.oscillators = ctx.createGain();
     this.level = ctx.createGain();
     this.level.gain.value = 0;
@@ -82,4 +82,6 @@ export class Rack {
   }
   /** The scanner stopped: let the notes go. */
   release() { this.batch = []; this.striker.reset(); this.send({ release: true }); }
+  /** Takes its nodes apart, for what is left of a cancelled export. */
+  disconnect() { for (const node of [this.oscillators, this.node, this.level]) node?.disconnect(); }
 }
