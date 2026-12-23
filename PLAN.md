@@ -63,7 +63,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.13 | One CI job on pull requests: install, typecheck, build, and every `check:*` script; delete `npm-publish.yml` (shipped 2026-12-22) | 12 |
 | 1.14 | Deploy hardened: `permissions: contents: read`, pinned `firebase-tools`, Node 22, deploy only after the CI job; service-account auth if the owner sets one up | 12 |
 | 1.15 | Delete `server.ts` and its packages; `dev` is plain `vite`; tidy dependencies and the React chunk; keep `console.error` in production | 11, 13 |
-| 1.16 | Install the React type packages and fix what they find | 13 |
+| 1.16 | Install the React type packages and fix what they find (shipped 2026-12-22) | 13 |
 | 1.17 | Preset data out of `App.tsx` into `src/presets/` | 13 |
 | 1.18 to 1.22 | The audio graph into `src/audio/`, one module a PR: master bus, effects, drone, sequencer, scanner, each with an offline check | 13 |
 | 1.23 | A safe expression parser for the formulas, replacing `new Function`, with a grammar written down so the native core can implement the same one | 2, 14a |
@@ -832,13 +832,29 @@ unused `npm_token` secret, if it exists. Left for 1.14: deploying only after thi
 
 **Read in the code; the type check was run.**
 
+**React types, shipped 2026-12-22 (roadmap 1.16).** `@types/react` and `@types/react-dom`
+are installed, so hooks, setters and JSX props are checked by `npm run lint`.
+
+- They found 7 errors. Four: the drone and sequencer preset lists held their waves as plain
+  text, so a misspelt wave would have reached the player. The lists now have types
+  (`DronePatch`, `DronePreset`, `SequencerPreset`; 1.17 can move them with the data). Every
+  wave and LFO target in them was already right. Three: `ScanningVisuals` had branches for
+  a "manual" colour mode that nothing can choose; removed, with the props they used.
+- Seven `as any` casts that hid the same setters from the check are gone (the colour mode,
+  the recording choices, the drone's LFO target).
+- `check:types` plants nine mistakes, five of them in `App.tsx` itself: 0 of 9 caught
+  before, 9 of 9 now. It fails if the type packages are ever dropped.
+- *Found for 1.25:* `--strict` now gives 4 errors, not 2,113, all in `applyPatch` (each
+  patch's effect settings are inferred with optional keys; a type on `PATCHES` like the
+  ones above clears them).
+
 - `App.tsx` is one component: 134 `useState`, 82 `useRef`, 24 `useEffect`. About 2,060
   lines are preset data (lines 67–2125), about 3,300 audio, about 3,600 JSX, and the
   effect chain's wiring is written out three times (about 2780–2995). Every sequencer
   step (`setCurrentDroneStep`) and every sixth frame in auto-palette mode re-renders the
   whole tree.
-- `tsconfig.json` has no `strict`, and `@types/react` and `@types/react-dom` are not
-  installed, so React and JSX are untyped: a file with `useState<number>(0); setN('x');`
+- `tsconfig.json` has no `strict`, and `@types/react` and `@types/react-dom` were not
+  installed (they are since 1.16), so React and JSX are untyped: a file with `useState<number>(0); setN('x');`
   and `<div bogusProp/>` passes `tsc`. `--strict` gives 2,113 errors, 1,857 of them
   "JSX element implicitly has type any" (TS7026), which the two type packages remove.
 - Leftovers from the template: `experimentalDecorators`, `useDefineForClassFields:

@@ -27,9 +27,9 @@ const bundle = esbuild.buildSync({
 }).outputFiles[0].text;
 const app = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
 const list = (name) => {
-  const head = `const ${name} = `, at = app.indexOf(head + '[');
+  const at = app.search(new RegExp(`^const ${name}\\b`, 'm'));
   if (at < 0) throw new Error(`${name} not found in App.tsx`);
-  return app.slice(at + head.length, app.indexOf('\n];', at) + 2);
+  return app.slice(app.indexOf('= [', at) + 2, app.indexOf('\n];', at) + 2);
 };
 const data = esbuild.transformSync(`window.PRESETS = ${list('DRONE_PRESETS')};\nwindow.PATCHES = ${list('DRONE_PATCHES')};`, { loader: 'ts' }).code;
 
