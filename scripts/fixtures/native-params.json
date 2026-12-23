@@ -49,5 +49,9 @@
  "voiceMappings.attack": 47,
  "voiceMappings.decay": 48,
  "voiceMappings.sustain": 49,
- "voiceMappings.release": 50
+ "voiceMappings.release": 50,
+ "masterReverbSend": 51,
+ "masterCompression": 52,
+ "masterSaturation": 53,
+ "masterFilterCutoff": 54
 }

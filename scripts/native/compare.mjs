@@ -3,6 +3,13 @@
 
 export const db = (x) => 20 * Math.log10(Math.max(x, 1e-10));
 export const rms = (x) => { let s = 0; for (const v of x) s += v * v; return Math.sqrt(s / x.length); };
+/**
+ * A sound with each side's constant part taken away. The web's saturation curve has its middle half
+ * a step off zero (makeDistortionCurve), so its master bus adds a constant -78 dB to all that
+ * plays: nothing is heard of it, but it is more than -40 dB under a quiet patch. The engine
+ * has none. Compare what has been through both buses with this on both.
+ */
+export const withoutOffset = (x) => { const mean = [0, 0]; x.forEach((v, i) => { mean[i % 2] += v / (x.length / 2); }); return x.map((v, i) => v - mean[i % 2]); };
 /** The spectrum of each 43 ms, both sides one after the other. */
 export function spectra(x) {
   const N = 2048, out = [], re = new Float64Array(N), im = new Float64Array(N);

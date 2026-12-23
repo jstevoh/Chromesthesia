@@ -57,5 +57,9 @@
   P(47, MAP_ATTACK,       "voiceMappings.attack",    16, 0, 6, 0) \
   P(48, MAP_DECAY,        "voiceMappings.decay",     16, 0, 6, 2) \
   P(49, MAP_SUSTAIN,      "voiceMappings.sustain",   16, 0, 6, 3) \
-  P(50, MAP_RELEASE,      "voiceMappings.release",   16, 0, 6, 1)
+  P(50, MAP_RELEASE,      "voiceMappings.release",   16, 0, 6, 1) \
+  P(51, MASTER_REVERB_SEND,   "masterReverbSend",   1, 0, 1, 0) \
+  P(52, MASTER_COMPRESSION,   "masterCompression",  1, 0, 1, 0) \
+  P(53, MASTER_SATURATION,    "masterSaturation",   1, 0, 1, 0) \
+  P(54, MASTER_FILTER_CUTOFF, "masterFilterCutoff", 1, 0, 1, 1)
 // clang-format on

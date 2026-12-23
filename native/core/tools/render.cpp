@@ -7,10 +7,14 @@
 //                            answers "= value" or "! what is wrong"
 //   chroma-render room <seconds> <decay> <brightness> <seed> <out.f32>      a reverb's impulse
 //   chroma-render convolve <in.f32> <impulse.f32> <block> <out.f32>         sound through a reverb
+//   chroma-render master <score> <in.f32> <seed> <out.f32>                  sound through the master bus
+//     its score: block, run, and  effects <reverb> <compression> <saturation> <filter>
+//     level <volume> <heard: 0|1>   ceiling <dB>
 // Sounds are 32-bit floats at 48 kHz, left and right in turn.
 #include "chroma_core.h"
 #include "convolver.hpp"
 #include "formula.hpp"
+#include "master.hpp"
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -91,9 +95,46 @@ static int convolve(const char *in, const char *impulse, int block, const char *
   return 0;
 }
 
+static int master(const char *path, const char *in, uint32_t seed, const char *out) {
+  std::ifstream score(path);
+  chroma::Stereo s = readSound(in);
+  chroma::Master bus(48000, std::make_shared<const chroma::Impulse>(chroma::Master::room(48000, seed), 48000));
+  Cost cost;
+  chroma::Sample clock = 0;
+  int block = 512;
+  for (std::string line; std::getline(score, line);) {
+    std::istringstream at(line);
+    std::string what;
+    at >> what;
+    if (what == "block") at >> block;
+    else if (what == "effects") { chroma::MasterEffects e{}; at >> e.reverbSend >> e.compression >> e.saturation >> e.filterCutoff; bus.setEffects(e, clock); }
+    else if (what == "level") { double volume; bool heard; at >> volume >> heard; bus.setLevel(volume, heard, clock); }
+    else if (what == "ceiling") { double db; at >> db; bus.setCeiling(db); }
+    else if (what == "run") {
+      chroma::Sample n; at >> n;
+      const chroma::Sample end = std::min(clock + n, static_cast<chroma::Sample>(s.left.size()));
+      while (clock < end) {
+        const int m = static_cast<int>(std::min<chroma::Sample>(block, end - clock));
+        cost.time(m, [&] {
+          for (int k = 0; k < m;) { // as the engine does: at most BLOCK at once
+            const int some = std::min(chroma::BLOCK, m - k);
+            bus.render(&s.left[static_cast<size_t>(clock + k)], &s.right[static_cast<size_t>(clock + k)], clock + k, some);
+            k += some;
+          }
+        });
+        clock += m;
+      }
+    } else { std::cerr << "no command " << what << "\n"; return 2; }
+  }
+  writeSound(out, s);
+  cost.tell();
+  return 0;
+}
+
 int main(int argc, char **argv) {
   if (argc == 2 && !std::strcmp(argv[1], "formulas")) return formulas();
   if (argc == 7 && !std::strcmp(argv[1], "room")) { writeSound(argv[6], chroma::roomImpulse(48000, std::atof(argv[2]), std::atof(argv[3]), std::atof(argv[4]), static_cast<uint32_t>(std::strtoul(argv[5], nullptr, 10)))); return 0; }
+  if (argc == 6 && !std::strcmp(argv[1], "master")) return master(argv[2], argv[3], static_cast<uint32_t>(std::strtoul(argv[4], nullptr, 10)), argv[5]);
   if (argc == 6 && !std::strcmp(argv[1], "convolve")) return convolve(argv[2], argv[3], std::max(1, std::atoi(argv[4])), argv[5]);
   if (argc != 7 || std::strcmp(argv[1], "sound")) { std::cerr << "see the top of tools/render.cpp\n"; return 2; }
   std::ifstream score(argv[2]), pixels(argv[3], std::ios::binary);

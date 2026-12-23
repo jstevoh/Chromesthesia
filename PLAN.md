@@ -164,7 +164,7 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.45 | The twenty-four effects in the core, and each patch's trim (`levels.ts`), which was measured through them | | |
 | 2.46 | The drone in the core, its presets and its screen | 2.45 for its effects | |
 | 2.47 | The drone sequencer in the core, its presets and its screen | 2.46 | |
-| 2.48 | The master bus in the core: filter, saturation, glue, reverb | 2.45 for the reverb | |
+| 2.48 | The master bus in the core: filter, saturation, glue, reverb | | shipped, section 36; its sliders on the screen are still to come |
 | 2.52 | Camera and video as the picture, live | | |
 | 2.53 | The patch browser as on the web, patches saved by name, opened from and shared as files and links, iCloud | | |
 | 2.54 | Record and export: audio, and video of the picture with the points | 2.45 | |
@@ -2580,7 +2580,14 @@ Roadmap 2.40 to 2.43, 2.49. Nothing of the web app runs in it: `native/README.md
   every 21 ms: all are 38 dB or more under the sound, most 50 to 60. A level 0.5 dB out shows
   as -25 dB, 2 cents as -8 dB. The formula check compares 141 shipped
   formulas at 38,916 places (0 differ) and 151 refusals, word for word.
-- **It takes about 5 %** of one core of the check's machine at sixteen voices.
+- **It takes about 9 %** of one core of the check's machine at sixteen voices: 5 for the voices
+  and the limiter, 4 for the master bus, half of that its reverb.
+- **The master bus** (2.48, `core/src/master.*`) is `masterBus.ts` stage for stage, and
+  `check:native-master` measures it: every slider at rest and moved, volume, stop and ceiling are
+  44 to 58 dB under the web's sound, within 0.005 dB of its level. The four sliders are parameters 51 to 54.
+- **The reverb** (`core/src/convolver.*`) adds no delay and is shared with the drone and the
+  effects. Given the same impulse as the web's it is 103 dB under it, sample by sample. The web's
+  room is random noise at each start; the engine's is seeded, so it is always the same room.
 
 What the web does and the core doesn't, on purpose: a browser rounds a gliding pitch to a
 float, so its waves drift from the true ones by a hundredth of a turn in 3 s; and it can swap a
@@ -2589,6 +2596,11 @@ voice's wave only between blocks, up to 2.7 ms late on a step.
 Found on the way: a float is not enough for the engine's settings. With `scanScale` 0.8 as a
 float, points that fall on a pixel's very edge read its neighbour, and six patches played other
 notes (Neon Pulse was -6 dB from the web). The interface takes doubles.
+
+Found with the master bus: the web's saturation curve (`makeDistortionCurve`) has its middle half
+a step off zero, so the web adds a constant -78 dB to all that plays. Nobody hears it, and the
+core leaves it out, so that its reverb can rest in silence. The checks take the constant away from both
+sounds before comparing (`withoutOffset`): it is over the -40 dB limit under the quietest patches.
 
 Swift is compiled and tried only on GitHub's Macs (`.github/workflows/apple.yml`): the kit's
 tests, the Mac app opened, and the app used on an iPhone and an iPad simulator, with pictures.
@@ -2609,7 +2621,7 @@ panels are now solid (5.8). On an iPhone the sound sheet hid Stop, so it has its
 The app read all ten demo pictures before it opened; now each is read when shown. That is worth
 about 0.1 s on a Mac (fastest of 8 launches 0.67 to 0.57 s) and no memory worth naming.
 
-Not there yet, and said so in the roadmap: effects, drone, sequencer, Rack, master bus sliders,
+Not there yet, and said so in the roadmap: effects, drone, sequencer, Rack, the master bus sliders on the screen,
 camera, video, saving, recording. The Rack's eleven patches are hidden until 2.44, and the
 patches are at their untrimmed levels until 2.45. Evolution moves the points but doesn't yet
 drift the base pitch and range.
