@@ -29,6 +29,8 @@ import { watchHeaderHeight } from './lib/headerHeight';
 import { FIRST_LIGHT, FIRST_LIGHT_COMPANIONS, FIRST_LIGHT_PALETTE } from './firstRun/firstLight';
 import { useFirstRun } from './firstRun/useFirstRun';
 import { TapToPlay, FirstHints } from './firstRun/FirstRun';
+import { NoteNames, type ScanPoint } from './legend/NoteNames';
+import { SoundLegend, useLegend } from './legend/SoundLegend';
 import {
   trackMediaLoaded,
   trackFeelingLucky,
@@ -1500,7 +1502,53 @@ const PATCHES = [
 // reports its last tap as a mouse that never leaves.
 const HAS_HOVER = typeof matchMedia !== 'function' || matchMedia('(hover: hover)').matches;
 
-const DRONE_PATCHES = [
+// The preset lists below are checked against these, so a misspelt wave or LFO target fails
+// the typecheck instead of reaching the player.
+type Adsr = { attack: number, decay: number, sustain: number, release: number };
+type DroneVoice = { type: WaveOption, freq: number, volume: number, detune: number, pan: number, adsr: Adsr };
+type SeqVoice = { name: string, type: WaveOption, steps: boolean[], probability: number[], duration: number[], pitch: number[], volume: number[], adsr: Adsr };
+type SeqPresetVoice = Omit<SeqVoice, 'probability' | 'duration'> & Partial<Pick<SeqVoice, 'probability' | 'duration'>>;
+interface DronePatch {
+  name: string;
+  description: string;
+  settings: {
+    isDroneEnabled: boolean;
+    isDroneSequencerEnabled: boolean;
+    droneMasterVolume: number;
+    droneFilterCutoff: number;
+    droneFilterResonance: number;
+    droneSpread?: number;
+    droneLfoFreq?: number;
+    droneLfoAmount?: number;
+    droneLfoTarget?: LfoTarget;
+    droneSaturation?: number;
+    droneReverbSend?: number;
+    droneSubAmount?: number;
+    droneVoices: DroneVoice[];
+    droneSequencerBpm: number;
+    droneSequencerSwing?: number;
+    droneSequencerLinkToMatrix: boolean;
+    droneSequencerVoices: SeqPresetVoice[];
+  };
+}
+interface DronePreset {
+  name: string;
+  description: string;
+  cutoff: number;
+  resonance: number;
+  spread: number;
+  lfo?: { freq: number, amount: number, target: LfoTarget };
+  saturation?: number;
+  voices: DroneVoice[];
+}
+interface SequencerPreset {
+  name: string;
+  description: string;
+  bpm: number;
+  voices: SeqPresetVoice[];
+}
+
+const DRONE_PATCHES: DronePatch[] = [
   {
     name: "Deep Space Drone",
     description: "Low frequency sine waves with slow evolving filters and wide spread.",
@@ -1925,7 +1973,7 @@ const DRONE_PATCHES = [
   }
 ];
 
-const DRONE_PRESETS = [
+const DRONE_PRESETS: DronePreset[] = [
   {
     name: "Deep Space",
     description: "Low-frequency rumbles and ethereal high-frequency sparkles.",
@@ -2102,7 +2150,7 @@ const DRONE_PRESETS = [
   }
 ];
 
-const SEQUENCER_PRESETS = [
+const SEQUENCER_PRESETS: SequencerPreset[] = [
   {
     name: "Minimal Pulse",
     description: "A clean, driving 4/4 rhythm with a simple bassline.",
@@ -2445,7 +2493,7 @@ export default function App() {
   const [droneSaturation, setDroneSaturation] = useState(0);
   const [droneReverbSend, setDroneReverbSend] = useState(0);
   const [droneSubAmount, setDroneSubAmount] = useState(0);
-  const [droneVoices, setDroneVoices] = useState<{ type: WaveOption, freq: number, volume: number, detune: number, pan: number, adsr: { attack: number, decay: number, sustain: number, release: number } }[]>(
+  const [droneVoices, setDroneVoices] = useState<DroneVoice[]>(
     new Array(4).fill(null).map((_, i) => ({
       type: 'sine',
       freq: 55 * (i + 1),
@@ -2460,7 +2508,7 @@ export default function App() {
   const [droneSequencerBpm, setDroneSequencerBpm] = useState(120);
   const [droneSequencerSwing, setDroneSequencerSwing] = useState(0);
   const [droneSequencerLinkToMatrix, setDroneSequencerLinkToMatrix] = useState(false);
-  const [droneSequencerVoices, setDroneSequencerVoices] = useState<{ name: string, type: WaveOption | 'auto', steps: boolean[], probability: number[], duration: number[], pitch: number[], volume: number[], adsr: { attack: number, decay: number, sustain: number, release: number } }[]>(
+  const [droneSequencerVoices, setDroneSequencerVoices] = useState<SeqVoice[]>(
     ['Lead', 'Bass', 'Pad', 'Perc'].map((name, i) => ({
       name,
       type: i === 3 ? 'auto' : 'sine',
@@ -2610,7 +2658,7 @@ export default function App() {
   };
 
   const [videoDuration, setVideoDuration] = useState(0);
-  const scanPointsRef = useRef<{x: number, y: number}[]>([]);
+  const scanPointsRef = useRef<ScanPoint[]>([]);
   const [videoCurrentTime, setVideoCurrentTime] = useState(0);
   const [videoRange, setVideoRange] = useState<[number, number]>([0, 100]); // percentage
   const [isRecording, setIsRecording] = useState(false);
@@ -2769,7 +2817,7 @@ export default function App() {
     if (s.droneSpread !== undefined) setDroneSpread(s.droneSpread);
     if (s.droneLfoFreq !== undefined) setDroneLfoFreq(s.droneLfoFreq);
     if (s.droneLfoAmount !== undefined) setDroneLfoAmount(s.droneLfoAmount);
-    if (s.droneLfoTarget !== undefined) setDroneLfoTarget(s.droneLfoTarget as any);
+    if (s.droneLfoTarget !== undefined) setDroneLfoTarget(s.droneLfoTarget);
     if (s.droneSequencerSwing !== undefined) setDroneSequencerSwing(s.droneSequencerSwing);
     if (s.droneSaturation !== undefined) setDroneSaturation(s.droneSaturation);
     if (s.droneReverbSend !== undefined) setDroneReverbSend(s.droneReverbSend);
@@ -2799,9 +2847,8 @@ export default function App() {
       ...v,
       adsr: { ...v.adsr }
     })));
-    const ext = preset as { lfo?: { freq: number; amount: number; target: LfoTarget }; saturation?: number };
-    if (ext.lfo) { setDroneLfoFreq(ext.lfo.freq); setDroneLfoAmount(ext.lfo.amount); setDroneLfoTarget(ext.lfo.target); }
-    if (ext.saturation !== undefined) setDroneSaturation(ext.saturation);
+    if (preset.lfo) { setDroneLfoFreq(preset.lfo.freq); setDroneLfoAmount(preset.lfo.amount); setDroneLfoTarget(preset.lfo.target); }
+    if (preset.saturation !== undefined) setDroneSaturation(preset.saturation);
     setIsDroneEnabled(true);
     setActiveDronePreset(presetIdx);
   };
@@ -4606,6 +4653,8 @@ export default function App() {
     return c.toDataURL('image/png');
   }, []);
 
+  const legend = useLegend();
+  const isScannerHeard = isPlaying && isSynthMatrixEnabled && !isMuted;
   const firstRun = useFirstRun({ image, videoUrl, isPlaying, setIsPlaying });
 
   // Pre-select random image, patches, and presets on load; a first visit opens on the
@@ -4906,7 +4955,7 @@ export default function App() {
       phaseRef.current.textContent = String(Math.floor(t));
     }
 
-    const newPoints: {x: number, y: number}[] = [];
+    const newPoints: ScanPoint[] = [];
 
     // Use cached pixel data for static images; otherwise read from canvas
     const imageData = (mediaType === 'image' && cachedImageDataRef.current)
@@ -5087,6 +5136,7 @@ export default function App() {
             envelope.close(envAt, times.release);
           }
           voiceStatesRef.current[i] = isTriggered;
+          if (isTriggered) newPoints[newPoints.length - 1].freq = freq; // its name on the picture
 
           const cutoffTrait = traits[voiceMapping.cutoff];
           // Raise minimum cutoff to 800Hz so fundamentals aren't buried
@@ -5839,14 +5889,15 @@ export default function App() {
                 height={isPerformanceMode ? 180 : 360}
                 isPlaying={isPlaying}
                 transparency={0.6}
-                colorMode={visualColorMode}
-                manualColor="#ffffff"
                 palette={visualColorMode === 'auto' ? autoPalette : (visualColorMode === 'preset' ? visualPalette : [])}
                 trippy={0}
                 subtle={0}
                 performanceMode={isPerformanceMode}
                 pointSize={scanPointSize}
               />
+            )}
+            {isVisualsEnabled && isScannerHeard && legend.names && (
+              <NoteNames pointsRef={scanPointsRef} width={isPerformanceMode ? 320 : 640} height={isPerformanceMode ? 180 : 360} />
             )}
         </div>
 
@@ -6274,6 +6325,13 @@ export default function App() {
           />
         )}
       </motion.main>
+      {isVisualsEnabled && isScannerHeard && (
+        <SoundLegend
+          legend={legend} hintsUp={firstRun.showHints} mappings={voiceMappings} enabled={enabledVoices}
+          pitchMode={pitchMode} pitchModSemis={pitchModSemis} freqMod={freqMod} colourMode={colourMode}
+          rootNoteIndex={rootNoteIndex} scale={(isScaleLocked || isSequencerEnabled) && quantizeAmount > 0 ? adjustedScale : null}
+        />
+      )}
 
       {/* Footer Info */}
       <div className="relative z-20">
@@ -7923,13 +7981,13 @@ export default function App() {
                 </div>
                 
                 <div className="grid grid-cols-2 gap-2 p-1 bg-white/5 rounded-2xl border border-white/10">
-                  {[
+                  {([
                     { id: 'preset', label: 'Preset' },
                     { id: 'auto', label: 'Auto' }
-                  ].map((mode) => (
+                  ] as const).map((mode) => (
                     <button
                       key={mode.id}
-                      onClick={() => setVisualColorMode(mode.id as any)}
+                      onClick={() => setVisualColorMode(mode.id)}
                       className={`py-2 rounded-xl transition-all text-[10px] font-black uppercase tracking-widest ${
                         visualColorMode === mode.id 
                           ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20' 
@@ -8095,14 +8153,14 @@ export default function App() {
               <div className="space-y-2">
                 <label className="text-[10px] font-bold uppercase tracking-widest text-white/40">Output Mode</label>
                 <div className="grid grid-cols-3 gap-1 p-1 bg-white/5 rounded-lg border border-white/10">
-                  {[
+                  {([
                     { id: 'audio', label: 'Audio', icon: Music },
                     { id: 'video', label: 'Video', icon: Video },
                     { id: 'both', label: 'Both', icon: Layers }
-                  ].map((mode) => (
+                  ] as const).map((mode) => (
                     <button
                       key={mode.id}
-                      onClick={() => setRecordingMode(mode.id as any)}
+                      onClick={() => setRecordingMode(mode.id)}
                       className={`flex flex-col items-center gap-1 py-2 rounded-md transition-all ${
                         recordingMode === mode.id 
                           ? 'bg-emerald-500 text-white shadow-lg' 
@@ -8132,13 +8190,13 @@ export default function App() {
                 <div className="space-y-2">
                   <label className="text-[10px] font-bold uppercase tracking-widest text-white/40">Capture</label>
                   <div className="grid grid-cols-2 gap-1 p-1 bg-white/5 rounded-lg border border-white/10">
-                    {[
+                    {([
                       { id: 'visualization', label: 'Visuals Only' },
                       { id: 'full', label: 'Full Interface' }
-                    ].map((mode) => (
+                    ] as const).map((mode) => (
                       <button
                         key={mode.id}
-                        onClick={() => setRecordingCapture(mode.id as any)}
+                        onClick={() => setRecordingCapture(mode.id)}
                         className={`flex flex-col items-center gap-1 py-2 rounded-md transition-all ${
                           recordingCapture === mode.id
                             ? 'bg-emerald-500 text-white shadow-lg'
@@ -8160,15 +8218,15 @@ export default function App() {
                 <div className="space-y-2">
                   <label className="text-[10px] font-bold uppercase tracking-widest text-white/40">Resolution — Landscape</label>
                   <div className="grid grid-cols-4 gap-1 p-1 bg-white/5 rounded-lg border border-white/10">
-                    {[
+                    {([
                       { id: '720p', label: '720p' },
                       { id: '1080p', label: '1080p' },
                       { id: '1440p', label: '1440p' },
                       { id: '4k', label: '4K' }
-                    ].map((res) => (
+                    ] as const).map((res) => (
                       <button
                         key={res.id}
-                        onClick={() => setRecordingResolution(res.id as any)}
+                        onClick={() => setRecordingResolution(res.id)}
                         className={`py-2 rounded-md transition-all text-[10px] font-bold uppercase ${
                           recordingResolution === res.id
                             ? 'bg-emerald-500 text-white shadow-lg'
@@ -8181,13 +8239,13 @@ export default function App() {
                   </div>
                   <label className="text-[10px] font-bold uppercase tracking-widest text-white/40">Resolution — Vertical (9:16)</label>
                   <div className="grid grid-cols-2 gap-1 p-1 bg-white/5 rounded-lg border border-white/10">
-                    {[
+                    {([
                       { id: '1080v', label: '1080×1920', desc: 'TikTok / Shorts' },
                       { id: '1440v', label: '1440×2560', desc: 'High-Res Vertical' }
-                    ].map((res) => (
+                    ] as const).map((res) => (
                       <button
                         key={res.id}
-                        onClick={() => setRecordingResolution(res.id as any)}
+                        onClick={() => setRecordingResolution(res.id)}
                         className={`py-2 rounded-md transition-all ${
                           recordingResolution === res.id
                             ? 'bg-emerald-500 text-white shadow-lg'
@@ -8206,15 +8264,15 @@ export default function App() {
               {recordingFormat?.mimeType !== null && <div className="space-y-2">
                 <label className="text-[10px] font-bold uppercase tracking-widest text-white/40">Quality Profile</label>
                 <div className="space-y-1">
-                  {[
+                  {([
                     { id: 'studio', label: 'Studio', audio: '510kbps Audio', video: '15Mbps Video' },
                     { id: 'high', label: 'High (YouTube/TikTok)', audio: '320kbps Audio', video: '8Mbps Video' },
                     { id: 'medium', label: 'Medium / Standard', audio: '192kbps Audio', video: '4Mbps Video' },
                     { id: 'low', label: 'Low / Mobile', audio: '96kbps Audio', video: '1.5Mbps Video' }
-                  ].map((q) => (
+                  ] as const).map((q) => (
                     <button
                       key={q.id}
-                      onClick={() => setRecordingQuality(q.id as any)}
+                      onClick={() => setRecordingQuality(q.id)}
                       className={`w-full text-left p-2 rounded-lg border transition-all ${
                         recordingQuality === q.id
                           ? 'bg-emerald-500 border-emerald-500 text-white shadow-lg shadow-emerald-500/20'
