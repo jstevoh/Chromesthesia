@@ -50,7 +50,7 @@ The numbers stay as they are.
 | 1.09 | The scanner's attack and decay shape the note (shipped 2026-12-22) | 10 |
 | 1.10 | Every video routed through the master bus; uploads as object URLs; a counter for the image cache key (shipped 2026-12-22) | 10 |
 | 1.11 | Recordings named for what they are; WAV from PCM; download URLs revoked late (shipped 2026-12-22) | 9 |
-| 1.12 | Background filters and `playStep`'s tempo | 10 |
+| 1.12 | Background filters and `playStep`'s tempo (shipped 2026-12-22) | 10 |
 | 1.44 | The scanner's unused noise source taken out: it puts a constant offset in the output, different on every load | 4 (found) |
 | 1.45 | Effect sliders change only their own setting while playing, and the texture filter's cutoff has no jump at 50% | 4 (found) |
 
@@ -322,8 +322,8 @@ Found on the way:
 - Chromium, cancelling a *linear* ramp in progress, starts the next ramp from that
   ramp's start level, not from the level it had reached (a jump of 0.51 on Acid Rain).
   So the release is a `setTargetAtTime`, which cancels cleanly.
-- `playStep` (the step-grid preview) still uses the scanner's `bpm`, not the
-  sequencer's; left for item 10.
+- `playStep` (the step-grid preview) used the scanner's `bpm`, not the sequencer's
+  (fixed 2026-12-22, item 10).
 
 *Measured* by `npm run check:seq` (headless Chromium, OfflineAudioContext, every
 sequencer preset plus a retrigger stress pattern, rendered from `currentTime = 0` with
@@ -660,9 +660,10 @@ sequencer's timer.
 - The scanner's sustain (about lines 5017–5020) calls `setTargetAtTime` the frame after
   the gate opens, over the attack and decay ramps still pending, so the attack and decay
   sliders barely shape the note. (Fixed 2026-12-22, see below.)
-- `playStep` uses the scanner's `bpm` (about line 4675), not the sequencer's.
+- `playStep` uses the scanner's `bpm` (about line 4675), not the sequencer's. (Fixed
+  2026-12-22, see below.)
 - `getBackgroundFilter` has no case for `'subtle'`, and its `'subtle-blur'`,
-  `'high-contrast'` and `'dreamy'` cases can never match (about lines 2294–2309).
+  `'high-contrast'` and `'dreamy'` cases can never match (about lines 2294–2309). (Fixed 2026-12-22, see below.)
 - Only the first `<video>` gets a `MediaElementSource` (`if (!videoAudioSourceRef.current)`,
   about line 5491). The element is rendered conditionally, so a later video is never
   routed and the route toggle does nothing; the unrouted path goes straight to
@@ -732,6 +733,25 @@ the patches their own settings, the later video on desktop read −5.8 dB, and �
 Found on the way, still open: an uploaded video starts moving at once (`autoPlay`) though
 the synth is stopped, now without sound until Play; and the header's mute button has no
 name for a screen reader. `check:pitch-app` fails on main too ("Colour Wheel did not play"), and `check:scanner-app` can read silent when another check runs beside it.
+
+**Shipped 2026-12-22 for the filters and the step preview (roadmap 1.12).** The six looks
+are one list, `src/lib/backgroundFilters.ts`, that the menu, the visuals' evolution and
+the CSS all read. The step preview and the sequencer's loop read one `effectiveBpm`: the
+sequencer's own tempo, or the global one when synced.
+
+Found on the way:
+
+- The finding above was half right. Soft Focus, Noir and Dreamy did work from their
+  buttons (an `as any` hid the type error). What was broken is Visual Evolution: it picked
+  `'subtle'`, which showed Clean with no button lit, and never picked those three.
+- The live camera had no filter at all, so all six buttons did nothing on it. Fixed here;
+  Clean on the camera looks as it did.
+
+*Measured* by `npm run check:filters-step` (the built app, desktop and phone). Evolution,
+60 changes on each: 15 and 16 landed on no menu entry before, 0 after, and it reaches all
+six looks (three before). Camera: 1 look for 6 buttons before, 6 after. Preview Step at
+80 % duration, global tempo 55, sequencer at 45, 90 and 140: 218 ms every time before;
+266.7, 133.3 and 85.7 ms after, as asked. Synced to a global 100: 120 ms before and after.
 
 ## 11. The server, the keys and the hosting
 
