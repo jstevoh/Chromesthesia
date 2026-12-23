@@ -79,7 +79,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.28 | Save, load, import and export a patch as a file | 14a |
 | 1.29 | A preset browser: every scanner patch, drone scene (the twelve `DRONE_PATCHES` nothing lists today) and sequencer preset, with favourites | 6 (found) |
 | 1.30 | Mapping presets with their sources named, and better defaults (S3) | 14d |
-| 1.31 | A legend on the canvas and each point's note name, so the sound reads (S11) | 14n |
+| 1.31 | A legend on the canvas and each point's note name, so the sound reads (S11) (shipped 2026-12-22) | 14n |
 | 1.32 | Fewer, clearer voices: 4, 8 or 16 (S10) | 14m |
 | 1.33 | Share a patch by link (after 1.23) | 14a |
 | 1.34 | Installable and offline (PWA, the build precached); also the bundle the apps will wrap | 14h |
@@ -921,6 +921,21 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
 - **14n. Show what the sound means (S11).** A legend on the canvas (up is higher, the
   active colour wheel) and each point's note name live. *Check:* Playwright on a 390 px
   phone and desktop: legend visible, no overlap.
+  **Shipped 2026-12-22 (roadmap 1.31).** While the scanner sounds, a card at the top left
+  of the picture says what sets pitch and loudness for the mapping in use: a wheel with
+  the scale's notes on the colours that play them, or a low-to-high ramp. Each sounding
+  point has its note beside it (`src/legend/`). Silent points have none; a name with no
+  free side is left out. Close the card and it is a button; a switch turns the names off;
+  both are remembered. On screens under 750 px tall it waits for the first-visit hints to
+  close; under 560 px it starts as the button. The recorder's video leaves both out.
+  "Up is higher" is not what the app does: `y` grows downwards, so with height mapped to
+  pitch the legend says "Lower down is higher" (1.30 can turn it round, and must change
+  `HIGHER`, `LOUDER` and the ramp with it). *Check:* `npm run check:legend`: 60,480 hues
+  over every scale and root, 0 shown with a note they don't play; at 1440x900, 390x844,
+  390x664 and 844x390 the names drawn are all notes an oscillator was sent to, none
+  overlap, none sit on silent points. *Found:* the scan reads the whole picture but the
+  screen crops it, so on a picture not shaped like the screen a point's name can disagree
+  with the colour under it (see 24; it needs a roadmap line).
 
 ## 15. The look: ChromaGlass's styles and an icon
 
