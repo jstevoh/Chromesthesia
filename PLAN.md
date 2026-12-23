@@ -46,7 +46,7 @@ The numbers stay as they are.
 | 1.05 | Patches keep their effects' settings (shipped 2026-12-22) | 4 |
 | 1.06 | Drone saturation as a gentle shaper with a mix, bypassed at 0; the drone's trim set again (shipped 2026-12-22) | 5, 6 |
 | 1.07 | The scanner's step quantisation on the audio clock, so "sync to global" holds (shipped 2026-12-22) | 7 |
-| 1.08 | Drone ADSR sliders and Drone Reverb wired | 10 |
+| 1.08 | Drone ADSR sliders and Drone Reverb wired; Reset clears the drone's LFO and reverb (shipped 2026-12-22) | 10 |
 | 1.09 | The scanner's attack and decay shape the note (shipped 2026-12-22) | 10 |
 | 1.10 | Every video routed through the master bus; uploads as object URLs; a counter for the image cache key (shipped 2026-12-22) | 10 |
 | 1.11 | Recordings named for what they are; WAV from PCM; download URLs revoked late (shipped 2026-12-22) | 9 |
@@ -442,9 +442,9 @@ saturation 0, −63.1 dB before (nothing) and −24.1 after; the same gain chang
 −2.5 dB at 20 % before, −15.4 after. `check:headroom-app`, the drone and sequencer pairs at
 their maxima: −10.3 LUFS before, −19.5 after, nothing over full scale in either.
 
-*Found on the way, open:* Reset leaves the drone's LFO running at the last patch's
-settings (item 10's neighbourhood; seen when a leftover filter sweep moved the drone by
-12 dB after a Reset).
+*Found on the way:* Reset left the drone's LFO running at the last patch's settings (seen
+when a leftover filter sweep moved the drone by 12 dB after a Reset). Fixed with roadmap
+1.08, item 10.
 
 ## 6. The "safety limiter" lets the output clip
 
@@ -692,9 +692,9 @@ sequencer's timer.
 **Read in the code.**
 
 - The drone's per-voice ADSR sliders (about lines 6908–6926) are never read; the drone
-  fades in 0.8 s and out in 0.3 s whatever they say.
+  fades in 0.8 s and out in 0.3 s whatever they say. (Fixed 2026-12-22, see below.)
 - `droneReverbGain` is made (about line 2963) and never connected, so Drone Reverb does
-  nothing.
+  nothing. (Fixed 2026-12-22, see below.)
 - The scanner's sustain (about lines 5017–5020) calls `setTargetAtTime` the frame after
   the gate opens, over the attack and decay ramps still pending, so the attack and decay
   sliders barely shape the note. (Fixed 2026-12-22, see below.)
@@ -741,6 +741,42 @@ flat picture, desktop and phone; headless Chromium gives few frames, which hides
 the old steps): attack at 1 rose in 1.31 s before, 1.22 after (asked: 1.22); decay at 1
 fell in 0.53 and 0.83 s before, 0.48 after (asked: 0.47). `npm run check:headroom-app`:
 no sample over full scale; the 37 patches average -33.1 LUFS before, -31.9 after.
+
+**Shipped 2026-12-22 for the drone's ADSR and reverb (roadmap 1.08).**
+`src/audio/droneEnvelope.ts` holds both.
+
+- *ADSR:* each drone voice has an envelope gain after its volume, and its sub-oscillator
+  has the same one. The note starts when the drone is turned on and is held until it is
+  turned off, so Attack and Decay are heard on the next start, Sustain at once, and
+  Release when the drone is turned off. Stop still fades everything quickly. A voice
+  starting from silence starts on its pitch and filter instead of gliding to them. The
+  sliders end at 10 s, up from 5: some patches hold up to 10.
+- *Reverb:* a 4 s convolver fed after Drone Gain, beside the dry drone. It is built and fed
+  only once the send is over 0, so a drone without reverb costs nothing.
+- *Reset* sets the drone's LFO and Reverb Send back to their defaults.
+
+*Measured* by `npm run check:drone-env` (OfflineAudioContext): attack at 3 s reaches 90 %
+in 1.80 s before, 2.71 after (asked: 2.70); sustain 0.2 held at 0.99 before, 0.20 after;
+90 % of a 5 s release gone in 0.70 s before, 4.51 after (asked: 4.50). Reverb at 100 %
+leaves a tail about 6 dB under the drone a quarter of a second after it ends, 22 dB under
+after 2 s, and none past 4 s. `npm run check:drone-env-app` (the built app, its real sliders,
+desktop and phone), before and after: 10 to 90 % of an attack at 0.01 s takes 2.0 s and
+0.05 at most, at 3 s 2.0 and 2.4 (asked: 2.4); 89 to 10 % of a 3 s release takes 0.4 s and 2.4
+(asked: 2.4); sustain 0.2 is -3 to -4 dB and -13.9 (asked: -14.0); with the reverb at 100 %, 0.5
+to 1 s after the drone is off, -37 dB and -13.
+
+`npm run check:headroom-app`: nothing over full scale. From the same first patch, Deep Space
+and Tremolo Choir with a sequencer at their maxima read -10.2 and -6.4 LUFS before, -10.1
+and -8.7 after.
+
+Sustain takes 0.6 to 5.8 dB off the drones (2.6 on average over the 27 presets and
+patches), which narrows the drone's lead over the scanner noted in item 5. If they are now
+too quiet, `BUS_BUDGET.drone` is the one number to change.
+
+*Found on the way, open:* Reset leaves the drone's voices, filter, spread, saturation, sub
+and gain, and the effects, on the last patch's settings; a patch's tape hiss sounds at
+-69 dB whether or not anything plays through it; and `check:headroom-app` starts from a
+random first patch whose effects stay on, which moves its readings by up to 15 LU a run.
 
 **Video sound, uploads and the cache key shipped 2026-12-22 (roadmap 1.10).** Each
 `<video>` element gets its own source (`src/audio/videoSound.ts`) and always plays into the
