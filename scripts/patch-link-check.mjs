@@ -39,6 +39,16 @@ const unlike = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].fi
 /** What the link keeps of a patch file: its numbers to 6 digits. */
 const six = (v) => JSON.parse(JSON.stringify(v), (k, x) => typeof x === 'number' ? Number(x.toPrecision(6)) : x);
 
+// The Rack's cables, an optional part of a group: a name missing from NESTED would drop them unseen.
+const P = load('rack/patches.ts'), S = load('rack/sections.ts');
+const cabled = { 'Krell Garden': ['rack', P.RACK_PATCHES.find(p => p.name === 'Krell Garden')?.settings.rack], 'Wandering Voltage': ['droneRack', S.RACK_DRONES.find(p => p.name === 'Wandering Voltage')?.rack], 'Random Walk': ['seqRack', S.RACK_SEQUENCES.find(p => p.name === 'Random Walk')?.rack], 'no cables': ['rack', P.RACK_PATCHES[0].settings.rack] };
+for (const [n, [k, sound]] of Object.entries(cabled)) {
+  want(n === 'no cables' ? !sound.cables : sound?.cables?.length === 4, `format: ${n} has not the cables this expects`);
+  const back = (await L.readLink(new URL(await L.patchLink(n, { [k]: sound }, 'https://x.test/')).hash)).patch?.[k];
+  want(isDeepStrictEqual(back, sound), `format: ${n} comes out of its link as ${JSON.stringify(back)}`);
+}
+out.format.cabled = Object.keys(cabled).length;
+
 // A link sent on the day this shipped, moved controls and all, must open the same for ever. If
 // this fails, ORDER or NESTED changed somewhere other than at its end: put it back.
 const old = JSON.parse(fs.readFileSync(path.join(root, 'scripts/fixtures/patch-link-1.json'), 'utf8')), oldRead = await L.readLink(old.hash);
