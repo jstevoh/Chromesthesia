@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { hasPatch, readLink } from './patchLink';
 import { keepPatch } from './library';
 import type { OpenedPatch } from './patchFile';
 import type { Patch } from './patchFormat';
+
+const hasPatch = (hash: string) => hash.startsWith('#patch='); // patchLink.ts's MARK
+/** Its own file, because most visits neither make nor open a link. */
+export const linkCode = () => import('./patchLink');
 
 type Options = {
   /** The sound to keep before a link's takes its place, or null if there is none of the player's own. */
@@ -28,7 +31,7 @@ export function useLinkedPatch(options: Options) {
     const open = async (arriving: boolean) => {
       const hash = location.hash;
       if (!hasPatch(hash)) return;
-      const found = await readLink(hash);
+      const found = await linkCode().then(m => m.readLink(hash), () => ({ problem: "The link couldn't be opened: part of the app didn't load. Reload the page to try again." }));
       if (left || location.hash !== hash) return;
       if ('problem' in found) setNews(found);
       else {

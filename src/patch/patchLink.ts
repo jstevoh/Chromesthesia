@@ -6,7 +6,7 @@ import { readPatchObject, cleanName, type Opened } from './patchFile';
 // [name, value, value, ...], the values in the order below: with the settings' names left
 // out it is about 900 letters rather than 2,200, and chat apps cut a message at 2,000.
 //
-// Links live for years, so ORDER and NESTED only ever grow at their ends, and a setting that
+// Loaded only when a link is made or opened. Links live for years, so ORDER and NESTED only ever grow at their ends, and a setting that
 // goes away keeps its place. The z at the end shows the link arrived whole.
 
 const ADSR = ['attack', 'decay', 'sustain', 'release'];
@@ -57,7 +57,7 @@ const unpack = (v: unknown, key: keyof Patch): unknown => {
   return key === 'rack' || key === 'droneRack' || key === 'seqRack' ? named(v, names) : v.slice(0, 64).map(x => named(x, names));
 };
 
-const MARK = '#patch=';
+const MARK = '#patch='; // useLinkedPatch.ts looks for it before loading this file
 const MAX_LINK = 16_000, MAX_JSON = 64_000;
 
 /** At most `most` bytes out: a few letters can unfold into gigabytes. */
@@ -86,8 +86,6 @@ export async function patchLink(name: string, patch: Patch, page: string): Promi
   const packed = await through(new TextEncoder().encode(json), new CompressionStream('deflate-raw'), MAX_JSON);
   return `${page}${MARK}${FORMAT_VERSION}.${toLetters(packed)}z`;
 }
-
-export const hasPatch = (hash: string): boolean => hash.startsWith(MARK);
 
 /** What an address's # part holds. It may come from anyone: see readPatchObject. */
 export async function readLink(hash: string): Promise<Opened> {

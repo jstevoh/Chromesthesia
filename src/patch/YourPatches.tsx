@@ -1,11 +1,11 @@
 // "Your patches" in the Optical panel (PLAN 30, roadmap 1.28): keep the whole sound by name
 // on this device, as a file to back up or send, or as a link (1.33).
-import { useState, type ChangeEvent } from 'react';
+import { useEffect, useState, type ChangeEvent } from 'react';
 import { Download, FolderOpen, Link, Trash2 } from 'lucide-react';
 import { downloadFile } from '../audio/recordingFormats';
 import { useLibrary } from './library';
 import { MAX_FILE_BYTES, MAX_NAME, cleanName, patchFileName, readPatch, writePatch, type Opened, type OpenedPatch } from './patchFile';
-import { patchLink } from './patchLink';
+import { linkCode } from './useLinkedPatch';
 import type { Patch } from './patchFormat';
 
 type Props = {
@@ -29,6 +29,9 @@ export default function YourPatches({ patchNow, picture, hasPicture, onOpen, com
   const [said, setSaid] = useState<{ text: string; bad?: boolean; undo?: () => void } | null>(null);
 
   const [link, setLink] = useState<string | null>(null); // shown only when it couldn't be copied
+
+  // Ready before the tap: a browser only copies or shares soon after one.
+  useEffect(() => { linkCode().catch(() => { /* the tap tries again */ }); }, []);
 
   const nextName = () => {
     for (let n = 1; ; n++) if (!library.names.includes(`My patch ${n}`)) return `My patch ${n}`;
@@ -55,7 +58,8 @@ export default function YourPatches({ patchNow, picture, hasPicture, onOpen, com
     const as = typed || nextName();
     setLink(null);
     if (typeof CompressionStream !== 'function') return setSaid({ text: 'This browser is too old to make a link. Save it to a file instead.', bad: true });
-    const url = await patchLink(as, patchNow, location.origin + location.pathname);
+    const url = await linkCode().then(m => m.patchLink(as, patchNow, location.origin + location.pathname)).catch(() => null);
+    if (!url) return setSaid({ text: "The link couldn't be made: part of the app didn't load. Try again, or save it to a file.", bad: true });
     // A phone's own share sheet, or the clipboard.
     if (matchMedia('(pointer: coarse)').matches && navigator.share) {
       try { await navigator.share({ title: `${as} · Chromesthesia`, url }); return setSaid({ text: `Shared a link to “${as}”.` }); }
