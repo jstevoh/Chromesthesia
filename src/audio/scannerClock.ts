@@ -77,6 +77,9 @@ export class ScannerClock {
   /** Forget the grid. Steps already scheduled still count as `pending`. */
   stop() { this.own.stop(); }
 
+  /** Start from nothing, for another context's clock (a bounce's, and the live one after it). */
+  reset() { this.clock = null; this.last = null; this.waiting = []; this.own.stop(); }
+
   /** Drop what waits for steps that will not be heard. */
   clear() { this.waiting = []; }
 }

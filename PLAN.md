@@ -93,7 +93,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.39 | Analytics only with consent; a short privacy page (the stores ask for one) (shipped 2026-12-22) | 28 |
 | 1.40 | A content security policy (after 1.23 removes `new Function`) | 11 |
 | 1.41 | Demo pictures and videos the app ships with, each one the owner's or with a licence noted | new |
-| 1.42 | An offline bounce to WAV, faster than real time (14e); doubles as the way to make demo clips | 14e |
+| 1.42 | An offline bounce to WAV, faster than real time (14e); doubles as the way to make demo clips (shipped 2026-12-22) | 14e |
 | 1.43 | Web MIDI: CCs in, notes out (14b) (shipped 2026-12-22) | 14b |
 | 1.51 | The Rack: a second set of voices for the scan points, built like modular ones (wavefolder and low pass gate, ladder filter, strings, bells, tape echo, moving reverb), with eight showcase patches (shipped 2026-12-22) | 27 |
 | 1.52 | The drone and the sequencer can play the Rack's voices too, and share its space; showcase drone and sequencer presets for them | 27 |
@@ -1165,6 +1165,29 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
 - **14e. An offline bounce.** An image or a loop rendered through `OfflineAudioContext`
   to WAV faster than real time and the same every time, beside honest WebM and MP4
   capture (item 9).
+  *Shipped 2026-12-22 (roadmap 1.42)*: Export WAV in Recording Settings, 10 seconds to 5
+  minutes, 24-bit 48 kHz. `src/bounce/` plays the app's own engine, not a copy: it puts the
+  live nodes aside, runs the same graph builder on an `OfflineAudioContext`, presses Play,
+  and gives the scan loop, the sequencers and the evolutions their frames on the render's
+  clock with seeded dice. Then it puts the nodes and settings back and playing goes on. So
+  a sound change needs nothing here, with two rules: a timer that changes the sound uses
+  `every()`, not `setInterval`, and a ref the graph's builder fills goes in `useBounce`'s
+  list (the check compares them). *Measured* by `npm run check:bounce` in headless Chromium
+  on four shared cores: before, 10 s of sound took 10 s to record; now it takes 1.6 to
+  5.4 s (1.8 to 6 times real time). The export is within 0.8 dB of a live recording of the
+  same patch and within 1.6 dB in every octave from 125 Hz to 4 kHz. Two exports with the
+  drone, the sequencer, the step scanner and an evolving patch all on differ by -88 dB at most
+  (Chromium adds voices up in no fixed order, so the last bits vary); with the settings not
+  put back in between they differ by -22 dB, which the check fails. *Found and fixed:* the
+  master bus effects set before the first Play reached no node until moved again.
+  The Rack (item 27) plays in it too: its engine runs between the render's frames, because an
+  offline render doesn't wait for a worklet's messages; its Ladder Steps is within 0.1 dB of
+  live in every octave. An export sends no MIDI (14b): without the guard in
+  `src/midi/engine.ts` a DAW got 491 messages and 8 stuck notes while it rendered, now none
+  (`check:midi-app`).
+  *Left:* videos and the camera (each frame would have to be sought), an export that loops
+  without a seam, the video of a bounce, and Firefox, which can't pause an offline render
+  (Mozilla bug 1265406; the panel says so).
 - **14f. Tempo.** Tap tempo, MIDI clock in and out, and the scan's loop locked to N
   bars, on item 7's scheduler.
 - **14g. A mixer per module.** Meters, solo and mute for the scanner, the drone and the

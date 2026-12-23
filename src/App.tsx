@@ -43,6 +43,9 @@ import { useReleaseOnUnmount } from './crash/useReleaseOnUnmount';
 import { audioFormats, videoFormats, pickFormat, downloadRecording } from './audio/recordingFormats';
 import { startWavCapture, type Capture } from './audio/wavCapture';
 import { startMediaCapture } from './audio/mediaCapture';
+import { every, isBouncing, FRAME } from './bounce/offlineClock';
+import { useBounce } from './bounce/useBounce';
+import { BouncePanel, BounceProgress } from './bounce/BouncePanel';
 import RecordingFormatPicker from './components/RecordingFormatPicker';
 import { watchHeaderHeight } from './lib/headerHeight';
 import { useMidi } from './midi/useMidi';
@@ -67,6 +70,7 @@ import {
   trackSeqPresetApplied,
   trackRecordingStart,
   trackRecordingComplete,
+  trackBounce,
   trackScanPresetChange,
   trackScaleChange,
   trackWebcamActivated,
@@ -2853,6 +2857,7 @@ export default function App() {
   const droneSequencerSchedulerRef = useRef<StepScheduler | null>(null);
   const [scannerClock] = useState(() => new ScannerClock());
   const scanRef = useRef<(step?: ScannerStep) => boolean>(() => true);
+  const frameRef = useRef<(step?: ScannerStep) => void>(() => {});
   const buildAudioGraphRef = useRef<(ctx: AudioContext) => void>(() => {});
   const isPlayingRef = useRef(false);
   isPlayingRef.current = isPlaying;
@@ -2861,7 +2866,7 @@ export default function App() {
   // and kept in a ref, so it reads this render's settings: it used to be a useCallback
   // with no dependencies, which built the graph from the first render's (PLAN 8).
   buildAudioGraphRef.current = (ctx: AudioContext) => {
-    trackSessionConfig(isPerformanceMode, SAMPLE_POINTS);
+    if (!isBouncing()) trackSessionConfig(isPerformanceMode, SAMPLE_POINTS);
 
     const masterGain = ctx.createGain();
     const synthMatrixGain = ctx.createGain();
@@ -2939,7 +2944,8 @@ export default function App() {
     busComp.connect(busReverbDry);
     busReverbDry.connect(finalGain);
     // Reverb send (parallel)
-    busComp.connect(busReverb);
+    // It is most of a bounce's work, and its send can't move during one: left out when off.
+    if (!isBouncing() || masterReverbSend > 0) busComp.connect(busReverb);
     busReverb.connect(busReverbWet);
     busReverbWet.connect(finalGain);
 
@@ -2994,9 +3000,12 @@ export default function App() {
       );
     });
 
-    const dest = ctx.createMediaStreamDestination();
-    outputStage.output.connect(dest);
-    audioStreamDestRef.current = dest;
+    // An offline context has none, and nobody to record it (src/bounce).
+    if (!isBouncing()) {
+      const dest = ctx.createMediaStreamDestination();
+      outputStage.output.connect(dest);
+      audioStreamDestRef.current = dest;
+    }
 
     masterGainRef.current = masterGain;
     synthMatrixGainRef.current = synthMatrixGain;
@@ -3428,10 +3437,10 @@ export default function App() {
                 swellGain.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
               }
             };
-            const interval = setInterval(checkSwell, 100);
+            const stopChecking = every(100, checkSwell);
             input.connect(swellGain);
             swellGain.connect(output);
-            nodes.push(swellGain, Object.assign(swell, { disconnect: () => {}, cleanup: () => clearInterval(interval) }));
+            nodes.push(swellGain, Object.assign(swell, { disconnect: () => {}, cleanup: stopChecking }));
           } else if (effect === 'crush') {
             // Bitcrusher with controlled gain — no double-waveshaper pileup
             const bitVal = params.bitDepth ?? amount;
@@ -4201,6 +4210,56 @@ export default function App() {
   };
 
 
+  // Bouncing to WAV (PLAN 14e). Every ref the graph's builder fills has to be in graphRefs, or
+  // the live app is left holding a finished render's node; check:bounce compares the two.
+  const bounce = useBounce({
+    graphRefs: [
+      audioContextRef, outputStageRef, masterGainRef, synthMatrixGainRef, finalGainRef, analyserRef,
+      masterBusFilterRef, masterBusSatRef, masterBusSatGainRef, masterBusCompRef, masterBusReverbRef,
+      masterBusReverbWetRef, masterBusReverbDryRef, characterNodesRef, movementNodesRef, diffusionNodesRef,
+      textureNodesRef, droneCharacterNodesRef, droneMovementNodesRef, droneDiffusionNodesRef,
+      droneTextureNodesRef, seqCharacterNodesRef, seqMovementNodesRef, seqDiffusionNodesRef,
+      seqTextureNodesRef, audioStreamDestRef, noiseBufferRef, scannerLevelGainRef, rackRef, oscillatorsRef,
+      droneUnitGainRef, droneSeqGainRef, droneOutputRef, droneReverbRef, droneOscillatorsRef,
+      droneSubOscillatorsRef, droneLfoRef, droneLfoGainRef, droneSequencerVoicesRef,
+    ],
+    startRefs: [
+      [periodicWavesRef, () => ({})],
+      [scanTimeRef, () => 0],
+      [scannerLevelRef, () => 0],
+      [voiceStatesRef, () => new Array(SAMPLE_POINTS).fill(false)],
+      [voiceWaveStateRef, () => new Array(SAMPLE_POINTS).fill('')],
+      [hueStateRef, () => new Array(SAMPLE_POINTS).fill(null)],
+      [pitchOffsetRef, () => new Array(SAMPLE_POINTS).fill(null)],
+      [mutationOffsetsRef, () => new Array(SAMPLE_POINTS).fill({ x: 0, y: 0 })],
+      [mousePosRef, () => null],
+      [droneSequencerSchedulerRef, () => null],
+      [droneSequencerLastStepRef, () => -1],
+    ],
+    build: (ctx) => {
+      // The builder and the engine use only what every context has, but for what isBouncing() skips.
+      audioContextRef.current = ctx as unknown as AudioContext;
+      buildAudioGraphRef.current(audioContextRef.current);
+    },
+    frame: (time) => frameRef.current({ time, seconds: FRAME }),
+    isPlaying, setIsPlaying,
+    borrowSettings: () => {
+      scannerClock.reset();
+      setIsMuted(false);
+      return () => {
+        scannerClock.reset();
+        setIsMuted(isMuted);
+        // What the evolutions and the generative sequencer move as they play.
+        setScanSpeed(scanSpeed); setBaseFreq(baseFreq); setFreqRange(freqRange); setCutoffMod(cutoffMod);
+        setScanScale(scanScale); setQuantizeAmount(quantizeAmount); setDroneFilterCutoff(droneFilterCutoff);
+        setDroneSpread(droneSpread); setDroneLfoFreq(droneLfoFreq); setDroneVoices(droneVoices);
+        setDroneSequencerVoices(droneSequencerVoices); setVisualPalette(visualPalette);
+        setVisualBackgroundFilter(visualBackgroundFilter);
+      };
+    },
+    onDone: (wav, seconds) => { downloadRecording(wav); trackBounce(seconds); },
+  });
+
   // Generate hallucinogenic procedural art — no API key or cost required
   const generateProceduralArt = useCallback((size: number = 512): string => {
     const c = document.createElement('canvas');
@@ -4872,7 +4931,7 @@ export default function App() {
     const rawY = scanYRef.current.positions(t, n, currentW, currentH, setFormulaYError);
 
     // Extract colors for auto palette — only do work on update frames
-    if (visualColorMode === 'auto' && isPlaying && (step || autoPaletteFrameCountRef.current++ % 6 === 0)) {
+    if (visualColorMode === 'auto' && isPlaying && !isBouncing() && (step || autoPaletteFrameCountRef.current++ % 6 === 0)) {
       const newAutoPalette: string[] = [];
       for (let i = 0; i < SAMPLE_POINTS; i++) {
         const x = Math.floor(Math.max(0, Math.min(currentW - 1, rawX[i])));
@@ -5137,15 +5196,21 @@ export default function App() {
     };
     scanRef.current = tryScan;
 
-    const updateSound = () => {
-      if (!alive) return;
-      // Asked for first, so nothing below can end the loop.
-      requestRef.current = requestAnimationFrame(updateSound);
+    // One frame of the scanner. A bounce gives its own step: the time and length of its frame.
+    const frame = (step?: ScannerStep) => {
       const now = audioContextRef.current?.currentTime ?? 0;
       scannerClock.flush(now);
       // The Step Sequencer's steps come from its own timer, below; after it is switched
       // off, its last step plays before the frames take the voices back.
-      if (!synthParamsRef.current.isSequencerEnabled && !scannerClock.pending(now + ENVELOPE_LEAD)) tryScan();
+      if (!synthParamsRef.current.isSequencerEnabled && !scannerClock.pending(now + ENVELOPE_LEAD) && !tryScan(step) && step) tryScan(step);
+    };
+    frameRef.current = frame;
+
+    const updateSound = () => {
+      if (!alive) return;
+      // Asked for first, so nothing below can end the loop.
+      requestRef.current = requestAnimationFrame(updateSound);
+      if (!isBouncing()) frame();
     };
 
     // Start the loop
@@ -5248,7 +5313,7 @@ export default function App() {
       const freq = 200 * Math.pow(100, masterFilterCutoff);
       masterBusFilterRef.current.frequency.setTargetAtTime(Math.min(freq, 20000), now, 0.05);
     }
-  }, [masterReverbSend, masterCompression, masterSaturation, masterFilterCutoff]);
+  }, [masterReverbSend, masterCompression, masterSaturation, masterFilterCutoff, isPlaying]); // isPlaying: a new graph starts without them
 
   // Update Drone Module Parameters
   useEffect(() => {
@@ -5440,7 +5505,7 @@ export default function App() {
       let shown = -1;
       const now = audioContextRef.current?.currentTime ?? 0;
       while (uiQueue.length && uiQueue[0].time <= now) shown = uiQueue.shift()!.step;
-      if (shown >= 0) setCurrentDroneStep(shown);
+      if (shown >= 0 && !isBouncing()) setCurrentDroneStep(shown);
       animationFrameId = requestAnimationFrame(draw);
     };
     animationFrameId = requestAnimationFrame(draw);
@@ -5451,7 +5516,7 @@ export default function App() {
   useEffect(() => {
     if (!isEvolving || !isPlaying) return;
 
-    const interval = setInterval(() => {
+    const stopEvolving = every(2500, () => {
       // Modulate optical synth parameters — round to keep values clean
       setScanSpeed(prev => {
         const delta = (Math.random() - 0.5) * 0.05 * mutationAmount;
@@ -5470,16 +5535,16 @@ export default function App() {
         const delta = (Math.random() - 0.5) * 0.1 * mutationAmount;
         return Math.round(Math.max(0.1, Math.min(5, prev + delta)) * 10) / 10;
       });
-    }, 2500);
+    });
 
-    return () => clearInterval(interval);
+    return stopEvolving;
   }, [isEvolving, isPlaying, mutationAmount]);
 
   // Drone Evolution Effect
   useEffect(() => {
     if (!isDroneEvolving || !isPlaying) return;
 
-    const interval = setInterval(() => {
+    const stopEvolving = every(2000, () => {
       // Modulate drone parameters slightly — round to keep values clean
       setDroneFilterCutoff(prev => {
         const delta = (Math.random() - 0.5) * 100 * droneEvolutionAmount;
@@ -5501,16 +5566,16 @@ export default function App() {
         detune: Math.round(v.detune + (Math.random() - 0.5) * 4 * droneEvolutionAmount),
         pan: Math.round(Math.max(-1, Math.min(1, v.pan + (Math.random() - 0.5) * 0.1 * droneEvolutionAmount)) * 100) / 100
       })));
-    }, 2000);
+    });
 
-    return () => clearInterval(interval);
+    return stopEvolving;
   }, [isDroneEvolving, isPlaying, droneEvolutionAmount]);
 
   // Visuals Evolution Effect
   useEffect(() => {
     if (!isVisualsEvolving || !isPlaying) return;
 
-    const interval = setInterval(() => {
+    const stopEvolving = every(3000, () => {
       // Modulate visual parameters
       if (visualColorMode === 'preset') {
         setVisualPalette(prev => prev.map(color => {
@@ -5539,9 +5604,9 @@ export default function App() {
       if (Math.random() < 0.1 * visualsEvolutionAmount) {
         setVisualBackgroundFilter(BACKGROUND_FILTERS[Math.floor(Math.random() * BACKGROUND_FILTERS.length)].id);
       }
-    }, 3000);
+    });
 
-    return () => clearInterval(interval);
+    return stopEvolving;
   }, [isVisualsEvolving, isPlaying, visualsEvolutionAmount, visualColorMode]);
 
   // Linked Evolution Logic
@@ -8238,6 +8303,13 @@ export default function App() {
                 </div>
               </div>}
 
+              <BouncePanel
+                state={bounce.state}
+                onBounce={bounce.bounce}
+                isVideo={mediaType === 'video'}
+                isRecording={isRecording}
+              />
+
               {/* Social Platform Tips */}
               <div className="p-3 bg-emerald-500/10 rounded-xl border border-emerald-500/20">
                 <div className="flex items-center gap-2 mb-1.5">
@@ -8270,6 +8342,8 @@ export default function App() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      <BounceProgress state={bounce.state} progress={bounce.progress} onCancel={bounce.cancel} />
 
       {/* Settings Overlay */}
       <AnimatePresence>
