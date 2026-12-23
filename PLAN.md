@@ -90,7 +90,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.39 | Analytics only with consent, or removed; a short privacy page (the stores ask for one) | 11 |
 | 1.40 | A content security policy (after 1.23 removes `new Function`) | 11 |
 | 1.41 | Demo pictures and videos the app ships with, each one the owner's or with a licence noted | new |
-| 1.42 | An offline bounce to WAV, faster than real time (14e); doubles as the way to make demo clips | 14e |
+| 1.42 | An offline bounce to WAV, faster than real time (14e); doubles as the way to make demo clips (shipped 2026-12-22) | 14e |
 | 1.43 | Web MIDI: CCs in, notes out (14b) | 14b |
 
 **Exit bar for phase 1:** no open item in sections 1 to 13 that touches sound, every
@@ -979,6 +979,24 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
 - **14e. An offline bounce.** An image or a loop rendered through `OfflineAudioContext`
   to WAV faster than real time and the same every time, beside honest WebM and MP4
   capture (item 9).
+  *Shipped 2026-12-22 (roadmap 1.42)*: Export WAV in Recording Settings, 10 seconds to 5
+  minutes, 24-bit 48 kHz. `src/bounce/` plays the app's own engine, not a copy: it puts the
+  live nodes aside, runs the same graph builder on an `OfflineAudioContext`, presses Play,
+  and gives the scan loop, the sequencers and the evolutions their frames on the render's
+  clock with seeded dice. Then it puts the nodes and settings back and playing goes on. So
+  a sound change needs nothing here, with two rules: a timer that changes the sound uses
+  `every()`, not `setInterval`, and a ref the graph's builder fills goes in `useBounce`'s
+  list (the check compares them). *Measured* by `npm run check:bounce` in headless Chromium
+  on four shared cores: before, 10 s of sound took 10 s to record; now it takes 1.6 to
+  4.1 s (2.4 to 6 times real time). The export is within 0.5 dB of a live recording of the
+  same patch and within 1.3 dB in every octave from 125 Hz to 4 kHz. Two exports with the
+  drone, the sequencer, the step scanner and an evolving patch all on differ by -91 dB at most
+  (Chromium adds voices up in no fixed order, so the last bits vary); with the settings not
+  put back in between they differ by -22 dB, which the check fails. *Found and fixed:* the
+  master bus effects set before the first Play reached no node until moved again.
+  *Left:* videos and the camera (each frame would have to be sought), an export that loops
+  without a seam, the video of a bounce, and Firefox, which can't pause an offline render
+  (Mozilla bug 1265406; the panel says so).
 - **14f. Tempo.** Tap tempo, MIDI clock in and out, and the scan's loop locked to N
   bars, on item 7's scheduler.
 - **14g. A mixer per module.** Meters, solo and mute for the scanner, the drone and the

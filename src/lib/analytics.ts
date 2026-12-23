@@ -156,6 +156,10 @@ export function trackRecordingStart(mode: string, quality: string, resolution: s
   track('recording_start', { mode, quality, resolution, capture });
 }
 
+export function trackBounce(seconds: number) {
+  track('bounce_complete', { seconds });
+}
+
 export function trackRecordingComplete(durationSeconds: number, mode: string) {
   track('recording_complete', { duration_seconds: durationSeconds, mode });
 }

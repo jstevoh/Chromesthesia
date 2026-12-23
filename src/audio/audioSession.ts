@@ -18,6 +18,8 @@ export function runState(ctx: BaseAudioContext | null): AudioRunState {
 
 /** A context that is suspended or interrupted needs a resume() from a gesture. */
 export function needsResume(ctx: BaseAudioContext | null): ctx is AudioContext {
+  // A bounce's context is suspended between frames; resuming it is the render's to do.
+  if (typeof OfflineAudioContext !== 'undefined' && ctx instanceof OfflineAudioContext) return false;
   const s = runState(ctx);
   return s === 'suspended' || s === 'interrupted';
 }
