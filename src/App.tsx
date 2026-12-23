@@ -13,6 +13,7 @@ import { buildOutputStage, loudnessWeight, voiceCountGain, lfoDepth, tremolo, LF
 import { SCALES, quantizeFrequency, rgbToHsl, readColour, voiceFrequency, voiceSpacingSemis, evolveBaseFreq, evolveFreqRange, type PitchMode, type ColourMode } from './lib/perceptual';
 import { scheduleStepEnvelope, fadeOutStep } from './lib/stepEnvelope';
 import { StepScheduler, startTicker, swungStepDuration } from './lib/stepScheduler';
+import { GateEnvelope, envelopeTimes, setVoiceLevel, ENVELOPE_LEAD } from './audio/scannerEnvelope';
 import { createAudioContext, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
 import { watchHeaderHeight } from './lib/headerHeight';
 import {
@@ -2642,7 +2643,7 @@ export default function App() {
   const audioContextRef = useRef<AudioContext | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
-  const oscillatorsRef = useRef<{ osc: OscillatorNode; noiseSource?: AudioBufferSourceNode; gain: GainNode; filter: BiquadFilterNode; panner: StereoPannerNode }[]>([]);
+  const oscillatorsRef = useRef<{ osc: OscillatorNode; noiseSource?: AudioBufferSourceNode; gain: GainNode; envelope: GateEnvelope; filter: BiquadFilterNode; panner: StereoPannerNode }[]>([]);
   const noiseBufferRef = useRef<AudioBuffer | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const samplingCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -3034,6 +3035,8 @@ export default function App() {
       noiseSource.loop = true;
       
       const gain = ctx.createGain();
+      const envGain = ctx.createGain();
+      const envelope = new GateEnvelope(envGain.gain);
       const filter = ctx.createBiquadFilter();
       const panner = ctx.createStereoPanner();
 
@@ -3045,13 +3048,14 @@ export default function App() {
       osc.connect(filter);
       noiseSource.connect(filter);
       filter.connect(gain);
-      gain.connect(panner);
+      gain.connect(envGain);
+      envGain.connect(panner);
       panner.connect(scannerLevelGain);
 
       osc.start();
       noiseSource.playbackRate.value = 0;
       noiseSource.start();
-      newOscillators.push({ osc, noiseSource, gain, filter, panner });
+      newOscillators.push({ osc, noiseSource, gain, envelope, filter, panner });
     }
     oscillatorsRef.current = newOscillators;
 
@@ -5005,7 +5009,7 @@ export default function App() {
     let weightSum = 0, weightCount = 0;
     for (let i = 0; i < SAMPLE_POINTS; i += voiceStep) {
       try {
-        const { osc, noiseSource, gain, filter, panner } = oscillatorsRef.current[i];
+        const { osc, noiseSource, gain, envelope, filter, panner } = oscillatorsRef.current[i];
 
         let x = rawX[i];
         let y = rawY[i];
@@ -5040,7 +5044,7 @@ export default function App() {
         newPoints.push({ x: x * vizScaleX, y: y * vizScaleY });
 
         if (!enabledVoices[i]) {
-          gain.gain.setTargetAtTime(0, audioNow, 0.05);
+          envelope.fade(audioNow + ENVELOPE_LEAD, 0.05);
           voiceStatesRef.current[i] = false;
           continue;
         }
@@ -5129,34 +5133,23 @@ export default function App() {
           osc.frequency.setTargetAtTime(freq, audioNow, Math.max(0.005, glide));
           if (noiseSource) (noiseSource as any).playbackRate.setTargetAtTime(0, audioNow, 0.01);
 
-          if (isTriggered && !voiceStatesRef.current[i]) {
-            // GATE ON: Attack -> Decay -> Sustain
-            voiceStatesRef.current[i] = true;
-            // Minimum 30ms attack to prevent clicks/buzzing from rapid gating
-            const attackTime = Math.max(0.03, voiceAdsr.attack * traits[voiceMapping.attack] * 2);
-            const decayTime = Math.max(0.02, voiceAdsr.decay * traits[voiceMapping.decay] * 2);
-            const sustainLevel = Math.max(0.1, voiceAdsr.sustain * traits[voiceMapping.sustain]);
-            // The bus carries the level (voiceCountGain); each voice carries its trait and
-            // its equal-loudness weight (S4).
-            const peakLevel = ampTrait * voiceWeight * ampMod * (isMuted ? 0 : 1);
-
-            gain.gain.cancelScheduledValues(audioNow);
-            gain.gain.setValueAtTime(gain.gain.value, audioNow);
-            gain.gain.linearRampToValueAtTime(peakLevel, audioNow + attackTime);
-            gain.gain.linearRampToValueAtTime(peakLevel * sustainLevel, audioNow + attackTime + decayTime);
-          } else if (!isTriggered && voiceStatesRef.current[i]) {
-            // GATE OFF: Release — minimum 50ms to avoid clicks
-            voiceStatesRef.current[i] = false;
-            const releaseTime = Math.max(0.05, voiceAdsr.release * traits[voiceMapping.release] * 3);
-            gain.gain.cancelScheduledValues(audioNow);
-            gain.gain.setValueAtTime(gain.gain.value, audioNow);
-            gain.gain.linearRampToValueAtTime(0, audioNow + releaseTime);
-          } else if (isTriggered && voiceStatesRef.current[i]) {
-            // SUSTAINING: smoothly track amplitude changes instead of ignoring them
-            const targetLevel = ampTrait * voiceWeight * ampMod * (isMuted ? 0 : 1);
-            const sustainLevel = Math.max(0.1, voiceAdsr.sustain * traits[voiceMapping.sustain]);
-            gain.gain.setTargetAtTime(targetLevel * sustainLevel, audioNow, 0.08);
+          // The gate shapes the note (scannerEnvelope.ts); the picture sets its level. The
+          // bus carries the overall level (voiceCountGain); each voice carries its trait and
+          // its equal-loudness weight (S4). A closed gate rings out at its last level.
+          const envAt = audioNow + ENVELOPE_LEAD;
+          const times = envelopeTimes(voiceAdsr, {
+            attack: traits[voiceMapping.attack], decay: traits[voiceMapping.decay],
+            sustain: traits[voiceMapping.sustain], release: traits[voiceMapping.release],
+          });
+          if (isTriggered) {
+            const opening = !voiceStatesRef.current[i];
+            setVoiceLevel(gain.gain, envAt, ampTrait * voiceWeight * ampMod * (isMuted ? 0 : 1), opening, envelope.levelAt(envAt));
+            if (opening) envelope.open(envAt, times);
+            else envelope.track(envAt, times.sustain);
+          } else if (voiceStatesRef.current[i]) {
+            envelope.close(envAt, times.release);
           }
+          voiceStatesRef.current[i] = isTriggered;
 
           const cutoffTrait = traits[voiceMapping.cutoff];
           // Raise minimum cutoff to 800Hz so fundamentals aren't buried
@@ -5244,10 +5237,7 @@ export default function App() {
       // Fade out all oscillators
       if (audioContextRef.current) {
         const now = audioContextRef.current.currentTime;
-        oscillatorsRef.current.forEach(({ gain }) => {
-          gain.gain.cancelScheduledValues(now);
-          gain.gain.setTargetAtTime(0, now, 0.1);
-        });
+        oscillatorsRef.current.forEach(({ envelope }) => envelope.fade(now + ENVELOPE_LEAD, 0.1));
       }
     }
   }, [isPlaying]);
