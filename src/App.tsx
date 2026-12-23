@@ -2635,7 +2635,7 @@ export default function App() {
   const audioContextRef = useRef<AudioContext | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
-  const oscillatorsRef = useRef<{ osc: OscillatorNode; noiseSource?: AudioBufferSourceNode; gain: GainNode; envelope: GateEnvelope; filter: BiquadFilterNode; panner: StereoPannerNode }[]>([]);
+  const oscillatorsRef = useRef<{ osc: OscillatorNode; gain: GainNode; envelope: GateEnvelope; filter: BiquadFilterNode; panner: StereoPannerNode }[]>([]);
   const noiseBufferRef = useRef<AudioBuffer | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const samplingCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -3027,10 +3027,6 @@ export default function App() {
     const newOscillators = [];
     for (let i = 0; i < SAMPLE_POINTS; i++) {
       const osc = ctx.createOscillator();
-      const noiseSource = ctx.createBufferSource();
-      noiseSource.buffer = noiseBufferRef.current;
-      noiseSource.loop = true;
-      
       const gain = ctx.createGain();
       const envGain = ctx.createGain();
       const envelope = new GateEnvelope(envGain.gain);
@@ -3043,16 +3039,13 @@ export default function App() {
       panner.pan.value = 0;
 
       osc.connect(filter);
-      noiseSource.connect(filter);
       filter.connect(gain);
       gain.connect(envGain);
       envGain.connect(panner);
       panner.connect(scannerLevelGain);
 
       osc.start();
-      noiseSource.playbackRate.value = 0;
-      noiseSource.start();
-      newOscillators.push({ osc, noiseSource, gain, envelope, filter, panner });
+      newOscillators.push({ osc, gain, envelope, filter, panner });
     }
     oscillatorsRef.current = newOscillators;
 
@@ -4957,7 +4950,7 @@ export default function App() {
     let weightSum = 0, weightCount = 0;
     for (let i = 0; i < SAMPLE_POINTS; i += voiceStep) {
       try {
-        const { osc, noiseSource, gain, envelope, filter, panner } = oscillatorsRef.current[i];
+        const { osc, gain, envelope, filter, panner } = oscillatorsRef.current[i];
 
         let x = rawX[i];
         let y = rawY[i];
@@ -5079,7 +5072,6 @@ export default function App() {
 
           // Standard scanning synthesis for all voices
           osc.frequency.setTargetAtTime(freq, audioNow, Math.max(0.005, glide));
-          if (noiseSource) (noiseSource as any).playbackRate.setTargetAtTime(0, audioNow, 0.01);
 
           // The gate shapes the note (scannerEnvelope.ts); the picture sets its level. The
           // bus carries the overall level (voiceCountGain); each voice carries its trait and
