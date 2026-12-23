@@ -3,7 +3,7 @@ import RackCables from './RackCables';
 import { RACK_DEFAULT, RACK_MODELS, type RackModel, type RackSettings } from '../rack/settings';
 
 type Props = { rack: RackSettings | null; setRack: (r: RackSettings | null) => void; compact?: boolean };
-type Dial = { [K in keyof RackSettings]: RackSettings[K] extends number ? K : never }[keyof RackSettings];
+type Dial = { [K in keyof RackSettings]-?: RackSettings[K] extends number ? K : never }[keyof RackSettings];
 
 export const NAMES: Record<RackModel, string> = { fold: 'Fold', ladder: 'Ladder', string: 'String', bell: 'Bell' };
 const ABOUT: Record<RackModel, string> = {
