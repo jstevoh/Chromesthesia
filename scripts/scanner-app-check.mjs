@@ -33,14 +33,18 @@ const mod = { exports: {} };
 new Function('module', 'exports', esbuild.buildSync({ entryPoints: [path.join(root, 'src/lib/perceptual.ts')], bundle: true, write: false, format: 'cjs' }).outputFiles[0].text)(mod, mod.exports);
 const trait = mod.exports.readColour(...COLOUR, 'oklab', null);
 
-// Page hook: an AudioWorklet (the main thread may stall; this doesn't drop samples) on the
-// first StereoPanner made, which is the scanner's first voice. Math.random is seeded, so
+// Page hook: an AudioWorklet (the main thread may stall; this doesn't drop samples) on what
+// feeds the first StereoPanner made, which is the scanner's first voice. Math.random is seeded, so
 // the patch the first load picks is the same in every run.
 const hook = () => {
   let seed = 7919;
   Math.random = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
   window.__rec = { on: false, blocks: [], rate: 0, ready: false };
   const code = `registerProcessor('rec', class extends AudioWorkletProcessor { process([x]) { if (x.length) { const m = new Float32Array(128); for (const c of x) for (let i = 0; i < 128; i++) m[i] += c[i]; this.port.postMessage(m); } return true; } })`;
+  // The voice is taken on its way into the panner: past it, the two sides' sum would rise and
+  // fall by 3 dB as the point moves across the picture.
+  const conn = AudioNode.prototype.connect;
+  AudioNode.prototype.connect = function (dst, ...rest) { if (dst instanceof StereoPannerNode) window.__voice ??= this; return conn.call(this, dst, ...rest); };
   const make = BaseAudioContext.prototype.createStereoPanner, seen = new WeakSet();
   BaseAudioContext.prototype.createStereoPanner = function () {
     const p = make.call(this);
@@ -49,7 +53,7 @@ const hook = () => {
       this.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'text/javascript' }))).then(() => {
         const n = new AudioWorkletNode(this, 'rec', { numberOfOutputs: 1 });
         n.port.onmessage = (e) => { if (window.__rec.on) window.__rec.blocks.push(e.data); };
-        p.connect(n); n.connect(this.destination); window.__rec.ready = true; window.__rec.node = n;
+        window.__voice.connect(n); n.connect(this.destination); window.__rec.ready = true; window.__rec.node = n;
       });
     }
     return p;

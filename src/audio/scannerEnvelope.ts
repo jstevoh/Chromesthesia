@@ -138,3 +138,9 @@ export function setVoiceLevel(param: AudioParam, t: number, level: number, openi
   if (opening && envelope < 0.001) param.setValueAtTime(level, t);
   else param.setTargetAtTime(level, t, opening ? 0.015 : 0.08);
 }
+
+/** A voice's pitch, filter or pan follows the picture. */
+export const glideTo = (param: AudioParam, value: number, t: number, tau: number) => { param.setTargetAtTime(value, t, tau); };
+
+/** The same on a voice's first note: there at once, not gliding from the node's default (roadmap 1.59). */
+export const startAt = (param: AudioParam, value: number) => { param.value = value; };

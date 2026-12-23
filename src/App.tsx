@@ -28,6 +28,7 @@ import VoicesPanel from './components/VoicesPanel';
 import { FEW_MAX, bandSemis, filterOctaves, fixedLevelLift, pathPlace, pitchOf, rackVoiceOf, toneName, toneWaves, type VoiceCount } from './voices/voices';
 import { CHANGE_RANGE, ChangeGate } from './voices/onChange';
 import { buildDroneOutput, DRONE_DRIVE, type DroneOutput } from './audio/droneSaturation';
+import { DRONE_DEFAULTS, defaultDroneVoices } from './audio/droneDefaults';
 import { DroneEnvelope, buildDroneReverb, type DroneReverb } from './audio/droneEnvelope';
 import { generateReverbIR } from './audio/reverbIR';
 import { buildOutputStage, loudnessWeight, voiceCountGain, lfoDepth, tremolo, LFO_RANGES, BUS_BUDGET, CEILING_DB_DEFAULT, LOUDNESS_CONTOUR_DEFAULT, type OutputStage, type LfoTarget } from './audio/headroom';
@@ -46,16 +47,18 @@ import { PATCH_KEY, SETTINGS_KEY, readStored, useAutosave } from './patch/device
 import { scheduleStepEnvelope, fadeOutStep } from './lib/stepEnvelope';
 import { BACKGROUND_FILTERS, backgroundFilterCss, type BackgroundFilterId } from './lib/backgroundFilters';
 import { StepScheduler, startTicker, swungStepDuration } from './lib/stepScheduler';
-import { GateEnvelope, envelopeTimes, setVoiceLevel, ENVELOPE_LEAD } from './audio/scannerEnvelope';
-import { moveEffect, dropEffect, filterCutoff, filterMode, reverseImpulse } from './audio/effectSettings';
+import { GateEnvelope, envelopeTimes, setVoiceLevel, glideTo, startAt, ENVELOPE_LEAD } from './audio/scannerEnvelope';
+import { makeDistortionCurve, moveEffect, dropEffect, filterCutoff, filterMode, reverseImpulse } from './audio/effectSettings';
 import { buildEffect } from './audio/effectNodes';
 import { ScannerClock, type ScannerStep } from './audio/scannerClock';
 import { createAudioContext, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
 import { routeVideoSound } from './audio/videoSound';
 import { drawShownPart, pointsRect, viewfinder } from './lib/shownPart';
-import { scannerTrim, droneTrim } from './audio/levels';
+import { AFTER_RESET, scannerTrim, droneTrim } from './audio/levels';
 import { useObjectUrlCleanup } from './lib/useObjectUrlCleanup';
 import { useReleaseOnUnmount } from './crash/useReleaseOnUnmount';
+import { rescueTake } from './crash/rescuedTake';
+import Backdrop from './components/Backdrop';
 import { audioFormats, videoFormats, pickFormat, downloadRecording } from './audio/recordingFormats';
 import { startWavCapture, type Capture } from './audio/wavCapture';
 import { startMediaCapture } from './audio/mediaCapture';
@@ -312,6 +315,11 @@ const pickEffect = (current: string, next: string, setEffect: (e: any) => void, 
 // The settings each effect module was last given, to tell which one a change is for.
 const lastEffectParams = new WeakMap<object, EffectParams>();
 
+
+/** Reset's scan: its points move up and down, which is what plays notes under Reset's mapping,
+ * Natural (height is the note). A level sweep would hold sixteen notes for good. */
+const RESET_SCAN = SCAN_PRESETS.findIndex(p => p.name === 'Sine Wave Cascade');
+
 // A finger leaves no pointer behind to pull the scan points towards, but the browser
 // reports its last tap as a mouse that never leaves.
 const HAS_HOVER = typeof matchMedia !== 'function' || matchMedia('(hover: hover)').matches;
@@ -324,24 +332,6 @@ interface PixelData {
   s: number;
   l: number;
   brightness: number;
-}
-
-// --- Helper Functions ---
-
-const _distortionCurveCache = new Map<string, Float32Array>();
-// Warm tanh-based distortion curve — naturally bounded to [-1, 1], no clipping
-function makeDistortionCurve(amount: number) {
-  const k = typeof amount === 'number' ? amount : 2;
-  const key = k.toFixed(2);
-  if (_distortionCurveCache.has(key)) return _distortionCurveCache.get(key)!;
-  const n_samples = 8192;
-  const curve = new Float32Array(n_samples);
-  for (let i = 0; i < n_samples; ++i) {
-    const x = (i * 2) / n_samples - 1;
-    curve[i] = Math.tanh(k * x);
-  }
-  _distortionCurveCache.set(key, curve);
-  return curve;
 }
 
 // --- Components ---
@@ -463,26 +453,17 @@ export default function App() {
 
   // Drone & Sequence Module State
   const [isDroneEnabled, setIsDroneEnabled] = useState(false);
-  const [droneMasterVolume, setDroneMasterVolume] = useState(0.5);
-  const [droneFilterCutoff, setDroneFilterCutoff] = useState(2000);
-  const [droneFilterResonance, setDroneFilterResonance] = useState(1);
-  const [droneSpread, setDroneSpread] = useState(0.1);
-  const [droneLfoFreq, setDroneLfoFreq] = useState(0.5);
-  const [droneLfoAmount, setDroneLfoAmount] = useState(0);
-  const [droneLfoTarget, setDroneLfoTarget] = useState<'cutoff' | 'pan' | 'volume' | 'spread' | 'resonance'>('cutoff');
-  const [droneSaturation, setDroneSaturation] = useState(0);
-  const [droneReverbSend, setDroneReverbSend] = useState(0);
-  const [droneSubAmount, setDroneSubAmount] = useState(0);
-  const [droneVoices, setDroneVoices] = useState<DroneVoice[]>(
-    new Array(4).fill(null).map((_, i) => ({
-      type: 'sine',
-      freq: 55 * (i + 1),
-      volume: 0.5,
-      detune: 0,
-      pan: (i % 2 === 0 ? -0.5 : 0.5),
-      adsr: { attack: 0.1, decay: 0.2, sustain: 0.7, release: 1.0 }
-    }))
-  );
+  const [droneMasterVolume, setDroneMasterVolume] = useState(DRONE_DEFAULTS.volume);
+  const [droneFilterCutoff, setDroneFilterCutoff] = useState(DRONE_DEFAULTS.cutoff);
+  const [droneFilterResonance, setDroneFilterResonance] = useState(DRONE_DEFAULTS.resonance);
+  const [droneSpread, setDroneSpread] = useState(DRONE_DEFAULTS.spread);
+  const [droneLfoFreq, setDroneLfoFreq] = useState(DRONE_DEFAULTS.lfoFreq);
+  const [droneLfoAmount, setDroneLfoAmount] = useState(DRONE_DEFAULTS.lfoAmount);
+  const [droneLfoTarget, setDroneLfoTarget] = useState<LfoTarget>(DRONE_DEFAULTS.lfoTarget);
+  const [droneSaturation, setDroneSaturation] = useState(DRONE_DEFAULTS.saturation);
+  const [droneReverbSend, setDroneReverbSend] = useState(DRONE_DEFAULTS.reverbSend);
+  const [droneSubAmount, setDroneSubAmount] = useState(DRONE_DEFAULTS.subAmount);
+  const [droneVoices, setDroneVoices] = useState<DroneVoice[]>(defaultDroneVoices);
 
   const [isDroneSequencerEnabled, setIsDroneSequencerEnabled] = useState(false);
   const [droneSequencerBpm, setDroneSequencerBpm] = useState(120);
@@ -643,9 +624,9 @@ export default function App() {
     setQMod(15);
     setScanSpeed(1);
     setVoiceWaveShapes(new Array(SAMPLE_POINTS).fill('auto'));
-    setFormulaX(SCAN_PRESETS[0].formulaX);
-    setFormulaY(SCAN_PRESETS[0].formulaY);
-    setActivePreset(0);
+    setFormulaX(SCAN_PRESETS[RESET_SCAN].formulaX);
+    setFormulaY(SCAN_PRESETS[RESET_SCAN].formulaY);
+    setActivePreset(RESET_SCAN);
     setScanCenterX(0.5);
     setScanCenterY(0.5);
     setScanScale(1.0);
@@ -669,6 +650,44 @@ export default function App() {
     setMovementParams({});
     setDiffusionParams({});
     setTextureParams({});
+    // A patch sets these too: its steps, tempo and key used to play on (roadmap 1.56).
+    setIsSequencerEnabled(false);
+    setBpm(120);
+    setScaleName('Pentatonic Major');
+    setRootNoteIndex(0);
+    setQuantizeAmount(1.0);
+    setSequenceLength(32);
+    setMutationAmount(0.2);
+    setIsEvolving(false);
+    setLoudnessContour(LOUDNESS_CONTOUR_DEFAULT);
+    setAutoLevel(true);
+  };
+
+  // The last patch's drone used to play on in the next one (PLAN 5 and 10, roadmap 1.56).
+  const resetDrone = () => {
+    setDroneMasterVolume(DRONE_DEFAULTS.volume);
+    setDroneFilterCutoff(DRONE_DEFAULTS.cutoff);
+    setDroneFilterResonance(DRONE_DEFAULTS.resonance);
+    setDroneSpread(DRONE_DEFAULTS.spread);
+    setDroneLfoFreq(DRONE_DEFAULTS.lfoFreq);
+    setDroneLfoAmount(DRONE_DEFAULTS.lfoAmount);
+    setDroneLfoTarget(DRONE_DEFAULTS.lfoTarget);
+    setDroneSaturation(DRONE_DEFAULTS.saturation);
+    setDroneReverbSend(DRONE_DEFAULTS.reverbSend);
+    setDroneSubAmount(DRONE_DEFAULTS.subAmount);
+    setDroneVoices(defaultDroneVoices());
+    setDroneRack(DRONE_DIALS);
+    setIsDroneEvolving(false);
+    setDroneCharacterEffect('none');
+    setDroneMovementEffect('none');
+    setDroneDiffusionEffect('none');
+    setDroneTextureEffect('none');
+    setDroneCharacterParams({});
+    setDroneMovementParams({});
+    setDroneDiffusionParams({});
+    setDroneTextureParams({});
+    setActiveDronePatch(null); // and with these two the level it played at
+    setActiveDronePreset(null);
   };
 
   const [videoDuration, setVideoDuration] = useState(0);
@@ -677,7 +696,7 @@ export default function App() {
   const [videoRange, setVideoRange] = useState<[number, number]>([0, 100]); // percentage
   const [isRecording, setIsRecording] = useState(false);
   const [recordingFrame, setRecordingFrame] = useState<{ w: number; h: number } | null>(null); // the shape being recorded, visuals only
-  const [recordingMode, setRecordingMode] = useState<'audio' | 'video' | 'both'>('video');
+  const [recordingMode, setRecordingMode] = useState<'audio' | 'video' | 'both'>('both');
   // Ids from recordingFormats.ts; a browser without the chosen one uses its first.
   const [audioFormat, setAudioFormat] = useState('wav');
   const [videoFormat, setVideoFormat] = useState('webm');
@@ -699,7 +718,7 @@ export default function App() {
   const audioContextRef = useRef<AudioContext | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
-  const oscillatorsRef = useRef<{ osc: OscillatorNode; gain: GainNode; envelope: GateEnvelope; filter: BiquadFilterNode; panner: StereoPannerNode }[]>([]);
+  const oscillatorsRef = useRef<{ osc: OscillatorNode; gain: GainNode; envelope: GateEnvelope; filter: BiquadFilterNode; panner: StereoPannerNode; heard: boolean }[]>([]);
   const noiseBufferRef = useRef<AudioBuffer | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const samplingCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -759,7 +778,7 @@ export default function App() {
   const periodicWavesRef = useRef<Record<string, PeriodicWave>>({});
   const webcamVideoRef = useRef<HTMLVideoElement | null>(null);
   const webcamStreamRef = useRef<MediaStream | null>(null);
-  useReleaseOnUnmount(audioContextRef, webcamStreamRef);
+  useReleaseOnUnmount(audioContextRef, webcamStreamRef, captureRef);
   const mousePosRef = useRef<{x: number, y: number} | null>(null);
   const mutationOffsetsRef = useRef<{x: number, y: number}[]>(new Array(SAMPLE_POINTS).fill({x: 0, y: 0}));
   const lastFrameTimeRef = useRef<number>(performance.now());
@@ -876,10 +895,10 @@ export default function App() {
 
   const [activeDronePreset, setActiveDronePreset] = useState<number | null>(null);
   // Every preset at one level (levels.ts). A drone is a patch or a preset, whichever came last.
-  const patchTrim = scannerTrim(activePatch === null ? undefined : PATCHES[activePatch]?.name);
+  const patchTrim = scannerTrim(activePatch === null ? AFTER_RESET : PATCHES[activePatch]?.name);
   const droneLevel = droneMasterVolume * droneTrim(
     activeDronePreset !== null ? DRONES[activeDronePreset]?.name
-      : activeDronePatch !== null ? DRONE_PATCHES[activeDronePatch]?.name : undefined);
+      : activeDronePatch !== null ? DRONE_PATCHES[activeDronePatch]?.name : AFTER_RESET);
 
   const applyDronePreset = (presetIdx: number) => {
     const preset = DRONES[presetIdx];
@@ -1156,7 +1175,7 @@ export default function App() {
       panner.connect(scannerLevelGain);
 
       osc.start();
-      newOscillators.push({ osc, gain, envelope, filter, panner });
+      newOscillators.push({ osc, gain, envelope, filter, panner, heard: false });
     }
     oscillatorsRef.current = newOscillators;
 
@@ -1348,31 +1367,8 @@ export default function App() {
     setIsSynthMatrixEnabled(true);
     setIsDroneEnabled(false);
     setIsDroneSequencerEnabled(false);
-    // The last patch's LFO and reverb used to play on in the next drone (PLAN 5, 10).
-    setDroneLfoFreq(0.5);
-    setDroneLfoAmount(0);
-    setDroneLfoTarget('cutoff');
-    setDroneReverbSend(0);
-    setIsEvolving(false);
-    // The drone keeps its voices through a Reset, so it keeps its patch, and that patch's level.
-    setActivePatch(null);
-    
-    // Reset specific synth params to defaults
-    setBaseFreq(110);
-    setFreqRange(880);
-    setFreqMod(200);
-    setDefaultMapping();
-    setColourMode('oklab');
-    setGlide(0.05);
-    setPitchModSemis(12);
-    setAmpMod(1.0);
-    setCutoffMod(4000);
-    setQMod(15);
-    setScanSpeed(1);
-    setScanScale(1.0);
-    setScanCenterX(0.5);
-    setScanCenterY(0.5);
-    
+    resetDrone();
+    resetToDefaults();
   }, [isWebcamActive, stopAllAudio, setDefaultMapping]);
 
   // Update Chroma Console Effects
@@ -1396,7 +1392,7 @@ export default function App() {
       if (currentEffect === effect && (effect === 'none' || (effectNodes.length > 0 && isPlaying))) {
         if (before === params) return; // another module's change ran this effect: leave this one's nodes alone
         try {
-          moveEffect(ctx, effect, effectNodes, input, before ?? {}, params, { tanh: makeDistortionCurve, room: generateReverbIR });
+          moveEffect(ctx, effect, effectNodes, input, before ?? {}, params, { room: generateReverbIR });
         } catch (e) {
           console.warn("Error updating effect:", e);
         }
@@ -1437,31 +1433,8 @@ export default function App() {
 
       try {
         if (type === 'character') {
-          if (effect === 'drive') {
-            // Warm tube-like drive with tanh curve — oversampled for clean harmonics
-            const driveAmt = params.drive ?? amount;
-            const toneVal = params.tone ?? 0.7;
-            const mixVal = params.mix ?? 1.0;
-            const preGain = ctx.createGain();
-            preGain.gain.value = 1 + driveAmt * 5;
-            const shaper = ctx.createWaveShaper();
-            shaper.curve = makeDistortionCurve(2 + driveAmt * 8);
-            shaper.oversample = '4x';
-            const postGain = ctx.createGain();
-            postGain.gain.value = 0.7 / (1 + driveAmt * 2);
-            // Add tone control (LP filter)
-            const toneFilter = ctx.createBiquadFilter();
-            toneFilter.type = 'lowpass';
-            toneFilter.frequency.value = 1000 + toneVal * 10000;
-            toneFilter.Q.value = 0.7;
-            // Mix control
-            const dry = ctx.createGain();
-            dry.gain.value = 1 - mixVal;
-            const wet = ctx.createGain();
-            wet.gain.value = mixVal;
-            input.connect(preGain); preGain.connect(shaper); shaper.connect(toneFilter); toneFilter.connect(postGain); postGain.connect(wet); wet.connect(output);
-            input.connect(dry); dry.connect(output);
-            nodes.push(preGain, shaper, toneFilter, postGain, dry, wet);
+          if (effect === 'drive' || effect === 'fuzz' || effect === 'crush') {
+            nodes.push(...buildEffect(ctx, effect, params, input, output, noiseBufferRef.current));
           } else if (effect === 'sweeten') {
             // Gentle compression + warmth + low-end presence
             const compAmt = params.compression ?? amount;
@@ -1488,30 +1461,6 @@ export default function App() {
             shaper.connect(postGain);
             postGain.connect(output);
             nodes.push(comp, filter, shaper, postGain);
-          } else if (effect === 'fuzz') {
-            // Heavy fuzz with post-filter to tame harshness
-            const fuzzAmt = params.fuzz ?? amount;
-            const toneVal = params.tone ?? 0.6;
-            const mixVal = params.mix ?? 0.8;
-            const preGain = ctx.createGain();
-            preGain.gain.value = 1 + fuzzAmt * 3;
-            const shaper = ctx.createWaveShaper();
-            shaper.curve = makeDistortionCurve(5 + fuzzAmt * 25);
-            shaper.oversample = '4x';
-            const filter = ctx.createBiquadFilter();
-            filter.type = 'lowpass';
-            filter.frequency.value = 1000 + toneVal * 9000;
-            const postGain = ctx.createGain();
-            postGain.gain.value = 0.5 / (1 + fuzzAmt);
-            // Add mix
-            const dry = ctx.createGain(); dry.gain.value = 1 - mixVal;
-            const wetG = ctx.createGain(); wetG.gain.value = mixVal;
-            input.connect(preGain);
-            preGain.connect(shaper);
-            shaper.connect(filter);
-            filter.connect(postGain);
-            postGain.connect(wetG); wetG.connect(output); input.connect(dry); dry.connect(output);
-            nodes.push(preGain, shaper, filter, postGain, dry, wetG);
           } else if (effect === 'howl') {
             // Resonant filter fuzz — musical resonance, not screeching
             const driveAmt = params.drive ?? amount;
@@ -1548,35 +1497,6 @@ export default function App() {
             input.connect(swellGain);
             swellGain.connect(output);
             nodes.push(swellGain, Object.assign(swell, { disconnect: () => {}, cleanup: stopChecking }));
-          } else if (effect === 'crush') {
-            // Bitcrusher with controlled gain — no double-waveshaper pileup
-            const bitVal = params.bitDepth ?? amount;
-            const satVal = params.saturation ?? 0.3;
-            const mixVal = params.mix ?? 0.8;
-            const shaper = ctx.createWaveShaper();
-            const n = Math.floor(3 + (1 - bitVal) * 8);
-            const curve = new Float32Array(8192);
-            for (let i = 0; i < 8192; i++) {
-              const x = (i * 2) / 8192 - 1;
-              curve[i] = Math.round(x * n) / n;
-            }
-            shaper.curve = curve;
-            shaper.oversample = '2x';
-            // Light saturation before crush for warmth
-            const sat = ctx.createWaveShaper();
-            sat.curve = makeDistortionCurve(1 + satVal * 5);
-            sat.oversample = '2x';
-            const postGain = ctx.createGain();
-            postGain.gain.value = 0.7;
-            // Add mix
-            const dry = ctx.createGain(); dry.gain.value = 1 - mixVal;
-            const wetG = ctx.createGain(); wetG.gain.value = mixVal;
-            input.connect(sat);
-            sat.connect(shaper);
-            shaper.connect(postGain);
-            postGain.connect(wetG); wetG.connect(output);
-            input.connect(dry); dry.connect(output);
-            nodes.push(sat, shaper, postGain, dry, wetG);
           }
         } else if (type === 'movement') {
           if (effect === 'doubler') {
@@ -2300,8 +2220,10 @@ export default function App() {
       recordingElapsed.set(0);
       // Stop any display media tracks
       stream.getTracks().forEach(t => { if (t.readyState === 'live' && t.kind === 'video') t.stop(); });
-      if (file.size > 0) downloadRecording(file);
-      else recordingFailed('The browser recorded nothing. Try another format.');
+      if (file.size > 0) {
+        downloadRecording(file);
+        rescueTake(file);
+      } else recordingFailed('The browser recorded nothing. Try another format.');
     };
 
     startingCaptureRef.current = true;
@@ -3141,7 +3063,7 @@ export default function App() {
     const setLevels: ((norm: number) => void)[] = []; // once every voice's weight is known
     for (let i = 0; i < SAMPLE_POINTS; i++) {
       try {
-        const { osc, gain, envelope, filter, panner } = oscillatorsRef.current[i];
+        const voice = oscillatorsRef.current[i], { osc, gain, envelope, filter, panner } = voice;
 
         const skipped = i % voiceStep !== 0;
         if (skipped && !voiceStatesRef.current[i]) continue;
@@ -3284,7 +3206,9 @@ export default function App() {
           if (playOnChange) freq = changes.pitch(i) ?? freq;
           const isTriggered = isBright && (!playOnChange || changes.holds(i, envAt));
           const cents = pitchMode === 'picture' ? unisonCents(i, voiceCount) : 0;
-          osc.frequency.setTargetAtTime(freq * Math.pow(2, cents / 1200), audioNow, Math.max(0.005, glide));
+          const move = voice.heard ? glideTo : startAt; // a new voice has nowhere to glide from
+          voice.heard = true;
+          move(osc.frequency, freq * Math.pow(2, cents / 1200), audioNow, Math.max(0.005, glide));
           if (isTriggered) {
             const opening = strikes || !voiceStatesRef.current[i];
             const level = ampTrait * rawWeight * ampMod * (isMuted ? 0 : 1), envelopeNow = envelope.levelAt(envAt);
@@ -3305,17 +3229,17 @@ export default function App() {
 
           const cutoffTrait = traits[voiceMapping.cutoff];
           // Raise minimum cutoff to 800Hz so fundamentals aren't buried
-          filter.frequency.setTargetAtTime((800 + cutoffTrait * cutoffMod) * Math.pow(2, filterOctaves(i, voiceCount)), audioNow, 0.05);
+          move(filter.frequency, (800 + cutoffTrait * cutoffMod) * Math.pow(2, filterOctaves(i, voiceCount)), audioNow, 0.05);
 
           const qTrait = traits[voiceMapping.q];
           // Cap Q at 12 to prevent extreme resonance that creates noise
-          filter.Q.setTargetAtTime(Math.min(12, qTrait * qMod), audioNow, 0.05);
+          move(filter.Q, Math.min(12, qTrait * qMod), audioNow, 0.05);
 
           // filter.type is 'lowpass' by default and never changes — no need to set it each frame
 
           const panTrait = traits[voiceMapping.pan];
           const targetPan = (panTrait * 2) - 1; // Map 0..1 to -1..1
-          panner.pan.setTargetAtTime(targetPan, audioNow, 0.05);
+          move(panner.pan, targetPan, audioNow, 0.05);
 
           // Update Mutation Offsets based on current traits
           if (isEvolving && isTriggered) {
@@ -3427,6 +3351,16 @@ export default function App() {
     const stopTicker = startTicker(poll);
     return () => { stopTicker(); scannerClock.stop(); };
   }, [isPlaying, isSynthMatrixEnabled, isSequencerEnabled, scannerClock]);
+
+  // Nothing to look at, nothing to play: after Reset the scanner used to go on reading the
+  // picture that had gone, under whatever was started next (roadmap 1.56).
+  useEffect(() => {
+    if (image || videoUrl || isWebcamActive) return;
+    cachedImageDataRef.current = null;
+    cachedImageKeyRef.current = null;
+    const seen = samplingCanvasRef.current;
+    if (seen) seen.width = seen.width; // empties it
+  }, [image, videoUrl, isWebcamActive]);
 
   // Play/pause side effects (video play/pause, oscillator fade-out)
   useEffect(() => {
@@ -3900,54 +3834,7 @@ export default function App() {
           <span>{audioState === 'interrupted' ? 'Sound interrupted' : 'Sound paused'} · Tap to resume</span>
         </button>
       )}
-      {/* Dedicated Psychedelic Background Layers */}
-      <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[#020617]">
-        <motion.div 
-          className="absolute inset-[-30%] bg-psychedelic animate-slow-hue opacity-60" 
-          style={{ willChange: 'transform', mixBlendMode: 'screen' }}
-          animate={{
-            scale: [1, 1.15, 1.1, 1.25, 1],
-            rotate: [0, 10, -10, 5, 0],
-            x: ["-3%", "3%", "-1%", "2%", "-3%"],
-            y: ["-2%", "1%", "2%", "-1%", "-2%"],
-          }}
-          transition={{
-            duration: 90,
-            repeat: Infinity,
-            ease: "linear"
-          }}
-        />
-        <motion.div 
-          className="absolute inset-[-30%] bg-psychedelic animate-slow-hue opacity-50" 
-          style={{ willChange: 'transform', animationDelay: '-30s', mixBlendMode: 'multiply' }}
-          animate={{
-            scale: [1.2, 1, 1.25, 1.1, 1.2],
-            rotate: [0, -10, 10, -5, 0],
-            x: ["2%", "-2%", "1%", "-3%", "2%"],
-            y: ["1%", "-2%", "-1%", "2%", "1%"],
-          }}
-          transition={{
-            duration: 110,
-            repeat: Infinity,
-            ease: "linear"
-          }}
-        />
-        <motion.div 
-          className="absolute inset-[-30%] bg-psychedelic animate-slow-hue opacity-30" 
-          style={{ willChange: 'transform', animationDelay: '-60s', mixBlendMode: 'multiply' }}
-          animate={{
-            scale: [1.1, 1.2, 1, 1.15, 1.1],
-            rotate: [-5, 5, -5, 5, -5],
-            x: ["-1%", "2%", "-2%", "1%", "-1%"],
-            y: ["1%", "-1%", "2%", "-1%", "1%"],
-          }}
-          transition={{
-            duration: 130,
-            repeat: Infinity,
-            ease: "linear"
-          }}
-        />
-      </div>
+      <Backdrop still={!!(image || videoUrl || isWebcamActive)} />
 
       <div className="relative z-10 flex flex-col min-h-screen">
         {/* Background Media - Layered (no AnimatePresence to avoid remounting canvases) */}
@@ -4038,10 +3925,10 @@ export default function App() {
             {!isWebcamActive && mediaType === 'video' && videoUrl && (
               <video
                 ref={videoRef}
-                src={videoUrl}
+                src={`${videoUrl}#t=0.001`} // Safari draws no frame of a video that waits, unless told a time
                 loop
                 playsInline
-                autoPlay
+                preload="auto"
                 crossOrigin="anonymous"
                 className="absolute inset-0 w-full h-full object-cover opacity-80 cursor-crosshair"
                 style={{ filter: backgroundFilterCss(visualBackgroundFilter), zIndex: 1 }}
@@ -4406,15 +4293,7 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <motion.main 
-        animate={{ 
-          scale: [1, 1.005, 1],
-        }}
-        transition={{ 
-          duration: 10, 
-          repeat: Infinity, 
-          ease: "easeInOut" 
-        }}
+      <main
         className="flex-1 relative flex flex-col items-center justify-center p-4 z-10 overflow-hidden pointer-events-none"
       >
         <AnimatePresence mode="wait">
@@ -4522,7 +4401,7 @@ export default function App() {
         )}
         {!firstRun.isFirstRun && !firstRun.showHints && !isPlaying && !isRecording && <UpdateCard />}
         {!firstRun.isFirstRun && !firstRun.showHints && <ConsentCard />}
-      </motion.main>
+      </main>
       {isVisualsEnabled && isScannerHeard && (
         <SoundLegend
           legend={legend} hintsUp={firstRun.showHints} mappings={voiceMappings} enabled={voicesOn}
@@ -6381,6 +6260,9 @@ export default function App() {
                     </button>
                   ))}
                 </div>
+                {recordingMode === 'video' && (
+                  <p className="text-[11px] text-amber-200 leading-relaxed">The picture only, with no sound. Pick Both to record the two together.</p>
+                )}
               </div>
 
               {/* Format Selection */}

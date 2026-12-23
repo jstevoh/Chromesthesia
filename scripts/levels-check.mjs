@@ -34,7 +34,8 @@ const bundle = (contents, format, globalName) => esbuild.buildSync({
   stdin: { contents, resolveDir: path.join(root, 'src/audio'), loader: 'ts' }, bundle: true, write: false, format, globalName, target: 'es2022',
 }).outputFiles[0].text;
 const levels = await import('data:text/javascript,' + encodeURIComponent(bundle("export * from './levels';", 'esm')));
-const { SCANNER_TARGET, DRONE_TARGET, MAX_LIFT, scannerTrim, droneTrim, SCANNER_TRIM, DRONE_TRIM } = levels;
+const { AFTER_RESET, SCANNER_TARGET, DRONE_TARGET, MAX_LIFT, scannerTrim, droneTrim, SCANNER_TRIM, DRONE_TRIM } = levels;
+classic.push(AFTER_RESET); // the plain settings, which have a trim as the patches do (roadmap 1.56)
 for (const n of classic) if (!(n in SCANNER_TRIM)) fails.push(`${n} has no trim in levels.ts: run this check with --all for the one it needs`);
 
 const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
@@ -44,12 +45,14 @@ let droneRows;
 {
   const pg = await b.newPage();
   await pg.setContent('<!doctype html><title>check</title>');
-  await pg.addScriptTag({ content: bundle("export * from './droneSaturation'; export * from './droneEnvelope'; export * from './reverbIR'; export * from './headroom'; export * from './levels';", 'iife', 'D') });
+  await pg.addScriptTag({ content: bundle("export * from './droneSaturation'; export * from './droneEnvelope'; export * from './reverbIR'; export * from './headroom'; export * from './levels'; export * from './droneDefaults';", 'iife', 'D') });
   await pg.addScriptTag({ content: `window.PRESETS = ${JSON.stringify(DRONE_PRESETS)};\nwindow.PATCHES = ${JSON.stringify(DRONE_PATCHES)};` });
   const drones = await pg.evaluate(async () => {
     const D = window.D, SR = 48000, FROM = SR * 4, LEN = SR * 10, MASTER = 0.5;
     const K = [[[1.53512485958697, -2.69169618940638, 1.19839281085285], [-1.69065929318241, 0.73248077421585]], [[1, -2, 1], [-1.99004745483398, 0.99007225036621]]];
     const own = [
+      { name: D.AFTER_RESET, voices: D.defaultDroneVoices(), cutoff: D.DRONE_DEFAULTS.cutoff, res: D.DRONE_DEFAULTS.resonance, spread: D.DRONE_DEFAULTS.spread, vol: D.DRONE_DEFAULTS.volume,
+        sat: D.DRONE_DEFAULTS.saturation, sub: D.DRONE_DEFAULTS.subAmount, reverb: D.DRONE_DEFAULTS.reverbSend, lfo: { freq: D.DRONE_DEFAULTS.lfoFreq, amount: D.DRONE_DEFAULTS.lfoAmount, target: D.DRONE_DEFAULTS.lfoTarget } },
       ...window.PRESETS.map(p => ({ name: p.name, voices: p.voices, cutoff: p.cutoff, res: p.resonance, spread: p.spread, vol: 0.5, sat: p.saturation ?? 0, sub: 0, reverb: 0, lfo: p.lfo })),
       ...window.PATCHES.map(({ name, settings: s }) => ({ name, voices: s.droneVoices, cutoff: s.droneFilterCutoff, res: s.droneFilterResonance, spread: s.droneSpread ?? 0,
         vol: s.droneMasterVolume, sat: s.droneSaturation ?? 0, sub: s.droneSubAmount ?? 0, reverb: s.droneReverbSend ?? 0,
@@ -138,7 +141,7 @@ const PICTURES = [null, () => {
   return c.toDataURL().split(',')[1];
 }];
 const byTrim = [...classic].sort((x, y) => scannerTrim(x) - scannerTrim(y));
-const played = all ? [...classic, ...rack] : [...byTrim.slice(0, 4), 'First Light', ...byTrim.slice(-6), rack[0]];
+const played = all ? [...classic, ...rack] : [...byTrim.filter(n => n !== AFTER_RESET).slice(0, 4), 'First Light', AFTER_RESET, ...byTrim.filter(n => n !== AFTER_RESET).slice(-6), rack[0]];
 const got = Object.fromEntries(played.map(n => [n, []]));
 
 async function play(names, picture) {
@@ -154,7 +157,9 @@ async function play(names, picture) {
   const menu = 'select:has(option:text("Select a Patch Preset..."))';
   for (const name of names) {
     if (!await pg.locator(menu).count()) await panel('Optical Settings');
-    await pg.locator(menu).selectOption({ label: name }); await pg.waitForTimeout(150);
+    if (name === AFTER_RESET) await pg.getByRole('button', { name: 'Reset Optical Synth to Defaults' }).evaluate(e => e.click());
+    else await pg.locator(menu).selectOption({ label: name });
+    await pg.waitForTimeout(150);
     await panel('Recording Settings');
     const file = pg.waitForEvent('download', { timeout: 90000 });
     await pg.getByRole('group', { name: 'Length' }).getByRole('button', { name: '10 s', exact: true }).evaluate(e => e.click());

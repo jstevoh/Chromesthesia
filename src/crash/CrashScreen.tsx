@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { crashReport } from './crashLog';
+import { onRescue, rescuedTake } from './rescuedTake';
 
 // The sound and settings kept between visits (roadmap 1.27). One of them may be what crashes
 // the app, and Reload would only bring it back.
@@ -17,6 +18,7 @@ const BUTTON = 'min-h-12 px-5 rounded-lg text-base font-semibold cursor-pointer 
 export function CrashScreen() {
   const [copied, setCopied] = useState<'no' | 'yes' | 'refused'>('no');
   const [saved] = useState(hasSaved);
+  const take = useSyncExternalStore(onRescue, rescuedTake);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(crashReport());
@@ -33,10 +35,12 @@ export function CrashScreen() {
         <p className="text-base leading-relaxed text-muted">Something went wrong, so the sound is off.{' '}{saved
           ? 'Reload to go on with your last sound. You will need to open your picture again. If it keeps stopping, Start fresh forgets that sound and your settings.'
           : 'Reload to start again. You will need to open your picture and set up your sound again.'}</p>
+        {take && <p className="text-base leading-relaxed text-text">Your recording was saved up to that moment. If you can't find it, save it again before you reload.</p>}
       </div>
       <div className="flex flex-wrap justify-center gap-3">
         <button type="button" onClick={() => window.location.reload()} className={`${BUTTON} bg-lit hover:bg-emerald-600 text-white`}>Reload</button>
         {saved && <button type="button" onClick={startFresh} className={`${BUTTON} ${QUIET}`}>Start fresh</button>}
+        {take && <a href={take.url} download={take.name} className={`${BUTTON} ${QUIET} inline-flex items-center`}>Save recording</a>}
         <button type="button" onClick={copy} className={`${BUTTON} ${QUIET}`}>{copied === 'yes' ? 'Copied' : 'Copy details'}</button>
       </div>
       {copied === 'refused'

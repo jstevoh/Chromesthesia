@@ -1,5 +1,6 @@
-// The nodes of four effects whose sliders used to do nothing (roadmap 1.49): Doubler's
-// Detune, Cassette's Wow, Broken's Mix and Collage's Density. The values come from
+// The nodes of the effects taken out of App.tsx so far: four whose sliders used to do nothing
+// (roadmap 1.49: Doubler, Cassette, Broken and Collage), and the three that mix a distorted
+// sound with the clean one (1.61: Drive, Fuzz and Crush). The values come from
 // effectSettings.ts, the table the sliders use too, so the nodes here must be returned in
 // the table's order. `npm run check:dead-sliders` measures what each slider does.
 
@@ -18,7 +19,52 @@ function bend(ctx: BaseAudioContext, delay: DelayNode): [OscillatorNode, GainNod
   return [lfo, depth];
 }
 
+/**
+ * The clean sound for the Mix of an effect whose distorted one has been through `passes`
+ * oversampled shapers. Each of those is late, by an amount only the browser knows, and beside a
+ * prompt clean sound the pair cancelled at some pitches. So the clean sound goes through as many
+ * shapers of the same kind, which only draw a straight line. A shaper holds whatever is over 1,
+ * so it goes through them at an eighth.
+ */
+function cleanInStep(ctx: BaseAudioContext, input: AudioNode, passes: number, oversample: OverSampleType): AudioNode[] {
+  const small = ctx.createGain();
+  small.gain.value = 1 / 8;
+  const lines = Array.from({ length: passes }, (_, i) => {
+    const line = ctx.createWaveShaper(), top = i === passes - 1 ? 8 : 1;
+    // Three points would do; the checks that read curves sample many more.
+    line.curve = new Float32Array(1025).map((_, k) => top * (k / 512 - 1));
+    line.oversample = oversample;
+    return line;
+  });
+  chain(input, small, ...lines);
+  return [small, ...lines];
+}
+
+/** Drive and Fuzz: gain, a tanh curve, a tone filter, and a mix with the clean sound. */
+const distortion = (q: number): Build => (ctx, input, output) => {
+  const push = ctx.createGain(), shaper = ctx.createWaveShaper(), tone = ctx.createBiquadFilter(), level = ctx.createGain();
+  const dry = ctx.createGain(), wet = ctx.createGain(), clean = cleanInStep(ctx, input, 1, '4x');
+  shaper.oversample = '4x';
+  tone.type = 'lowpass';
+  tone.Q.value = q;
+  chain(input, push, shaper, tone, level, wet, output);
+  chain(clean[clean.length - 1], dry, output);
+  return [push, shaper, tone, level, dry, wet, ...clean];
+};
+
 const BUILD: Record<string, Build> = {
+  drive: distortion(0.7),
+  fuzz: distortion(1),
+  // A little saturation for warmth, then steps.
+  crush: (ctx, input, output) => {
+    const warm = ctx.createWaveShaper(), steps = ctx.createWaveShaper(), level = ctx.createGain();
+    const dry = ctx.createGain(), wet = ctx.createGain(), clean = cleanInStep(ctx, input, 2, '2x');
+    warm.oversample = steps.oversample = '2x';
+    level.gain.value = 0.7;
+    chain(input, warm, steps, level, wet, output);
+    chain(clean[clean.length - 1], dry, output);
+    return [warm, steps, level, dry, wet, ...clean];
+  },
   // A second take beside the first: later, and never quite at its pitch.
   doubler: (ctx, input, output) => {
     const delay = ctx.createDelay(), dry = ctx.createGain(), wet = ctx.createGain();

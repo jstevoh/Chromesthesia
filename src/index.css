@@ -204,6 +204,43 @@ html { touch-action: manipulation; }
   animation: slow-hue 45s linear infinite;
 }
 
+/* Backdrop.tsx. Its layers drift and change hue. */
+.backdrop-layer {
+  position: absolute;
+  inset: -30%;
+  will-change: transform;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  animation-direction: normal;
+}
+
+[data-still] > .backdrop-layer { animation-play-state: paused; will-change: auto; }
+
+@media (prefers-reduced-motion: reduce) {
+  .backdrop-layer { animation-play-state: paused; will-change: auto; }
+}
+
+@keyframes backdrop-1 {
+  0%, 100% { transform: translate(-3%, -2%) scale(1) rotate(0deg); }
+  25% { transform: translate(3%, 1%) scale(1.15) rotate(10deg); }
+  50% { transform: translate(-1%, 2%) scale(1.1) rotate(-10deg); }
+  75% { transform: translate(2%, -1%) scale(1.25) rotate(5deg); }
+}
+
+@keyframes backdrop-2 {
+  0%, 100% { transform: translate(2%, 1%) scale(1.2) rotate(0deg); }
+  25% { transform: translate(-2%, -2%) scale(1) rotate(-10deg); }
+  50% { transform: translate(1%, -1%) scale(1.25) rotate(10deg); }
+  75% { transform: translate(-3%, 2%) scale(1.1) rotate(-5deg); }
+}
+
+@keyframes backdrop-3 {
+  0%, 100% { transform: translate(-1%, 1%) scale(1.1) rotate(-5deg); }
+  25% { transform: translate(2%, -1%) scale(1.2) rotate(5deg); }
+  50% { transform: translate(-2%, 2%) scale(1) rotate(-5deg); }
+  75% { transform: translate(1%, -1%) scale(1.15) rotate(5deg); }
+}
+
 @utility animate-gradient-x {
   background-size: 200% 200%;
   animation: gradient-x 15s ease infinite;

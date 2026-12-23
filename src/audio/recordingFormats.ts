@@ -79,8 +79,9 @@ export function extensionFor(mimeType: string): string {
  */
 export const DOWNLOAD_URL_MS = 5 * 60 * 1000;
 
-export const downloadRecording = (blob: Blob): void =>
-  downloadFile(blob, `chromesthesia-export-${Date.now()}.${extensionFor(blob.type)}`);
+export const recordingName = (blob: Blob) => `chromesthesia-export-${Date.now()}.${extensionFor(blob.type)}`;
+
+export const downloadRecording = (blob: Blob): void => downloadFile(blob, recordingName(blob));
 
 export function downloadFile(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob);
