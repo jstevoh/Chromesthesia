@@ -1951,6 +1951,11 @@ still, by watching them. Four copies at once, each slowed 3 times: 3 of 8 runs p
 a phone opening one panel now closes the last. It and `check:scan-under-points` now read the panel button's
 `aria-expanded`; new checks should too. Four copies at once: 3 of 4 passed before, 7 of 7 after.
 
+*Fixed 2026-12-23:* `check:legend` stopped a deploy. It listened only for the pitches a voice glides to,
+but since 1.59 a voice's first note is set at once, so on a slow machine, where the first frames count,
+it called real notes wrong. It now hears both. Four copies at once: 0 of 4 passed before, 8 of 8 after;
+with the names drawn a semitone off, all of them are still reported.
+
 ## 24. The first visit: one tap to sound (shipped 2026-12-22)
 
 A newcomer used to land on random art with a random patch, silent, and the only way to
@@ -2447,11 +2452,6 @@ the menus, a video, recording and Perf were gone through again at 320, 360, 390,
 *Measured* by a new part of `npm run check:small-bugs`, `bars`, at seven widths from 320 to 430 px:
 the name's smallest gap to Stop was -33.2 px and is 5.8; the loop bar's words took 2, 2 and 1
 lines and take 1, 1 and 1.
-
-*Found in CI:* `check:legend` kept `main` from going live. It only listened for pitches a voice glides
-to, and a voice's first note is set at once since 1.59, so on a slow machine 1 to 5 names of about 25
-to 55 looked wrong when they were right. It hears both now: 0 wrong in six runs, where three of three
-failed before, and with every name planted a semitone off it still calls every one wrong.
 
 *Looked at and left:* tape hiss with nothing playing (it is what the Cassette effect is, and Stop
 silences it); the Voice Activity bars (12 px to tap, but Voice Selection under them does the
