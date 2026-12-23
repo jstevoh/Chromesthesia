@@ -1,0 +1,19 @@
+#!/bin/bash
+# Runs the UI tests in the newest simulator of a kind (iPhone or iPad), on the build that
+# `xcodebuild build-for-testing` left in build/, and keeps their pictures in shots/.
+set -euo pipefail
+kind=$1
+id=$(xcrun simctl list devices available -j | jq -r --arg d "$kind" '[.devices | to_entries | sort_by(.key | capture("iOS-(?<a>[0-9]+)-(?<b>[0-9]+)") // {a:"0",b:"0"} | [(.a|tonumber), (.b|tonumber)]) | reverse | .[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith($d))][0].udid')
+xcrun simctl list devices | grep "$id"
+rm -rf "$kind.xcresult"
+failed=0
+xcodebuild test-without-building -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination "id=$id" -derivedDataPath build -resultBundlePath "$kind.xcresult" -quiet || failed=$?
+xcrun simctl shutdown "$id" || true
+xcrun xcresulttool export attachments --path "$kind.xcresult" --output-path "$kind-pictures"
+mkdir -p shots
+# "1-opens_0_<id>.png" in the manifest becomes iPhone-1-opens.png.
+jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' "$kind-pictures/manifest.json" |
+  while IFS=$'\t' read -r file name; do
+    case $file in *.png) cp "$kind-pictures/$file" "shots/$kind-${name%%_*}.png" ;; esac
+  done
+exit "$failed"

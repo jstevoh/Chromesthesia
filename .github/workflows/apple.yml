@@ -1,7 +1,8 @@
 name: Apple
-# The native app: the kit's tests, the iPhone and iPad apps opened and used in a simulator, and
-# the Mac app built. It runs only when the native code or what it ships from changes. GitHub's
-# Macs are free while the repository is public, and count ten times over once it is private.
+# The native app: the kit's tests, the Mac app built and opened, and the app used on an iPhone
+# and an iPad simulator. One job does it all: Macs are few, and each job queues for its own (20
+# minutes, or never, on 2026-12-23). It runs only when the native code changes. GitHub's Macs
+# are free while the repository is public, and count ten times over once it is private.
 on:
   pull_request:
     paths: ['native/**', '.github/workflows/apple.yml']
@@ -14,48 +15,46 @@ defaults:
   run:
     working-directory: native/apple
 jobs:
-  mac:
+  # Each app is tried even when a step before it failed, so that one run tells everything.
+  apps:
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - run: swift test --package-path ChromaKit
-      # Built even when a test failed, so that one run tells everything; the job still fails.
       - name: Build the Mac app
-        id: build
+        id: mac
         if: ${{ !cancelled() }}
         run: set -o pipefail; xcodebuild build -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet
-      - name: Open it and keep a picture
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+      - name: Open the Mac app
+        if: ${{ !cancelled() && steps.mac.outcome == 'success' }}
         run: |
           mkdir -p shots
           open build/Build/Products/Debug/Chromesthesia.app
           sleep 8
           pgrep -x Chromesthesia
-          screencapture -x shots/mac.png
+          screencapture -x shots/Mac-1-opens.png
+          pkill -x Chromesthesia
+      - name: Build for the simulator
+        id: simulator
+        if: ${{ !cancelled() }}
+        run: set -o pipefail; xcodebuild build-for-testing -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 -quiet
+      - name: Use it on an iPhone
+        if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
+        run: ./use-app.sh iPhone
+      - name: Use it on an iPad
+        if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
+        run: ./use-app.sh iPad
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
-        with: { name: shots-mac, path: native/apple/shots, retention-days: 7 }
-  simulator:
-    runs-on: macos-26
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        device: [iPhone, iPad]
-    steps:
-      - uses: actions/checkout@v7
-      - name: Use the app
+        with: { name: shots, path: native/apple/shots, retention-days: 7 }
+      # Read back by scripts/native/pictures.mjs, where the artifact's own host is out of reach.
+      - name: Print the pictures
+        if: ${{ !cancelled() }}
         run: |
-          set -o pipefail
-          id=$(xcrun simctl list devices available -j | jq -r --arg d "$DEVICE" '[.devices | to_entries | sort_by(.key | capture("iOS-(?<a>[0-9]+)-(?<b>[0-9]+)") // {a:"0",b:"0"} | [(.a|tonumber), (.b|tonumber)]) | reverse | .[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith($d))][0].udid')
-          xcrun simctl list devices | grep "$id"
-          xcodebuild test -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination "id=$id" -derivedDataPath build -resultBundlePath result.xcresult -quiet
-        env:
-          DEVICE: ${{ matrix.device }}
-      - name: Keep the pictures
-        if: ${{ !cancelled() }}
-        run: xcrun xcresulttool export attachments --path result.xcresult --output-path shots
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with: { name: 'shots-${{ matrix.device }}', path: native/apple/shots, retention-days: 7 }
+          for picture in shots/*.png; do
+            name=$(basename "$picture" .png)
+            sips -s format jpeg -s formatOptions 70 -Z 1600 "$picture" --out "$RUNNER_TEMP/$name.jpg" > /dev/null
+            base64 -i "$RUNNER_TEMP/$name.jpg" | fold -w 4000 | sed "s/^/picture $name /"
+            echo # a last line without an end
+          done

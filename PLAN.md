@@ -2587,6 +2587,11 @@ Found on the way: a float is not enough for the engine's settings. With `scanSca
 float, points that fall on a pixel's very edge read its neighbour, and six patches played other
 notes (Neon Pulse was -6 dB from the web). The interface takes doubles.
 
+Swift is compiled and tried only on GitHub's Macs (`.github/workflows/apple.yml`): the kit's
+tests, the Mac app opened, and the app used on an iPhone and an iPad simulator, with pictures.
+Macs are few: of three jobs on 2026-12-23 one waited 21 minutes and two never got one, so one
+job does it all. `scripts/native/pictures.mjs` fetches its pictures.
+
 Not there yet, and said so in the roadmap: effects, drone, sequencer, Rack, master bus sliders,
 camera, video, saving, recording. The Rack's eleven patches are hidden until 2.44, and the
 patches are at their untrimmed levels until 2.45. Evolution moves the points but doesn't yet
