@@ -45,7 +45,7 @@ The numbers stay as they are.
 | 1.04 | A bad formula can't stop the scanner: try before swapping, keep the last good one, show the error (shipped 2026-12-22) | 2 |
 | 1.05 | Patches keep their effects' settings (shipped 2026-12-22) | 4 |
 | 1.06 | Drone saturation as a gentle shaper with a mix, bypassed at 0; the drone's trim set again (shipped 2026-12-22) | 5, 6 |
-| 1.07 | The scanner's step quantisation on the audio clock, so "sync to global" holds | 7 |
+| 1.07 | The scanner's step quantisation on the audio clock, so "sync to global" holds (shipped 2026-12-22) | 7 |
 | 1.08 | Drone ADSR sliders and Drone Reverb wired | 10 |
 | 1.09 | The scanner's attack and decay shape the note (shipped 2026-12-22) | 10 |
 | 1.10 | Every video routed through the master bus; uploads as object URLs; a counter for the image cache key (shipped 2026-12-22) | 10 |
@@ -61,13 +61,13 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | | PR | From |
 |---|---|---|
 | 1.13 | One CI job on pull requests: install, typecheck, build, and every `check:*` script; delete `npm-publish.yml` (shipped 2026-12-22) | 12 |
-| 1.14 | Deploy hardened: `permissions: contents: read`, pinned `firebase-tools`, Node 22, deploy only after the CI job; service-account auth if the owner sets one up | 12 |
+| 1.14 | Deploy hardened: `permissions: contents: read`, pinned `firebase-tools`, Node 22, deploy only after the CI job (shipped 2026-12-22); service-account auth if the owner sets one up | 12 |
 | 1.15 | Delete `server.ts` and its packages; `dev` is plain `vite`; tidy dependencies and the React chunk; keep `console.error` in production | 11, 13 |
 | 1.16 | Install the React type packages and fix what they find (shipped 2026-12-22) | 13 |
 | 1.17 | Preset data out of `App.tsx` into `src/presets/` | 13 |
 | 1.18 to 1.22 | The audio graph into `src/audio/`, one module a PR: master bus, effects, drone, sequencer, scanner, each with an offline check | 13 |
 | 1.23 | A safe expression parser for the formulas, replacing `new Function`, with a grammar written down so the native core can implement the same one | 2, 14a |
-| 1.24 | An error boundary and a small crash log, so a render error shows a message instead of a blank page | new |
+| 1.24 | An error boundary and a small crash log, so a render error shows a message instead of a blank page (shipped 2026-12-22) | 26 |
 | 1.25 | `strict`, one directory at a time (can run alongside the rest) | 13 |
 
 **1C. What makes it worth paying for.** In this order; S numbers are the sound research.
@@ -172,6 +172,8 @@ Not scheduled. Each is still one PR when it comes up.
 
 ### Needs the owner
 
+- A Google service account for the deploy, in place of `FIREBASE_TOKEN` (12). Works without
+  it until a later major version of `firebase-tools`.
 - Rotate any Gemini key that was in a local `.env` used for a deployed build, and
   restrict the Firebase web key by referrer and API (11).
 - Store accounts: banking, tax and agreements in App Store Connect and Play Console,
@@ -225,6 +227,7 @@ above.
 | 21 | Native apps (on hold) | Proposed, on hold |
 | 22 | Licence: MIT to the Business Source License | Shipped 2026-11-29 |
 | 23 | Menus: cut-off text and hard-to-use controls | Shipped 2026-12-06 |
+| 26 | A crash leaves a message, not a blank page with the sound on | Shipped 2026-12-22 |
 
 Items 1 to 5 are what someone playing it hears first. Item 13 makes every later fix
 safer, so it can be taken in small steps alongside them rather than all at once.
@@ -569,10 +572,7 @@ Found on the way:
   `swungStepDuration`, shared by the scheduler and the check.
 - `osc.type` can't be scheduled, so a voice whose wave changes switches up to 100 ms
   early. Only "auto" and an explicit type exist per voice, so in practice it doesn't move.
-- **Still open:** the scanner's step quantisation (`updateSound`, about line 4843) still
-  runs on its own `performance.now()` clock and quantises scan phase rather than time,
-  so "sync to global" can drift from the sequencer. That needs the scanner on the audio
-  clock and is left as its own PR.
+- The scanner's step quantisation was left as its own PR: shipped 2026-12-22, below.
 
 *Measured* by `npm run check:timing` (headless Chromium, OfflineAudioContext, the old
 frame loop at a steady 60 fps against the scheduler on a 25 ms timer late by up to
@@ -583,6 +583,38 @@ the grid. Every preset under the lookahead: largest one-sample jump 0.004, 0 of 
 notes unreleased. `npm run check:seq-app` (the built app, Dreamy Arp at 90 bpm, 5 s;
 headless Chromium gives few animation frames, like a busy phone): notes up to 81.86 ms
 off the grid before, 0.00 ms after.
+
+**Shipped 2026-12-22 for the scanner's steps (roadmap 1.07).** With the Step Sequencer on,
+`ScannerClock` (`src/audio/scannerClock.ts`) samples the picture once per 16th, up to
+100 ms ahead from a Worker timer, and every voice's gate, pitch, level, filter and pan is
+scheduled at the step's time. When the drone sequencer is synced to global there is one
+grid, not two at the same tempo: the scanner plays on the drone sequencer's steps (its
+swing too), and a drone sequencer started second starts on the scanner's next step.
+
+Found on the way:
+
+- It was worse than drift. The old code rounded the scan *phase* down to a 16th, so a step
+  lasted a 16th divided by the scan speed: 208 ms at 120 bpm and speed 1, where a 16th is
+  125. Steps are now 16ths at any scan speed; the scan covers the picture as fast as
+  before, in more steps (at speed 1) or fewer (above 1.7).
+- Between steps the picture isn't read, so the mouse, a video and the sliders act on the
+  next step. Before, a gate could open between steps, on any frame.
+- Stop can come before a step already scheduled, so `GateEnvelope` keeps the segments
+  before the last one and fades from the level the voice is really at.
+- The loudness weights (S4) are divided by their mean over this frame's voices, not the
+  last frame's: held for a whole step, the old mean would have been a step late.
+- A wave shape can't be scheduled, so it changes within about 13 ms of its step while the
+  page keeps up. The scan points are drawn when their step is heard.
+- The steps now go on in a background tab, as the drone sequencer's do.
+
+*Measured* by `npm run check:scanner-steps` (OfflineAudioContext, onsets read from the
+output): alone at 120 bpm, 43.67 ms off the grid before, 0.00 after. Synced, the worst
+distance to the drone sequencer's step: 62.31 ms before, 0.02 after; started 1.03 s later
+62.02 and 0.02; swing 0.3, 65.35 and 0.02; through a change of tempo 61.65 and 0.02.
+Timers held up for 4 s: no burst, still on the grid. Stop at 40 moments across a step: no
+click. `npm run check:scanner-steps-app` (the built app, 100 bpm, desktop and phone size):
+alone up to 72.11 ms off before, 0.00 after; synced up to 73.65 ms before, 0.00 after.
+A page held up for more than 100 ms can still play a step up to 50 ms late.
 
 ## 8. Starting and resuming the audio
 
@@ -837,14 +869,34 @@ cloud sessions' version (1.63.0), and Google Analytics is blocked there so the c
 don't count as visitors. `check:seq-app` failed whenever the random first patch had
 swing (5 of 10 runs), because it measures a straight grid; it now sets swing to 0 first,
 still allows 1 ms, and passes 8 of 8. `npm-publish.yml` is deleted. Left for the owner: delete the
-unused `npm_token` secret, if it exists. Left for 1.14: deploying only after this job.
+unused `npm_token` secret, if it exists.
+
+**The deploy waits for the checks, shipped 2026-12-22 (roadmap 1.14).** A merge to main now
+runs the whole `checks.yml` job on main itself, then deploys the very build it checked, then
+`scripts/confirm-live.mjs` asks chromesthesia.web.app for every file until the bytes match,
+so a green deploy means people get that build. If a check fails, the live site stays as it
+was. A merge is live about 16 minutes later, where it was about 2.
+
+*Quick successive merges:* deploys run one at a time. Before, each ran on its own, so an
+older merge could finish last and put its build over a newer one. While one runs only the
+newest merge waits, and it holds everything before it, so **a deploy shown as cancelled was
+replaced, not lost**: its work is live when a later deploy goes green. Don't re-run an old
+deploy unless you mean to go back to it. If main's newest deploy failed on a check that
+passes alone, re-run that one.
+
+Also: both workflows' GitHub token only reads code, `firebase-tools` is 15.40.0 exactly
+(16.0.1 also takes the token; a later major drops it), Node is 22, the job holding the
+Firebase secret installs none of the app's packages, and a new push stops the preview it
+replaces. *Measured* by `npm run check:deploy` (reads the workflows, and runs confirm-live
+against a local server): 14 problems to 0. *Left for the owner:* a service account in place
+of `FIREBASE_TOKEN`, before moving to the `firebase-tools` that drops it.
 
 **Read in the code.**
 
 - *(Deleted 2026-12-22.)* `npm-publish.yml` runs `npm test`, which does not exist, and then `npm publish` on a
   package marked `"private": true`, which npm refuses. It can never succeed, and an app
   is not an npm package. *Do:* delete it and the `npm_token` secret.
-- `firebase-hosting-merge.yml` has no `permissions:` block, uses a `FIREBASE_TOKEN` from
+- *(Fixed 2026-12-22, except the service account.)* `firebase-hosting-merge.yml` has no `permissions:` block, uses a `FIREBASE_TOKEN` from
   the deprecated `login:ci`, runs an unpinned `npx firebase-tools` on Node 20 (end of
   life since April 2026), and deploys without `npm run lint` or any test. The preview
   workflow asks for `checks` and `pull-requests: write`, which the CLI does not need,
@@ -1261,6 +1313,40 @@ of another shape the points are drawn away from the colours they play, worst on 
 (54% of a square picture is off the screen). The demo avoids it by its shape; the fix is to
 sample the part that is shown, in `updateSound`. Uploading from the Optical panel still
 stops the player, so the new picture is silent until Play.
+
+## 26. A crash leaves a message, not a blank page with the sound on (shipped 2026-12-22)
+
+Roadmap 1.24. *Measured on main:* an error in a render removed the whole page, and with it
+the Stop button, but the oscillators held their last chord at full level and the camera
+stayed on until the tab was closed.
+
+- `src/crash/CrashBoundary.tsx` goes round the app and shows `CrashScreen.tsx`: what
+  happened, Reload, and Copy details (a text box to copy from if the browser refuses).
+- `src/crash/useReleaseOnUnmount.ts` closes the audio context and stops the camera when the
+  app goes. Closed, not suspended: the next tap would resume a suspended one (item 8).
+- `src/crash/crashLog.ts` keeps the last five crashes in this browser (localStorage
+  `chromesthesia.crashLog`), with errors outside a render too: the scan loop, a timer, a
+  promise. The same error again only adds to its count, up to 50, so a broken loop can't
+  push the others out. Analytics gets an `app_crash` event with the kind and the error's
+  type, never its message, which may quote a formula.
+- Once the app keeps its sound between visits (1.27), a saved sound could crash it on every
+  load. When there is one, the message also has Start fresh, which forgets it and the settings.
+
+Check: `npm run check:crash` (built app, about 15 s). It plays, turns a fake camera on, makes
+the Mixer's render throw and opens it, at 1440 px and by touch at 390 px:
+
+| | main | this |
+|---|---|---|
+| On screen | blank page | "Chromesthesia stopped", two 48 px buttons |
+| Sound, before and after the crash | −14.0 to −14.7 dB, −11.6 to −10.8 dB on the phone | −16.0 and −19.2 dB to digital silence, a tap later too |
+| Camera | still on | off |
+| Reload from the message | n/a | the app is back, the log still there |
+| Errors outside a render logged | 0 of 3 | 3 of 3, the app stays up |
+| Storage refused | blank page | the message |
+| With a saved sound | n/a | Start fresh forgets it, and the app is back |
+
+*Found, open:* a recording in progress is lost in a crash (read in the code, not run). The
+take could be stopped and saved as the app goes.
 
 ## Beside ChromaGlass
 

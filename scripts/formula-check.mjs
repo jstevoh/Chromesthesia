@@ -121,7 +121,7 @@ await Promise.all([
 ].map(async ([name, o]) => {
   // Each case gets its own page: on main the first bad formula stops the scanner for good.
   // Both screens get `wi` and the frame fault; the other cases are shared out between them.
-  for (const [label, text] of [...CASES.filter((_, i) => !i || (i % 2 === 0) === (name === 'desktop')), ['frame fault', null]]) {
+  for (const [label, text] of [...CASES.filter((_, i) => !i || (i % 2 === 0) === (name === 'desktop')), ['frame fault', null], ...(name === 'desktop' ? [['wi, on steps', 'wi']] : [])]) {
     const ctx = await b.newContext(o);
     await ctx.addInitScript(hook);
     const pg = await ctx.newPage();
@@ -154,6 +154,8 @@ await Promise.all([
       const p = document.getElementById(el.getAttribute('aria-describedby'));
       return p ? { text: p.textContent, fits: p.scrollWidth <= p.clientWidth && p.getBoundingClientRect().right <= innerWidth } : null;
     });
+    // With the Step Sequencer on, a timer runs the scan, once a step, not the frames.
+    if (label.endsWith('steps')) await pg.locator('section', { hasText: 'Step Sequencer' }).last().getByRole('button', { name: 'Disabled' }).evaluate(el => el.click());
     await box.fill(GOOD); await pg.waitForTimeout(900);
     const r = { before: await count() };
     if (text === null) {
