@@ -1,6 +1,7 @@
 // In-app check for Rack voices in the drone and the sequencer (PLAN 27, roadmap 1.52):
 // serves a built dist/ in headless Chromium and checks that
-//   - every Rack drone and sequence sounds, as loud as the plain ones, without clipping
+//   - every Rack drone and sequence sounds, as loud as the plain ones, without clipping, and no
+//     drone peaks over 0.75 on its bus with Drone Gain at 100 % (as in check:drone)
 //   - what is heard comes from the Rack: with its worklet unplugged the section is silent
 //   - a plain preset brings the oscillators back and leaves the Rack silent
 //   - the drone's Spread LFO reaches the Rack's pitch, and turning it off lets the notes go
@@ -65,6 +66,7 @@ const hook = () => {
     const r = conn.call(this, d, ...a);
     if (d instanceof AudioDestinationNode && !seen.has(d)) { seen.add(d); tap(this, 'out'); }
     if (this instanceof AudioWorkletNode && this.numberOfOutputs === 4 && !seen.has(this)) { seen.add(this); w.banks.push(this); const g = this.context.createGain(); for (let i = 0; i < 4; i++) conn.call(this, g, i); tap(g, 'bank' + (w.banks.length - 1)); }
+    if (this instanceof AudioWorkletNode && this.numberOfInputs === 1 && this.numberOfOutputs === 1 && d instanceof GainNode && !seen.has(this)) { seen.add(this); tap(this, 'space'); }
     return r;
   };
 };
@@ -93,7 +95,8 @@ const saveWav = async (pg, name) => {
   fs.mkdirSync(wavs, { recursive: true }); fs.writeFileSync(path.join(wavs, `${name.replace(/ /g, '-')}.wav`), Buffer.concat([h, d]));
 };
 
-const heard = {};
+const heard = {}, DRONE_GAIN = 0.5; // the slider's default
+
 // Each section's presets on two pages, the switching off and unplugging on the second.
 const lines = await Promise.all(['drone', 'sequencer'].flatMap(kind => [0, 1].map(async half => {
   const pg = await open(1000, 800), say = [], toggle = kind === 'drone' ? 'Toggle Drone' : 'Toggle Sequencer';
@@ -127,7 +130,7 @@ const lines = await Promise.all(['drone', 'sequencer'].flatMap(kind => [0, 1].ma
 for (const kind of ['drone', 'sequencer']) {
   const plain = PLAIN[kind].map(n => heard[n].out.lufs), ref = plain.reduce((a, x) => a + x, 0) / plain.length;
   console.log(`${kind}: the plain presets are ${plain.map(x => x.toFixed(1)).join(', ')} LUFS`);
-  for (const n of RACK[kind]) { const h = heard[n]; console.log(` ${expect(Math.abs(h.out.lufs - ref) <= 4 && h.out.peak < 0.95 && h.bank0.lufs > -60, `${n}: ${h.out.lufs.toFixed(1)} LUFS against ${ref.toFixed(1)}, peak ${h.out.peak.toFixed(2)}`)} ${n.padEnd(16)} ${h.out.lufs.toFixed(1)} LUFS  peak ${h.out.peak.toFixed(2)}`); }
+  for (const n of RACK[kind]) { const h = heard[n]; console.log(` ${expect(Math.abs(h.out.lufs - ref) <= 4 && h.out.peak < 0.95 && (kind !== 'drone' || h.space.peak / DRONE_GAIN <= 0.75) && h.bank0.lufs > -60, `${n}: ${h.out.lufs.toFixed(1)} LUFS against ${ref.toFixed(1)}, peak ${h.out.peak.toFixed(2)}`)} ${n.padEnd(16)} ${h.out.lufs.toFixed(1)} LUFS  peak ${h.out.peak.toFixed(2)}${kind === 'drone' ? `, ${(h.space.peak / DRONE_GAIN).toFixed(2)} on its bus with Drone Gain at 100 %` : ''}`); }
 }
 console.log(lines.flat().join('\n'));
 

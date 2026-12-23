@@ -56,6 +56,7 @@ The numbers stay as they are.
 | 1.45 | Effect sliders change only their own setting while playing, and the texture filter's cutoff has no jump at 50% (shipped 2026-12-22) | 4 (found) |
 | 1.49 | Doubler's Detune, Cassette's Wow, Broken's Mix and Collage's Density work; they did nothing before (shipped 2026-12-22) | 1.45 (found) |
 | 1.54 | Drive, Fuzz and Crush with Mix under 100% hollow out some notes: the dry sound meets a late copy of itself. Fuzz and Crush start at 80% | 1.49 (found) |
+| 1.55 | Every scanner patch at one loudness, and the drones raised to sit a little under them (shipped 2026-12-22) | 6 |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
 native core needs one audio boundary to stand behind, and it cannot run `new Function`.
@@ -81,13 +82,13 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.27 | Settings and the last patch remembered on the device (shipped 2026-12-22) | 14a, 25 |
 | 1.28 | Save, load, import and export a patch as a file | 14a |
 | 1.29 | A preset browser: every scanner patch, drone scene (the twelve `DRONE_PATCHES` nothing lists today) and sequencer preset, with favourites | 6 (found) |
-| 1.30 | Mapping presets with their sources named, and better defaults (S3) | 14d |
+| 1.30 | Mapping presets with their sources named, and better defaults (S3) (shipped 2026-12-22) | 14d |
 | 1.31 | A legend on the canvas and each point's note name, so the sound reads (S11) (shipped 2026-12-22) | 14n |
 | 1.32 | Fewer, clearer voices: 4, 8 or 16 (S10) | 14m |
 | 1.33 | Share a patch by link (after 1.23) | 14a |
 | 1.34 | Installable and offline (PWA, the build precached, the fonts shipped with it (28)); also the bundle the apps will wrap | 14h |
 | 1.35 | Phone pass: zoom allowed, 44 px targets everywhere, iPad width (768 px) added to `check:ui`. *Menus part shipped 2026-12-06 (section 23): every panel at 768 px and 390 px in `check:menus`, 40 px targets under a finger. The rest shipped 2026-12-22 (section 23, "The rest of the phone pass").* | 11, 15, 23 |
-| 1.36 | Accessibility pass: labels (2 of 83 buttons have one today), keyboard focus, contrast. *Panel text contrast and the 10 px floor shipped with section 23.* | new, 23 |
+| 1.36 | Accessibility pass: labels, keyboard focus, contrast (shipped 2026-12-22). *Panel text contrast and the 10 px floor shipped with section 23.* | 29, 23 |
 | 1.37 | Speed: no whole-tree re-render on every sequencer step or palette frame | 13 |
 | 1.38 | Page metadata: title, description (still says "AI-powered"), a share image, so links look right (shipped 2026-12-22) | 11 |
 | 1.39 | Analytics only with consent; a short privacy page (the stores ask for one) (shipped 2026-12-22) | 28 |
@@ -229,7 +230,7 @@ above.
 | 15 | The look: ChromaGlass's styles and an icon | Shipped 2026-11-29 |
 | 16 | Pitch in equal hertz, and the scale only with the sequencer (S1) | Shipped 2026-11-29 |
 | 17 | Greys get a hue, hue jumps at red, brightness is the RGB mean (S2) | Shipped 2026-11-29 |
-| 18 | Sound research S3 to S11 (see 14 and 18) | S4 shipped 2026-11-29; S3 and S11 next |
+| 18 | Sound research S3 to S11 (see 14 and 18) | S4 shipped 2026-11-29; S3 and S11 2026-12-22 |
 | 19 | Illusion and synaesthesia research S12 to S30 | Proposed, on hold |
 | 20 | Hugging Face (on hold) | Proposed, on hold |
 | 21 | Native apps (on hold) | Proposed, on hold |
@@ -239,6 +240,7 @@ above.
 | 25 | The app opens as it was left | Shipped 2026-12-22 |
 | 26 | A crash leaves a message, not a blank page with the sound on | Shipped 2026-12-22 |
 | 28 | Nothing is counted without a yes, and a privacy page | Shipped 2026-12-22 |
+| 29 | Labels, keyboard and contrast | Shipped 2026-12-22 |
 
 Items 1 to 5 are what someone playing it hears first. Item 13 makes every later fix
 safer, so it can be taken in small steps alongside them rather than all at once.
@@ -613,6 +615,37 @@ dB; the means are steadier.
 The drone's trim was set for item 5's full-scale square; it was set again, to 0.65, when
 item 5 shipped (2026-12-22). *Still to do:* neither check is in CI yet (item 12). Found on the way: the twelve `DRONE_PATCHES` (whole drone and
 sequencer scenes) can only be reached through "I'm Feeling Lucky"; nothing lists them.
+
+**The balance set again, shipped 2026-12-22 (roadmap 1.55).** Taking out the constant offset
+(1.44) made scanner patches up to 13 dB louder, and the gentle saturation (1.06) and the
+sustain (1.08) made the drones quieter, so the drones had fallen well under the scanner.
+`src/audio/levels.ts` holds a trim in dB for each preset:
+
+- *Scanner patches* come to -22 LUFS at the default volumes, the middle of the Rack's eight
+  patches (section 27), which were within 4 LU of it already and have no trim. The trim is after the
+  patch's effects, so its tone doesn't change. It is held to +18 dB. Two of the quietest,
+  Stardust Memory and Prism Shard, stop there, 4 to 5 LU under the rest.
+- *Drones* aim at -25 LUFS. A drone with deep notes stops short, because `check:drone`
+  allows no peak over 0.75 with Drone Gain at 100 %; that check now plays them with their
+  trims. The trim multiplies Drone Gain, whose slider keeps its 0 to 100 %.
+- "Reset Optical Synth to Defaults" also clears the patch's name and trim. A video routed
+  through the scanner's effects has the patch's trim taken back out of it.
+
+*Measured* over three pictures with the app's own Export WAV, which runs the scan loop at 60
+frames a second (the live headless browser gives it about 4):
+
+| LUFS | Before | After |
+|---|---|---|
+| 45 scanner patches, middle | -22.0 | -21.9 |
+| quietest to loudest | -44.8 to -14.5 (30 LU) | -26.8 to -20.0 (7 LU) |
+| 27 drones, middle | -33.7 | -27.4 |
+| quietest to loudest | -38.2 to -25.4 | -31.2 to -25.2 |
+| Middle drone under the middle patch | 11.7 LU | 5.5 LU |
+
+`npm run check:levels` (about a minute) renders every drone, plays the twelve patches most
+likely to stand out, and fails for a preset with no trim. `node scripts/levels-check.mjs dist
+--all` plays every patch and prints the trim it needs: run it after changing a patch.
+The picture still matters: one patch can be up to 8 LU from its own mean on a dark or a grey picture.
 
 ## 7. Timing on animation frames, with no lookahead
 
@@ -1207,6 +1240,33 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   with its own timbre and register, and wavetables cut from rows of the image.
   *Check:* a vertical gradient rises in pitch under Score and Default; a two-colour card
   gives two spectral centroids at least an octave apart.
+  **S3 shipped 2026-12-22 (roadmap 1.30); colour as instrument (S7) is 2.11.** "Picture to
+  Sound" in the Optical panel has six one-tap presets (`src/mapping/`), each with a line on
+  what it does and a link to its source, and Undo. The legend and the note names follow.
+
+  | Preset | What it plays | Source |
+  |---|---|---|
+  | Natural (Reset's) | height is pitch over the whole register, brighter is louder, x is pan, snapped to the scale | Spence 2011 |
+  | Score | the same over four octaves, a column of points sweeping left to right in about 4 s | The vOICe, Meijer 1992 |
+  | Newton | red D, orange E, yellow F, green G, blue A, indigo B, violet C | Opticks 1704, I.II prop. VI |
+  | Scriabin | the keys of Prometheus in fifths, C red to F deep red | Prometheus 1910; Gawboy and Townsend, MTO 18.2 |
+  | Harbisson | 360 degrees to the octave from red on F, microtones left in | Sonochromatic scale |
+  | Classic | hue as an even octave from the root: what a patch plays unless it says otherwise | |
+
+  New underneath: a `height` trait (up is more; `y` still grows downwards), a `picture` voice
+  spacing (every voice covers the whole register, a few cents apart so level points add up
+  instead of cancelling), and `hueWheel`. The wheels are written on the red, yellow, green,
+  blue circle and OKLab's hue is looked up on it (`namedHue`). Every shipped patch keeps its
+  mapping. Not as planned: saturation to loudness would leave black and white pictures
+  silent, so brightness is loudness; local contrast to filter waits for 14l's edge trait;
+  Scriabin's E flat and B flat were the colour of steel, no hue, so no colour plays them.
+  *Check:* `npm run check:mapping`. A light-to-dark picture, bottom to top, rendered and read
+  back by FFT: 0 semitones under the old default, 36 under Natural, 46 under Score, no step
+  down. Sixteen level points, loudness over 40 sets of starting phases: 39 dB apart without
+  the cents, 3.7 dB with. 42 named paints play their author's note. All 45 patches send the
+  oscillators the same notes on a flat picture as before.
+  *Found:* after Reset the scanner is about 15 LU quieter than a patch on the same picture
+  (-34 against -19 LUFS, before and after this): its bare settings have no trim.
 - **14i. Terrain mode (S5).** Wave-terrain synthesis in an AudioWorklet: the image's
   luminance is the terrain, each scan formula is run at audio rate as an orbit, and the
   pixels it crosses are its waveform. Needs item 2's safe expression parser (14a).
@@ -1237,8 +1297,7 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   both are remembered. On screens under 750 px tall it waits for the first-visit hints to
   close; under 560 px it starts as the button. The recorder's video leaves both out.
   "Up is higher" is not what the app does: `y` grows downwards, so with height mapped to
-  pitch the legend says "Lower down is higher" (1.30 can turn it round, and must change
-  `HIGHER`, `LOUDER` and the ramp with it). *Check:* `npm run check:legend`: 60,480 hues
+  pitch the legend says "Lower down is higher" (1.30 added a `height` trait that goes up). *Check:* `npm run check:legend`: 60,480 hues
   over every scale and root, 0 shown with a note they don't play; at 1440x900, 390x844,
   390x664 and 844x390 the names drawn are all notes an oscillator was sent to, none
   overlap, none sit on silent points. *Found:* the scan reads the whole picture but the
@@ -1520,7 +1579,7 @@ Pictures: https://claude.ai/artifact/6gLJrF6kWh6uS1SF59T1j3
 Not covered: a real iPhone or iPad. *Found, not fixed here:* `<main>` breathes by half a
 percent and three blurred background layers turn behind the picture, for ever, even when a
 picture hides them; stopping them would save a phone's battery. In a video's loop range the
-end slider lies over the start one, so the start can't be dragged. Optical's Voice Activity
+end slider lay over the start one, so the start couldn't be dragged (fixed in section 29). Optical's Voice Activity
 bars can be tapped but are 12 px tall; Voice Selection below them does the same at 44 px.
 ## 24. The first visit: one tap to sound (shipped 2026-12-22)
 
@@ -1715,8 +1774,9 @@ last part of `check:rack`.
 
 | | measured | limit |
 |---|---|---|
-| Rack drones against the mean of four plain ones | from 0.9 dB louder to 0.7 quieter | 4 dB |
-| Rack sequences against the mean of five plain ones | 0.6 to 1.0 dB louder | 4 dB |
+| Rack drones against the mean of four plain ones | from 0.7 dB louder to 1.0 quieter | 4 dB |
+| Peak of a Rack drone on its bus, Drone Gain at 100% | 0.55 at most | 0.75 |
+| Rack sequences against the mean of five plain ones | within 0.7 dB | 4 dB |
 | The section with the Rack unplugged (are its oscillators silent?) | silent | -60 LUFS |
 | Held notes bent by the LFO or moved to another pitch | 3 cents off at most | 6 |
 | A Rack drone and a Rack sequence exported, against the same recorded live | 0.0 dB, no octave over 0.1 dB off | 3 and 6 dB |
@@ -1724,7 +1784,7 @@ last part of `check:rack`.
 
 In an export (1.42) the bank runs between the render's frames, and the echo and reverb is the
 same worklet with its settings given up front. A saved patch (1.27) keeps the two
-panels' dials and the new waves. *Open:* the Rack's drones need a level in 1.55's list.
+panels' dials and the new waves. The Rack's drones have their level in 1.55's list.
 
 *Overlaps:* 1.29 (the preset browser) should group patches by Rack instrument; the menu has
 the two groups Rack and Classic until then. 1.32 (fewer, clearer voices): the Rack patches
@@ -1767,6 +1827,49 @@ and not comparable.
 *Found, open:* the fonts come from Google Fonts, which sees every visitor's internet address;
 the privacy page says so. Shipping the font files with the app would end that, and offline
 use (1.34) needs it anyway.
+
+## 29. Labels, keyboard and contrast (shipped 2026-12-22)
+
+Roadmap 1.36. `npm run check:a11y` (`scripts/a11y-check.mjs`, after a build, about 40 s)
+opens the first visit, a video of one's own, the guide, every panel, the Mixer with MIDI
+connected, and Perf, on a 1440 px desktop and a 390 px phone, each by keyboard. Names come
+from the browser's own accessibility tree; see-through grounds are judged against the worst
+picture that could be behind them.
+
+| Summed over 21 screens | main | this |
+|---|---:|---:|
+| Controls a screen reader announces with no words | 644 | 0 |
+| Controls with the same name as another in their group | 129 | 0 |
+| Lit buttons and switches that don't say they are on | 176 | 0 |
+| Things only a mouse can work | 246 | 0 |
+| Focus that shows nothing, or a cut-off ring | 464 | 0 |
+| Tab stops hidden behind a full-screen panel | 108 | 0 |
+| Text under 4.5:1, icons under 3:1 | 85 | 0 |
+| Panels that don't take the focus, close on Escape or give it back | 31 | 0 |
+
+- **Names.** Every button, slider, menu and field in `App.tsx` has an `aria-label` that
+  contains the words on it, and says whether it is on (`aria-pressed`, `role="switch"`,
+  `aria-expanded`). Effects and voices are in named groups. A new control needs the same,
+  or the check fails.
+- **Panels** (`src/a11y/PanelKeys.tsx`, the first child of each): focus moves in on
+  opening, Escape closes, focus goes back to the button. On a phone, where a panel covers
+  the page, Tab stays inside it.
+- **Keys** (`src/a11y/keys.ts`): Space played or stopped the app whatever was in focus, so
+  no button outside a panel could be pressed with it. A button reached by Tab keeps its own
+  Space; after a mouse click Space is still play and stop. Sequencer steps take Enter and
+  Space, and so do Upload and Live Camera, which were plain boxes.
+- **Focus ring** (`src/a11y/a11y.css`): white with a dark line inside it, drawn within the
+  control, because bars and panels cut off what sticks out.
+- **Contrast:** the header's and footer's greys, the Stop icon, the guide's small type and
+  the video's loop bar.
+- **Loop range:** each end is caught by its own handle. Dragging the start to 30% used to
+  move the end to 29%.
+
+Pictures: https://claude.ai/artifact/6AEgcA3cbYiFQapw1SBSjX
+
+Not covered: a real screen reader (VoiceOver, NVDA) on a real device. Sliders that run from
+0 to 1 are read as "0.35", not "35%". *Found, not fixed here:* nothing answers to the
+system's "reduce motion" setting, and the background keeps turning (section 23).
 
 ## Beside ChromaGlass
 

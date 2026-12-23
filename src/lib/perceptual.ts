@@ -10,7 +10,8 @@
 // Everything here is pure so that scripts/perceptual-check.mjs can measure it in
 // headless Chromium exactly as the scan loop in App.tsx runs it.
 
-export type PitchMode = 'octaves' | 'linear';
+/** 'picture': every voice covers the whole register, so the picture alone sets the pitch. */
+export type PitchMode = 'octaves' | 'linear' | 'picture';
 export type ColourMode = 'oklab' | 'hsl';
 
 export const SCALES = {
@@ -43,7 +44,8 @@ export function quantizeFrequency(freq: number, adjustedScale: number[]) {
   for (const n of adjustedScale) {
     for (const c of [n - 12, n, n + 12]) {
       const d = Math.abs(noteInOctave - c);
-      if (d < bestDiff) { bestDiff = d; best = c; }
+      // A note midway between two (C# in C pentatonic) always goes the same way, not by rounding.
+      if (d < bestDiff - 1e-6) { bestDiff = d; best = c; }
     }
   }
   return 440 * Math.pow(2, (octave * 12 + best - 69) / 12);
@@ -145,14 +147,21 @@ export function readColour(r: number, g: number, b: number, mode: ColourMode, pr
  * The resting frequency of voice i of n. Both modes put the top voice (i = 0) at
  * baseFreq + freqRange and the bottom one at baseFreq + freqRange / n, so a patch keeps
  * its register; 'linear' spaces the voices in equal hertz (the old behaviour), 'octaves'
- * in equal semitones.
+ * in equal semitones, and 'picture' rests them all in the middle.
  */
 export function voiceBaseFreq(mode: PitchMode, i: number, n: number, baseFreq: number, freqRange: number) {
   if (mode === 'linear' || n < 2) return baseFreq + (n - i) * (freqRange / n);
+  if (mode === 'picture') return Math.sqrt(baseFreq * (baseFreq + freqRange));
   const bottom = baseFreq + freqRange / n;
   const top = baseFreq + freqRange;
   return bottom * Math.pow(top / bottom, (n - 1 - i) / (n - 1));
 }
+
+/**
+ * Cents to put on voice i in 'picture' mode, where points level with each other play one
+ * note: a few cents apart they add up like a section, not cancel by the luck of their phase.
+ */
+export const unisonCents = (i: number, n: number) => ((i * 7) % n - (n - 1) / 2) * 16 / (n - 1);
 
 /** Semitones between neighbouring voices in 'octaves' mode. */
 export function voiceSpacingSemis(n: number, baseFreq: number, freqRange: number) {
@@ -172,7 +181,12 @@ export const HUE_WINDOW = 12;
  * octave. Returns semitones above (or below) the voice's resting pitch.
  */
 export function huePitchOffset(hue: number, rootPc: number, voiceFreq: number, prevOffset: number | null) {
-  const target = rootPc + hue * 12 - midiOf(voiceFreq);
+  return pitchClassOffset(rootPc + hue * 12, voiceFreq, prevOffset);
+}
+
+/** The same for a pitch class already known, such as a colour wheel's. */
+export function pitchClassOffset(pc: number, voiceFreq: number, prevOffset: number | null) {
+  const target = pc - midiOf(voiceFreq);
   const ref = prevOffset ?? 0;
   let o = target + 12 * Math.round((ref - target) / 12);
   if (o > HUE_WINDOW) o -= 12;
@@ -193,6 +207,8 @@ export type PitchInput = {
   /** With traitIsHue: false while the pixel has never had a hue, which leaves the pitch at rest. */
   hasHue?: boolean;
   rootPc: number;
+  /** With traitIsHue: the pitch class a colour wheel gives this hue, in place of the even circle. */
+  huePc?: number;
   prevOffset: number | null;
 };
 
@@ -200,8 +216,11 @@ export type PitchInput = {
 export function voiceFrequency(p: PitchInput): { freq: number; offset: number | null } {
   const f0 = voiceBaseFreq(p.mode, p.i, p.n, p.baseFreq, p.freqRange);
   if (p.mode === 'linear') return { freq: f0 + p.trait * p.freqMod, offset: null };
+  if (p.mode === 'picture' && !p.traitIsHue) {
+    return { freq: p.baseFreq * Math.pow((p.baseFreq + p.freqRange) / p.baseFreq, p.trait), offset: null };
+  }
   const offset = p.traitIsHue
-    ? (p.hasHue === false ? (p.prevOffset ?? 0) : huePitchOffset(p.trait, p.rootPc, f0, p.prevOffset))
+    ? (p.hasHue === false ? (p.prevOffset ?? 0) : pitchClassOffset(p.huePc ?? p.rootPc + p.trait * 12, f0, p.prevOffset))
     : p.trait * p.pitchModSemis;
   return { freq: f0 * Math.pow(2, offset / 12), offset };
 }
