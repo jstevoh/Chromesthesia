@@ -29,10 +29,13 @@ To run it, open `apple/Chromesthesia.xcodeproj` in Xcode 26 or later. A new Swif
 
 - **The audio thread** (`chroma_render` and all it calls) takes no lock, no memory and no file.
 - **A new part of the engine** is a class of its own in `core/src`, with the web module it
-  follows named at the top, `render(left, right, from, n)` for its sound, and its case in
-  `scripts/native-sound-check.mjs` against that web module.
+  follows named at the top and `render(left, right, from, n)` for its sound. `engine.cpp` only
+  holds it and calls it. It has a check of its own, `scripts/native-<part>-check.mjs`, against
+  that web module, with `scripts/native/engine.mjs` and `scripts/native/compare.mjs`.
 - **A new number** goes at the end of `chroma_params.h` and into
-  `scripts/fixtures/native-params.json`. An id is never moved or reused: songs hold them.
+  `scripts/fixtures/native-params.json`. Once the plug-in has shipped,
+  an id is never moved or reused: songs hold them. Until then, a branch that finds its ids
+  taken on main renumbers its own.
 - **The web's patches or demo pictures changed?** `node scripts/native/resources.mjs` makes the
   apps' copies again.
 - Code that follows someone else's is credited in `THIRD-PARTY.md`, which the app must show.
