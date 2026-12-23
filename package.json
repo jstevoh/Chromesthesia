@@ -35,7 +35,8 @@
     "check:scanner-steps": "node scripts/scanner-steps-check.mjs",
     "check:scanner-steps-app": "node scripts/scanner-steps-app-check.mjs dist",
     "check:patch-effects": "node scripts/patch-effects-check.mjs dist",
-    "check:share": "node scripts/share-check.mjs dist"
+    "check:share": "node scripts/share-check.mjs dist",
+    "check:patch-level": "node scripts/patch-level-check.mjs dist"
   },
   "dependencies": {
     "@distube/ytdl-core": "^4.16.12",
