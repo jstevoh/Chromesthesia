@@ -1605,7 +1605,8 @@ shaped the oscillator shape it too. The section's echo and reverb come after its
 are the section's own, not the scanner's: a Classic patch has none to share. In the drone a
 note is held (strings bowed, bells rubbed) and follows a moving pitch; in the sequencer each
 step strikes, and a louder step also opens the voice. A Rack drone turns off the sub and the
-reverb send left on from before. `sections.ts` has the presets: Slow Tide, Bowed Cathedral,
+reverb send left on from before, and an LFO that came with one drone preset now goes with it
+(a deep one left the next preset silent for seconds at a time). `sections.ts` has the presets: Slow Tide, Bowed Cathedral,
 Warm Voltage, Singing Bowls, Whole System; West Coast, Night Drive, Harp and Tide, Kalimba
 Rain, Temple Clock. One touch in either panel gives all four voices an instrument. A silent
 space now costs nothing. Check: `npm run check:rack-sections-app` (about 100 s), and the

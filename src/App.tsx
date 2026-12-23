@@ -2873,6 +2873,8 @@ export default function App() {
       adsr: { ...v.adsr }
     })));
     if (preset.lfo) { setDroneLfoFreq(preset.lfo.freq); setDroneLfoAmount(preset.lfo.amount); setDroneLfoTarget(preset.lfo.target); }
+    // An LFO that came with the last preset goes with it: a deep one would shut this one's filter.
+    else if (activeDronePreset !== null && DRONES[activeDronePreset].lfo) setDroneLfoAmount(0);
     if (preset.saturation !== undefined) setDroneSaturation(preset.saturation);
     setIsDroneEnabled(true);
     setActiveDronePreset(presetIdx);

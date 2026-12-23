@@ -105,9 +105,9 @@ const lines = await Promise.all(['drone', 'sequencer'].flatMap(kind => [0, 1].ma
   // A drone needs its slowest attack, up to 6 s; a sequence two bars.
   for (const name of [...PLAIN[kind], ...RACK[kind]].filter((_, i) => i % 2 === half)) { await click(pg, 'button span', name); await pg.waitForTimeout(kind === 'drone' ? 7000 : 3000); heard[name] = await listen(pg, wavs ? 14000 : kind === 'drone' ? 3000 : 5500, !!wavs); if (wavs) await saveWav(pg, name); }
   if (!half) { await pg.context().close(); return []; }
-  await click(pg, 'button span', PLAIN[kind][0]); await pg.waitForTimeout(8000);
-  const back = await listen(pg, 3000);
-  say.push(` ${expect(back.out.lufs > -50 && back.bank0.lufs < -90, `a plain ${kind} after the Rack: ${JSON.stringify(back)}`)} a plain one after them: ${back.out.lufs.toFixed(1)} LUFS, the Rack at ${back.bank0.lufs.toFixed(0)}`);
+  await click(pg, 'button span', PLAIN[kind][1]); await pg.waitForTimeout(8000);
+  const back = await listen(pg, kind === 'drone' ? 3000 : 5500), heard0 = heard[PLAIN[kind][1]].out.lufs;
+  say.push(` ${expect(Math.abs(back.out.lufs - heard0) < 2 && back.bank0.lufs < -90, `a plain ${kind} after the Rack: ${JSON.stringify(back)}`)} a plain one after them: ${back.out.lufs.toFixed(1)} LUFS (${heard0.toFixed(1)} before), the Rack at ${back.bank0.lufs.toFixed(0)}`);
   await click(pg, 'button span', RACK[kind][0]); await pg.waitForTimeout(3000);
   if (kind === 'drone') {
     await pg.evaluate(() => { const s = [...document.querySelectorAll('select')].find(x => [...x.options].some(o => o.value === 'spread')); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'spread'); window.__w.bent = 0; s.dispatchEvent(new Event('change', { bubbles: true })); });
