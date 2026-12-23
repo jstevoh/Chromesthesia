@@ -14,6 +14,7 @@
     "check": "node scripts/check-all.mjs",
     "check:ui": "node scripts/ui-check.mjs dist",
     "check:first-run": "node scripts/first-run-check.mjs dist",
+    "check:legend": "node scripts/legend-check.mjs dist",
     "check:filters-step": "node scripts/filters-step-check.mjs dist",
     "check:menus": "node scripts/menu-check.mjs dist",
     "check:video": "node scripts/video-check.mjs dist",
