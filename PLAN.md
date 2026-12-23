@@ -721,8 +721,8 @@ no sample over full scale; the 37 patches average -33.1 LUFS before, -31.9 after
 *Measured* by `npm run check:drone-env` (OfflineAudioContext): attack at 3 s reaches 90 %
 in 1.80 s before, 2.71 after (asked: 2.70); sustain 0.2 held at 0.99 before, 0.20 after;
 90 % of a 5 s release gone in 0.70 s before, 4.51 after (asked: 4.50). Reverb at 100 %
-leaves a tail 7 dB under the drone a quarter of a second after it ends, 20 dB under after
-2 s, and none past 4 s. `npm run check:drone-env-app` (the built app, its real sliders,
+leaves a tail about 6 dB under the drone a quarter of a second after it ends, 22 dB under
+after 2 s, and none past 4 s. `npm run check:drone-env-app` (the built app, its real sliders,
 desktop and phone), before and after: attack at 0.01 s takes 1.9 s and 0.1; at 3 s,
 2.1 and 2.7; release at 3 s, 0.4 and 2.8; sustain 0.2, about -1 to -3 dB and -13.8 (asked:
 -14.0); with the reverb at 100 %, 0.5 to 1 s after the drone is off, -34 dB and -1 to -8.

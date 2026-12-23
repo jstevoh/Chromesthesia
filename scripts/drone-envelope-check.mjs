@@ -94,6 +94,9 @@ const res = await pg.evaluate(async () => {
   const db = (x, a, z) => { let s = 0, n = 0; for (const c of x) for (let i = Math.floor(a * SR); i < z * SR; i++, n++) s += c[i] * c[i]; return 10 * Math.log10(s / n + 1e-20); };
   out.reverb = {};
   for (const send of [0, 0.5, 1]) {
+    // The same noise in each impulse: a few tones through different noise differ by several dB.
+    let seed = 7919;
+    Math.random = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
     const ctx = new OfflineAudioContext(2, SR * 6, SR), src = ctx.createGain();
     for (const f of [110, 165, 220]) { const o = ctx.createOscillator(); o.frequency.value = f; o.connect(src); o.start(); }
     src.gain.setValueAtTime(0.1, 0); src.gain.setTargetAtTime(0, 1.5, 0.01);
