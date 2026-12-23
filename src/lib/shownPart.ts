@@ -2,6 +2,8 @@
 // `object-cover`, so a picture of another shape loses its sides or its top and bottom.
 // The scan reads this part and nothing else, so a point plays the colour under it.
 
+import type { CSSProperties } from 'react';
+
 export interface Rect { x: number; y: number; w: number; h: number }
 type Media = HTMLImageElement | HTMLVideoElement;
 
@@ -34,4 +36,15 @@ export function drawShownPart(ctx: CanvasRenderingContext2D, el: Media) {
 export function pointsRect(el: Media, w: number, h: number, drawn: Rect): Rect {
   const p = shownPart(el), scale = drawn.w / w;
   return { x: drawn.x + p.x * scale, y: drawn.y + p.y * scale, w: p.w * scale, h: p.h * scale };
+}
+
+/**
+ * While the visuals are recorded, the live picture takes the recording's shape, as large as
+ * fits the screen: every point is in the recording, and what is seen is what is recorded.
+ */
+export function viewfinder(w: number, h: number): CSSProperties {
+  return {
+    margin: 'auto', width: `min(100vw, calc(100dvh * ${w / h}))`, height: `min(100dvh, calc(100vw * ${h / w}))`,
+    boxShadow: '0 0 0 100vmax #0A0A0B', // plain dark around it
+  };
 }

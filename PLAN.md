@@ -1215,9 +1215,10 @@ Play.
 part of the picture that `object-cover` leaves on the screen (`src/lib/shownPart.ts`), for
 pictures, video and camera, and reads a still picture again when the screen turns or
 resizes. Recordings crop the picture to their own shape and used to stretch the points over
-it; the points now go where the screen's part of the picture lands. So a recording shaped
-unlike the screen has its points in part of the frame (a phone's in a middle strip of a
-landscape video), or some of them cut off by its edges.
+it. While the visuals are recorded the live picture now takes the recording's shape, as
+large as fits the screen, with plain dark around it: every point is in the file, over its
+colour, and the screen shows what is recorded. Loading a picture while recording no longer
+changes the recording's size.
 
 *Check:* `npm run check:scan-under-points` (built app, about 1 min): pictures whose colours
 say where in the picture they are, so the pixels scanned and a screenshot can be compared.
@@ -1233,8 +1234,10 @@ Distance on screen from a point to the colour it plays, mean / worst:
 | Portrait video | 412 / 754 | 5 / 21 | 21 / 43 | 3 / 12 |
 | 4:3 camera | 42 / 81 | 6 / 10 | 182 / 331 | 3 / 6 |
 | Portrait camera | 252 / 459 | 5 / 9 | 59 / 109 | 3 / 4 |
-| Recorded, landscape (px of the video) | 137 / 251 | 4 / 8 | 137 / 251 | 3 / 5 |
-| Recorded, portrait (px of the video) | 209 / 376 | 6 / 12 | 209 / 376 | 5 / 8 |
+| Recorded, landscape (px of the video) | 137 / 251 | 4 / 7 | 137 / 251 | 4 / 8 |
+| Recorded, portrait (px of the video) | 209 / 376 | 4 / 8 | 209 / 376 | 4 / 8 |
+
+The points' area and the recording's frame are the same in all four recordings (100 % each way).
 
 What is left is the 8-bit colour steps and the scan's 320 x 180 pixels.
 

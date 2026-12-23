@@ -8,7 +8,8 @@
 //   pictures  square, wide and tall; a turned phone; performance mode's smaller scan
 //   video     landscape and portrait files, recorded in the page from the same colour map
 //   camera    a 4:3 and a portrait one, from the same map
-//   recorded  the points in a recorded video, over the picture as the recording crops it
+//   recorded  the points in a recorded video, over the picture as the recording crops it,
+//             how much of the frame they can reach, and the live picture meanwhile
 // The same script runs on a build of main for the "before" numbers.
 //   node scripts/scan-under-points-check.mjs [distDir] [--json out.json]
 import { createRequire } from 'node:module';
@@ -108,7 +109,7 @@ await Promise.all([
   const measure = async (what, [w, h]) => {
     const style = await pg.addStyleTag({ content: 'body::after{display:none!important} body *{visibility:hidden!important;transition:none!important} img[alt="Background"],video{visibility:visible!important;opacity:1!important;filter:none!important;transition:none!important}' });
     await pg.waitForTimeout(200);
-    const shot = (await pg.screenshot({ scale: 'css' })).toString('base64');
+    const shot = (await pg.screenshot({ scale: 'css', clip: await pg.locator('img[alt="Background"],video').first().boundingBox() })).toString('base64');
     await style.evaluate(e => e.remove());
     const m = await pg.evaluate(async ([shot, w, h]) => {
       const i = new Image(); i.src = 'data:image/png;base64,' + shot; await i.decode();
@@ -179,10 +180,16 @@ await Promise.all([
         const d = Math.hypot((px - s.data[k] / 255 * M.w) * mw / msw, (py - s.data[k + 1] / 255 * M.h) * mh / msh);
         worst = Math.max(worst, d); sum += d; n++;
       }
-      return { worst, mean: sum / n, out: M.out };
+      const [W, H] = M.out;
+      const inside = Math.max(0, Math.min(W, x + w) - Math.max(0, x)) * Math.max(0, Math.min(H, y + h) - Math.max(0, y));
+      return { worst, mean: sum / n, out: M.out, kept: inside / (w * h), reached: inside / (W * H) };
     });
     if ((m.out[1] > m.out[0]) !== what.includes('portrait')) fails.push(`${name}, ${what}: recorded at ${m.out.join('x')}`);
     judge(what, m.worst, m.mean);
+    // All of the points' area inside the frame, and all of the frame in the points' area.
+    r[what].pointsInFrame = `${Math.round(m.kept * 100)}%`; r[what].frameReached = `${Math.round(m.reached * 100)}%`;
+    if (!(m.kept > 0.99 && m.reached > 0.99)) fails.push(`${name}, ${what}: ${r[what].pointsInFrame} of the points' area is in the frame and they reach ${r[what].frameReached} of it`);
+    await measure(`${what}, live picture`, [900, 900]);
     await pg.evaluate(() => { window.__recording = false; });
     await pg.evaluate(() => { const e = [...document.querySelectorAll('button')].find(e => /stop recording/i.test(e.title + e.textContent)); if (!e) throw new Error('no stop recording'); e.click(); });
     await pg.waitForTimeout(800);

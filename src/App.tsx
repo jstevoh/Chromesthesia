@@ -18,7 +18,7 @@ import { StepScheduler, startTicker, swungStepDuration } from './lib/stepSchedul
 import { GateEnvelope, envelopeTimes, setVoiceLevel, ENVELOPE_LEAD } from './audio/scannerEnvelope';
 import { createAudioContext, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
 import { routeVideoSound } from './audio/videoSound';
-import { drawShownPart, pointsRect } from './lib/shownPart';
+import { drawShownPart, pointsRect, viewfinder } from './lib/shownPart';
 import { useObjectUrlCleanup } from './lib/useObjectUrlCleanup';
 import { audioFormats, videoFormats, pickFormat, downloadRecording } from './audio/recordingFormats';
 import { startWavCapture, type Capture } from './audio/wavCapture';
@@ -2613,6 +2613,7 @@ export default function App() {
   const [videoCurrentTime, setVideoCurrentTime] = useState(0);
   const [videoRange, setVideoRange] = useState<[number, number]>([0, 100]); // percentage
   const [isRecording, setIsRecording] = useState(false);
+  const [recordingFrame, setRecordingFrame] = useState<{ w: number; h: number } | null>(null); // the shape being recorded, visuals only
   const [recordingMode, setRecordingMode] = useState<'audio' | 'video' | 'both'>('video');
   // Ids from recordingFormats.ts; a browser without the chosen one uses its first.
   const [audioFormat, setAudioFormat] = useState('wav');
@@ -4328,6 +4329,7 @@ export default function App() {
       stopTimer();
       captureRef.current = null;
       setIsRecording(false);
+      setRecordingFrame(null);
       setRecordingElapsed(0);
       // Stop any display media tracks
       stream.getTracks().forEach(t => { if (t.readyState === 'live' && t.kind === 'video') t.stop(); });
@@ -4346,6 +4348,7 @@ export default function App() {
           }, finish);
       if (!isPlaying) setIsPlaying(true);
       setIsRecording(true);
+      setRecordingFrame(isVideo && !isFullCapture ? { w: recW, h: recH } : null);
       trackRecordingStart(recordingMode, recordingQuality, recordingResolution, recordingCapture);
       startTimer();
     } catch (err) {
@@ -5688,7 +5691,7 @@ export default function App() {
 
       <div className="relative z-10 flex flex-col min-h-screen">
         {/* Background Media - Layered (no AnimatePresence to avoid remounting canvases) */}
-        <div className={`fixed inset-0 z-[5] ${!(image || videoUrl || isWebcamActive) ? 'pointer-events-none' : ''}`}>
+        <div className={`fixed inset-0 z-[5] ${!(image || videoUrl || isWebcamActive) ? 'pointer-events-none' : ''}`} style={recordingFrame ? viewfinder(recordingFrame.w, recordingFrame.h) : undefined}>
             {/* Webcam layer - rendered on top when active */}
             {isWebcamActive && (
               <video
@@ -5762,7 +5765,7 @@ export default function App() {
                   imageLoadsRef.current++;
                   const img = e.currentTarget;
                   const canvas = canvasRef.current;
-                  if (canvas) {
+                  if (canvas && !isRecording) { // it is the recording's canvas, which must keep its shape
                     canvas.width = img.naturalWidth;
                     canvas.height = img.naturalHeight;
                     const ctx = canvas.getContext('2d');
