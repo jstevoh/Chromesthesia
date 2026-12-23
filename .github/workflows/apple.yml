@@ -17,14 +17,10 @@ defaults:
 jobs:
   # Each app is tried even when a step before it failed, so that one run tells everything.
   apps:
-    # Both kinds until one proves steady: arm64 is fast but was given to 2 of 6 jobs on 2026-12-23,
-    # Intel comes at once but failed a different UI test each time. Both are free, unlike -large.
-    strategy:
-      fail-fast: false
-      matrix:
-        mac: [macos-26, macos-26-intel]
-    runs-on: ${{ matrix.mac }}
-    timeout-minutes: 90
+    # Apple silicon, as in every device this ships to. macos-26-intel is given out at once, but has
+    # no graphics chip: in 6 runs it failed a different UI test nearly each time (PLAN 36).
+    runs-on: macos-26
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - run: swift test --package-path ChromaKit
@@ -57,7 +53,7 @@ jobs:
         run: ./use-app.sh iPad
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
-        with: { name: 'shots-${{ matrix.mac }}', path: native/apple/shots, retention-days: 7 }
+        with: { name: shots, path: native/apple/shots, retention-days: 7 }
       # Read back by scripts/native/pictures.mjs, where the artifact's own host is out of reach.
       - name: Print the pictures
         if: ${{ !cancelled() }}
