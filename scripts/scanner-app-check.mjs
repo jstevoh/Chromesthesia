@@ -89,6 +89,12 @@ await Promise.all([
   await pg.setInputFiles('#image-input-settings', { name: 'flat.png', mimeType: 'image/png', buffer: Buffer.from(b64, 'base64') });
   await pg.waitForTimeout(700); await panel();
 
+  // Reset maps height to pitch, a chord whose beats would be read as the envelope. By colour,
+  // one colour is one note in every octave, so what moves the level is the envelope alone.
+  await panel();
+  await pg.evaluate(() => [...document.querySelectorAll('[data-testid="mapping-presets"] [role=radio]')].find(e => e.textContent === 'Classic').click());
+  await pg.waitForTimeout(200); await panel();
+
   // One note first, not measured: on a fresh graph the voice is still gliding from its
   // default pitch and cutoff, and the loudness weights have no frame before them (S4).
   await press('Play'); await pg.waitForTimeout(1500); await press('Stop'); await pg.waitForTimeout(1200);

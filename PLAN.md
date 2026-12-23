@@ -81,7 +81,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.27 | Settings and the last patch remembered on the device | 14a |
 | 1.28 | Save, load, import and export a patch as a file | 14a |
 | 1.29 | A preset browser: every scanner patch, drone scene (the twelve `DRONE_PATCHES` nothing lists today) and sequencer preset, with favourites | 6 (found) |
-| 1.30 | Mapping presets with their sources named, and better defaults (S3) | 14d |
+| 1.30 | Mapping presets with their sources named, and better defaults (S3) (shipped 2026-12-22) | 14d |
 | 1.31 | A legend on the canvas and each point's note name, so the sound reads (S11) (shipped 2026-12-22) | 14n |
 | 1.32 | Fewer, clearer voices: 4, 8 or 16 (S10) | 14m |
 | 1.33 | Share a patch by link (after 1.23) | 14a |
@@ -229,7 +229,7 @@ above.
 | 15 | The look: ChromaGlass's styles and an icon | Shipped 2026-11-29 |
 | 16 | Pitch in equal hertz, and the scale only with the sequencer (S1) | Shipped 2026-11-29 |
 | 17 | Greys get a hue, hue jumps at red, brightness is the RGB mean (S2) | Shipped 2026-11-29 |
-| 18 | Sound research S3 to S11 (see 14 and 18) | S4 shipped 2026-11-29; S3 and S11 next |
+| 18 | Sound research S3 to S11 (see 14 and 18) | S4 shipped 2026-11-29; S3 and S11 2026-12-22 |
 | 19 | Illusion and synaesthesia research S12 to S30 | Proposed, on hold |
 | 20 | Hugging Face (on hold) | Proposed, on hold |
 | 21 | Native apps (on hold) | Proposed, on hold |
@@ -1181,6 +1181,33 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   with its own timbre and register, and wavetables cut from rows of the image.
   *Check:* a vertical gradient rises in pitch under Score and Default; a two-colour card
   gives two spectral centroids at least an octave apart.
+  **S3 shipped 2026-12-22 (roadmap 1.30); colour as instrument (S7) is 2.11.** "Picture to
+  Sound" in the Optical panel has six one-tap presets (`src/mapping/`), each with a line on
+  what it does and a link to its source, and Undo. The legend and the note names follow.
+
+  | Preset | What it plays | Source |
+  |---|---|---|
+  | Natural (Reset's) | height is pitch over the whole register, brighter is louder, x is pan, snapped to the scale | Spence 2011 |
+  | Score | the same over four octaves, a column of points sweeping left to right in about 4 s | The vOICe, Meijer 1992 |
+  | Newton | red D, orange E, yellow F, green G, blue A, indigo B, violet C | Opticks 1704, I.II prop. VI |
+  | Scriabin | the keys of Prometheus in fifths, C red to F deep red | Prometheus 1910; Gawboy and Townsend, MTO 18.2 |
+  | Harbisson | 360 degrees to the octave from red on F, microtones left in | Sonochromatic scale |
+  | Classic | hue as an even octave from the root: what a patch plays unless it says otherwise | |
+
+  New underneath: a `height` trait (up is more; `y` still grows downwards), a `picture` voice
+  spacing (every voice covers the whole register, a few cents apart so level points add up
+  instead of cancelling), and `hueWheel`. The wheels are written on the red, yellow, green,
+  blue circle and OKLab's hue is looked up on it (`namedHue`). Every shipped patch keeps its
+  mapping. Not as planned: saturation to loudness would leave black and white pictures
+  silent, so brightness is loudness; local contrast to filter waits for 14l's edge trait;
+  Scriabin's E flat and B flat were the colour of steel, no hue, so no colour plays them.
+  *Check:* `npm run check:mapping`. A light-to-dark picture, bottom to top, rendered and read
+  back by FFT: 0 semitones under the old default, 36 under Natural, 46 under Score, no step
+  down. Sixteen level points, loudness over 40 sets of starting phases: 39 dB apart without
+  the cents, 3.7 dB with. 42 named paints play their author's note. All 45 patches send the
+  oscillators the same notes on a flat picture as before.
+  *Found:* after Reset the scanner is about 15 LU quieter than a patch on the same picture
+  (-34 against -19 LUFS, before and after this): its bare settings have no trim.
 - **14i. Terrain mode (S5).** Wave-terrain synthesis in an AudioWorklet: the image's
   luminance is the terrain, each scan formula is run at audio rate as an orbit, and the
   pixels it crosses are its waveform. Needs item 2's safe expression parser (14a).
@@ -1211,8 +1238,7 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   both are remembered. On screens under 750 px tall it waits for the first-visit hints to
   close; under 560 px it starts as the button. The recorder's video leaves both out.
   "Up is higher" is not what the app does: `y` grows downwards, so with height mapped to
-  pitch the legend says "Lower down is higher" (1.30 can turn it round, and must change
-  `HIGHER`, `LOUDER` and the ramp with it). *Check:* `npm run check:legend`: 60,480 hues
+  pitch the legend says "Lower down is higher" (1.30 added a `height` trait that goes up). *Check:* `npm run check:legend`: 60,480 hues
   over every scale and root, 0 shown with a note they don't play; at 1440x900, 390x844,
   390x664 and 844x390 the names drawn are all notes an oscillator was sent to, none
   overlap, none sit on silent points. *Found:* the scan reads the whole picture but the

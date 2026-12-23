@@ -23,10 +23,10 @@ const select = 'w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 mi
 
 function Segmented<T extends string>({ value: v, options, onChange, name }: { value: T; options: [T, string][]; onChange: (v: T) => void; name: string }) {
   return (
-    <div role="radiogroup" aria-label={name} className="grid grid-cols-2 gap-1 p-1 bg-white/5 border border-white/10 rounded-xl">
+    <div role="radiogroup" aria-label={name} className={`grid ${options.length > 2 ? 'grid-cols-3' : 'grid-cols-2'} gap-1 p-1 bg-white/5 border border-white/10 rounded-xl`}>
       {options.map(([k, text]) => (
         <button key={k} role="radio" aria-checked={v === k} onClick={() => onChange(k)}
-          className={`min-h-[40px] rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${v === k ? 'bg-emerald-500 text-white' : 'text-white/50 hover:text-white'}`}>
+          className={`min-h-[40px] rounded-lg text-[10px] font-black uppercase transition-all ${options.length > 2 ? '' : 'tracking-widest'} ${v === k ? 'bg-emerald-500 text-white' : 'text-white/50 hover:text-white'}`}>
           {text}
         </button>
       ))}
@@ -44,18 +44,20 @@ export default function PitchColourPanel(p: Props) {
         <span className="text-[10px] text-white/20 uppercase tracking-widest font-black">Mapping</span>
       </div>
       <div className={`bg-white/5 rounded-3xl border border-white/10 ${p.compact ? 'p-3 space-y-3' : 'p-5 space-y-5'}`}>
-        <div className="grid gap-5 @sm:grid-cols-2">
+        <div className="grid gap-5">
           <div className="space-y-2">
             <div className="flex justify-between items-baseline">
               <span className={label}>Voice Spacing</span>
-              <span className={value}>{p.pitchMode === 'octaves' ? `${spacing.toFixed(1)} st` : 'Hz'}</span>
+              <span className={value}>{{ octaves: `${spacing.toFixed(1)} st`, linear: 'Hz', picture: 'None' }[p.pitchMode]}</span>
             </div>
             <Segmented name="Voice spacing" value={p.pitchMode} onChange={p.setPitchMode}
-              options={[['octaves', 'Semitones'], ['linear', 'Hertz']]} />
+              options={[['octaves', 'Semitones'], ['linear', 'Hertz'], ['picture', 'Picture']]} />
             <p className="text-[10px] text-white/40 leading-relaxed">
-              {p.pitchMode === 'octaves'
-                ? 'Equal steps in the picture are equal steps in the ear. Hue picks the note: red is the root.'
-                : 'Classic: voices are equal hertz apart, wide at the bottom and close at the top.'}
+              {{
+                octaves: 'Equal steps in the picture are equal steps in the ear.',
+                linear: 'Voices are equal hertz apart, wide at the bottom and close at the top.',
+                picture: 'Every voice covers the whole range, so the picture alone sets the pitch.',
+              }[p.pitchMode]}
             </p>
           </div>
           <div className="space-y-2">

@@ -1,8 +1,10 @@
 // What the legend says and where the note names go (PLAN 14n, roadmap 1.31). Pure, so
 // scripts/legend-check.mjs can hold it against the scan loop's own pitch functions.
-import { NOTE_NAMES, circDiff, type ColourMode, type PitchMode } from '../lib/perceptual';
+import { NOTE_NAMES, circDiff, quantizeFrequency, type ColourMode, type PitchMode } from '../lib/perceptual';
+import type { ImageTrait } from '../mapping/presets';
+import { wheelPitchClass, type HueWheel } from '../mapping/wheels';
 
-export type Trait = 'brightness' | 'hue' | 'saturation' | 'lightness' | 'x' | 'y';
+export type Trait = ImageTrait;
 
 /** The nearest note to a frequency, with its octave: 440 is A4. */
 export function noteName(freq: number) {
@@ -27,6 +29,23 @@ export function hueArcs(rootPc: number, scale: number[] | null): HueArc[] {
   });
 }
 
+const SAMPLES = 720;
+/** The same for a wheel of someone's own, on the circle it is written on (see namedHue). */
+export function wheelArcs(wheel: Exclude<HueWheel, 'even'>, scale: number[] | null): HueArc[] {
+  const notes = Array.from({ length: SAMPLES }, (_, k) => {
+    const freq = 440 * Math.pow(2, (wheelPitchClass(wheel, (k + 0.5) / SAMPLES) - 9) / 12);
+    return noteName(scale ? quantizeFrequency(freq, scale) : freq).replace(/-?\d+$/, '');
+  });
+  const start = notes.findIndex((note, k) => note !== notes.at(k - 1));
+  if (start < 0) return [{ note: notes[0], from: 0, to: 1 }];
+  const arcs: HueArc[] = [];
+  for (let j = 0; j < SAMPLES; j++) {
+    const k = start + j, note = notes[k % SAMPLES], last = arcs.at(-1);
+    if (last?.note === note) last.to = (k + 1) / SAMPLES; else arcs.push({ note, from: k / SAMPLES, to: (k + 1) / SAMPLES });
+  }
+  return arcs;
+}
+
 /** The arc a hue falls in. */
 export const arcAt = (arcs: HueArc[], hue: number) =>
   arcs.find(a => Math.abs(circDiff((a.from + a.to) / 2, hue)) <= (a.to - a.from) / 2 + 1e-9);
@@ -43,6 +62,7 @@ const HIGHER: Record<Trait, string> = {
   x: 'Further right is higher',
   // The scan loop's y grows downwards, so this is what is heard.
   y: 'Lower down is higher',
+  height: 'Higher up is higher',
 };
 const LOUDER: Record<Trait, string> = {
   hue: 'Colour sets how loud',
@@ -51,14 +71,23 @@ const LOUDER: Record<Trait, string> = {
   saturation: 'More vivid is louder',
   x: 'Further right is louder',
   y: 'Lower down is louder',
+  height: 'Higher up is louder',
 };
 
 export type LegendInput = {
   mappings: { frequency: Trait; amplitude: Trait }[];
   enabled: boolean[];
-  pitchMode: PitchMode; pitchModSemis: number; freqMod: number;
+  pitchMode: PitchMode; pitchModSemis: number; freqMod: number; freqRange: number;
+  hueWheel: HueWheel;
 };
 export type Legend = { kind: 'wheel' | 'ramp' | 'still'; trait: Trait; pitch: string; loud: string };
+
+const WHOSE: Record<HueWheel, string> = {
+  even: 'Colour picks the note',
+  newton: 'Newton’s colours pick the note',
+  scriabin: 'Scriabin’s colours pick the note',
+  harbisson: 'Harbisson’s colours pick the note',
+};
 
 const mostUsed = (traits: Trait[]) => {
   const count = (t: Trait) => traits.filter(x => x === t).length;
@@ -66,13 +95,13 @@ const mostUsed = (traits: Trait[]) => {
 };
 
 /** The legend for the current sound. Voices can be mapped one by one: the most used trait speaks. */
-export function describeSound({ mappings, enabled, pitchMode, pitchModSemis, freqMod }: LegendInput): Legend {
+export function describeSound({ mappings, enabled, pitchMode, pitchModSemis, freqMod, freqRange, hueWheel }: LegendInput): Legend {
   const on = mappings.filter((_, i) => enabled[i]);
   const voices = on.length ? on : mappings;
   const trait = mostUsed(voices.map(m => m.frequency));
   const loud = LOUDER[mostUsed(voices.map(m => m.amplitude))];
-  if (trait === 'hue' && pitchMode === 'octaves') return { kind: 'wheel', trait, pitch: 'Colour picks the note', loud };
-  const reach = pitchMode === 'octaves' ? pitchModSemis : freqMod;
+  if (trait === 'hue' && pitchMode !== 'linear') return { kind: 'wheel', trait, pitch: WHOSE[hueWheel], loud };
+  const reach = { octaves: pitchModSemis, linear: freqMod, picture: freqRange }[pitchMode];
   if (!reach) return { kind: 'still', trait, pitch: 'Each point holds one note', loud };
   return { kind: 'ramp', trait, pitch: HIGHER[trait], loud };
 }
