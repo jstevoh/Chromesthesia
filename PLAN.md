@@ -1808,6 +1808,25 @@ percent and three blurred background layers turned behind the picture, for ever,
 picture hides them (fixed with 1.60, section 31). In a video's loop range the
 end slider lay over the start one, so the start couldn't be dragged (fixed in section 29). Optical's Voice Activity
 bars can be tapped but are 12 px tall; Voice Selection below them does the same at 44 px.
+**Every panel was off an iPhone's screen (fixed 2026-12-23).** The owner's first look on a real
+iPhone: the Optical panel cut off at the left, no menu usable. One flag, `isPerformanceMode`, meant
+both "scan less, this is a weak device" (on by itself for every phone and any computer with two
+cores or fewer) and "Perf", the desktop layout of five 260 px panels in slots 270 px apart. So a
+phone opened each panel in its desktop slot, and nothing ever switched it off again. Now
+`isLightMode` is the lighter scan and `isPerformanceMode` only the layout: chosen with Perf, only
+where its five slots fit (1366 px), and ended by Close All. The Perf button hides on anything narrower.
+
+The checks missed it because their phone was a small Chromium window that did not say it was an
+iPhone. `check:menus`' iPad and iPhone now do, and it counts panels off the screen (`outside`):
+
+| iPad and iPhone, all panels | before | after |
+|---|---:|---:|
+| Panels partly or wholly off the screen, or squeezed | 8 | 0 |
+| Text cut off | 29 | 0 |
+| Controls too small to hit | 128 | 0 |
+
+The phone's layout itself (header height, tabs, stretched points) is the next PR.
+
 ## 24. The first visit: one tap to sound (shipped 2026-12-22)
 
 A newcomer used to land on random art with a random patch, silent, and the only way to
