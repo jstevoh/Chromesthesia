@@ -12,6 +12,7 @@
     "lint": "tsc --noEmit",
     "deploy:static": "vite build && echo 'Static build ready in dist/ \u2014 deploy to any static host (Vercel, Netlify, GitHub Pages, etc.)'",
     "check": "node scripts/check-all.mjs",
+    "check:deploy": "node scripts/deploy-check.mjs",
     "check:ui": "node scripts/ui-check.mjs dist",
     "check:first-run": "node scripts/first-run-check.mjs dist",
     "check:legend": "node scripts/legend-check.mjs dist",
@@ -35,6 +36,8 @@
     "check:recording-app": "node scripts/recording-app-check.mjs dist",
     "check:scanner": "node scripts/scanner-envelope-check.mjs",
     "check:scanner-app": "node scripts/scanner-app-check.mjs dist",
+    "check:scanner-steps": "node scripts/scanner-steps-check.mjs",
+    "check:scanner-steps-app": "node scripts/scanner-steps-app-check.mjs dist",
     "check:patch-effects": "node scripts/patch-effects-check.mjs dist",
     "check:share": "node scripts/share-check.mjs dist",
     "check:patch-level": "node scripts/patch-level-check.mjs dist"
@@ -56,6 +59,7 @@
     "tailwindcss": "^4.1.14",
     "terser": "^5.46.1",
     "typescript": "~5.8.2",
-    "vite": "^6.2.0"
+    "vite": "^6.2.0",
+    "yaml": "^2.9.1"
   }
 }
