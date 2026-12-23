@@ -17,7 +17,7 @@ defaults:
 jobs:
   # Each app is tried even when a step before it failed, so that one run tells everything.
   apps:
-    runs-on: macos-26
+    runs-on: macos-26-intel # arm64 took 2 of 6 jobs on 2026-12-23; this is free too, unlike -large
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -38,7 +38,7 @@ jobs:
       - name: Build for the simulator
         id: simulator
         if: ${{ !cancelled() }}
-        run: set -o pipefail; xcodebuild build-for-testing -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 -quiet
+        run: set -o pipefail; xcodebuild build-for-testing -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) -quiet
       - name: Use it on an iPhone
         if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
         run: ./use-app.sh iPhone
