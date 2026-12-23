@@ -165,7 +165,9 @@ const cases = {
   someFields: { patch: JSON.stringify(good), settings: F.toSaved({ volume: 0.33, recordingQuality: 'best' }) },
   refused: null,
 };
-await Promise.all(Object.entries(cases).map(async ([name, saved]) => {
+// One at a time: the scanner starts the sound on an animation frame, and four pages painting at
+// once without a GPU leave a page 3 to 5 s between frames, so a page that plays reads as silent.
+for (const [name, saved] of Object.entries(cases)) {
   const pg = await open(screens.desktop, saved
     ? { fn: (s) => { localStorage.setItem('chromesthesia.firstRunDone', '1'); for (const k in s) localStorage.setItem(`chromesthesia.${k}`, s[k]); }, arg: saved }
     : { fn: () => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('refused', 'SecurityError'); } }) });
@@ -181,7 +183,7 @@ await Promise.all(Object.entries(cases).map(async ([name, saved]) => {
     catch { fails.push(`${name}: opened with ${JSON.stringify(r.kept)}`); }
   }
   await pg.context().close();
-}));
+}
 await b.close(); srv.close();
 if (errs.length) fails.push(`page errors: ${[...new Set(errs)].slice(0, 3).join(' | ')}`);
 if (jsonOut) fs.writeFileSync(jsonOut, JSON.stringify(out, null, 2));
