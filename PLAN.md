@@ -63,7 +63,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 |---|---|---|
 | 1.13 | One CI job on pull requests: install, typecheck, build, and every `check:*` script; delete `npm-publish.yml` (shipped 2026-12-22) | 12 |
 | 1.14 | Deploy hardened: `permissions: contents: read`, pinned `firebase-tools`, Node 22, deploy only after the CI job (shipped 2026-12-22); service-account auth if the owner sets one up | 12 |
-| 1.15 | Delete `server.ts` and its packages; `dev` is plain `vite`; tidy dependencies and the React chunk; keep `console.error` in production | 11, 13 |
+| 1.15 | Delete `server.ts` and its packages; `dev` is plain `vite`; tidy dependencies and the React chunk; keep `console.error` in production (shipped 2026-12-22) | 11, 13 |
 | 1.16 | Install the React type packages and fix what they find (shipped 2026-12-22) | 13 |
 | 1.17 | Preset data out of `App.tsx` into `src/presets/` | 13 |
 | 1.18 to 1.22 | The audio graph into `src/audio/`, one module a PR: master bus, effects, drone, sequencer, scanner, each with an offline check | 13 |
@@ -795,6 +795,12 @@ six looks (three before). Camera: 1 look for 6 buttons before, 6 after. Preview 
 
 ## 11. The server, the keys and the hosting
 
+**The server is gone, shipped 2026-12-22 (roadmap 1.15).** `server.ts` and its packages are
+deleted and `npm run dev` is plain `vite` (http://localhost:5173). `npm audit fix`, within
+the version ranges already set, took the reported issues from 18 (4 critical) to 4 (none
+critical), all in Firebase's database client, which the app doesn't use or ship. Clearing
+those needs firebase 13, a breaking release: see *Found* in 13.
+
 **Read in the code.**
 
 - Hosting is static (`firebase.json`: `dist` plus the SPA rewrite), and nothing in
@@ -888,7 +894,30 @@ of `FIREBASE_TOKEN`, before moving to the `firebase-tools` that drops it.
 
 ## 13. One file, and almost no type checking
 
-**Read in the code; the type check was run.**
+**Packages, the React chunk and production errors, shipped 2026-12-22 (roadmap 1.15).**
+Measured by `npm run check:build`, on a build of main and on this one:
+
+| | Before | After |
+|---|---|---|
+| Direct packages nothing uses | 8 | 0 |
+| Packages installed (platform extras aside) | 276 | 170 |
+| Main chunk | 545.8 kB | 367.9 kB |
+| `vendor-react` | 3.6 kB, no react-dom | 182.6 kB, with react-dom |
+| All JavaScript, gzipped | 184.7 kB | 185.3 kB |
+| Console errors when the camera is refused, desktop / phone | 0 / 0 | 1 / 1 |
+| `npm run dev` ready | 1.2 s | 0.4 s |
+
+The first download is the same size; what changes is that a returning visitor keeps React
+from the last visit when only the app changed. The raised chunk warning limit is gone, and
+the check fails over 500 kB. `console.log`, `info`, `debug` and `warn` are still stripped.
+A voice that fails would now log on every frame, so that one goes through
+`src/lib/errorOnce.ts`: each fault once (a fault forced for 4 s: 384 lines without it, 1 with it). Use it for any `console.error` that runs per frame.
+The build tools moved to devDependencies, `esbuild` is listed because the checks load it, and
+the template's leftovers (`experimentalDecorators`, `useDefineForClassFields`, `allowJs`,
+the `@` alias, `metadata.json`) are deleted.
+
+*Found:* firebase 13 is out and clears the last 4 audit reports; it needs its own look at
+analytics before moving (no roadmap line yet).
 
 **React types, shipped 2026-12-22 (roadmap 1.16).** `@types/react` and `@types/react-dom`
 are installed, so hooks, setters and JSX props are checked by `npm run lint`.
@@ -905,6 +934,8 @@ are installed, so hooks, setters and JSX props are checked by `npm run lint`.
 - *Found for 1.25:* `--strict` now gives 4 errors, not 2,113, all in `applyPatch` (each
   patch's effect settings are inferred with optional keys; a type on `PATCHES` like the
   ones above clears them).
+
+**Read in the code; the type check was run.**
 
 - `App.tsx` is one component: 134 `useState`, 82 `useRef`, 24 `useEffect`. About 2,060
   lines are preset data (lines 67–2125), about 3,300 audio, about 3,600 JSX, and the
