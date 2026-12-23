@@ -66,7 +66,11 @@ const hook = () => {
   const make = AudioContext.prototype.createOscillator;
   AudioContext.prototype.createOscillator = function () {
     const o = make.call(this), mine = [], set = o.frequency.setTargetAtTime.bind(o.frequency); sent.push(mine);
-    o.frequency.setTargetAtTime = (v, t, c) => { mine.unshift(v); mine.length = Math.min(mine.length, 8); return set(v, t, c); };
+    const keep = (v) => { mine.unshift(v); mine.length = Math.min(mine.length, 8); };
+    o.frequency.setTargetAtTime = (v, t, c) => { keep(v); return set(v, t, c); };
+    // A voice's first note is set at once, not glided to (startAt, roadmap 1.59).
+    const value = Object.getOwnPropertyDescriptor(AudioParam.prototype, 'value');
+    Object.defineProperty(o.frequency, 'value', { get: () => value.get.call(o.frequency), set: (v) => { keep(v); value.set.call(o.frequency, v); } });
     return o;
   };
   const p = CanvasRenderingContext2D.prototype, { clearRect, roundRect, fillText } = p;
