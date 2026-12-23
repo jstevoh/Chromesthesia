@@ -1,0 +1,125 @@
+// The scanner voices' gate envelopes (PLAN item 10, roadmap 1.09).
+//
+// Each scanner voice has two gains in a row. The first follows the picture: the voice's
+// amplitude trait, set every frame. The second is this envelope, from 0 to 1: when the
+// voice's gate opens it rises over the attack, falls to sustain over the decay and
+// holds; when the gate closes it falls to 0 over the release. They were one gain, and
+// the picture's per-frame level replaced the attack and decay a frame after they began.
+//
+// The sustain level follows the picture too. It is the target of the decay, which is an
+// exponential approach, so it can move at any time without restarting the decay.
+
+/** Schedule this far ahead of `currentTime`, so an event isn't late by the time the audio thread sees it. */
+export const ENVELOPE_LEAD = 0.01;
+
+const MIN_ATTACK = 0.03; // s: shorter, and a voice gating fast on a detailed picture buzzes
+const MIN_DECAY = 0.02;
+const MIN_RELEASE = 0.05;
+const MIN_SUSTAIN = 0.1;
+const DECAY_TAUS = 4; // time constants per decay: e^-4, so within 2 % of sustain at its end
+const TRACK_TAU = 0.08; // s: how fast sustain follows the picture once the decay is over
+const SUSTAIN_STEP = 0.002; // smaller moves of the sustain aren't scheduled
+
+export interface ScannerAdsr { attack: number; decay: number; sustain: number; release: number }
+
+/**
+ * Seconds and level from a voice's sliders and the traits mapped to them. The attack and
+ * decay sliders end at 1 (2 s on a full trait). Some patches hold more, up to 10, which
+ * would keep a voice silent for up to 20 s, so they play as the slider's end.
+ */
+export function envelopeTimes(adsr: ScannerAdsr, trait: ScannerAdsr): ScannerAdsr {
+  return {
+    attack: Math.max(MIN_ATTACK, Math.min(1, adsr.attack) * trait.attack * 2),
+    decay: Math.max(MIN_DECAY, Math.min(1, adsr.decay) * trait.decay * 2),
+    sustain: Math.min(1, Math.max(MIN_SUSTAIN, adsr.sustain * trait.sustain)),
+    release: Math.max(MIN_RELEASE, adsr.release * trait.release * 3),
+  };
+}
+
+export class GateEnvelope {
+  // What is scheduled: an optional straight line from (t0, v0) to (t1, v1), then an
+  // approach to `target` with time constant `tau` (0: stay at v1).
+  private t0 = 0; private v0 = 0;
+  private t1 = 0; private v1 = 0;
+  private target = 0; private tau = 0;
+  private decayTau = TRACK_TAU; private decayEnd = 0;
+  private stage: 'open' | 'release' | 'fade' = 'fade';
+
+  constructor(private readonly param: AudioParam) { param.value = 0; }
+
+  /** The envelope's level at time `t`, from what is scheduled now. */
+  levelAt(t: number): number {
+    if (t < this.t1) return t <= this.t0 ? this.v0 : this.v0 + (this.v1 - this.v0) * (t - this.t0) / (this.t1 - this.t0);
+    return this.tau ? this.target + (this.v1 - this.target) * Math.exp(-(t - this.t1) / this.tau) : this.v1;
+  }
+
+  // Drop what is scheduled from `t` on and stay at the level reached. A line running
+  // through `t` is cut by a line to its own level there: Chromium starts the next ramp
+  // from the cancelled one's start otherwise (see stepEnvelope.ts).
+  private hold(t: number): number {
+    const v = this.levelAt(t);
+    const onLine = t > this.t0 && t <= this.t1;
+    this.param.cancelScheduledValues(t);
+    if (onLine) this.param.linearRampToValueAtTime(v, t);
+    else this.param.setValueAtTime(v, t);
+    return v;
+  }
+
+  private line(t: number, to: number, seconds: number) {
+    this.v0 = this.hold(t); this.t0 = t;
+    this.v1 = to; this.t1 = t + seconds;
+    this.tau = 0;
+    this.param.linearRampToValueAtTime(to, this.t1);
+  }
+
+  private approach(t: number, target: number, tau: number) {
+    this.v1 = this.levelAt(t); this.t0 = this.t1 = t;
+    this.target = target; this.tau = tau;
+    this.param.setTargetAtTime(target, t, tau);
+  }
+
+  /** The gate opens: attack to 1, then decay to sustain. */
+  open(t: number, { attack, decay, sustain }: Pick<ScannerAdsr, 'attack' | 'decay' | 'sustain'>) {
+    this.line(t, 1, attack);
+    this.decayTau = decay / DECAY_TAUS;
+    this.decayEnd = this.t1 + decay;
+    this.target = sustain; this.tau = this.decayTau;
+    this.param.setTargetAtTime(sustain, this.t1, this.tau);
+    this.stage = 'open';
+  }
+
+  /** While the gate is open: the sustain the picture asks for now. */
+  track(t: number, sustain: number) {
+    if (this.stage !== 'open' || Math.abs(sustain - this.target) < SUSTAIN_STEP) return;
+    if (t < this.t1) {
+      // Still attacking: the same event at the same time replaces the decay's target.
+      this.target = sustain;
+      this.param.setTargetAtTime(sustain, this.t1, this.tau);
+    } else {
+      this.approach(t, sustain, t < this.decayEnd ? this.decayTau : TRACK_TAU);
+    }
+  }
+
+  /** The gate closes: down to 0 in a straight line over `release` seconds. */
+  close(t: number, release: number) {
+    this.line(t, 0, release);
+    this.stage = 'release';
+  }
+
+  /** Quiet with time constant `tau`, whatever is playing (Stop, or the voice switched off). */
+  fade(t: number, tau: number) {
+    if (this.stage === 'fade') return;
+    this.hold(t);
+    this.approach(t, 0, tau);
+    this.stage = 'fade';
+  }
+}
+
+/**
+ * The picture's level, on the voice's first gain. A voice opening from silence starts at
+ * it; one still sounding moves there quickly; an open one follows it smoothly.
+ */
+export function setVoiceLevel(param: AudioParam, t: number, level: number, opening: boolean, envelope: number) {
+  if (opening && envelope < 0.001) param.setValueAtTime(level, t);
+  else param.setTargetAtTime(level, t, opening ? 0.015 : 0.08);
+}

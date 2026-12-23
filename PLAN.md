@@ -47,7 +47,7 @@ The numbers stay as they are.
 | 1.06 | Drone saturation as a gentle shaper with a mix, bypassed at 0; the drone's trim set again | 5, 6 |
 | 1.07 | The scanner's step quantisation on the audio clock, so "sync to global" holds | 7 |
 | 1.08 | Drone ADSR sliders and Drone Reverb wired | 10 |
-| 1.09 | The scanner's attack and decay shape the note | 10 |
+| 1.09 | The scanner's attack and decay shape the note (shipped 2026-12-22) | 10 |
 | 1.10 | Every video routed through the master bus; uploads as object URLs; a counter for the image cache key | 10 |
 | 1.11 | Recordings named for what they are; WAV from PCM; download URLs revoked late | 9 |
 | 1.12 | Background filters and `playStep`'s tempo | 10 |
@@ -557,7 +557,7 @@ WAV from PCM captured by an AudioWorklet, and the URL revoked on a timeout.
   nothing.
 - The scanner's sustain (about lines 5017–5020) calls `setTargetAtTime` the frame after
   the gate opens, over the attack and decay ramps still pending, so the attack and decay
-  sliders barely shape the note.
+  sliders barely shape the note. (Fixed 2026-12-22, see below.)
 - `playStep` uses the scanner's `bpm` (about line 4675), not the sequencer's.
 - `getBackgroundFilter` has no case for `'subtle'`, and its `'subtle-blur'`,
   `'high-contrast'` and `'dreamy'` cases can never match (about lines 2294–2309).
@@ -571,6 +571,35 @@ WAV from PCM captured by an AudioWorklet, and the URL revoked on a timeout.
 
 *Fix:* wire or remove each; `URL.createObjectURL` for uploads, a counter for the cache
 key, and one source per element.
+
+**Shipped 2026-12-22 for the scanner's attack and decay (roadmap 1.09).** Each scanner
+voice now has two gains in a row: the first follows the picture every frame, the second
+is the gate's envelope (`GateEnvelope` in `src/audio/scannerEnvelope.ts`). Sustain, which
+follows the picture too, is the target of an exponential decay, so it moves without
+restarting the decay. The envelope is scheduled 10 ms ahead of the clock.
+
+Found on the way:
+
+- It was worse than read. The pending ramps weren't dropped: every frame's
+  `setTargetAtTime` made Chromium start the ramp again from there, so a note stayed near
+  silent for most of its attack, then jumped to full, with a step at each frame.
+- 12 patches have an attack over the sliders' end of 1 (4 a decay over it), up to an
+  attack of 10 (20 s on a bright point). They play as 1, at most 2 s. Release is as it was.
+- The first note after the audio graph is built is up to 3 dB loud against its sustain:
+  the loudness weights (S4) are divided by the last frame's mean, which starts at 1, and
+  the voice glides from its default pitch and cutoff. Left open.
+- Midnight Synthwave, Ghost Machine, Stardust Memory, Ancient Echoes and Midnight Lullaby
+  play the check's test card at about -50 to -60 LUFS, before and after. Left open.
+
+*Measured* by `npm run check:scanner` (OfflineAudioContext, the scan loop emulated at 60
+and 15 fps): on gates cut short in every stage, the largest step between two samples went
+from 0.424 to 0.0001. Decay slider at 1: 90 % of the way down in 2.00 s before (held up,
+then dropped), 1.15 s after (asked: 1.15). A patch at attack 10 reached 3 % of its level
+in 4.8 s before, all of it in 2 s after. `npm run check:scanner-app` (the built app, a
+flat picture, desktop and phone; headless Chromium gives few frames, which hides most of
+the old steps): attack at 1 rose in 1.31 s before, 1.22 after (asked: 1.22); decay at 1
+fell in 0.53 and 0.83 s before, 0.48 after (asked: 0.47). `npm run check:headroom-app`:
+no sample over full scale; the 37 patches average -33.1 LUFS before, -31.9 after.
 
 ## 11. The server, the keys and the hosting
 
@@ -977,8 +1006,8 @@ times the first sound). Desktop 1440 px and phone 390 px:
 | | main | this |
 |---|---|---|
 | "Tap to play" on the picture | none | 64 px tall, on screen at both widths |
-| One tap in the middle of the picture | no audio context, silent | running, peak DESKPEAK desktop, PHONEPEAK phone |
-| Tap to first sound (headless) | never | DESKMS ms desktop, PHONEMS ms phone |
+| One tap in the middle of the picture | no audio context, silent | running, peak 0.37 desktop, 0.37 phone |
+| Tap to first sound (headless) | never | 1149 ms desktop, 259 ms phone |
 | Scanned picture cropped off the screen | 38% desktop, 54% phone | 0% |
 | Tap a quarter of the way across: points' centre | not moved there (0.52 desktop, 0.95 phone) | 0.27 at both widths |
 | Hints | none | 3, uncut, between header and footer, 48 px targets on the phone |
