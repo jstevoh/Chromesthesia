@@ -6,6 +6,8 @@
 
 import React, { useState, useRef, useEffect, useCallback, ChangeEvent, useMemo, MutableRefObject, FormEvent } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import FormulaField from './components/FormulaField';
+import { ScanFormula } from './lib/scanFormula';
 import ScanningVisuals from './components/ScanningVisuals';
 import { errorOnce } from './lib/errorOnce';
 import PitchColourPanel from './components/PitchColourPanel';
@@ -4706,17 +4708,13 @@ export default function App() {
     scheduleStepEnvelope(voice.gain.gain, audioNow, stepVol, noteDuration, adsr);
   }, [droneSequencerVoices, droneSequencerMasterVolumes, droneSequencerLinkToMatrix, scaleName, rootNoteIndex, adjustedScale, effectiveBpm]);
 
-  const formulaXRef = useRef<Function | null>(null);
-  const formulaYRef = useRef<Function | null>(null);
-
-  useEffect(() => {
-    try {
-      formulaXRef.current = new Function('t', 'i', 'n', 'w', 'h', 'Math', `return ${formulaX}`);
-      formulaYRef.current = new Function('t', 'i', 'n', 'w', 'h', 'Math', `return ${formulaY}`);
-    } catch (e) {
-      console.error("Formula compilation error:", e);
-    }
-  }, [formulaX, formulaY]);
+  // The scan path: a formula that fails leaves the last good one playing (PLAN item 2).
+  const scanXRef = useRef(new ScanFormula((_t, i, n, w) => (i / n) * w));
+  const scanYRef = useRef(new ScanFormula((_t, i, n, _w, h) => (i / n) * h));
+  const [formulaXError, setFormulaXError] = useState<string | null>(null);
+  const [formulaYError, setFormulaYError] = useState<string | null>(null);
+  useEffect(() => setFormulaXError(scanXRef.current.set(formulaX)), [formulaX]);
+  useEffect(() => setFormulaYError(scanYRef.current.set(formulaY)), [formulaY]);
 
   // Ref-based prop syncing for the audio loop — avoids 35-dependency useCallback
   const synthParamsRef = useRef({
@@ -4853,25 +4851,14 @@ export default function App() {
 
     const newPoints: ScanPoint[] = [];
 
-    const evalX = formulaXRef.current;
-    const evalY = formulaYRef.current;
-
-    if (!evalX || !evalY) {
-      return true;
-    }
-
     // Use cached pixel data for static images; otherwise read from canvas
     const imageData = (mediaType === 'image' && cachedImageDataRef.current)
       ? cachedImageDataRef.current
       : ctx.getImageData(0, 0, currentW, currentH).data;
 
     // Precompute raw scan positions once — reused by both palette extraction and voice loop
-    const rawX = new Float32Array(n);
-    const rawY = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-      rawX[i] = evalX(t, i, n, currentW, currentH, Math);
-      rawY[i] = evalY(t, i, n, currentW, currentH, Math);
-    }
+    const rawX = scanXRef.current.positions(t, n, currentW, currentH, setFormulaXError);
+    const rawY = scanYRef.current.positions(t, n, currentW, currentH, setFormulaYError);
 
     // Extract colors for auto palette — only do work on update frames
     if (visualColorMode === 'auto' && isPlaying && (step || autoPaletteFrameCountRef.current++ % 6 === 0)) {
@@ -5124,16 +5111,28 @@ export default function App() {
 
     return true;
     };
-    scanRef.current = scan;
+    // A scan that throws is reported and skipped, on a frame or a step (PLAN item 2).
+    let lastFault = '';
+    const tryScan = (step?: ScannerStep): boolean => {
+      try {
+        return scan(step);
+      } catch (e) {
+        if (String(e) !== lastFault) console.error('Scan failed:', e);
+        lastFault = String(e);
+        return true;
+      }
+    };
+    scanRef.current = tryScan;
 
     const updateSound = () => {
       if (!alive) return;
+      // Asked for first, so nothing below can end the loop.
+      requestRef.current = requestAnimationFrame(updateSound);
       const now = audioContextRef.current?.currentTime ?? 0;
       scannerClock.flush(now);
       // The Step Sequencer's steps come from its own timer, below; after it is switched
       // off, its last step plays before the frames take the voices back.
-      if (!synthParamsRef.current.isSequencerEnabled && !scannerClock.pending(now + ENVELOPE_LEAD)) scan();
-      requestRef.current = requestAnimationFrame(updateSound);
+      if (!synthParamsRef.current.isSequencerEnabled && !scannerClock.pending(now + ENVELOPE_LEAD)) tryScan();
     };
 
     // Start the loop
@@ -8755,22 +8754,8 @@ export default function App() {
               <section className="border-t border-white/10 pt-10">
                 <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] block mb-6 font-black">Mathematical Path Editor</label>
                 <div className="space-y-6">
-                  <div className="space-y-2">
-                    <span className="text-[10px] text-white/40 uppercase font-mono block font-black tracking-widest">X(t, i, n, w, h)</span>
-                    <textarea 
-                      value={formulaX}
-                      onChange={(e) => setFormulaX(e.target.value)}
-                      className="w-full bg-white/5 border border-white/10 rounded-xl p-4 font-mono text-xs text-white outline-none focus:border-emerald-500/50 h-24 resize-none font-medium"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <span className="text-[10px] text-white/40 uppercase font-mono block font-black tracking-widest">Y(t, i, n, w, h)</span>
-                    <textarea 
-                      value={formulaY}
-                      onChange={(e) => setFormulaY(e.target.value)}
-                      className="w-full bg-white/5 border border-white/10 rounded-xl p-4 font-mono text-xs text-white outline-none focus:border-emerald-500/50 h-24 resize-none font-medium"
-                    />
-                  </div>
+                  <FormulaField label="X(t, i, n, w, h)" value={formulaX} onChange={setFormulaX} error={formulaXError} />
+                  <FormulaField label="Y(t, i, n, w, h)" value={formulaY} onChange={setFormulaY} error={formulaYError} />
                 </div>
               </section>
 
