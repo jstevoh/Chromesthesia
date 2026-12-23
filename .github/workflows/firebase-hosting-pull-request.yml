@@ -17,7 +17,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci && npm run build
+      # Hosting allows 50 preview channels, so PRs take turns with 40: pr-45 to pr-84. PR 85
+      # gets pr-50, and PR 125 gets it next. If both are open, the last push shows there.
       - name: Deploy preview to Firebase
-        run: npx --yes firebase-tools@15.40.0 hosting:channel:deploy pr-${{ github.event.pull_request.number }} --project chromesthesia-app --expires 7d
+        run: npx --yes firebase-tools@15.40.0 hosting:channel:deploy pr-$((45 + ${{ github.event.pull_request.number }} % 40)) --project chromesthesia-app --expires 7d
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}

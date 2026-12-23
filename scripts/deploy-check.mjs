@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { parse } from 'yaml';
 import { headersFor } from './live-headers.mjs';
 
@@ -35,6 +35,14 @@ for (const { file, src, y } of deploying) {
   if (!has(y, 'push')) {
     rule(y.concurrency?.['cancel-in-progress'] === true && /pull_request\.number/.test(y.concurrency.group),
       `${file}: a new push stops the preview it replaces`);
+    // Hosting keeps 50 preview channels at most, and one per PR used them up in a day. Have
+    // bash name the channel for the next 200 PRs, as the job does.
+    const name = /hosting:channel:deploy (.+?) --/.exec(src)[1].replace(/\$\{\{ github\.event\.pull_request\.number \}\}/g, '$n');
+    const names = execFileSync('bash', ['-c', `for n in {86..285}; do echo ${name}; done`], { encoding: 'utf8' }).trim().split('\n');
+    const used = new Set(names).size;
+    const apart = Math.min(...names.map((v, i) => names.indexOf(v, i + 1) - i).filter(d => d > 0), names.length);
+    rule(names.length === 200 && names.every(v => /^pr-\d+$/.test(v)) && used <= 45, `${file}: 200 PRs fit in the 50 preview channels (${used} used)`);
+    rule(apart >= 30, `${file}: PRs that share a preview are at least 30 apart (${apart})`);
     continue;
   }
   // One at a time and never stopped half way. GitHub keeps the newest waiting run, so the

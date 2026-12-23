@@ -1100,6 +1100,12 @@ replaces. *Measured* by `npm run check:deploy` (reads the workflows, and runs co
 against a local server): 14 problems to 0. *Left for the owner:* a service account in place
 of `FIREBASE_TOKEN`, before moving to the `firebase-tools` that drops it.
 
+*Preview channels, fixed 2026-12-22:* each PR made its own channel, kept 7 days, and Hosting
+allows 50 (counted: PRs 35 to 84 made 50, PR 85 got "channel quota reached"). PRs now take
+turns with 40 names that exist, pr-45 to pr-84, by number: PR 85 uses pr-50, PR 125 uses it
+next. Deploying to a channel that exists doesn't create one. The job's log has the address.
+In `check:deploy`, 200 PRs need 40 channels, 200 before.
+
 *First run on main:* 27 of 28 checks passed and nothing went live. `check:patch-level` gave
 the first note a fixed 1.9 s to start, and on a busy runner it starts later (-76.7 dB in one
 of four loads). It now waits for the sound itself, and 45 s of silence still fails. Held to
