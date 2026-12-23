@@ -51,7 +51,7 @@ The numbers stay as they are.
 | 1.10 | Every video routed through the master bus; uploads as object URLs; a counter for the image cache key | 10 |
 | 1.11 | Recordings named for what they are; WAV from PCM; download URLs revoked late (shipped 2026-12-22) | 9 |
 | 1.12 | Background filters and `playStep`'s tempo | 10 |
-| 1.44 | The scanner's unused noise source taken out: it puts a constant offset in the output, different on every load | 4 (found) |
+| 1.44 | The scanner's unused noise source taken out: it put a constant offset in the output, different on every load (shipped 2026-12-22) | 4 (found) |
 | 1.45 | Effect sliders change only their own setting while playing, and the texture filter's cutoff has no jump at 50% | 4 (found) |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
@@ -380,12 +380,17 @@ Silk Threads and Midnight Lullaby. No peak passed 0.51.
 
 *Found on the way, open:*
 
-- **A constant offset in the output (roadmap 1.44).** Every scanner voice has a noise
-  source whose `playbackRate` is always 0. It never makes noise; it holds one random
-  sample, which goes through the voice's filter and gain. *Measured:* an offset of −0.04
-  to −0.62 at the speakers in six patches, on main and on this fix. It is a new number on every
-  load, drives the shapers off centre and takes the limiter's room, so the same patch can
-  be over 10 LU quieter on one load than on another. *Fix:* take the source out.
+- **A constant offset in the output (roadmap 1.44): shipped 2026-12-22.** Every scanner
+  voice had a noise source whose `playbackRate` was always 0. It never made noise; it held
+  one random sample, which went through the voice's filter and gain, drove the shapers off
+  centre and took the limiter's room, by a new amount on every load. The source is gone.
+  *Measured* (`npm run check:patch-level`, about 40 s): four loads with their own random
+  numbers play eight patches over a one-colour picture. The largest offset at the speakers
+  went from 0.45 to 0.001; seven of the eight patches were over the check's 0.01 before.
+  With the limiter's room back, patches are up to 13 dB louder. The loads of one patch were
+  4.8 dB apart on average (6.8 at most) and are now 1.1 (2.7 at most). That spread is
+  reported, not judged: it changes from run to run, and in earlier runs of the fix Ethereal
+  Clouds, which evolves at random, was up to 14 dB apart.
 - **Effect sliders (roadmap 1.45), read in the code.** Moving one slider while playing runs
   the in-place update, so in Drive the pre-gain, post-gain, dry and wet all become Mix;
   Space, Cascade, Echo, Doubler, Fuzz and Vortex do the same with one of theirs. The
