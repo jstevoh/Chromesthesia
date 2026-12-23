@@ -28,6 +28,8 @@ export default defineConfig({
           'vendor-motion': ['motion'],
           'vendor-icons': ['lucide-react'],
           'vendor-firebase': ['firebase/app', 'firebase/analytics'],
+          // The demo pictures' drawing code (roadmap 1.41), which seldom changes: out of the app's own chunk, near its 500 kB limit.
+          demos: ['./src/demos/demos.ts'],
         },
       },
     },
