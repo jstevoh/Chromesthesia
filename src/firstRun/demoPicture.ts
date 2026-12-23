@@ -16,6 +16,11 @@ function seeded(seed: number) {
 
 /** Draws the demo picture at the given aspect ratio (width over height); a JPEG data URL. */
 export function drawDemoPicture(aspect: number): string {
+  return drawPicture(paintLake, aspect);
+}
+
+/** Any scene as a picture of the given aspect ratio; a JPEG data URL. */
+export function drawPicture(paint: (x: CanvasRenderingContext2D, w: number, h: number) => void, aspect: number): string {
   const a = Math.min(3, Math.max(1 / 3, aspect || 16 / 9));
   const w = Math.round(a >= 1 ? LONG_SIDE : LONG_SIDE * a);
   const h = Math.round(a >= 1 ? LONG_SIDE / a : LONG_SIDE);
@@ -23,6 +28,12 @@ export function drawDemoPicture(aspect: number): string {
   c.width = w; c.height = h;
   const x = c.getContext('2d');
   if (!x) return '';
+  paint(x, w, h);
+  return c.toDataURL('image/jpeg', 0.9);
+}
+
+/** Dusk over a lake, over the whole w × h canvas. */
+export function paintLake(x: CanvasRenderingContext2D, w: number, h: number): void {
   const unit = Math.min(w, h), rnd = seeded(20261222);
   const horizon = h * 0.6, sunX = w * 0.6, sunY = h * 0.47, sunR = unit * 0.115;
 
@@ -88,5 +99,4 @@ export function drawDemoPicture(aspect: number): string {
     x.fillRect(vx, vy - s, s, s * 1.3);
     x.globalAlpha = 0.35; x.fillRect(vx, horizon + h * 0.006, s, h * (0.02 + 0.04 * rnd())); x.globalAlpha = 1;
   }
-  return c.toDataURL('image/jpeg', 0.9);
 }

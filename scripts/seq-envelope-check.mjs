@@ -12,9 +12,9 @@
 //   - after Stop at 2 s, the loudest sample from 60 ms later on.
 //   node scripts/seq-envelope-check.mjs
 import { createRequire } from 'node:module';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { load } from './patch-app.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const esbuild = require('esbuild');
@@ -25,11 +25,8 @@ const bundle = esbuild.buildSync({
   format: 'iife', globalName: 'E', target: 'es2020',
 }).outputFiles[0].text;
 
-// The sequencer presets, read from App.tsx as they ship.
-const app = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
-const start = app.search(/^const SEQUENCER_PRESETS\b/m);
-const end = app.indexOf('\n];', start);
-const presetSrc = app.slice(app.indexOf('= [', start) + 2, end + 2);
+// The sequencer presets, read from src/presets as they ship.
+const presetSrc = JSON.stringify(load('presets/index.ts').SEQUENCER_PRESETS);
 
 const b = await chromium.launch();
 const pg = await b.newPage();

@@ -55,6 +55,18 @@ rule(has(checks, 'pull_request') && has(checks, 'workflow_call'), 'checks.yml: r
 // Called from a push there is no PR number; an empty one would let one run cancel another.
 rule(/pull_request\.number \|\| github\.run_id/.test(checks.concurrency.group), 'checks.yml: a run on main has a group of its own');
 
+// The checks are split over several machines. One job at the end answers for all of them:
+// GitHub counts a skipped job as passed, so it must run even when a share failed.
+const { build, share, checks: final } = checks.jobs;
+rule(final && ['build', 'share'].every(n => [final.needs].flat().includes(n)) && /!cancelled\(\)/.test(final.if ?? '')
+  && final.steps.some(s => /check-shards\.mjs verify/.test(s.run ?? '')), 'checks.yml: the last job, `checks`, adds up every share');
+rule(share?.strategy?.['fail-fast'] === false && !share['continue-on-error'] && /needs\.build\.outputs/.test(JSON.stringify(share.strategy.matrix)),
+  'checks.yml: the shares come from package.json, and one failure does not stop the others');
+rule(Object.values(checks.jobs).every(j => j['runs-on'] === 'ubuntu-latest'), 'checks.yml: free standard machines only');
+rule(build?.steps.some(s => /upload-artifact@/.test(s.uses ?? '') && s.with?.name === 'dist')
+  && share.steps.some(s => /download-artifact@/.test(s.uses ?? '') && s.with?.name === 'dist')
+  && !/npm run build/.test(JSON.stringify(share)), 'checks.yml: every share checks the one build that is deployed');
+
 // confirm-live against a server whose old build gives way to the new one, or never does.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deploy-check-'));
 fs.mkdirSync(path.join(tmp, 'assets'));

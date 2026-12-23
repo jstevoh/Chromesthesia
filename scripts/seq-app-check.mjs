@@ -4,7 +4,7 @@
 // threw, and the notes the sequencer triggered (frequency setValueAtTime calls on its
 // oscillators). Then Stop, and checks nothing throws there either.
 // For PLAN item 7 it also times the notes: the audio-clock time each one was scheduled
-// for, against the 16th-note grid of Dreamy Arp's tempo (read from App.tsx). Headless
+// for, against the 16th-note grid of Dreamy Arp's tempo (read from src/presets). Headless
 // Chromium gives animation frames only a few times a second, which is what a loop on
 // frames sounds like on a slow or busy device.
 //   node scripts/seq-app-check.mjs [distDir]
@@ -13,10 +13,9 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { load } from './patch-app.mjs';
 
-const appSrc = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/App.tsx'), 'utf8');
-const bpm = Number(appSrc.slice(appSrc.indexOf('name: "Dreamy Arp"')).match(/bpm:\s*(\d+)/)[1]);
+const bpm = load('presets/index.ts').SEQUENCER_PRESETS.find(p => p.name === 'Dreamy Arp').bpm;
 
 const dir = path.resolve(process.argv[2] || 'dist');
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.png': 'image/png' };

@@ -12,15 +12,15 @@
 //   2. Hidden tab: frames and timer stop from 2 s to 12 s, as in a background tab.
 //      The most steps played in any 0.5 s after it comes back (the tempo is 4), and the
 //      onsets after it against the grid. Pass: no more than 4, and within 1 ms.
-//   3. Every sequencer preset (read from App.tsx) under the lookahead, so each note is
+//   3. Every sequencer preset (read from src/presets) under the lookahead, so each note is
 //      scheduled up to 100 ms before it plays while the one before is still sounding:
 //      largest one-sample jump (a click) and notes not back under -60 dB.
 //      Pass: jump <= 0.05 and none unreleased, as check:seq requires without lookahead.
 //   node scripts/seq-timing-check.mjs
 import { createRequire } from 'node:module';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { load } from './patch-app.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const esbuild = require('esbuild');
@@ -31,10 +31,7 @@ const bundle = esbuild.buildSync({
   bundle: true, write: false, format: 'iife', globalName: 'E', target: 'es2020',
 }).outputFiles[0].text;
 
-const app = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
-const pStart = app.search(/^const SEQUENCER_PRESETS\b/m);
-const pEnd = app.indexOf('\n];', pStart);
-const presetSrc = app.slice(app.indexOf('= [', pStart) + 2, pEnd + 2);
+const presetSrc = JSON.stringify(load('presets/index.ts').SEQUENCER_PRESETS);
 
 const b = await chromium.launch();
 const pg = await b.newPage();
