@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "deploy:static": "vite build && echo 'Static build ready in dist/ \u2014 deploy to any static host (Vercel, Netlify, GitHub Pages, etc.)'",
+    "deploy:static": "vite build && echo 'Static build ready in dist/ — deploy to any static host (Vercel, Netlify, GitHub Pages, etc.)'",
     "check": "node scripts/check-all.mjs",
     "check:deploy": "node scripts/deploy-check.mjs",
     "check:ui": "node scripts/ui-check.mjs dist",
@@ -22,6 +22,7 @@
     "check:menus": "node scripts/menu-check.mjs dist",
     "check:a11y": "node scripts/a11y-check.mjs dist",
     "check:build": "node scripts/build-check.mjs dist",
+    "check:offline": "node scripts/offline-check.mjs dist",
     "check:video": "node scripts/video-check.mjs dist",
     "check:scan-under-points": "node scripts/scan-under-points-check.mjs dist",
     "check:types": "node scripts/types-check.mjs",
@@ -66,6 +67,8 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
     "@tailwindcss/vite": "^4.1.14",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.4",

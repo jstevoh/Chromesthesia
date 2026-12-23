@@ -85,7 +85,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.31 | A legend on the canvas and each point's note name, so the sound reads (S11) (shipped 2026-12-22) | 14n |
 | 1.32 | Fewer, clearer voices: 4, 8 or 16 (S10) | 14m |
 | 1.33 | Share a patch by link (after 1.23) | 14a |
-| 1.34 | Installable and offline (PWA, the build precached, the fonts shipped with it (28)); also the bundle the apps will wrap | 14h |
+| 1.34 | Installable and offline (PWA, the build precached, the fonts shipped with it (28)); also the bundle the apps will wrap (shipped 2026-12-22) | 14h |
 | 1.35 | Phone pass: zoom allowed, 44 px targets everywhere, iPad width (768 px) added to `check:ui`. *Menus part shipped 2026-12-06 (section 23): every panel at 768 px and 390 px in `check:menus`, 40 px targets under a finger. The rest shipped 2026-12-22 (section 23, "The rest of the phone pass").* | 11, 15, 23 |
 | 1.36 | Accessibility pass: labels, keyboard focus, contrast (shipped 2026-12-22). *Panel text contrast and the 10 px floor shipped with section 23.* | 29, 23 |
 | 1.37 | Speed: no whole-tree re-render on every sequencer step or palette frame | 13 |
@@ -1193,8 +1193,32 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
   bars, on item 7's scheduler.
 - **14g. A mixer per module.** Meters, solo and mute for the scanner, the drone and the
   sequencer, and stems recorded apart.
-- **14h. Installable and offline.** It needs no server, so a PWA with its build
-  precached plays anywhere.
+- **14h. Installable and offline (shipped 2026-12-22, roadmap 1.34).** It needs no server,
+  so a PWA with its build precached plays anywhere.
+  *Shipped:* `src/pwa/`. A service worker keeps the whole build (`sw.js`, written after each
+  build by `precache.ts` with every file's hash), `public/manifest.webmanifest` and an icon
+  Android can crop make it installable, and Geist ships with the app. The guide says how to
+  install: a button where the browser offers it, the steps on an iPhone, iPad or Mac Safari.
+  *Updates:* online, the page always comes from the network, so opening the app gives the
+  newest build the first time; the kept copy answers only when the network fails or takes
+  over 4 s. A tab or app left open looks again when it comes back into view, once an hour at
+  most, and offers the new version while nothing plays. A deploy that arrives in part is
+  refused whole, and the build before is kept for tabs still running it.
+  *Measured* by `npm run check:offline` (about 40 s), desktop and phone:
+
+  | | main | this |
+  |---|---:|---:|
+  | Opens with no network | no | yes, 0.2 s |
+  | A tap gives sound with no network (peak) | - | 0.36 |
+  | Files that answer with their own bytes offline | 0 of 21 | 21 of 21 |
+  | Opens when the server never answers | no | after 4.2 s |
+  | Visits until a new deploy shows | 1 | 1 |
+  | Other sites asked on a first visit | 2 | 0 |
+
+  Videos and sound files are kept once picked, never up front (`ON_DEMAND` in
+  `precache.ts`). *For 2.01:* the bundle to wrap is `dist/`; a web view without service
+  workers skips this one. *Not covered:* a real iPhone or Android device, and a picture or
+  video of your own is not kept between visits.
 
 *Added 2026-11-29 from the sound research* (`research/image-to-sound-ideas.html` in the
 project files; suggestions S1 to S11). The owner asked for all of them, each with its
@@ -1738,9 +1762,8 @@ at 1440, 768, 390 and 360 px:
 Visitor numbers from this date count only people who said yes, so they are lower than before
 and not comparable.
 
-*Found, open:* the fonts come from Google Fonts, which sees every visitor's internet address;
-the privacy page says so. Shipping the font files with the app would end that, and offline
-use (1.34) needs it anyway.
+*Found, since fixed (1.34):* the fonts came from Google Fonts, which saw every visitor's
+internet address. They ship with the app now.
 
 ## 29. Labels, keyboard and contrast (shipped 2026-12-22)
 
