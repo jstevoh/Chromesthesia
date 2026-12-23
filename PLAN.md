@@ -44,7 +44,7 @@ The numbers stay as they are.
 | 1.03 | Reset no longer leaves the app silent (shipped 2026-12-22) | 1 |
 | 1.04 | A bad formula can't stop the scanner: try before swapping, keep the last good one, show the error (shipped 2026-12-22) | 2 |
 | 1.05 | Patches keep their effects' settings (shipped 2026-12-22) | 4 |
-| 1.06 | Drone saturation as a gentle shaper with a mix, bypassed at 0; the drone's trim set again | 5, 6 |
+| 1.06 | Drone saturation as a gentle shaper with a mix, bypassed at 0; the drone's trim set again (shipped 2026-12-22) | 5, 6 |
 | 1.07 | The scanner's step quantisation on the audio clock, so "sync to global" holds | 7 |
 | 1.08 | Drone ADSR sliders and Drone Reverb wired | 10 |
 | 1.09 | The scanner's attack and decay shape the note (shipped 2026-12-22) | 10 |
@@ -206,7 +206,7 @@ above.
 | 2 | One bad formula stops the scanner | Shipped 2026-12-22 (the parser is 1.23) |
 | 3 | The sequencer's envelopes throw, and notes never release | Shipped 2026-11-29 |
 | 4 | Patches play their effects' defaults, not their settings | Shipped 2026-12-22 |
-| 5 | The drone's saturation is silent at 0 and a square wave above | Open |
+| 5 | The drone's saturation is silent at 0 and a square wave above | Shipped 2026-12-22 |
 | 6 | The limiter lets the output clip | Shipped 2026-11-29 (with S4) |
 | 7 | Timing on animation frames, with no lookahead | Shipped 2026-11-29 (sequencer; scanner clock open) |
 | 8 | Starting and resuming the audio | Shipped 2026-11-29 |
@@ -425,6 +425,38 @@ start" (`35f07e5`).
 shaper. *Measure:* the same render: at 0 the drone sounds; at 0.2, −15.6 dB of volume is
 about −15.6 dB of RMS.
 
+**Shipped 2026-12-22** (roadmap 1.06). `src/audio/droneSaturation.ts` is the end of the
+drone's chain: the saturation, then Drone Gain, then the bus trim.
+
+- *Curve:* k = 1 + 4 × saturation, mixed with the dry signal by the slider, in one curve
+  matched so the loudness stays put; a straight line at 0. Oversampled 2×.
+- *Level:* the voices, the subs and the volume tremolo play into the drone's effects and
+  the shaper at a fixed 0.5 (Drone Gain's default), and Drone Gain comes after. The subs
+  used to be multiplied by Drone Gain twice, so they fell away faster than the voices.
+- *Trim (item 6):* `BUS_BUDGET.drone` is 0.65, up from the 0.35 set for a full-scale
+  square, which puts the drones near the louder half of the scanner patches (below).
+
+*Measured* by `npm run check:drone` (all 13 drone presets and 14 drone patches read from
+`App.tsx`, through OfflineAudioContext, without LFO or effects): at saturation 0, silence
+before, −17.6 to −28.1 dB RMS after. Drone Gain from 0.6 to 0.1 (−15.6 dB) moved the RMS
+by −2.5 to −7.4 dB at saturation 0.2 before, −15.6 after at any saturation. Distortion of
+a sine at 5 / 20 / 100 %: 17 / 39 / 46 % before, 0.09 / 0.75 / 17 % after. Saturation 0
+to 1 moves the loudness by 3 LU at most. Peaks with Drone Gain at 1 are at most 0.70. At
+their own settings they average −23.7 LUFS before the master volume, so about −29.7 at
+its default. The 37 scanner patches in `check:headroom-app` have a median of −29.7 to −35.0
+from one run to the next (means −32.9 to −37.5; the headless browser scans at 4 frames a
+second), so the drone is 0 to 5 LU over the middle one. The trim is one number if it wants
+to be lower on a real screen. The drone patches that did sound were
+at −7.6 to −14.7 before, so those scenes are 9 to 16 LU quieter.
+`npm run check:drone-app` (the built app, its real sliders, desktop and phone): at
+saturation 0, −63.1 dB before (nothing) and −24.1 after; the same gain change gave
+−2.5 dB at 20 % before, −15.4 after. `check:headroom-app`, the drone and sequencer pairs at
+their maxima: −10.3 LUFS before, −19.5 after, nothing over full scale in either.
+
+*Found on the way, open:* Reset leaves the drone's LFO running at the last patch's
+settings (item 10's neighbourhood; seen when a leftover filter sweep moved the drone by
+12 dB after a Reset).
+
 ## 6. The "safety limiter" lets the output clip
 
 **Measured.** The limiter (about line 2800) is a compressor: threshold −6 dB, ratio 8,
@@ -490,9 +522,8 @@ scanner sat 30.8 LU under the drone and sequencer before, 11.0 after. The headle
 browser runs the scan loop at about 4 frames a second, so single patches scatter by a few
 dB; the means are steadier.
 
-*Still to do:* the drone's shaper is still a clipper (item 5), so its trim is set for a
-full-scale square; when item 5 is fixed the drone's level should be set again. Neither
-check is in CI yet (item 12). Found on the way: the twelve `DRONE_PATCHES` (whole drone and
+The drone's trim was set for item 5's full-scale square; it was set again, to 0.65, when
+item 5 shipped (2026-12-22). *Still to do:* neither check is in CI yet (item 12). Found on the way: the twelve `DRONE_PATCHES` (whole drone and
 sequencer scenes) can only be reached through "I'm Feeling Lucky"; nothing lists them.
 
 ## 7. Timing on animation frames, with no lookahead

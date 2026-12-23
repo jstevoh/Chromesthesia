@@ -10,6 +10,7 @@ import ScanningVisuals from './components/ScanningVisuals';
 import PitchColourPanel from './components/PitchColourPanel';
 import HeadroomPanel from './components/HeadroomPanel';
 import FormulaField from './components/FormulaField';
+import { buildDroneOutput, DRONE_DRIVE, type DroneOutput } from './audio/droneSaturation';
 import { buildOutputStage, loudnessWeight, voiceCountGain, lfoDepth, tremolo, LFO_RANGES, BUS_BUDGET, CEILING_DB_DEFAULT, LOUDNESS_CONTOUR_DEFAULT, type OutputStage, type LfoTarget } from './audio/headroom';
 import { SCALES, quantizeFrequency, rgbToHsl, readColour, voiceFrequency, voiceSpacingSemis, evolveBaseFreq, evolveFreqRange, type PitchMode, type ColourMode } from './lib/perceptual';
 import { scheduleStepEnvelope, fadeOutStep } from './lib/stepEnvelope';
@@ -2846,7 +2847,7 @@ export default function App() {
     const droneSequencerVoicesRef = useRef<{ osc: OscillatorNode; gain: GainNode; filter: BiquadFilterNode; panner: StereoPannerNode }[]>([]);
     const droneUnitGainRef = useRef<GainNode | null>(null);
     const droneSeqGainRef = useRef<GainNode | null>(null);
-    const droneSaturationNodeRef = useRef<WaveShaperNode | null>(null);
+    const droneOutputRef = useRef<DroneOutput | null>(null);
     const droneReverbGainRef = useRef<GainNode | null>(null);
     const droneSubOscillatorsRef = useRef<{ osc: OscillatorNode; gain: GainNode }[]>([]);
   const droneSequencerClockRef = useRef<number>(0);
@@ -3053,17 +3054,15 @@ export default function App() {
     // Initialize Drone Module
     const droneUnitGain = ctx.createGain();
     const droneSeqGain = ctx.createGain();
-    const droneSaturationNode = ctx.createWaveShaper();
     const droneReverbGain = ctx.createGain();
     
-    droneUnitGain.gain.value = droneMasterVolume;
+    droneUnitGain.gain.value = DRONE_DRIVE;
     droneSeqGain.gain.value = droneSequencerOverallVolumeRef.current;
+    // The drone's saturation, then its volume and budget (PLAN 5).
+    const droneOutput = buildDroneOutput(ctx, droneSaturation, droneMasterVolume);
     // Bus budgets (PLAN 6): fixed trims so each bus's sliders keep their 0-100 % meaning.
-    const droneTrim = ctx.createGain();
-    droneTrim.gain.value = BUS_BUDGET.drone;
     const seqTrim = ctx.createGain();
     seqTrim.gain.value = BUS_BUDGET.sequencer;
-    droneSaturationNode.curve = makeDistortionCurve(droneSaturation * 100);
     droneReverbGain.gain.value = droneReverbSend;
 
     // Drone Chain Connections
@@ -3075,9 +3074,8 @@ export default function App() {
     dDiffIn.connect(dDiffOut);
     dDiffOut.connect(dTextIn);
     dTextIn.connect(dTextOut);
-    dTextOut.connect(droneSaturationNode);
-    droneSaturationNode.connect(droneTrim);
-    droneTrim.connect(masterGain);
+    dTextOut.connect(droneOutput.input);
+    droneOutput.output.connect(masterGain);
 
     // Sequencer Chain Connections
     droneSeqGain.connect(seqTrim);
@@ -3093,7 +3091,7 @@ export default function App() {
 
     droneUnitGainRef.current = droneUnitGain;
     droneSeqGainRef.current = droneSeqGain;
-    droneSaturationNodeRef.current = droneSaturationNode;
+    droneOutputRef.current = droneOutput;
     droneReverbGainRef.current = droneReverbGain;
 
     const newDroneOscillators = [];
@@ -5290,7 +5288,7 @@ export default function App() {
     // on every target, so on Volume it swung each voice's gain by up to ±1000.
     const droneOn = isDroneEnabled && isPlaying;
     const lfoD = lfoDepth(droneLfoTarget, droneLfoAmount);
-    const trem = tremolo(droneMasterVolume, droneLfoTarget === 'volume' ? lfoD : 0);
+    const trem = tremolo(DRONE_DRIVE, droneLfoTarget === 'volume' ? lfoD : 0);
     if (droneLfoRef.current && droneLfoGainRef.current) {
       droneLfoRef.current.frequency.setTargetAtTime(droneLfoFreq, now, 0.1);
       const lfoGain = droneLfoTarget === 'volume' ? (droneOn ? trem.swing : 0) : lfoD;
@@ -5301,8 +5299,8 @@ export default function App() {
         droneLfoGainRef.current.disconnect();
       } catch (e) {}
 
-      // Connect to new target. Volume is a tremolo on the drone's bus gain, which never
-      // rises above the drone's level or falls below zero.
+      // Connect to new target. Volume is a tremolo on the gain the voices share, which never
+      // rises above DRONE_DRIVE or falls below zero.
       if (lfoD > 0 && droneLfoTarget === 'volume' && droneUnitGainRef.current) {
         droneLfoGainRef.current.connect(droneUnitGainRef.current.gain);
       } else if (lfoD > 0) {
@@ -5320,9 +5318,8 @@ export default function App() {
       }
     }
 
-    if (droneSaturationNodeRef.current) {
-      droneSaturationNodeRef.current.curve = makeDistortionCurve(droneSaturation * 100);
-    }
+    droneOutputRef.current?.setSaturation(droneSaturation);
+    droneOutputRef.current?.setVolume(droneMasterVolume, now);
     if (droneReverbGainRef.current) {
       droneReverbGainRef.current.gain.setTargetAtTime(droneReverbSend, now, 0.1);
     }
@@ -5338,7 +5335,7 @@ export default function App() {
         if (subVoice) {
           subVoice.osc.frequency.setTargetAtTime(settings.freq / 2, now, 0.1);
           // Fade sub-oscillator in over 0.8s for smooth onset
-          subVoice.gain.gain.setTargetAtTime(settings.volume * droneMasterVolume * droneSubAmount, now, 0.8);
+          subVoice.gain.gain.setTargetAtTime(settings.volume * DRONE_DRIVE * droneSubAmount, now, 0.8);
         }
 
         // Apply Spread to detune
@@ -5361,7 +5358,7 @@ export default function App() {
     });
 
     if (droneUnitGainRef.current) {
-      // Only set master gain when drone is enabled; mute it when disabled
+      // The voices' fade in and out. The volume itself comes after the saturation (PLAN 5).
       if (isDroneEnabled && isPlaying) {
         droneUnitGainRef.current.gain.setTargetAtTime(trem.base, now, 0.8);
       } else {
