@@ -6,18 +6,23 @@ import SwiftUI
 struct Picture: Identifiable, Equatable {
   let id: String
   let name: String
-  private let wide, tall: CGImage
+  private enum Source { case image(CGImage), demo(String) }
+  private let source: Source
 
   static func == (a: Picture, b: Picture) -> Bool { a.id == b.id }
 
   /// The one that fits a view of this shape, width over height.
-  func image(for shape: Double) -> CGImage { shape < 1 ? tall : wide }
+  @MainActor func image(for shape: Double) -> CGImage {
+    switch source {
+    case .image(let image): image
+    case .demo(let file): Self.demo("\(file)-\(shape < 1 ? "tall" : "wide")")
+    }
+  }
 
   init(name: String, image: CGImage) {
     id = UUID().uuidString
     self.name = name
-    wide = image
-    tall = image
+    source = .image(image)
   }
 
   /// A person's own photo or file. Turned the way it was taken, and no larger than a screen needs.
@@ -35,14 +40,18 @@ struct Picture: Identifiable, Equatable {
   private init(demo file: String, _ name: String) {
     id = file
     self.name = name
-    func one(_ shape: String) -> CGImage {
-      guard let url = Bundle.main.url(forResource: "\(file)-\(shape)", withExtension: "jpg"), let source = CGImageSourceCreateWithURL(url as CFURL, nil), let image = Self.read(source)
-      else { preconditionFailure("the app is missing \(file)-\(shape).jpg") }
-      return image
-    }
-    wide = one("wide")
-    tall = one("tall")
+    source = .demo(file)
   }
+
+  /// Read when it is first shown: all ten are 56 MB, and at first the app opened only after them.
+  @MainActor private static func demo(_ file: String) -> CGImage {
+    if let kept, kept.file == file { return kept.image }
+    guard let url = Bundle.main.url(forResource: file, withExtension: "jpg"), let source = CGImageSourceCreateWithURL(url as CFURL, nil), let image = read(source)
+    else { preconditionFailure("the app is missing \(file).jpg") }
+    kept = (file, image)
+    return image
+  }
+  @MainActor private static var kept: (file: String, image: CGImage)?
 
   /// Drawn by the web app's own code (scripts/native/resources.mjs).
   static let demos = [

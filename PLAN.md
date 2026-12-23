@@ -2600,6 +2600,8 @@ picture and hid points that were playing, so the controls now stand beside the p
 the UI test measures that they do. Small words on glass had a contrast of 1.7 to 3.3; the
 panels are now solid (5.8). On an iPhone the sound sheet hid Stop, so it has its own.
 
+The app decoded all ten demo pictures (56 MB) before it opened; now each is read when shown.
+
 Not there yet, and said so in the roadmap: effects, drone, sequencer, Rack, master bus sliders,
 camera, video, saving, recording. The Rack's eleven patches are hidden until 2.44, and the
 patches are at their untrimmed levels until 2.45. Evolution moves the points but doesn't yet
