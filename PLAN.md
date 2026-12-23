@@ -48,7 +48,7 @@ The numbers stay as they are.
 | 1.07 | The scanner's step quantisation on the audio clock, so "sync to global" holds | 7 |
 | 1.08 | Drone ADSR sliders and Drone Reverb wired | 10 |
 | 1.09 | The scanner's attack and decay shape the note (shipped 2026-12-22) | 10 |
-| 1.10 | Every video routed through the master bus; uploads as object URLs; a counter for the image cache key | 10 |
+| 1.10 | Every video routed through the master bus; uploads as object URLs; a counter for the image cache key (shipped 2026-12-22) | 10 |
 | 1.11 | Recordings named for what they are; WAV from PCM; download URLs revoked late | 9 |
 | 1.12 | Background filters and `playStep`'s tempo | 10 |
 
@@ -209,7 +209,7 @@ above.
 | 7 | Timing on animation frames, with no lookahead | Shipped 2026-11-29 (sequencer; scanner clock open) |
 | 8 | Starting and resuming the audio | Shipped 2026-11-29 |
 | 9 | Recordings named for a format they are not | Open |
-| 10 | Controls that do nothing | Open |
+| 10 | Controls that do nothing | Open (video sound, uploads and cache key shipped 2026-12-22) |
 | 11 | The server, the keys and the hosting | Open |
 | 12 | The workflows | Open |
 | 13 | One file, and almost no type checking | Open |
@@ -600,6 +600,33 @@ flat picture, desktop and phone; headless Chromium gives few frames, which hides
 the old steps): attack at 1 rose in 1.31 s before, 1.22 after (asked: 1.22); decay at 1
 fell in 0.53 and 0.83 s before, 0.48 after (asked: 0.47). `npm run check:headroom-app`:
 no sample over full scale; the 37 patches average -33.1 LUFS before, -31.9 after.
+
+**Video sound, uploads and the cache key shipped 2026-12-22 (roadmap 1.10).** Each
+`<video>` element gets its own source (`src/audio/videoSound.ts`) and always plays into the
+master bus, so the volume, mute, Stop, limiter and recorder apply to it. "Route Audio to
+Effects" now puts the scanner's four effect slots in front of that; before, ON only
+reached the master bus. Uploads are object URLs, let go when the next picture or video
+replaces them (`src/lib/useObjectUrlCleanup.ts`). The image cache key counts the picture's
+loads, so it also can't keep the old picture's pixels under the new one's address.
+
+Check: `npm run check:video` (built app, 1440 px desktop and 390 px phone by touch): a
+video with a near-full-scale 1 kHz tone, a picture, then a video with a 1.5 kHz tone. The
+tone's level in the app's output, at the default 50% volume, desktop and phone alike:
+
+| | main | this fix |
+|---|---|---|
+| First video, toggle off | −0.3 dB, peak 1.07 (past the limiter) | −6.8 dB, peak 0.53 to 0.54 |
+| First video, toggle on | −6.8 dB, no scanner effects | −11.5 to −11.9 dB, through them |
+| First video, muted | −0.3 dB | silent |
+| Later video, toggle off | not in the output (it plays outside it) | −6.8 dB |
+| Later video, toggle on | not in the output | −9.6 to −10.3 dB, through the effects |
+| Later video, muted | plays on, outside the output | silent |
+| Address held for a 447 KB picture | 595,000 characters | 64 |
+| Address text read while scanning | 1.19 million characters a second (at headless frame rates) | 0 |
+
+Found on the way, still open: an uploaded video starts moving at once (`autoPlay`) though
+the synth is stopped, now without sound until Play; and the header's mute button has no
+name for a screen reader. `check:pitch-app` fails on main too ("Colour Wheel did not play").
 
 ## 11. The server, the keys and the hosting
 
