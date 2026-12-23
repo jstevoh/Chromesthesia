@@ -20,6 +20,7 @@ import { ScannerClock, type ScannerStep } from './audio/scannerClock';
 import { createAudioContext, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
 import { routeVideoSound } from './audio/videoSound';
 import { useObjectUrlCleanup } from './lib/useObjectUrlCleanup';
+import { useReleaseOnUnmount } from './crash/useReleaseOnUnmount';
 import { audioFormats, videoFormats, pickFormat, downloadRecording } from './audio/recordingFormats';
 import { startWavCapture, type Capture } from './audio/wavCapture';
 import { startMediaCapture } from './audio/mediaCapture';
@@ -2729,6 +2730,7 @@ export default function App() {
   const periodicWavesRef = useRef<Record<string, PeriodicWave>>({});
   const webcamVideoRef = useRef<HTMLVideoElement | null>(null);
   const webcamStreamRef = useRef<MediaStream | null>(null);
+  useReleaseOnUnmount(audioContextRef, webcamStreamRef);
   const mousePosRef = useRef<{x: number, y: number} | null>(null);
   const mutationOffsetsRef = useRef<{x: number, y: number}[]>(new Array(SAMPLE_POINTS).fill({x: 0, y: 0}));
   const lastFrameTimeRef = useRef<number>(performance.now());
