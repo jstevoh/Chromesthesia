@@ -2,11 +2,11 @@ import CoreGraphics
 import Testing
 @testable import ChromaKit
 
-/// A picture with four coloured quarters: red, green over blue, white.
-private func quarters(width: Int = 400, height: Int = 200) -> CGImage {
+/// A picture with four coloured quarters: red, green over blue, white. `blueGreen` lightens the blue.
+private func quarters(width: Int = 400, height: Int = 200, blueGreen: Double = 0) -> CGImage {
   let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
   let w = width / 2, h = height / 2 // Core Graphics counts up from the bottom
-  for (r, g, b, x, y) in [(1.0, 0.0, 0.0, 0, h), (0, 1, 0, w, h), (0, 0, 1, 0, 0), (1, 1, 1, w, 0)] {
+  for (r, g, b, x, y) in [(1.0, 0.0, 0.0, 0, h), (0, 1, 0, w, h), (0, blueGreen, 1, 0, 0), (1, 1, 1, w, 0)] {
     context.setFillColor(red: r, green: g, blue: b, alpha: 1)
     context.fill(CGRect(x: x, y: y, width: w, height: h))
   }
@@ -44,7 +44,8 @@ private func render(_ engine: Engine, seconds: Double) -> (peak: Float, last: Fl
 @Test func everyPatchPlays() throws {
   #expect(Patch.shipped.count >= 50)
   #expect(Patch.shipped.first?.name == "First Light")
-  let picture = try #require(Pixels(quarters(), filling: 2))
+  // Pure blue is darker (0.07) than what some patches answer to (0.1), here and on the web.
+  let picture = try #require(Pixels(quarters(blueGreen: 0.5), filling: 2))
   for patch in Patch.shipped {
     let engine = Engine(sampleRate: 48000)
     engine[.named("volume")] = 0.25
