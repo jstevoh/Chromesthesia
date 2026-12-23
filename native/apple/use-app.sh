@@ -9,6 +9,7 @@ rm -rf "$kind.xcresult"
 failed=0
 xcodebuild test-without-building -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination "id=$id" -derivedDataPath build -resultBundlePath "$kind.xcresult" -quiet || failed=$?
 xcrun simctl shutdown "$id" || true
+xcrun xcresulttool get test-results tests --path "$kind.xcresult" | jq -r '.. | objects | select(.nodeType? == "Test Case") | "\(.result): \(.name), \(.duration)"' || true
 xcrun xcresulttool export attachments --path "$kind.xcresult" --output-path "$kind-pictures"
 mkdir -p shots
 # "1-opens_0_<id>.png" in the manifest becomes iPhone-1-opens.png.

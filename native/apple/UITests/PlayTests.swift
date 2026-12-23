@@ -33,13 +33,13 @@ final class PlayTests: XCTestCase {
   func testChoosesAPatchAndAPicture() {
     app.buttons["play"].tap()
     app.buttons["patches"].tap()
-    let patch = app.staticTexts["Moonlit Garden"]
-    for _ in 0..<25 where !patch.isHittable { app.swipeUp(velocity: .slow) }
+    let patch = app.staticTexts["Solar Flare"] // the seventh: far enough to scroll, and each swipe takes seconds in a simulator
+    for _ in 0..<8 where !patch.isHittable { app.swipeUp(velocity: .slow) }
     XCTAssertTrue(patch.isHittable, "the patch is not in the list")
     keep("3-patches")
     patch.tap()
     app.buttons["Done"].tap()
-    XCTAssertTrue(app.buttons["Patch: Moonlit Garden"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.buttons["Patch: Solar Flare"].waitForExistence(timeout: 5))
     app.buttons["picture"].tap()
     app.buttons["Night City"].tap()
     sleep(2)
