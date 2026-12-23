@@ -3138,12 +3138,12 @@ export default function App() {
                   <div className="flex flex-col gap-4">
                     <div className="flex justify-between items-center text-[10px] text-white/80 uppercase tracking-widest">
                       <div className="flex items-center gap-4">
-                        <span>Video Loop Range</span>
-                        <button aria-pressed={isVideoAudioRouted} 
+                        <span><span className="not-phone">Video </span>Loop<span className="not-phone"> Range</span></span>
+                        <button aria-pressed={isVideoAudioRouted} aria-label={`Route Audio to Effects: ${isVideoAudioRouted ? 'ON' : 'OFF'}`}
                           onClick={() => setIsVideoAudioRouted(!isVideoAudioRouted)}
                           className={`px-2 py-0.5 rounded border transition-colors ${isVideoAudioRouted ? 'bg-synth-accent/20 border-synth-accent text-synth-accent' : 'border-white/10 hover:bg-white/5'}`}
                         >
-                          Route Audio to Effects: {isVideoAudioRouted ? 'ON' : 'OFF'}
+                          <span className="not-phone">Route Audio to </span>Effects: {isVideoAudioRouted ? 'ON' : 'OFF'}
                         </button>
                       </div>
                       <div className="flex items-center gap-4">
