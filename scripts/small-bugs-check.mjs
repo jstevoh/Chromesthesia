@@ -1,4 +1,4 @@
-// In-app check for roadmap 1.56 to 1.60, small bugs the other checks came across. Serves a
+// In-app check for roadmap 1.56 to 1.60 and 1.64, small bugs the other checks came across. Serves a
 // built dist/ to headless Chromium, on a 1440 px desktop and by touch on a 390 px phone:
 //   reset    - after a drone patch with an effect on it, Reset brings back the plain drone (its
 //              four sines and nothing else), and leaves the scanner's sliders where the panel's
@@ -6,6 +6,8 @@
 //   recorder - the record button's own setting records sound; "Video" says that it has none
 //   crash    - a recording in progress when the app crashes is saved, up to the crash
 //   video    - an uploaded video waits, showing its first frame, until Play
+//   picture  - a picture uploaded while playing is heard at once; while stopped it waits
+//   path     - the Scanning Presets menu names the path only when it is the one playing
 //   first    - the first note after the audio starts is on pitch, and as loud as the next ones
 //   still    - nothing turns behind a picture, or at all when the system asks for less motion
 // The same script runs on a build of main for the "before" numbers.
@@ -234,6 +236,45 @@ const parts = {
     ok(!playing.paused && playing.t !== later.t, `video ${name}: Play does not start the video`);
     ok(stopped.paused, `video ${name}: Stop does not stop the video`);
     say('video', name, `before Play: ${later.paused ? 'waiting' : 'moving'} at ${later.t.toFixed(2)} s, a frame to see ${later.frame}; Play moves it ${!playing.paused}, Stop holds it ${stopped.paused}`);
+    await ctx.close();
+  },
+
+  async picture(name) {
+    const { ctx, pg, press, title, upload } = await open(name);
+    const grey = await pg.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 320; c.height = 180;
+      const x = c.getContext('2d'); x.fillStyle = 'rgb(200,160,90)'; x.fillRect(0, 0, 320, 180);
+      return c.toDataURL('image/png').split(',')[1];
+    });
+    const file = { name: 'flat.png', mimeType: 'image/png', buffer: Buffer.from(grey, 'base64') };
+    const level = () => pg.evaluate(() => {
+      const x = new Float32Array(32768); window.__heard?.getFloatTimeDomainData(x);
+      return 10 * Math.log10(x.reduce((a, v) => a + v * v, 0) / x.length + 1e-20);
+    });
+    await upload(file); await pg.waitForTimeout(1200);
+    const waits = await level();
+    await press(title('Play')); await pg.waitForTimeout(1500);
+    const before = await level();
+    await upload(file); await pg.waitForTimeout(2000);
+    const after = await level(), on = await title('Stop').count();
+    ok(waits < -80, `picture ${name}: a picture uploaded while stopped sounds (${waits.toFixed(1)} dB)`);
+    ok(before > -60, `picture ${name}: nothing sounds before the upload (the check is broken)`);
+    ok(on && after > -60, `picture ${name}: a picture uploaded while playing is silent (${after.toFixed(1)} dB)`);
+    say('picture', name, `uploaded while stopped ${waits.toFixed(1)} dB; playing ${before.toFixed(1)} dB, then ${after.toFixed(1)} dB after the next upload`);
+    await ctx.close();
+  },
+
+  async path(name) {
+    const { ctx, pg, panel } = await open(name);
+    await panel('Optical Settings');
+    const menu = pg.locator('select[aria-label="Scanning preset"]');
+    const shown = () => menu.evaluate((e) => e.selectedOptions[0]?.text);
+    const patch = await shown();
+    await menu.selectOption({ label: 'Horizontal Scan' }); await pg.waitForTimeout(300);
+    const picked = await shown();
+    ok(patch === 'Custom path', `path ${name}: a patch with a path of its own is shown as "${patch}"`);
+    ok(picked === 'Horizontal Scan', `path ${name}: Horizontal Scan is shown as "${picked}"`);
+    say('path', name, `the opening patch's path: "${patch}"; after picking Horizontal Scan: "${picked}"`);
     await ctx.close();
   },
 
