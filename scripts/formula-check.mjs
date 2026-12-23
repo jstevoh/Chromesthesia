@@ -87,6 +87,17 @@ const hook = () => {
   };
 };
 
+// Types a key every 30 ms from inside the page. Playwright's own typing waits for frames,
+// which on a slow machine puts each key further apart than the box's 400 ms pause.
+const type = (box, text) => box.evaluate(async (el, text) => {
+  const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+  for (let i = 1; i <= text.length; i++) {
+    set.call(el, text.slice(0, i));
+    el.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    await new Promise(r => setTimeout(r, 30));
+  }
+}, text);
+
 const GOOD = '(t * 90 + i * 20) % w';
 const CASES = [
   ['wi', 'wi'],
@@ -142,7 +153,7 @@ await Promise.all([
       await pg.setInputFiles('#image-input-settings', { name: 'card2.png', mimeType: 'image/png', buffer: await picture(60) });
       await pg.waitForTimeout(700);
       await pg.evaluate(() => { window.__scan.failNext = 3; document.querySelector('button[title="Play"]').click(); });
-    } else { await box.fill(''); await box.pressSequentially(text, { delay: 30 }); }
+    } else await type(box, text);
     await pg.waitForTimeout(1000);
     r.after = await count(); r.message = await message();
     if (text === null && await pg.evaluate(() => window.__scan.failNext) === 3) fails.push(`${name}: the frame fault never happened (the check is broken)`);
