@@ -40,7 +40,7 @@ export class RackSection {
   private lfo = { hz: 0, cents: 0 };
   private dry: GainNode; private wet: GainNode;
 
-  constructor(private ctx: AudioContext) {
+  constructor(private ctx: BaseAudioContext) {
     this.dry = ctx.createGain();
     this.wet = ctx.createGain();
     this.wet.gain.value = 0;
@@ -153,4 +153,9 @@ export class RackSection {
 
   /** Lets every note go. */
   release() { this.send({ release: true }); }
+
+  /** Takes the section's nodes apart, for a cancelled export. */
+  disconnect() {
+    for (const node of [...this.oscillators, ...this.racks, this.bank, this.space, this.dry, this.wet]) node?.disconnect();
+  }
 }

@@ -74,7 +74,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.15 | Delete `server.ts` and its packages; `dev` is plain `vite`; tidy dependencies and the React chunk; keep `console.error` in production (shipped 2026-12-22) | 11, 13 |
 | 1.16 | Install the React type packages and fix what they find (shipped 2026-12-22) | 13 |
 | 1.17 | Preset data out of `App.tsx` into `src/presets/`, in a chunk of its own (shipped 2026-12-22) | 13 |
-| 1.18 to 1.22 | The audio graph into `src/audio/`, one module a PR: master bus (1.18, shipped 2026-12-22), effects (1.19, shipped 2026-12-22), drone, sequencer, scanner, each with an offline check | 13 |
+| 1.18 to 1.22 | The audio graph into `src/audio/`, one module a PR: master bus (1.18, shipped 2026-12-22), effects (1.19, shipped 2026-12-22), drone (1.20, shipped 2026-12-22), sequencer, scanner, each with an offline check | 13 |
 | 1.23 | A safe expression parser for the formulas, replacing `new Function`, with a grammar written down so the native core can implement the same one (shipped 2026-12-22: `docs/formula-grammar.md`) | 2, 14a |
 | 1.24 | An error boundary and a small crash log, so a render error shows a message instead of a blank page (shipped 2026-12-22) | 26 |
 | 1.25 | `strict`, for the whole app at once (shipped 2026-12-22) | 13 |
@@ -1208,6 +1208,23 @@ the same:
 - An effect gets its values before the sound goes through it, as before; Doubler, Collage,
   Cassette, Broken, Drive, Fuzz and Crush, which got them just after, now do too.
 - To change how an effect sounds on purpose, change it in that check's fixture as well.
+
+**The drone in a module of its own, shipped 2026-12-22 (roadmap 1.20).** `buildDrone` in
+`src/audio/drone.ts` builds the four voices with their subs, the LFO, the Rack's voices, the
+saturation and the reverb send, for the live app and for Export WAV. `App.tsx` holds one ref to
+it instead of seven, gives it every setting at once with `set`, and is 148 lines shorter. The
+sound is the same:
+
+- `check:drone-module` (5 s) renders it beside a copy of the drone that was in `App.tsx`: each
+  voice alone with its sub, every setting, all five LFO targets, settings moved while it sounds,
+  on and off, Stop, and a Rack voice as an export plays it. In all 24 of those cases the largest
+  difference between any two samples is 0. With four voices at once it is at most 7.5e-7
+  (-122 dB), because Chromium adds up more than two sounds in no fixed order. A level 0.1 dB
+  out differs by 0.0013. It also measures what each setting does.
+- Ten-second exports of four drones from the whole app (Deep Space, Angelic Choir, Solar Wind
+  with its sliders moved, and Warm Voltage on the Rack) differ by at most -124 dB before and after.
+- A cancelled export now takes the drone apart too, the Rack's voices with it
+  (`RackSection.disconnect`).
 
 **The presets in files of their own, shipped 2026-12-22 (roadmap 1.17).** The scan patterns,
 scanner patches, drone scenes, drone presets and sequencer presets are in `src/presets/`, one
