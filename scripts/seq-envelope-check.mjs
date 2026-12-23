@@ -27,9 +27,9 @@ const bundle = esbuild.buildSync({
 
 // The sequencer presets, read from App.tsx as they ship.
 const app = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
-const start = app.indexOf('const SEQUENCER_PRESETS = [');
+const start = app.search(/^const SEQUENCER_PRESETS\b/m);
 const end = app.indexOf('\n];', start);
-const presetSrc = app.slice(start + 'const SEQUENCER_PRESETS = '.length, end + 2);
+const presetSrc = app.slice(app.indexOf('= [', start) + 2, end + 2);
 
 const b = await chromium.launch();
 const pg = await b.newPage();
