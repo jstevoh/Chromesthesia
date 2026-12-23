@@ -70,4 +70,25 @@ private:
   double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, x1 = 0, x2 = 0, y1 = 0, y2 = 0;
 };
 
+/// The same lowpass for a cutoff that is swept. Standing still the two are one filter. Swept
+/// down fast, a BiquadFilterNode turns what it holds into a thump, many times the sound's size;
+/// this one, a state variable filter solved by the trapezoidal rule (Andrew Simper's
+/// "Solving the continuous SVF equations", Cytomic 2013), only gets darker.
+class SweptLowpass {
+public:
+  void set(double hz, double q, double rate) {
+    const double g = std::tan(3.141592653589793 * std::clamp(hz / rate, 0.0, 0.499)), k = std::pow(10, -q / 20);
+    a1 = 1 / (1 + g * (g + k)); a2 = g * a1; a3 = g * a2;
+  }
+  float next(double x) {
+    const double v = x - low, mid = a1 * band + a2 * v, y = low + a2 * band + a3 * v;
+    band = 2 * mid - band; low = 2 * y - low;
+    if (std::fabs(band) < 1e-20) band = 0;
+    if (std::fabs(low) < 1e-20) low = 0;
+    return static_cast<float>(y);
+  }
+private:
+  double a1 = 1, a2 = 0, a3 = 0, band = 0, low = 0;
+};
+
 } // namespace chroma

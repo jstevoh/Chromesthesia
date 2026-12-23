@@ -1,7 +1,7 @@
 // Makes what the native apps ship from the web app's own source: the patches in the saved
 // format, the demo pictures and the icon. Run after a patch or a demo picture changes:
 //   node scripts/native/resources.mjs            all of it
-//   node scripts/native/resources.mjs patches    the patches alone, no browser
+//   node scripts/native/resources.mjs patches    the patches and drones alone, no browser
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +10,7 @@ import { PATCHES, savedPatch, trimOf } from './engine.mjs';
 
 const apple = path.join(root, 'native/apple');
 export const PATCH_FILE = path.join(apple, 'ChromaKit/Sources/ChromaKit/Resources/patches.json');
+export const DRONE_FILE = path.join(apple, 'ChromaKit/Sources/ChromaKit/Resources/drones.json');
 
 /** Every shipped patch, First Light in front, as the file holds them: one to a line. `trim` is
  *  the dB that bring it to the level of the others, which the saved format has no place for. */
@@ -21,6 +22,28 @@ export function patchFile() {
     if (lost.length) throw new Error(`${p.name}: the saved format can't hold ${lost}`);
     return JSON.stringify({ name: p.name, description: p.description, ...(trimOf(p.name) && { trim: trimOf(p.name) }), data });
   });
+  return `[\n${all.join(',\n')}\n]\n`;
+}
+
+/**
+ * Every drone the web's list and its scenes offer, one to a line: the saved format's fields
+ * that it sets, and its trim in dB. A preset leaves the volume, subs and reverb as they are.
+ */
+export function droneFile() {
+  const { PATCH, readFields } = load('patch/patchFormat.ts'), { DRONES, DRONE_PATCHES } = load('presets/index.ts'), { DRONE_TRIM } = load('audio/levels.ts');
+  const line = (kind, { name, description }, given) => {
+    const data = readFields(PATCH, given), lost = Object.keys(given).filter(k => !(k in data) && given[k] !== undefined);
+    if (lost.length) throw new Error(`${name}: the saved format can't hold ${lost}`);
+    if (!(name in DRONE_TRIM)) throw new Error(`${name} has no trim in levels.ts`);
+    return JSON.stringify({ name, description, kind, trim: DRONE_TRIM[name], data });
+  };
+  const all = [
+    ...DRONES.map(p => line('preset', p, {
+      droneFilterCutoff: p.cutoff, droneFilterResonance: p.resonance, droneSpread: p.spread, droneVoices: p.voices, droneSaturation: p.saturation, droneRack: p.rack,
+      ...(p.lfo && { droneLfoFreq: p.lfo.freq, droneLfoAmount: p.lfo.amount, droneLfoTarget: p.lfo.target }),
+    })),
+    ...DRONE_PATCHES.map(p => line('scene', p, p.settings)),
+  ];
   return `[\n${all.join(',\n')}\n]\n`;
 }
 
@@ -53,5 +76,6 @@ async function pictures() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   fs.writeFileSync(PATCH_FILE, patchFile());
+  fs.writeFileSync(DRONE_FILE, droneFile());
   if (process.argv[2] !== 'patches') await pictures();
 }

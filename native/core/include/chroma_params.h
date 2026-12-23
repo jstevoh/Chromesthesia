@@ -1,7 +1,8 @@
 // Every number the engine plays by: P(id, NAME, key, how many, min, max, usual).
 //
 // `key` is the name in a saved patch (src/patch/patchFormat.ts), so a patch made on the web
-// opens here. The ids are for good: hosts save them with a song (AUv3), so add at the end,
+// opens here; the few that no patch holds (droneTrim, in dB) are listed in
+// scripts/native-patches-check.mjs. The ids are for good: hosts save them with a song (AUv3), so add at the end,
 // never renumber, and never reuse one. A list of choices holds the place in the list, whose
 // names are in params.cpp. An effect's sliders are numbers 0 to 4 of its slot's `...Params`;
 // chroma_effect_slider has their names. `scannerTrim` is the app's own, not a patch's: the dB
@@ -93,5 +94,50 @@
   P(81, CHARACTER_PARAMS, "characterParams",    5, 0, 1, 0.5) \
   P(82, MOVEMENT_PARAMS,  "movementParams",     5, 0, 1, 0.5) \
   P(83, DIFFUSION_PARAMS, "diffusionParams",    5, 0, 1, 0.5) \
-  P(84, TEXTURE_PARAMS,   "textureParams",      5, 0, 1, 0.5)
+  P(84, TEXTURE_PARAMS,   "textureParams",      5, 0, 1, 0.5) \
+  P(85, DRONE_ENABLED,    "isDroneEnabled",     1, 0, 1, 0) \
+  P(86, DRONE_VOLUME,     "droneMasterVolume",  1, 0, 1, 0.5) \
+  P(87, DRONE_TRIM,       "droneTrim",          1, -24, 24, 0) \
+  P(88, DRONE_CUTOFF,     "droneFilterCutoff",  1, 20, 20000, 2000) \
+  P(89, DRONE_RESONANCE,  "droneFilterResonance", 1, 0, 50, 1) \
+  P(90, DRONE_SPREAD,     "droneSpread",        1, 0, 1, 0.1) \
+  P(91, DRONE_LFO_FREQ,   "droneLfoFreq",       1, 0, 20, 0.5) \
+  P(92, DRONE_LFO_AMOUNT, "droneLfoAmount",     1, 0, 2000, 0) \
+  P(93, DRONE_LFO_TARGET, "droneLfoTarget",     1, 0, 4, 0) \
+  P(94, DRONE_SATURATION, "droneSaturation",    1, 0, 1, 0) \
+  P(95, DRONE_REVERB_SEND,"droneReverbSend",    1, 0, 1, 0) \
+  P(96, DRONE_SUB_AMOUNT, "droneSubAmount",     1, 0, 1, 0) \
+  P(97, DRONE_WAVE,       "droneVoices.type",   4, 0, 12, 1) \
+  P(98, DRONE_FREQ,       "droneVoices.freq",   4, 1, 20000, 55) \
+  P(99, DRONE_VOICE_VOLUME, "droneVoices.volume", 4, 0, 1, 0.5) \
+  P(100, DRONE_DETUNE,     "droneVoices.detune", 4, -1200, 1200, 0) \
+  P(101, DRONE_PAN,        "droneVoices.pan",    4, -1, 1, 0) \
+  P(102, DRONE_ATTACK,     "droneVoices.adsr.attack",  4, 0, 60, 0.1) \
+  P(103, DRONE_DECAY,      "droneVoices.adsr.decay",   4, 0, 60, 0.2) \
+  P(104, DRONE_SUSTAIN,    "droneVoices.adsr.sustain", 4, 0, 1, 0.7) \
+  P(105, DRONE_RELEASE,    "droneVoices.adsr.release", 4, 0, 60, 1) \
+  P(106, DRONE_RACK_TIMBRE, "droneRack.timbre", 1, 0, 1, 0.35) \
+  P(107, DRONE_RACK_TONE, "droneRack.tone", 1, 0, 1, 0.5) \
+  P(108, DRONE_RACK_DECAY, "droneRack.decay", 1, 0, 1, 0.7) \
+  P(109, DRONE_RACK_HOLD, "droneRack.hold", 1, 0, 1, 1) \
+  P(110, DRONE_RACK_BODY, "droneRack.body", 1, 0, 1, 0.5) \
+  P(111, DRONE_RACK_DRIFT, "droneRack.drift", 1, 0, 1, 0.6) \
+  P(112, DRONE_RACK_SPACE, "droneRack.space", 1, 0, 1, 0.45) \
+  P(113, DRONE_RACK_SIZE, "droneRack.size", 1, 0, 1, 0.75) \
+  P(114, DRONE_RACK_SHIMMER, "droneRack.shimmer", 1, 0, 1, 0.1) \
+  P(115, DRONE_RACK_ECHO, "droneRack.echo", 1, 0, 1, 0) \
+  P(116, DRONE_RACK_ECHO_TIME, "droneRack.echoTime", 1, 0.03, 1.9, 0.5) \
+  P(117, DRONE_RACK_ECHO_FEEDBACK, "droneRack.echoFeedback", 1, 0, 1, 0.4) \
+  P(118, DRONE_RACK_RATE, "droneRack.rate", 1, 0, 1, 0.45) \
+  P(119, DRONE_RACK_CABLE_FROM, "droneRack.cables.from", 4, 0, 3, 0) \
+  P(120, DRONE_RACK_CABLE_TO, "droneRack.cables.to", 4, 0, 7, 0) \
+  P(121, DRONE_RACK_CABLE_AMOUNT, "droneRack.cables.amount", 4, -1, 1, 0) \
+  P(122, DRONE_CHARACTER_EFFECT, "droneCharacterEffect", 1, 0, 6, 0) \
+  P(123, DRONE_MOVEMENT_EFFECT, "droneMovementEffect", 1, 0, 6, 0) \
+  P(124, DRONE_DIFFUSION_EFFECT, "droneDiffusionEffect", 1, 0, 6, 0) \
+  P(125, DRONE_TEXTURE_EFFECT, "droneTextureEffect", 1, 0, 6, 0) \
+  P(126, DRONE_CHARACTER_PARAMS, "droneCharacterParams", 5, 0, 1, 0.5) \
+  P(127, DRONE_MOVEMENT_PARAMS, "droneMovementParams", 5, 0, 1, 0.5) \
+  P(128, DRONE_DIFFUSION_PARAMS, "droneDiffusionParams", 5, 0, 1, 0.5) \
+  P(129, DRONE_TEXTURE_PARAMS, "droneTextureParams", 5, 0, 1, 0.5)
 // clang-format on
