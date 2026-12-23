@@ -17,6 +17,7 @@ const fails = [], r = {};
 // --- Packages: each must be named by a source file, a script, the build config or the CSS.
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
+const deps = Object.keys(pkg.dependencies), dev = Object.keys(pkg.devDependencies);
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
 const files = [...walk(path.join(root, 'src')), ...walk(path.join(root, 'scripts')), path.join(root, 'vite.config.ts')]
   .filter(f => /\.(tsx?|mjs|css)$/.test(f) && f !== import.meta.filename);
@@ -26,8 +27,8 @@ const byTool = {
   terser: /minify: 'terser'/.test(code), // vite loads it by name
   '@types/node': /\bprocess\./.test(code), // the build config's types
 };
-const used = n => byTool[n] || new RegExp(`(from|import|require\\(|@import)\\s*['"]${n.replace(/[/\\^$*+?.()|[\]{}-]/g, '\\$&')}(/[^'"]*)?['"]`).test(code);
-const deps = Object.keys(pkg.dependencies), dev = Object.keys(pkg.devDependencies);
+// A package's types are used when the package is.
+const used = n => byTool[n] || (n.startsWith('@types/') && deps.includes(n.slice(7))) || new RegExp(`(from|import|require\\(|@import)\\s*['"]${n.replace(/[/\\^$*+?.()|[\]{}-]/g, '\\$&')}(/[^'"]*)?['"]`).test(code);
 r.packages = { runtime: deps.length, dev: dev.length, installed: Object.keys(lock.packages).filter(k => k && !lock.packages[k].optional).length };
 r.unused = [...deps, ...dev].filter(n => !used(n));
 r.inBoth = deps.filter(n => dev.includes(n));

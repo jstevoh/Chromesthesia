@@ -45,6 +45,7 @@ export function FirstHints({ onClose, onLucky, onPick, onFile }: HintsProps) {
     <section
       aria-label="Things to try"
       data-testid="first-hints"
+      data-keep-clear
       className="pointer-events-auto absolute bottom-3 left-3 right-3 mx-auto max-w-4xl p-3 rounded-2xl bg-[#0f172a]/90 border border-white/15 shadow-[0_8px_40px_rgba(0,0,0,0.5)]"
     >
       <div className="flex items-center justify-between pl-1 pb-1">
