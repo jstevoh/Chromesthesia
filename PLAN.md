@@ -1344,8 +1344,8 @@ Distance on screen from a point to the colour it plays, mean / worst:
 | Wide picture | 153 / 274 | 4 / 9 | 384 / 688 | 3 / 3 |
 | Tall picture | 591 / 1071 | 5 / 14 | 11 / 21 | 3 / 4 |
 | Tall picture, screen turned | 151 / 274 | 6 / 9 | 382 / 688 | 1 / 8 |
-| Landscape video | 39 / 100 | 4 / 13 | 275 / 518 | 4 / 12 |
-| Portrait video | 412 / 754 | 5 / 21 | 21 / 43 | 3 / 12 |
+| Landscape video | 39 / 100 | 5 / 19 | 275 / 518 | 5 / 9 |
+| Portrait video | 412 / 754 | 6 / 21 | 21 / 43 | 3 / 10 |
 | 4:3 camera | 42 / 81 | 6 / 10 | 182 / 331 | 3 / 6 |
 | Portrait camera | 252 / 459 | 5 / 9 | 59 / 109 | 3 / 4 |
 | Recorded, landscape (px of the video) | 137 / 251 | 4 / 7 | 137 / 251 | 4 / 8 |

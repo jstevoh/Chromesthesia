@@ -6,7 +6,9 @@
 // turned back into places in the picture. For a grid of points over the screen this reports
 // how far, in screen pixels, the colour played is from the colour shown.
 //   pictures  square, wide and tall; a turned phone; performance mode's smaller scan
-//   video     landscape and portrait files, recorded in the page from the same colour map
+//   video     landscape and portrait files of the same map (scripts/fixtures), made once from
+//             a PNG of it: ffmpeg -loop 1 -framerate 10 -t 3 -i map.png -c:v libvpx-vp9
+//             -crf 4 -b:v 0 -pix_fmt yuv420p colour-map-640x360.webm
 //   camera    a 4:3 and a portrait one, from the same map
 //   recorded  the points in a recorded video, over the picture as the recording crops it,
 //             how much of the frame they can reach, and the live picture meanwhile
@@ -17,6 +19,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
 const jsonAt = args.indexOf('--json'), jsonOut = jsonAt >= 0 ? args[jsonAt + 1] : null;
@@ -210,17 +213,7 @@ await Promise.all([
 
   // --- Videos
   for (const [what, size] of [['landscape video', [640, 360]], ['portrait video', [360, 640]]]) {
-    const webm = await pg.evaluate(async ([w, h]) => {
-      const stream = window.__stream(w, h), rec = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp8', videoBitsPerSecond: 4e6 }), parts = [];
-      rec.ondataavailable = e => parts.push(e.data);
-      rec.start(); await new Promise(f => setTimeout(f, 2500));
-      await new Promise(f => { rec.onstop = f; rec.stop(); });
-      stream.getTracks().forEach(t => t.stop());
-      const u = new Uint8Array(await new Blob(parts).arrayBuffer()); let s = '';
-      for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192));
-      return btoa(s);
-    }, size);
-    await upload({ name: 'map.webm', mimeType: 'video/webm', buffer: Buffer.from(webm, 'base64') });
+    await upload(fileURLToPath(new URL(`./fixtures/colour-map-${size.join('x')}.webm`, import.meta.url)));
     await pg.waitForFunction(() => document.querySelector('video')?.readyState >= 2, null, { timeout: 15000 });
     // Held on one frame: a lossy clip's frames differ, and both readings must see the same one.
     await pg.evaluate(() => document.querySelector('video').pause());
