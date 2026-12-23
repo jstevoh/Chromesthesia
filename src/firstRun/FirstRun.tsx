@@ -33,6 +33,7 @@ function Icon({ children }: { children: ReactNode }) {
 
 type HintsProps = {
   onClose: () => void;
+  onNoSound: () => void;
   onLucky: () => void;
   /** Called in the tap that opens the file picker, while it can still start the audio. */
   onPick: () => void;
@@ -40,7 +41,7 @@ type HintsProps = {
 };
 
 /** What to try next, along the bottom of the picture; two of the three do it for you. */
-export function FirstHints({ onClose, onLucky, onPick, onFile }: HintsProps) {
+export function FirstHints({ onClose, onNoSound, onLucky, onPick, onFile }: HintsProps) {
   return (
     <section
       aria-label="Things to try"
@@ -50,6 +51,7 @@ export function FirstHints({ onClose, onLucky, onPick, onFile }: HintsProps) {
     >
       <div className="flex items-center justify-between pl-1 pb-1">
         <h2 className="text-sm font-bold text-white">You are hearing the picture. Next:</h2>
+        <button type="button" aria-haspopup="dialog" onClick={onNoSound} className="ml-auto min-h-11 -mt-2 px-3 shrink-0 text-sm underline underline-offset-2 text-white/80 hover:text-white">No sound?</button>
         <button type="button" onClick={onClose} aria-label="Close the hints" className="w-11 h-11 -mt-2 -mr-2 shrink-0 flex items-center justify-center rounded-full text-white/70 hover:text-white hover:bg-white/10">
           <X className="w-5 h-5" />
         </button>

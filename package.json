@@ -57,6 +57,7 @@
     "check:drone-env-app": "node scripts/drone-envelope-app-check.mjs dist",
     "check:browser": "node scripts/browser-check.mjs dist",
     "check:audio-start": "node scripts/audio-start-check.mjs dist",
+    "check:silent-mode": "node scripts/silent-mode-check.mjs dist",
     "check:crash": "node scripts/crash-check.mjs dist",
     "check:small-bugs": "node scripts/small-bugs-check.mjs dist",
     "check:reset": "node scripts/reset-check.mjs dist",

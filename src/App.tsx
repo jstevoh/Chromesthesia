@@ -53,7 +53,8 @@ import { StepScheduler, startTicker, swungStepDuration } from './lib/stepSchedul
 import { GateEnvelope, envelopeTimes, setVoiceLevel, glideTo, startAt, ENVELOPE_LEAD } from './audio/scannerEnvelope';
 import { buildEffects, type Effects } from './audio/effectChain';
 import { ScannerClock, type ScannerStep } from './audio/scannerClock';
-import { createAudioContext, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
+import { createAudioContext, openCamera, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
+import { SoundCheck } from './components/SoundCheck';
 import { routeVideoSound } from './audio/videoSound';
 import { drawShownPart, pointsRect, viewfinder } from './lib/shownPart';
 import { AFTER_RESET, scannerTrim, droneTrim } from './audio/levels';
@@ -402,6 +403,7 @@ export default function App() {
   };
   const [isSynthMatrixEnabled, setIsSynthMatrixEnabled] = useState(true);
   const [showManual, setShowManual] = useState(false);
+  const [showSoundCheck, setShowSoundCheck] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isGeneratingArt, setIsGeneratingArt] = useState(false);
   
@@ -1263,7 +1265,7 @@ export default function App() {
       // Start the audio inside the click: after the camera prompt the gesture is gone.
       void initAudio();
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        const stream = await openCamera({ video: true, audio: false });
         webcamStreamRef.current = stream;
 
         // Don't clear existing media yet — keep it visible as underlay
@@ -3705,6 +3707,7 @@ export default function App() {
         {firstRun.showHints && (
           <FirstHints
             onClose={() => firstRun.closeHints('closed')}
+            onNoSound={() => setShowSoundCheck(true)}
             onLucky={() => { firstRun.closeHints('lucky'); void handleFeelingLucky(); }}
             onPick={() => { void initAudio(); }}
             onFile={(e) => {
@@ -3825,7 +3828,7 @@ export default function App() {
               className="flex items-center gap-2 hover:text-white transition-colors group"
             >
               <BookOpen className="w-3 h-3 group-hover:text-synth-accent transition-colors" />
-              <span>Synesthchroming for beginners</span>
+              <span><span className="sm:hidden">Guide</span><span className="max-sm:hidden">Synesthchroming for beginners</span></span>
             </button>
             <div className="flex items-center gap-2">
               <button
@@ -3840,6 +3843,7 @@ export default function App() {
               </button>
             </div>
             <a href="/privacy.html" target="_blank" rel="noopener" className="min-h-11 -my-2 flex items-center hover:text-white transition-colors">Privacy</a>
+            <button type="button" aria-haspopup="dialog" onClick={() => setShowSoundCheck(true)} className="min-h-11 -my-2 flex items-center uppercase tracking-[inherit] whitespace-nowrap hover:text-white transition-colors">No sound?</button>
           </div>
           <div className="flex items-center gap-8">
             <button
@@ -3854,6 +3858,14 @@ export default function App() {
           </div>
         </footer>
       </div>
+
+      {showSoundCheck && (
+        <SoundCheck
+          context={() => audioContextRef.current} output={() => masterBusRef.current?.output ?? null}
+          playing={isPlaying} muted={isMuted} volume={volume}
+          onClose={() => setShowSoundCheck(false)}
+        />
+      )}
 
       {/* Mixer Console Overlay */}
       <AnimatePresence>
