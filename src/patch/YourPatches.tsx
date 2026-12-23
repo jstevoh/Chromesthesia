@@ -73,7 +73,7 @@ export default function YourPatches({ patchNow, picture, hasPicture, onOpen, com
           onChange={e => setName(e.target.value)}
           className="min-w-0 flex-1 py-3 bg-white/5 border border-white/10 rounded-xl px-4 text-[12px] text-white placeholder:text-white/60 outline-none focus:border-emerald-500"
         />
-        <button type="submit" className={`${button} shrink-0 bg-emerald-500 text-white hover:bg-emerald-600`}>{replaces ? 'Replace' : 'Save'}</button>
+        <button type="submit" className={`${button} shrink-0 bg-white text-[#0f172a] hover:bg-white/90`}>{replaces ? 'Replace' : 'Save'}</button>
       </form>
 
       <div role="status" className={said ? `flex items-center justify-between gap-3 text-[11px] leading-snug ${said.bad ? 'text-amber-300' : 'text-white/80'}` : ''}>
@@ -94,7 +94,7 @@ export default function YourPatches({ patchNow, picture, hasPicture, onOpen, com
 
       <div className={`grid gap-2 ${compact ? 'grid-cols-1' : 'grid-cols-2'}`}>
         <button type="button" onClick={toFile} className={plain}><Download className="w-4 h-4 shrink-0" aria-hidden="true" />Save to a file</button>
-        <label className={`${plain} cursor-pointer focus-within:ring-2 focus-within:ring-white`}>
+        <label className={`${plain} cursor-pointer focus-within:ring-2 focus-within:ring-inset focus-within:ring-white`}>
           <FolderOpen className="w-4 h-4 shrink-0" aria-hidden="true" />Open a file
           <input type="file" accept=".json,application/json" className="sr-only" onChange={e => void fromFile(e)} />
         </label>
