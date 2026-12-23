@@ -7,14 +7,15 @@
 //   own    - a file picked from the hint replaces the picture and keeps playing
 //   again  - the next visit on the same device has no first-run screen
 // The same script runs on a build of main for the "before" numbers.
-//   node scripts/first-run-check.mjs [distDir] [--json out.json] [--shots dir]
+// With --webkit the same runs in WebKit, Safari's engine (check:safari-first-run, PLAN 35).
+//   node scripts/first-run-check.mjs [distDir] [--webkit] [--json out.json] [--shots dir]
 import { createRequire } from 'node:module';
-const { chromium } = createRequire(import.meta.url)('playwright');
+const playwright = createRequire(import.meta.url)('playwright');
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const args = process.argv.slice(2);
+const args = process.argv.slice(2), webkit = args.includes('--webkit');
 const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
 const jsonOut = opt('--json'), shots = opt('--shots');
 const dir = path.resolve(args.find((a, i) => !a.startsWith('--') && !['--json', '--shots'].includes(args[i - 1])) || 'dist');
@@ -66,7 +67,7 @@ const pointsAt = (pg) => pg.evaluate(async () => {
   return a.length ? { x: mean(0), y: mean(1) } : null;
 });
 
-const b = await chromium.launch({ args: ['--autoplay-policy=user-gesture-required'] });
+const b = webkit ? await playwright.webkit.launch() : await playwright.chromium.launch({ args: ['--autoplay-policy=user-gesture-required'] });
 const screens = { desktop: { viewport: { width: 1440, height: 900 } }, phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } };
 const out = {}, fails = [];
 for (const [name, o] of Object.entries(screens)) {
