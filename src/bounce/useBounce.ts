@@ -92,7 +92,7 @@ async function perform(ctx: OfflineAudioContext, now: () => BounceEngine, signal
   } finally {
     flushSync(() => now().setIsPlaying(false));
     // A cancelled render runs to its end; with nothing connected that takes no time.
-    if (signal.aborted) for (const { current } of graphRefs) if (current instanceof AudioNode) current.disconnect();
+    if (signal.aborted) for (const { current } of graphRefs) (current as { disconnect?: () => void } | null)?.disconnect?.();
     setOfflineClock(null);
     for (const { ref, value } of live) ref.current = value;
     flushSync(restoreSettings);
