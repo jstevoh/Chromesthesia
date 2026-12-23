@@ -7,6 +7,7 @@
 import React, { useState, useRef, useEffect, useCallback, ChangeEvent, useMemo, MutableRefObject, FormEvent } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import ScanningVisuals from './components/ScanningVisuals';
+import { errorOnce } from './lib/errorOnce';
 import PitchColourPanel from './components/PitchColourPanel';
 import HeadroomPanel from './components/HeadroomPanel';
 import { buildDroneOutput, DRONE_DRIVE, type DroneOutput } from './audio/droneSaturation';
@@ -5153,7 +5154,7 @@ export default function App() {
           }
         }
       } catch (e) {
-        console.error("Scanning error at point", i, e);
+        errorOnce("Scanning error at point", i, e);
       }
     }
     scanPointsRef.current = newPoints;
