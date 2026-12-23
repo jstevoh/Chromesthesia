@@ -1,6 +1,6 @@
 // In-app check for PLAN 14h (roadmap 1.34): the app installs, opens and plays with no network,
 // and a new deploy reaches people who already have it. Serves copies of a built dist/ the way
-// hosting does (a missing file answers with the page) and "deploys" by changing the copy.
+// hosting does (its headers; a missing file answers with the page) and "deploys" by changing the copy.
 // On a 1440 px desktop and a 390 px phone:
 //   install - Chrome finds nothing against installing; every icon is the size it says; the
 //             guide shows how, on Chrome and on an iPhone, and the button uses Chrome's offer
@@ -27,6 +27,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { headersFor } from './live-headers.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
@@ -67,7 +68,7 @@ async function host(dir) {
     h.hits.push(p);
     let f = path.join(h.stale[p] ?? h.dir, p);
     if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(h.stale['/'] ?? h.dir, 'index.html');
-    s.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream', 'cache-control': p.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache' });
+    s.writeHead(200, { ...headersFor(q.url), 'content-type': types[path.extname(f)] || 'application/octet-stream' });
     fs.createReadStream(f).pipe(s);
   });
   await new Promise(done => srv.listen(0, done));
