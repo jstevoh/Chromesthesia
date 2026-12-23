@@ -37,7 +37,7 @@ const line = (name: string, type: RackModel, steps: string, volume: number, leng
   return {
     name, type, steps: notes.map(n => !Number.isNaN(n)),
     pitch: notes.map(n => (last = Number.isNaN(n) ? last : n)),
-    volume: cells.map(c => volume * (c.includes('!') ? 1.3 : 1)),
+    volume: cells.map(c => Math.min(1, volume * (c.includes('!') ? 1.3 : 1))),
     probability: cells.map(c => c.includes('?') ? 0.55 : 1),
     duration: new Array<number>(16).fill(length),
     adsr: { attack: 0.01, decay: 0.1, sustain: 1, release },

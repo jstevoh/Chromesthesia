@@ -54,7 +54,8 @@ The numbers stay as they are.
 | 1.12 | Background filters and `playStep`'s tempo (shipped 2026-12-22) | 10 |
 | 1.44 | The scanner's unused noise source taken out: it put a constant offset in the output, different on every load (shipped 2026-12-22) | 4 (found) |
 | 1.45 | Effect sliders change only their own setting while playing, and the texture filter's cutoff has no jump at 50% (shipped 2026-12-22) | 4 (found) |
-| 1.49 | Four effect sliders do nothing, playing or stopped: Doubler's Detune, Cassette's Wow, Broken's Mix, Collage's Density. Wire them or take them out | 1.45 (found) |
+| 1.49 | Doubler's Detune, Cassette's Wow, Broken's Mix and Collage's Density work; they did nothing before (shipped 2026-12-22) | 1.45 (found) |
+| 1.54 | Drive, Fuzz and Crush with Mix under 100% hollow out some notes: the dry sound meets a late copy of itself. Fuzz and Crush start at 80% | 1.49 (found) |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
 native core needs one audio boundary to stand behind, and it cannot run `new Function`.
@@ -68,7 +69,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.16 | Install the React type packages and fix what they find (shipped 2026-12-22) | 13 |
 | 1.17 | Preset data out of `App.tsx` into `src/presets/` | 13 |
 | 1.18 to 1.22 | The audio graph into `src/audio/`, one module a PR: master bus, effects, drone, sequencer, scanner, each with an offline check | 13 |
-| 1.23 | A safe expression parser for the formulas, replacing `new Function`, with a grammar written down so the native core can implement the same one | 2, 14a |
+| 1.23 | A safe expression parser for the formulas, replacing `new Function`, with a grammar written down so the native core can implement the same one (shipped 2026-12-22: `docs/formula-grammar.md`) | 2, 14a |
 | 1.24 | An error boundary and a small crash log, so a render error shows a message instead of a blank page (shipped 2026-12-22) | 26 |
 | 1.25 | `strict`, one directory at a time (can run alongside the rest) | 13 |
 
@@ -77,7 +78,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | | PR | From |
 |---|---|---|
 | 1.26 | First run: a bundled demo picture and patch, one "Tap to play" that starts the sound, and three short hints on a phone and a desktop (shipped 2026-12-22) | 24 |
-| 1.27 | Settings and the last patch remembered on the device | 14a |
+| 1.27 | Settings and the last patch remembered on the device (shipped 2026-12-22) | 14a, 25 |
 | 1.28 | Save, load, import and export a patch as a file | 14a |
 | 1.29 | A preset browser: every scanner patch, drone scene (the twelve `DRONE_PATCHES` nothing lists today) and sequencer preset, with favourites | 6 (found) |
 | 1.30 | Mapping presets with their sources named, and better defaults (S3) | 14d |
@@ -92,7 +93,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.39 | Analytics only with consent; a short privacy page (the stores ask for one) (shipped 2026-12-22) | 28 |
 | 1.40 | A content security policy (after 1.23 removes `new Function`) | 11 |
 | 1.41 | Demo pictures and videos the app ships with, each one the owner's or with a licence noted | new |
-| 1.42 | An offline bounce to WAV, faster than real time (14e); doubles as the way to make demo clips | 14e |
+| 1.42 | An offline bounce to WAV, faster than real time (14e); doubles as the way to make demo clips (shipped 2026-12-22) | 14e |
 | 1.43 | Web MIDI: CCs in, notes out (14b) (shipped 2026-12-22) | 14b |
 | 1.51 | The Rack: a second set of voices for the scan points, built like modular ones (wavefolder and low pass gate, ladder filter, strings, bells, tape echo, moving reverb), with eight showcase patches (shipped 2026-12-22) | 27 |
 | 1.52 | The drone and the sequencer can play the Rack's voices too, each with its echo and reverb; five showcase drones and five sequences (shipped 2026-12-22) | 27 |
@@ -142,7 +143,7 @@ apps; the free web version shows a short preview of each (the owner's decision, 
 |---|---|---|
 | 2.40 | Choose C++ or Rust with a spike: one scanner voice rendered in the core matches the Web Audio render | |
 | 2.41 | Golden renders: today's offline checks write reference audio, and the core must match it | |
-| 2.42 | The formula parser in the core, to 1.23's grammar | |
+| 2.42 | The formula parser in the core, to 1.23's grammar (`docs/formula-grammar.md`; it must pass `scripts/fixtures/formula-cases.json`) | |
 | 2.43 to 2.47 | Scanner, drone, sequencer, effects, master bus in the core | |
 | 2.48 | The bridge: the web UI drives the core through one message protocol with fixed parameter ids | |
 | 2.49 | iOS and Mac apps on the core, with background audio | |
@@ -212,7 +213,7 @@ above.
 | | Item | State |
 |---|---|---|
 | 1 | Reset leaves the app silent | Shipped 2026-12-22 |
-| 2 | One bad formula stops the scanner | Shipped 2026-12-22 (the parser is 1.23) |
+| 2 | One bad formula stops the scanner | Shipped 2026-12-22, the parser too (1.23) |
 | 3 | The sequencer's envelopes throw, and notes never release | Shipped 2026-11-29 |
 | 4 | Patches play their effects' defaults, not their settings | Shipped 2026-12-22 |
 | 5 | The drone's saturation is silent at 0 and a square wave above | Shipped 2026-12-22 |
@@ -234,6 +235,8 @@ above.
 | 21 | Native apps (on hold) | Proposed, on hold |
 | 22 | Licence: MIT to the Business Source License | Shipped 2026-11-29 |
 | 23 | Menus: cut-off text and hard-to-use controls | Shipped 2026-12-06 |
+| 24 | The first visit: one tap to sound | Shipped 2026-12-22 |
+| 25 | The app opens as it was left | Shipped 2026-12-22 |
 | 26 | A crash leaves a message, not a blank page with the sound on | Shipped 2026-12-22 |
 | 28 | Nothing is counted without a yes, and a privacy page | Shipped 2026-12-22 |
 
@@ -293,9 +296,22 @@ after. All 139 formulas that ship are taken, and none moves by a pixel. The
 check itself waits up to ten seconds for three frames, since a CI runner draws about two
 a second.
 
-*Still to do:* the parser (1.23) replaces `compile()` in scanFormula.ts and nothing
-else. A formula that never returns (an endless loop inside a function) still hangs the
-page until then.
+**The parser, shipped 2026-12-22 (roadmap 1.23).** Formulas are no longer run as code.
+`src/lib/formula.ts` reads them in a small language, written down in
+`docs/formula-grammar.md`: five numbers, arithmetic, comparisons, `? :`, 32 `Math`
+functions and 8 constants. It has no loops, no assignments and no way to reach the page,
+so a formula from a stranger can only move points, and always finishes. What it takes
+means what it meant in JavaScript. Not taken, though JavaScript did: bitwise signs
+(`i & 1`), arrays, strings and calls to anything but `Math`; no formula that ships uses
+them. The message under the box now says what to put right in plain words.
+
+*Measured* by `npm run check:formula-parser` (two seconds, no browser): all 153 formulas
+in `src`, 577,728 positions, 0 differ from plain JavaScript in any bit, and so with
+20,000 made-up formulas; 116 texts that aren't formulas, attacks among them, are refused
+(run as code, as before, 94 of them compiled). A frame's 32 positions take about 0.02 ms, from 0.005.
+`npm run check:formula` now serves the app with a policy that forbids turning text into
+code: before, no formula worked there (the first point stayed at 1 place in 10 seconds
+in all nine runs), after, all nine move.
 
 **Read in the code.** The scan path is the text of two textareas compiled with ``new
 Function(…, `return ${formulaX}`)`` (about line 4694) and called in the animation loop
@@ -450,8 +466,37 @@ playing and compares the nodes with the same settings built afresh:
 Drive at its defaults, a 220 Hz tone at 0.2 through those gains: touching Tone made it
 7.3 dB louder (−9.8 to −2.5 dB). Now it changes only the tone.
 
-*Found on the way, open (roadmap 1.49):* four sliders reach no node at all, playing or
-stopped: Doubler's Detune, Cassette's Wow, Broken's Mix and Collage's Density.
+*Found on the way:* four sliders reached no node at all, playing or stopped: Doubler's
+Detune, Cassette's Wow, Broken's Mix and Collage's Density.
+
+**Shipped 2026-12-22 (roadmap 1.49).** The builder read those four settings and never used
+them. `src/audio/effectNodes.ts` now builds the four effects, with the values in
+`effectSettings.ts`:
+
+- *Detune:* the second take drifts in pitch, slowly, by up to 25 cents at 100%.
+- *Wow:* the tape's speed wavers, 30 cents slowly and 5 quickly at 100%.
+- *Mix:* clean at 0. At 100% it is the old sound; the slider starts at 80%.
+- *Density:* one echo at 0, five at 50% (the old sound), ten at 100%, equally loud together.
+
+*Measured* (`npm run check:dead-sliders`, 4 s), at 0 / the default / 100%:
+
+| | main | this fix |
+|---|---|---|
+| Detune, pitch bend in cents | 0 / 0 / 0 | 0 / 7.5 / 25.2 |
+| Wow, pitch bend in cents | 0 / 0 / 0 | 0 / 10.5 / 35.1 |
+| Mix, distortion of a 220 Hz sine, dB | −16.3 / −16.3 / −16.3 | −64.7 / −18.2 / −16.3 |
+| Density, echoes | 5 / 5 / 5 | 1 / 5 / 10 |
+| Settings no node uses (`check:effect-sliders`) | 4 | 0 |
+
+Twelve patches use one of these effects. A chord through them moved by −0.7 to +0.8 dB. The
+pitch bends by 17 cents at most (Midnight Synthwave, which has both Detune and Wow); Prism
+Shard is unchanged. `check:effect-sliders` now fails on a slider that does nothing.
+
+*Found on the way, open (roadmap 1.54):* Drive, Fuzz and Crush mix the clean sound with
+the distorted one beside it, and an oversampled shaper is late, so the two cancel at some
+pitches. With a straight-line shaper at an even mix, a sine lost up to 11 dB at 220 Hz (2×)
+and 24 dB at 880 Hz (4×). The fix is the one Broken and the drone have: the mix inside the
+curve.
 
 ## 5. The drone's saturation is silent at 0 and a square wave above
 
@@ -1063,7 +1108,8 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
 
 - **14a. Save and share a patch.** JSON import and export, `localStorage`, and a link
   that carries the patch, with the formulas run through a safe expression parser rather
-  than `new Function` (item 2).
+  than `new Function` (item 2). `localStorage` shipped as 1.27 (item 25), and files (1.28)
+  and links (1.33) reuse its format.
 - **14b. Web MIDI.** CCs to the scan's speed, centre and scale and to the effects; a
   keyboard that sets the root and the scale; and the sixteen scan voices sent out as MIDI
   notes to a DAW, which makes the image a MIDI sequencer.
@@ -1119,6 +1165,29 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
 - **14e. An offline bounce.** An image or a loop rendered through `OfflineAudioContext`
   to WAV faster than real time and the same every time, beside honest WebM and MP4
   capture (item 9).
+  *Shipped 2026-12-22 (roadmap 1.42)*: Export WAV in Recording Settings, 10 seconds to 5
+  minutes, 24-bit 48 kHz. `src/bounce/` plays the app's own engine, not a copy: it puts the
+  live nodes aside, runs the same graph builder on an `OfflineAudioContext`, presses Play,
+  and gives the scan loop, the sequencers and the evolutions their frames on the render's
+  clock with seeded dice. Then it puts the nodes and settings back and playing goes on. So
+  a sound change needs nothing here, with two rules: a timer that changes the sound uses
+  `every()`, not `setInterval`, and a ref the graph's builder fills goes in `useBounce`'s
+  list (the check compares them). *Measured* by `npm run check:bounce` in headless Chromium
+  on four shared cores: before, 10 s of sound took 10 s to record; now it takes 1.6 to
+  5.4 s (1.8 to 6 times real time). The export is within 0.8 dB of a live recording of the
+  same patch and within 1.6 dB in every octave from 125 Hz to 4 kHz. Two exports with the
+  drone, the sequencer, the step scanner and an evolving patch all on differ by -88 dB at most
+  (Chromium adds voices up in no fixed order, so the last bits vary); with the settings not
+  put back in between they differ by -22 dB, which the check fails. *Found and fixed:* the
+  master bus effects set before the first Play reached no node until moved again.
+  The Rack (item 27) plays in it too: its engine runs between the render's frames, because an
+  offline render doesn't wait for a worklet's messages; its Ladder Steps is within 0.1 dB of
+  live in every octave. An export sends no MIDI (14b): without the guard in
+  `src/midi/engine.ts` a DAW got 491 messages and 8 stuck notes while it rendered, now none
+  (`check:midi-app`).
+  *Left:* videos and the camera (each frame would have to be sought), an export that loops
+  without a seam, the video of a bounce, and Firefox, which can't pause an offline render
+  (Mozilla bug 1265406; the panel says so).
 - **14f. Tempo.** Tap tempo, MIDI clock in and out, and the scan's loop locked to N
   bars, on item 7's scheduler.
 - **14g. A mixer per module.** Meters, solo and mute for the scanner, the drone and the
@@ -1526,6 +1595,38 @@ The points' area and the recording's frame are the same in all four recordings (
 
 What is left is the 8-bit colour steps and the scan's 320 x 180 pixels.
 
+## 25. The app opens as it was left (shipped 2026-12-22)
+
+Every visit after the first opened on a random patch, drone and sequencer, and the volume
+and every other slider went back to its default. Now (roadmap 1.27) it opens on the patch,
+panels' settings, look, volume and recording choices the last visit left, stopped, with a
+new generated picture. First Light opens on the demo picture it was made for.
+
+- `src/patch/patchFormat.ts` is the saved format: `{ app, version, data }`, with a reader
+  for each field. A field that is missing or makes no sense is left out and the rest loads;
+  numbers are brought into range; presets are kept by name. A `Patch` is the sound and the
+  look; `Settings` (volume, limiter ceiling, scan overlay, recording) stay on the device.
+- `src/patch/deviceStore.ts` writes it, once a second if something changed and when the page
+  is hidden or left. A first visit saves nothing until it has played, so it stays a first visit.
+- `loadPatch` in `App.tsx` hands a patch to the app. The effect lists and wave shapes moved
+  to `src/lib/choices.ts`, so the format checks against what the menus show.
+- Not remembered: the picture (1.28 can carry one), playing, mute, and "Perf", which can only
+  be switched off by a reload.
+
+**For 1.28 and 1.33.** Formulas are saved as text and still run as code, so a patch from
+someone else must wait for 1.23. A partial patch leaves the other fields as they are, so load
+one over the defaults. Loading while the sound runs must also rebuild the effects, as
+`applyPatch` does.
+
+Check: `npm run check:remember` (built app, about 30 s), desktop 1440 px and phone 390 px,
+every slider and menu moved and then an immediate reload:
+
+| | main | this |
+|---|---|---|
+| Controls that read as they were left | 44 of 384 desktop, 45 of 384 phone (before the Rack) | 389 of 389 desktop, 386 of 386 phone on a Rack patch |
+| Shipped patches and presets unchanged by the format | n/a | 86 of 86 |
+| Damaged, other-version or refused storage | n/a | opens and plays, no page errors, good fields kept |
+
 ## 26. A crash leaves a message, not a blank page with the sound on (shipped 2026-12-22)
 
 Roadmap 1.24. *Measured on main:* an error in a render removed the whole page, and with it
@@ -1618,10 +1719,12 @@ last part of `check:rack`.
 | Rack sequences against the mean of five plain ones | 0.6 to 1.0 dB louder | 4 dB |
 | The section with the Rack unplugged (are its oscillators silent?) | silent | -60 LUFS |
 | Held notes bent by the LFO or moved to another pitch | 3 cents off at most | 6 |
+| A Rack drone and a Rack sequence exported, against the same recorded live | 0.0 dB, no octave over 0.1 dB off | 3 and 6 dB |
 | Four held voices | 1.5 to 2.1% of a core | 25% |
 
-*Open:* a saved patch (1.27) has to keep the two panels' dials and the new waves, an export
-(1.42) has to render these voices, and the Rack's drones need a level in 1.54's list.
+In an export (1.42) the bank runs between the render's frames, and the echo and reverb is the
+same worklet with its settings given up front. A saved patch (1.27) keeps the two
+panels' dials and the new waves. *Open:* the Rack's drones need a level in 1.55's list.
 
 *Overlaps:* 1.29 (the preset browser) should group patches by Rack instrument; the menu has
 the two groups Rack and Classic until then. 1.32 (fewer, clearer voices): the Rack patches

@@ -2,6 +2,8 @@
 // instrument swaps its oscillator for one, in the same place in the graph, and the section
 // gets the Rack's echo and reverb after its effects. Nothing loads until a voice asks for
 // it; until then, and where it can't load, the oscillators keep playing.
+import { isBouncing } from '../bounce/offlineClock';
+import { OfflineBank } from './offlineRack';
 import workletUrl from './rack.worklet.ts?worker&url';
 import { BANK, type BankMessage, type RackDials } from './bank';
 import { RACK_DEFAULT, RACK_MODELS, type RackEvent, type RackModel } from './settings';
@@ -15,8 +17,17 @@ export const oscillatorWave = (wave: string): OscillatorType => isRackModel(wave
 const STRIKE = 0.7;
 const FADE = 0.03;
 
+/** For a bounce, before its graph is made: the echo and reverb are a worklet there too. */
+export async function prepareRack(ctx: BaseAudioContext, waves: string[]) {
+  if (!waves.some(isRackModel)) return;
+  try { await ctx.audioWorklet.addModule(workletUrl); } catch (e) { console.error('The Rack could not load; the oscillators play instead.', e); return; }
+  prepared.add(ctx);
+}
+const prepared = new WeakSet<BaseAudioContext>();
+
 export class RackSection {
   private bank: AudioWorkletNode | null = null;
+  private offline: OfflineBank | null = null;
   private space: AudioWorkletNode | null = null;
   private loading = false;
   private models: (RackModel | null)[] = new Array(BANK).fill(null);
@@ -26,6 +37,7 @@ export class RackSection {
   /** What each held voice should be sounding, so it can start when the worklet arrives. */
   private held: (RackEvent | null)[] = new Array(BANK).fill(null);
   private from: AudioNode | null = null;
+  private lfo = { hz: 0, cents: 0 };
   private dry: GainNode; private wet: GainNode;
 
   constructor(private ctx: AudioContext) {
@@ -50,19 +62,24 @@ export class RackSection {
     this.wet.connect(to);
   }
 
-  /** The pitch input of the voices, in cents, for an LFO. */
-  get bend(): AudioParam | undefined { return this.bank?.parameters.get('bend'); }
+  /** The drone's LFO on the voices' pitch. */
+  bend(hz: number, cents: number) {
+    if (hz === this.lfo.hz && cents === this.lfo.cents) return;
+    this.lfo = { hz, cents };
+    this.send({ bend: this.lfo });
+  }
 
-  /** Whether voice `i` is a Rack voice that is loaded and playing. */
-  plays(i: number): boolean { return this.bank !== null && this.models[i] !== null; }
-
-  /** Calls `loaded` once if this has to fetch the worklet first. */
-  set(waves: string[], dials: RackDials, loaded?: () => void) {
+  set(waves: string[], dials: RackDials) {
     const before = this.models;
     this.models = waves.map(w => isRackModel(w) ? w : null);
     this.dials = dials;
-    if (!this.bank) {
-      if (this.models.some(Boolean) && !this.loading) void this.load().then(loaded);
+    if (!this.bank && !this.offline) {
+      if (!this.models.some(Boolean)) return;
+      if (!isBouncing()) { if (!this.loading) void this.load(); return; }
+      if (!prepared.has(this.ctx)) return;
+      this.offline = new OfflineBank(this.ctx, this.racks);
+      this.connectSpace();
+      this.begin();
       return;
     }
     this.update();
@@ -74,15 +91,24 @@ export class RackSection {
     try {
       await this.ctx.audioWorklet.addModule(workletUrl);
       this.bank = new AudioWorkletNode(this.ctx, 'rack-bank', { numberOfInputs: 0, numberOfOutputs: BANK, outputChannelCount: new Array(BANK).fill(1) });
-      this.space = new AudioWorkletNode(this.ctx, 'rack-space', { outputChannelCount: [2] });
       this.racks.forEach((r, i) => this.bank!.connect(r, i));
-      this.from?.connect(this.space);
-      this.space.connect(this.wet);
-      this.update();
-      this.models.forEach((_, i) => this.start(i));
+      this.connectSpace();
+      this.begin();
     } catch (e) {
       console.error('The Rack could not load; the oscillators play instead.', e);
     }
+  }
+
+  private connectSpace() {
+    this.space = new AudioWorkletNode(this.ctx, 'rack-space', { outputChannelCount: [2], processorOptions: { ...RACK_DEFAULT, ...this.dials } });
+    this.from?.connect(this.space);
+    this.space.connect(this.wet);
+  }
+
+  private begin() {
+    this.update();
+    this.send({ bend: this.lfo });
+    this.models.forEach((_, i) => this.start(i));
   }
 
   private update() {
@@ -97,7 +123,10 @@ export class RackSection {
     this.wet.gain.setTargetAtTime(on ? 1 : 0, now, FADE);
   }
 
-  private send(m: BankMessage) { this.bank?.port.postMessage(m); }
+  private send(m: BankMessage) {
+    if (this.offline) this.offline.send(m);
+    else this.bank?.port.postMessage(m);
+  }
 
   private start(i: number) {
     const e = this.held[i];

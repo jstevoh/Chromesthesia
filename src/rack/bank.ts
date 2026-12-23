@@ -17,6 +17,8 @@ export type BankMessage =
   /** Which instrument each voice plays; null is silent, its oscillator playing instead. */
   | { models: (RackModel | null)[]; dials: RackDials }
   | { play: RackEvent }
+  /** The drone's LFO on the voices' pitch: its speed and its swing in cents. */
+  | { bend: { hz: number; cents: number } }
   | { release: true };
 
 /** Struck and held notes brought to about the loudness of the oscillator they replace. */
@@ -28,6 +30,7 @@ export class VoiceBank {
   private models: (RackModel | null)[] = new Array(BANK).fill(null);
   private settings: RackSettings[] = Array.from({ length: BANK }, () => ({ ...RACK_DEFAULT }));
   private events: RackEvent[] = [];
+  private lfo = { hz: 0, cents: 0 }; private phase = 0; private swing = 0;
 
   constructor(private sr: number) {
     this.voices = Array.from({ length: BANK }, (_, i) => new RackVoice(sr, i + 31));
@@ -36,6 +39,7 @@ export class VoiceBank {
 
   take(m: BankMessage) {
     if ('play' in m) this.push(m.play);
+    else if ('bend' in m) this.lfo = m.bend;
     else if ('release' in m) { this.events.length = 0; this.voices.forEach(v => { v.open = false; }); }
     else this.set(m.models, m.dials);
   }
@@ -61,7 +65,10 @@ export class VoiceBank {
   }
 
   /** Writes `n` (at most 128) samples of each voice to its own output, starting at `time`. */
-  process(out: Float32Array[], n: number, time: number, bend: number) {
+  process(out: Float32Array[], n: number, time: number) {
+    this.phase = (this.phase + this.lfo.hz * n / this.sr) % 1;
+    this.swing += (this.lfo.cents - this.swing) * Math.min(1, n / (this.sr * 0.1));
+    const bend = this.swing * Math.sin(2 * Math.PI * this.phase);
     for (let k = 0; k < BANK; k++) { out[k].fill(0); this.voices[k].bend = bend; }
     let from = 0;
     while (from < n) {

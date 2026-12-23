@@ -32,16 +32,15 @@ registerProcessor('rack', RackProcessor);
 
 /** The drone's or the sequencer's voices: one output each, taking an oscillator's place. */
 class BankProcessor extends AudioWorkletProcessor {
-  static parameterDescriptors = [{ name: 'bend', defaultValue: 0, automationRate: 'k-rate' }];
   private bank = new VoiceBank(sampleRate);
   private out: Float32Array[] = new Array(BANK);
   constructor() {
     super();
     this.port.onmessage = ({ data }: MessageEvent<BankMessage>) => this.bank.take(data);
   }
-  process(_in: Float32Array[][], outputs: Float32Array[][], { bend }: Record<string, Float32Array>) {
+  process(_in: Float32Array[][], outputs: Float32Array[][]) {
     for (let k = 0; k < BANK; k++) this.out[k] = outputs[k][0];
-    this.bank.process(this.out, this.out[0].length, currentTime, bend[0]);
+    this.bank.process(this.out, this.out[0].length, currentTime);
     return true;
   }
 }
@@ -50,9 +49,11 @@ registerProcessor('rack-bank', BankProcessor);
 /** The Rack's echo and reverb on their own, after the drone's or the sequencer's effects. */
 class SpaceProcessor extends AudioWorkletProcessor {
   private space = new Space(sampleRate);
-  private settings: RackSettings = RACK_DEFAULT;
-  constructor() {
+  private settings: RackSettings;
+  // Its first settings come with it: a bounce doesn't wait for messages.
+  constructor({ processorOptions }: { processorOptions?: RackSettings }) {
     super();
+    this.settings = processorOptions ?? RACK_DEFAULT;
     this.port.onmessage = ({ data }: MessageEvent<RackSettings>) => { this.settings = data; };
   }
   process([input]: Float32Array[][], [out]: Float32Array[][]) {

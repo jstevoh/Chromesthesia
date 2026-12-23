@@ -16,7 +16,7 @@ import { Rack } from './rack/rack';
 import { RACK_PATCHES } from './rack/patches';
 import { RACK_VOICE_LEVEL, type RackModel, type RackSettings } from './rack/settings';
 import { DRONE_DIALS, SEQ_DIALS, type RackDials } from './rack/bank';
-import { RackSection, oscillatorWave } from './rack/section';
+import { RackSection, oscillatorWave, prepareRack } from './rack/section';
 import { RACK_DRONES, RACK_SEQUENCES } from './rack/sections';
 import RackSectionPanel, { RackWaves } from './components/RackSectionPanel';
 import HeadroomPanel from './components/HeadroomPanel';
@@ -25,11 +25,19 @@ import { DroneEnvelope, buildDroneReverb, type DroneReverb } from './audio/drone
 import { generateReverbIR } from './audio/reverbIR';
 import { buildOutputStage, loudnessWeight, voiceCountGain, lfoDepth, tremolo, LFO_RANGES, BUS_BUDGET, CEILING_DB_DEFAULT, LOUDNESS_CONTOUR_DEFAULT, type OutputStage, type LfoTarget } from './audio/headroom';
 import { SCALES, quantizeFrequency, rgbToHsl, readColour, voiceFrequency, voiceSpacingSemis, evolveBaseFreq, evolveFreqRange, type PitchMode, type ColourMode } from './lib/perceptual';
+import {
+  CHARACTER_EFFECTS, MOVEMENT_EFFECTS, DIFFUSION_EFFECTS, TEXTURE_EFFECTS, WAVE_TABLES,
+  type CharacterEffect, type MovementEffect, type DiffusionEffect, type TextureEffect,
+  type EffectParams, type WaveOption, type ImageTrait, type SoundParam,
+} from './lib/choices';
+import { applyFields, readSaved, SETTINGS, PATCH, type Patch, type Settings } from './patch/patchFormat';
+import { PATCH_KEY, SETTINGS_KEY, readStored, useAutosave } from './patch/deviceStore';
 import { scheduleStepEnvelope, fadeOutStep } from './lib/stepEnvelope';
 import { BACKGROUND_FILTERS, backgroundFilterCss, type BackgroundFilterId } from './lib/backgroundFilters';
 import { StepScheduler, startTicker, swungStepDuration } from './lib/stepScheduler';
 import { GateEnvelope, envelopeTimes, setVoiceLevel, ENVELOPE_LEAD } from './audio/scannerEnvelope';
 import { moveEffect, dropEffect, filterCutoff, filterMode, reverseImpulse } from './audio/effectSettings';
+import { buildEffect } from './audio/effectNodes';
 import { ScannerClock, type ScannerStep } from './audio/scannerClock';
 import { createAudioContext, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
 import { routeVideoSound } from './audio/videoSound';
@@ -39,6 +47,9 @@ import { useReleaseOnUnmount } from './crash/useReleaseOnUnmount';
 import { audioFormats, videoFormats, pickFormat, downloadRecording } from './audio/recordingFormats';
 import { startWavCapture, type Capture } from './audio/wavCapture';
 import { startMediaCapture } from './audio/mediaCapture';
+import { every, isBouncing, FRAME } from './bounce/offlineClock';
+import { useBounce } from './bounce/useBounce';
+import { BouncePanel, BounceProgress } from './bounce/BouncePanel';
 import RecordingFormatPicker from './components/RecordingFormatPicker';
 import { watchHeaderHeight } from './lib/headerHeight';
 import { useMidi } from './midi/useMidi';
@@ -63,6 +74,7 @@ import {
   trackSeqPresetApplied,
   trackRecordingStart,
   trackRecordingComplete,
+  trackBounce,
   trackScanPresetChange,
   trackScaleChange,
   trackWebcamActivated,
@@ -111,65 +123,6 @@ const SCAN_SPEED = 0.02; // Time increment per frame
 const SAMPLE_POINTS = 16;
 const BASE_FREQ = 110;
 
-const CHARACTER_EFFECTS = [
-  { id: 'none', name: 'None', desc: 'Bypass' },
-  { id: 'drive', name: 'Drive', desc: 'Tube-like drive' },
-  { id: 'sweeten', name: 'Sweeten', desc: 'EQ, compression, saturation' },
-  { id: 'fuzz', name: 'Fuzz', desc: 'Vintage fuzz' },
-  { id: 'howl', name: 'Howl', desc: 'Resonant filter fuzz' },
-  { id: 'swell', name: 'Swell', desc: 'Volume swells' },
-  { id: 'crush', name: 'Crush', desc: 'Aggressive bitcrusher' },
-] as const;
-
-const MOVEMENT_EFFECTS = [
-  { id: 'none', name: 'None', desc: 'Bypass' },
-  { id: 'doubler', name: 'Doubler', desc: 'Double tracking' },
-  { id: 'vibrato', name: 'Vibrato', desc: 'Pitch modulation' },
-  { id: 'phaser', name: 'Phaser', desc: 'Hypnotic sweeps' },
-  { id: 'tremolo', name: 'Tremolo', desc: 'Amplitude modulation' },
-  { id: 'pitch', name: 'Pitch', desc: 'Pitch shifting' },
-  { id: 'vortex', name: 'Vortex', desc: 'Flanger/Swirl' },
-] as const;
-
-const DIFFUSION_EFFECTS = [
-  { id: 'none', name: 'None', desc: 'Bypass' },
-  { id: 'cascade', name: 'Cascade', desc: 'Delay with feedback' },
-  { id: 'reels', name: 'Reels', desc: 'Tape-like delay' },
-  { id: 'space', name: 'Space', desc: 'Reverb' },
-  { id: 'collage', name: 'Collage', desc: 'Granular delay' },
-  { id: 'reverse', name: 'Reverse', desc: 'Reverse delay' },
-  { id: 'echo', name: 'Echo', desc: 'Classic tape echo' },
-] as const;
-
-const TEXTURE_EFFECTS = [
-  { id: 'none', name: 'None', desc: 'Bypass' },
-  { id: 'filter', name: 'Filter', desc: 'Multi-mode filter' },
-  { id: 'squash', name: 'Squash', desc: 'Heavy compression' },
-  { id: 'cassette', name: 'Cassette', desc: 'Tape texture' },
-  { id: 'broken', name: 'Broken', desc: 'Bitcrusher/Glitch' },
-  { id: 'interference', name: 'Interference', desc: 'Noise/Static' },
-  { id: 'radio', name: 'Radio', desc: 'Lo-fi AM radio' },
-] as const;
-
-const WAVE_TABLES = {
-  'Organ': {
-    real: [0, 1, 0.5, 0.33, 0.25, 0.2, 0.16, 0.14, 0.12],
-    imag: [0, 0, 0, 0, 0, 0, 0, 0, 0]
-  },
-  'Brass': {
-    real: [0, 1, 0.4, 0.1, 0.05, 0.02, 0.01],
-    imag: [0, 0, 0, 0, 0, 0, 0]
-  },
-  'Strings': {
-    real: [0, 1, 0.8, 0.6, 0.4, 0.2, 0.1],
-    imag: [0, 0, 0, 0, 0, 0, 0]
-  },
-  'Electric Piano': {
-    real: [0, 1, 0.2, 0.05, 0.01],
-    imag: [0, 0, 0, 0, 0]
-  }
-};
-
 const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
 const VISUAL_PALETTES = [
@@ -181,16 +134,7 @@ const VISUAL_PALETTES = [
   { name: 'Monochrome', colors: ['#ffffff', '#888888', '#333333'] },
 ];
 
-type WaveOption = OscillatorType | keyof typeof WAVE_TABLES | 'auto';
 type VoiceType = 'melody' | 'kick' | 'snare' | 'hihat';
-
-type ImageTrait = 'brightness' | 'hue' | 'saturation' | 'lightness' | 'x' | 'y';
-type SoundParam = 'frequency' | 'amplitude' | 'cutoff' | 'q' | 'pan' | 'attack' | 'decay' | 'sustain' | 'release';
-
-type CharacterEffect = typeof CHARACTER_EFFECTS[number]['id'];
-type MovementEffect = typeof MOVEMENT_EFFECTS[number]['id'];
-type DiffusionEffect = typeof DIFFUSION_EFFECTS[number]['id'];
-type TextureEffect = typeof TEXTURE_EFFECTS[number]['id'];
 
 // Per-effect parameter definitions for multi-control UI
 interface EffectParamDef {
@@ -201,8 +145,6 @@ interface EffectParamDef {
   max?: number;
   step?: number;
 }
-
-type EffectParams = Record<string, number>;
 
 const EFFECT_PARAMS: Record<string, EffectParamDef[]> = {
   'none': [],
@@ -2733,7 +2675,6 @@ export default function App() {
   // The Rack's dials for the drone's and the sequencer's voices that play its instruments.
   const [droneRack, setDroneRack] = useState<RackDials>(DRONE_DIALS);
   const [seqRack, setSeqRack] = useState<RackDials>(SEQ_DIALS);
-  const [droneRackLoaded, setDroneRackLoaded] = useState(false); // reconnects the drone's LFO
   const rackRef = useRef<Rack | null>(null);
   const rackSettingsRef = useRef(rack);
   useEffect(() => {
@@ -2938,6 +2879,7 @@ export default function App() {
   const droneSequencerSchedulerRef = useRef<StepScheduler | null>(null);
   const [scannerClock] = useState(() => new ScannerClock());
   const scanRef = useRef<(step?: ScannerStep) => boolean>(() => true);
+  const frameRef = useRef<(step?: ScannerStep) => void>(() => {});
   const buildAudioGraphRef = useRef<(ctx: AudioContext) => void>(() => {});
   const isPlayingRef = useRef(false);
   isPlayingRef.current = isPlaying;
@@ -2946,7 +2888,7 @@ export default function App() {
   // and kept in a ref, so it reads this render's settings: it used to be a useCallback
   // with no dependencies, which built the graph from the first render's (PLAN 8).
   buildAudioGraphRef.current = (ctx: AudioContext) => {
-    trackSessionConfig(isPerformanceMode, SAMPLE_POINTS);
+    if (!isBouncing()) trackSessionConfig(isPerformanceMode, SAMPLE_POINTS);
 
     const masterGain = ctx.createGain();
     const synthMatrixGain = ctx.createGain();
@@ -3024,7 +2966,8 @@ export default function App() {
     busComp.connect(busReverbDry);
     busReverbDry.connect(finalGain);
     // Reverb send (parallel)
-    busComp.connect(busReverb);
+    // It is most of a bounce's work, and its send can't move during one: left out when off.
+    if (!isBouncing() || masterReverbSend > 0) busComp.connect(busReverb);
     busReverb.connect(busReverbWet);
     busReverbWet.connect(finalGain);
 
@@ -3079,9 +3022,12 @@ export default function App() {
       );
     });
 
-    const dest = ctx.createMediaStreamDestination();
-    outputStage.output.connect(dest);
-    audioStreamDestRef.current = dest;
+    // An offline context has none, and nobody to record it (src/bounce).
+    if (!isBouncing()) {
+      const dest = ctx.createMediaStreamDestination();
+      outputStage.output.connect(dest);
+      audioStreamDestRef.current = dest;
+    }
 
     masterGainRef.current = masterGain;
     synthMatrixGainRef.current = synthMatrixGain;
@@ -3518,10 +3464,10 @@ export default function App() {
                 swellGain.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
               }
             };
-            const interval = setInterval(checkSwell, 100);
+            const stopChecking = every(100, checkSwell);
             input.connect(swellGain);
             swellGain.connect(output);
-            nodes.push(swellGain, Object.assign(swell, { disconnect: () => {}, cleanup: () => clearInterval(interval) }));
+            nodes.push(swellGain, Object.assign(swell, { disconnect: () => {}, cleanup: stopChecking }));
           } else if (effect === 'crush') {
             // Bitcrusher with controlled gain — no double-waveshaper pileup
             const bitVal = params.bitDepth ?? amount;
@@ -3554,21 +3500,7 @@ export default function App() {
           }
         } else if (type === 'movement') {
           if (effect === 'doubler') {
-            const delayAmt = params.delay ?? amount;
-            const mixVal = params.mix ?? 0.5;
-            const detuneVal = params.detune ?? 0.3;
-            const delay = ctx.createDelay();
-            delay.delayTime.value = 0.01 + delayAmt * 0.04;
-            const dry = ctx.createGain();
-            const wet = ctx.createGain();
-            dry.gain.value = 1 - mixVal;
-            wet.gain.value = mixVal;
-            input.connect(dry);
-            input.connect(delay);
-            delay.connect(wet);
-            dry.connect(output);
-            wet.connect(output);
-            nodes.push(delay, dry, wet);
+            nodes.push(...buildEffect(ctx, effect, params, input, output, noiseBufferRef.current));
           } else if (effect === 'vibrato') {
             const rateVal = params.rate ?? amount;
             const depthVal = params.depth ?? 0.5;
@@ -3848,28 +3780,7 @@ export default function App() {
             dry.connect(output);
             nodes.push(reverb, preDelay, reverbHP, dry, wet);
           } else if (effect === 'collage') {
-            // Multi-tap delay with Fibonacci-spaced taps for psychedelic diffusion
-            const densityVal = params.density ?? amount;
-            const spreadVal = params.spread ?? 0.5;
-            const mixVal = params.mix ?? 0.5;
-            const fibTimes = [0.089, 0.144, 0.233, 0.377, 0.610]; // Fibonacci ratios
-            const taps = fibTimes.map((t, i) => {
-              const d = ctx.createDelay(5);
-              d.delayTime.value = t * (0.5 + spreadVal * 1.5);
-              const g = ctx.createGain();
-              g.gain.value = (0.25 * mixVal) / (i + 1);
-              return { d, g };
-            });
-            taps.forEach(tap => {
-              input.connect(tap.d);
-              tap.d.connect(tap.g);
-              tap.g.connect(output);
-            });
-            const dry = ctx.createGain();
-            dry.gain.value = 0.6;
-            input.connect(dry);
-            dry.connect(output);
-            nodes.push(...taps.flatMap(t => [t.d, t.g]), dry);
+            nodes.push(...buildEffect(ctx, effect, params, input, output, noiseBufferRef.current));
           } else if (effect === 'reverse') {
             // Reverse swell effect using reversed impulse response
             const timeVal = params.time ?? amount;
@@ -3923,52 +3834,9 @@ export default function App() {
             postGain.connect(output);
             nodes.push(comp, shaper, postGain);
           } else if (effect === 'cassette') {
-            // Tape texture with bandwidth limiting and subtle hiss
-            const bwVal = params.bandwidth ?? amount;
-            const noiseVal = params.noise ?? 0.3;
-            const wowVal = params.wow ?? 0.3;
-            const lpFilter = ctx.createBiquadFilter();
-            lpFilter.type = 'lowpass';
-            lpFilter.frequency.value = 6000 - bwVal * 3000;
-            const hpFilter = ctx.createBiquadFilter();
-            hpFilter.type = 'highpass';
-            hpFilter.frequency.value = 60 + bwVal * 100;
-            // Subtle tape hiss
-            const noise = ctx.createBufferSource();
-            noise.buffer = noiseBufferRef.current;
-            noise.loop = true;
-            const noiseFilter = ctx.createBiquadFilter();
-            noiseFilter.type = 'highpass';
-            noiseFilter.frequency.value = 4000;
-            const noiseGain = ctx.createGain();
-            noiseGain.gain.value = 0.008 * noiseVal;
-            noise.connect(noiseFilter);
-            noiseFilter.connect(noiseGain);
-            noiseGain.connect(output);
-            noise.start();
-            input.connect(hpFilter);
-            hpFilter.connect(lpFilter);
-            lpFilter.connect(output);
-            nodes.push(lpFilter, hpFilter, noise, noiseFilter, noiseGain);
+            nodes.push(...buildEffect(ctx, effect, params, input, output, noiseBufferRef.current));
           } else if (effect === 'broken') {
-            // Bitcrusher with oversampling to reduce aliasing
-            const bitVal = params.bitDepth ?? amount;
-            const mixVal = params.mix ?? 0.8;
-            const shaper = ctx.createWaveShaper();
-            const n = Math.floor(3 + (1 - bitVal) * 12);
-            const curve = new Float32Array(8192);
-            for (let i = 0; i < 8192; i++) {
-              const x = (i * 2) / 8192 - 1;
-              curve[i] = Math.round(x * n) / n;
-            }
-            shaper.curve = curve;
-            shaper.oversample = '2x';
-            const postGain = ctx.createGain();
-            postGain.gain.value = 0.8;
-            input.connect(shaper);
-            shaper.connect(postGain);
-            postGain.connect(output);
-            nodes.push(shaper, postGain);
+            nodes.push(...buildEffect(ctx, effect, params, input, output, noiseBufferRef.current));
           } else if (effect === 'interference') {
             // Filtered noise bed — atmospheric static
             const freqVal = params.frequency ?? amount;
@@ -4369,6 +4237,58 @@ export default function App() {
   };
 
 
+  // Bouncing to WAV (PLAN 14e). Every ref the graph's builder fills has to be in graphRefs, or
+  // the live app is left holding a finished render's node; check:bounce compares the two.
+  const bounce = useBounce({
+    graphRefs: [
+      audioContextRef, outputStageRef, masterGainRef, synthMatrixGainRef, finalGainRef, analyserRef,
+      masterBusFilterRef, masterBusSatRef, masterBusSatGainRef, masterBusCompRef, masterBusReverbRef,
+      masterBusReverbWetRef, masterBusReverbDryRef, characterNodesRef, movementNodesRef, diffusionNodesRef,
+      textureNodesRef, droneCharacterNodesRef, droneMovementNodesRef, droneDiffusionNodesRef,
+      droneTextureNodesRef, seqCharacterNodesRef, seqMovementNodesRef, seqDiffusionNodesRef,
+      seqTextureNodesRef, audioStreamDestRef, noiseBufferRef, scannerLevelGainRef, rackRef, oscillatorsRef,
+      droneUnitGainRef, droneSeqGainRef, droneOutputRef, droneReverbRef, droneOscillatorsRef,
+      droneSubOscillatorsRef, droneLfoRef, droneLfoGainRef, droneSequencerVoicesRef,
+      droneRackRef, seqRackRef,
+    ],
+    startRefs: [
+      [periodicWavesRef, () => ({})],
+      [scanTimeRef, () => 0],
+      [scannerLevelRef, () => 0],
+      [voiceStatesRef, () => new Array(SAMPLE_POINTS).fill(false)],
+      [voiceWaveStateRef, () => new Array(SAMPLE_POINTS).fill('')],
+      [hueStateRef, () => new Array(SAMPLE_POINTS).fill(null)],
+      [pitchOffsetRef, () => new Array(SAMPLE_POINTS).fill(null)],
+      [mutationOffsetsRef, () => new Array(SAMPLE_POINTS).fill({ x: 0, y: 0 })],
+      [mousePosRef, () => null],
+      [droneSequencerSchedulerRef, () => null],
+      [droneSequencerLastStepRef, () => -1],
+    ],
+    prepare: (ctx) => prepareRack(ctx, [...droneVoices, ...droneSequencerVoices].map(v => v.type)),
+    build: (ctx) => {
+      // The builder and the engine use only what every context has, but for what isBouncing() skips.
+      audioContextRef.current = ctx as unknown as AudioContext;
+      buildAudioGraphRef.current(audioContextRef.current);
+    },
+    frame: (time) => frameRef.current({ time, seconds: FRAME }),
+    isPlaying, setIsPlaying,
+    borrowSettings: () => {
+      scannerClock.reset();
+      setIsMuted(false);
+      return () => {
+        scannerClock.reset();
+        setIsMuted(isMuted);
+        // What the evolutions and the generative sequencer move as they play.
+        setScanSpeed(scanSpeed); setBaseFreq(baseFreq); setFreqRange(freqRange); setCutoffMod(cutoffMod);
+        setScanScale(scanScale); setQuantizeAmount(quantizeAmount); setDroneFilterCutoff(droneFilterCutoff);
+        setDroneSpread(droneSpread); setDroneLfoFreq(droneLfoFreq); setDroneVoices(droneVoices);
+        setDroneSequencerVoices(droneSequencerVoices); setVisualPalette(visualPalette);
+        setVisualBackgroundFilter(visualBackgroundFilter);
+      };
+    },
+    onDone: (wav, seconds) => { downloadRecording(wav); trackBounce(seconds); },
+  });
+
   // Generate hallucinogenic procedural art — no API key or cost required
   const generateProceduralArt = useCallback((size: number = 512): string => {
     const c = document.createElement('canvas');
@@ -4614,9 +4534,117 @@ export default function App() {
   const isScannerHeard = isPlaying && isSynthMatrixEnabled && !isMuted;
   const firstRun = useFirstRun({ image, videoUrl, isPlaying, setIsPlaying });
 
-  // Pre-select random image, patches, and presets on load; a first visit opens on the
-  // demo picture and its patch instead (PLAN 24).
+  // What is remembered on the device between visits (roadmap 1.27). Presets are kept by
+  // name, so one added to a list doesn't rename the ones after it.
+  const patchNow: Patch = {
+    baseFreq, freqRange, freqMod, pitchMode, colourMode, isScaleLocked, glide, pitchModSemis, ampMod,
+    cutoffMod, qMod, scanSpeed, isScanSpeedSynced, voiceWaveShapes, formulaX, formulaY, scanCenterX,
+    scanCenterY, scanScale, scanPointSize, triggerThreshold, adsr, voiceMappings, enabledVoices,
+    isSynthMatrixEnabled, synthMatrixVolume, loudnessContour, autoLevel, mouseInfluence, rack,
+    isSequencerEnabled, bpm, scaleName, rootNoteIndex, quantizeAmount, sequenceLength, mutationAmount,
+    isEvolving,
+    characterEffect, movementEffect, diffusionEffect, textureEffect, characterParams, movementParams,
+    diffusionParams, textureParams,
+    isDroneEnabled, droneMasterVolume, droneFilterCutoff, droneFilterResonance, droneSpread,
+    droneLfoFreq, droneLfoAmount, droneLfoTarget, droneSaturation, droneReverbSend, droneSubAmount,
+    droneVoices, droneRack, isDroneEvolving, droneEvolutionAmount,
+    droneCharacterEffect, droneMovementEffect, droneDiffusionEffect, droneTextureEffect,
+    droneCharacterParams, droneMovementParams, droneDiffusionParams, droneTextureParams,
+    isDroneSequencerEnabled, droneSequencerBpm, droneSequencerSwing, droneSequencerLinkToMatrix,
+    droneSequencerSyncToGlobal, droneSequencerVoices, droneSequencerMasterVolumes,
+    droneSequencerOverallVolume, seqRack, isSequencerGenerative, sequencerMutationRate,
+    seqCharacterEffect, seqMovementEffect, seqDiffusionEffect, seqTextureEffect, seqCharacterParams,
+    seqMovementParams, seqDiffusionParams, seqTextureParams,
+    masterReverbSend, masterCompression, masterSaturation, masterFilterCutoff,
+    visualColorMode, visualPalette, visualPaletteName, visualBackgroundFilter, isVisualsEvolving,
+    visualsEvolutionAmount, isEvolutionLinked,
+    scanPreset: SCAN_PRESETS[activePreset]?.name ?? null,
+    patchName: activePatch === null ? null : PATCHES[activePatch]?.name ?? null,
+    dronePatch: activeDronePatch === null ? null : DRONE_PATCHES[activeDronePatch]?.name ?? null,
+    dronePreset: activeDronePreset === null ? null : DRONES[activeDronePreset]?.name ?? null,
+    sequencerPreset: activeSequencerPreset === null ? null : SEQUENCES[activeSequencerPreset]?.name ?? null,
+  };
+  const settingsNow: Settings = {
+    volume, limiterCeiling, isVisualsEnabled, recordingMode, audioFormat, videoFormat,
+    recordingQuality, recordingResolution, recordingCapture,
+  };
+  const byName = (list: readonly { name: string }[], name: string | null) => {
+    const at = list.findIndex(p => p.name === name);
+    return at < 0 ? null : at;
+  };
+  const loadPatch = (saved: Partial<Patch>) => applyFields<Patch>(saved, {
+    baseFreq: setBaseFreq, freqRange: setFreqRange, freqMod: setFreqMod, pitchMode: setPitchMode,
+    colourMode: setColourMode, isScaleLocked: setIsScaleLocked, glide: setGlide,
+    pitchModSemis: setPitchModSemis, ampMod: setAmpMod, cutoffMod: setCutoffMod, qMod: setQMod,
+    scanSpeed: setScanSpeed, isScanSpeedSynced: setIsScanSpeedSynced,
+    voiceWaveShapes: setVoiceWaveShapes, formulaX: setFormulaX, formulaY: setFormulaY,
+    scanCenterX: setScanCenterX, scanCenterY: setScanCenterY, scanScale: setScanScale,
+    scanPointSize: setScanPointSize, triggerThreshold: setTriggerThreshold, adsr: setAdsr,
+    voiceMappings: setVoiceMappings, enabledVoices: setEnabledVoices,
+    isSynthMatrixEnabled: setIsSynthMatrixEnabled, synthMatrixVolume: setSynthMatrixVolume,
+    loudnessContour: setLoudnessContour, autoLevel: setAutoLevel, mouseInfluence: setMouseInfluence,
+    rack: setRack,
+    isSequencerEnabled: setIsSequencerEnabled, bpm: setBpm, scaleName: setScaleName,
+    rootNoteIndex: setRootNoteIndex, quantizeAmount: setQuantizeAmount,
+    sequenceLength: setSequenceLength, mutationAmount: setMutationAmount, isEvolving: setIsEvolving,
+    characterEffect: setCharacterEffect, movementEffect: setMovementEffect,
+    diffusionEffect: setDiffusionEffect, textureEffect: setTextureEffect,
+    characterParams: setCharacterParams, movementParams: setMovementParams,
+    diffusionParams: setDiffusionParams, textureParams: setTextureParams,
+    isDroneEnabled: setIsDroneEnabled, droneMasterVolume: setDroneMasterVolume,
+    droneFilterCutoff: setDroneFilterCutoff, droneFilterResonance: setDroneFilterResonance,
+    droneSpread: setDroneSpread, droneLfoFreq: setDroneLfoFreq, droneLfoAmount: setDroneLfoAmount,
+    droneLfoTarget: setDroneLfoTarget, droneSaturation: setDroneSaturation,
+    droneReverbSend: setDroneReverbSend, droneSubAmount: setDroneSubAmount, droneVoices: setDroneVoices,
+    droneRack: setDroneRack, seqRack: setSeqRack,
+    isDroneEvolving: setIsDroneEvolving, droneEvolutionAmount: setDroneEvolutionAmount,
+    droneCharacterEffect: setDroneCharacterEffect, droneMovementEffect: setDroneMovementEffect,
+    droneDiffusionEffect: setDroneDiffusionEffect, droneTextureEffect: setDroneTextureEffect,
+    droneCharacterParams: setDroneCharacterParams, droneMovementParams: setDroneMovementParams,
+    droneDiffusionParams: setDroneDiffusionParams, droneTextureParams: setDroneTextureParams,
+    isDroneSequencerEnabled: setIsDroneSequencerEnabled, droneSequencerBpm: setDroneSequencerBpm,
+    droneSequencerSwing: setDroneSequencerSwing,
+    droneSequencerLinkToMatrix: setDroneSequencerLinkToMatrix,
+    droneSequencerSyncToGlobal: setDroneSequencerSyncToGlobal,
+    droneSequencerVoices: setDroneSequencerVoices,
+    droneSequencerMasterVolumes: setDroneSequencerMasterVolumes,
+    droneSequencerOverallVolume: setDroneSequencerOverallVolume,
+    isSequencerGenerative: setIsSequencerGenerative, sequencerMutationRate: setSequencerMutationRate,
+    seqCharacterEffect: setSeqCharacterEffect, seqMovementEffect: setSeqMovementEffect,
+    seqDiffusionEffect: setSeqDiffusionEffect, seqTextureEffect: setSeqTextureEffect,
+    seqCharacterParams: setSeqCharacterParams, seqMovementParams: setSeqMovementParams,
+    seqDiffusionParams: setSeqDiffusionParams, seqTextureParams: setSeqTextureParams,
+    masterReverbSend: setMasterReverbSend, masterCompression: setMasterCompression,
+    masterSaturation: setMasterSaturation, masterFilterCutoff: setMasterFilterCutoff,
+    visualColorMode: setVisualColorMode, visualPalette: setVisualPalette,
+    visualPaletteName: setVisualPaletteName,
+    visualBackgroundFilter: setVisualBackgroundFilter,
+    isVisualsEvolving: setIsVisualsEvolving, visualsEvolutionAmount: setVisualsEvolutionAmount,
+    isEvolutionLinked: setIsEvolutionLinked,
+    scanPreset: name => setActivePreset(byName(SCAN_PRESETS, name) ?? 0),
+    patchName: name => setActivePatch(byName(PATCHES, name)),
+    dronePatch: name => setActiveDronePatch(byName(DRONE_PATCHES, name)),
+    dronePreset: name => setActiveDronePreset(byName(DRONES, name)),
+    sequencerPreset: name => setActiveSequencerPreset(byName(SEQUENCES, name)),
+  });
+  const loadSettings = (saved: Partial<Settings>) => applyFields<Settings>(saved, {
+    volume: setVolume, limiterCeiling: setLimiterCeiling, isVisualsEnabled: setIsVisualsEnabled,
+    recordingMode: setRecordingMode, audioFormat: setAudioFormat, videoFormat: setVideoFormat,
+    recordingQuality: setRecordingQuality, recordingResolution: setRecordingResolution,
+    recordingCapture: setRecordingCapture,
+  });
+  // Read once, before anything is written. A first visit keeps nothing until it has played.
+  const [remembered] = useState(() => ({
+    patch: readSaved(PATCH, readStored(PATCH_KEY)), settings: readSaved(SETTINGS, readStored(SETTINGS_KEY)),
+  }));
+  useAutosave(PATCH_KEY, patchNow, !firstRun.isFirstRun);
+  useAutosave(SETTINGS_KEY, settingsNow, !firstRun.isFirstRun);
+
+  // A visit opens on the patch the last one left (1.27), with a new picture. With nothing
+  // saved it opens on a random patch and presets, and a first visit on the demo picture and
+  // its patch (PLAN 24).
   useEffect(() => {
+    if (!firstRun.isFirstRun && remembered.settings) loadSettings(remembered.settings);
     if (!image && firstRun.isFirstRun) {
       applyPatch(PATCHES.indexOf(FIRST_LIGHT));
       setVisualPalette(FIRST_LIGHT_PALETTE);
@@ -4630,6 +4658,12 @@ export default function App() {
       setMediaType('image');
       setIsLoaded(true);
       setIsSynthMatrixEnabled(true);
+    } else if (!image && remembered.patch) {
+      loadPatch(remembered.patch);
+      // First Light is made for the demo picture.
+      setImage(remembered.patch.patchName === FIRST_LIGHT.name ? firstRun.openDemo() : generateProceduralArt(512));
+      setMediaType('image');
+      setIsLoaded(true);
     } else if (!image) {
       // Random optical synth patch
       const randomPatchIdx = Math.floor(Math.random() * PATCHES.length);
@@ -4928,7 +4962,7 @@ export default function App() {
     const rawY = scanYRef.current.positions(t, n, currentW, currentH, setFormulaYError);
 
     // Extract colors for auto palette — only do work on update frames
-    if (visualColorMode === 'auto' && isPlaying && (step || autoPaletteFrameCountRef.current++ % 6 === 0)) {
+    if (visualColorMode === 'auto' && isPlaying && !isBouncing() && (step || autoPaletteFrameCountRef.current++ % 6 === 0)) {
       const newAutoPalette: string[] = [];
       for (let i = 0; i < SAMPLE_POINTS; i++) {
         const x = Math.floor(Math.max(0, Math.min(currentW - 1, rawX[i])));
@@ -5193,15 +5227,21 @@ export default function App() {
     };
     scanRef.current = tryScan;
 
-    const updateSound = () => {
-      if (!alive) return;
-      // Asked for first, so nothing below can end the loop.
-      requestRef.current = requestAnimationFrame(updateSound);
+    // One frame of the scanner. A bounce gives its own step: the time and length of its frame.
+    const frame = (step?: ScannerStep) => {
       const now = audioContextRef.current?.currentTime ?? 0;
       scannerClock.flush(now);
       // The Step Sequencer's steps come from its own timer, below; after it is switched
       // off, its last step plays before the frames take the voices back.
-      if (!synthParamsRef.current.isSequencerEnabled && !scannerClock.pending(now + ENVELOPE_LEAD)) tryScan();
+      if (!synthParamsRef.current.isSequencerEnabled && !scannerClock.pending(now + ENVELOPE_LEAD) && !tryScan(step) && step) tryScan(step);
+    };
+    frameRef.current = frame;
+
+    const updateSound = () => {
+      if (!alive) return;
+      // Asked for first, so nothing below can end the loop.
+      requestRef.current = requestAnimationFrame(updateSound);
+      if (!isBouncing()) frame();
     };
 
     // Start the loop
@@ -5304,7 +5344,7 @@ export default function App() {
       const freq = 200 * Math.pow(100, masterFilterCutoff);
       masterBusFilterRef.current.frequency.setTargetAtTime(Math.min(freq, 20000), now, 0.05);
     }
-  }, [masterReverbSend, masterCompression, masterSaturation, masterFilterCutoff]);
+  }, [masterReverbSend, masterCompression, masterSaturation, masterFilterCutoff, isPlaying]); // isPlaying: a new graph starts without them
 
   // Update Drone Module Parameters
   useEffect(() => {
@@ -5341,8 +5381,6 @@ export default function App() {
             droneLfoGainRef.current?.connect(voice.filter.Q);
           }
         });
-        const bend = droneLfoTarget === 'spread' && droneRackRef.current?.bend;
-        if (bend) droneLfoGainRef.current.connect(bend);
       }
     }
 
@@ -5350,7 +5388,8 @@ export default function App() {
     droneOutputRef.current?.setVolume(droneMasterVolume, now);
     droneReverbRef.current?.setSend(droneReverbSend, now);
 
-    droneRackRef.current?.set(droneVoices.map(v => v.type), droneRack, () => setDroneRackLoaded(true));
+    droneRackRef.current?.set(droneVoices.map(v => v.type), droneRack);
+    droneRackRef.current?.bend(droneLfoFreq, droneLfoTarget === 'spread' ? lfoD : 0);
     // The voices' settings apply through a release too, so its tail follows the sliders. A
     // voice starting from silence starts on them; one sounding glides there.
     droneOscillatorsRef.current.forEach((voice, i) => {
@@ -5378,7 +5417,7 @@ export default function App() {
 
     // The gain the voices share only carries the tremolo: the envelopes open and close them.
     droneUnitGainRef.current?.gain.setTargetAtTime(trem.base, now, 0.1);
-  }, [isDroneEnabled, droneVoices, droneMasterVolume, droneFilterCutoff, droneFilterResonance, isPlaying, droneSpread, droneLfoFreq, droneLfoAmount, droneLfoTarget, droneSaturation, droneReverbSend, droneSubAmount, droneRack, droneRackLoaded]);
+  }, [isDroneEnabled, droneVoices, droneMasterVolume, droneFilterCutoff, droneFilterResonance, isPlaying, droneSpread, droneLfoFreq, droneLfoAmount, droneLfoTarget, droneSaturation, droneReverbSend, droneSubAmount, droneRack]);
 
   useEffect(() => {
     seqRackRef.current?.set(droneSequencerVoices.map(v => v.type), seqRack);
@@ -5507,7 +5546,7 @@ export default function App() {
       let shown = -1;
       const now = audioContextRef.current?.currentTime ?? 0;
       while (uiQueue.length && uiQueue[0].time <= now) shown = uiQueue.shift()!.step;
-      if (shown >= 0) setCurrentDroneStep(shown);
+      if (shown >= 0 && !isBouncing()) setCurrentDroneStep(shown);
       animationFrameId = requestAnimationFrame(draw);
     };
     animationFrameId = requestAnimationFrame(draw);
@@ -5518,7 +5557,7 @@ export default function App() {
   useEffect(() => {
     if (!isEvolving || !isPlaying) return;
 
-    const interval = setInterval(() => {
+    const stopEvolving = every(2500, () => {
       // Modulate optical synth parameters — round to keep values clean
       setScanSpeed(prev => {
         const delta = (Math.random() - 0.5) * 0.05 * mutationAmount;
@@ -5537,16 +5576,16 @@ export default function App() {
         const delta = (Math.random() - 0.5) * 0.1 * mutationAmount;
         return Math.round(Math.max(0.1, Math.min(5, prev + delta)) * 10) / 10;
       });
-    }, 2500);
+    });
 
-    return () => clearInterval(interval);
+    return stopEvolving;
   }, [isEvolving, isPlaying, mutationAmount]);
 
   // Drone Evolution Effect
   useEffect(() => {
     if (!isDroneEvolving || !isPlaying) return;
 
-    const interval = setInterval(() => {
+    const stopEvolving = every(2000, () => {
       // Modulate drone parameters slightly — round to keep values clean
       setDroneFilterCutoff(prev => {
         const delta = (Math.random() - 0.5) * 100 * droneEvolutionAmount;
@@ -5568,16 +5607,16 @@ export default function App() {
         detune: Math.round(v.detune + (Math.random() - 0.5) * 4 * droneEvolutionAmount),
         pan: Math.round(Math.max(-1, Math.min(1, v.pan + (Math.random() - 0.5) * 0.1 * droneEvolutionAmount)) * 100) / 100
       })));
-    }, 2000);
+    });
 
-    return () => clearInterval(interval);
+    return stopEvolving;
   }, [isDroneEvolving, isPlaying, droneEvolutionAmount]);
 
   // Visuals Evolution Effect
   useEffect(() => {
     if (!isVisualsEvolving || !isPlaying) return;
 
-    const interval = setInterval(() => {
+    const stopEvolving = every(3000, () => {
       // Modulate visual parameters
       if (visualColorMode === 'preset') {
         setVisualPalette(prev => prev.map(color => {
@@ -5606,9 +5645,9 @@ export default function App() {
       if (Math.random() < 0.1 * visualsEvolutionAmount) {
         setVisualBackgroundFilter(BACKGROUND_FILTERS[Math.floor(Math.random() * BACKGROUND_FILTERS.length)].id);
       }
-    }, 3000);
+    });
 
-    return () => clearInterval(interval);
+    return stopEvolving;
   }, [isVisualsEvolving, isPlaying, visualsEvolutionAmount, visualColorMode]);
 
   // Linked Evolution Logic
@@ -8313,6 +8352,13 @@ export default function App() {
                 </div>
               </div>}
 
+              <BouncePanel
+                state={bounce.state}
+                onBounce={bounce.bounce}
+                isVideo={mediaType === 'video'}
+                isRecording={isRecording}
+              />
+
               {/* Social Platform Tips */}
               <div className="p-3 bg-emerald-500/10 rounded-xl border border-emerald-500/20">
                 <div className="flex items-center gap-2 mb-1.5">
@@ -8345,6 +8391,8 @@ export default function App() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      <BounceProgress state={bounce.state} progress={bounce.progress} onCancel={bounce.cancel} />
 
       {/* Settings Overlay */}
       <AnimatePresence>

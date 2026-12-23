@@ -1,6 +1,7 @@
 // Web MIDI for the app (PLAN 14b, roadmap 1.43): the browser's ports on one side, the
 // controls and the scanner's voices on the other. It lives outside React, so a turning
 // knob or a scan frame draws nothing by itself; the panel reads it with `subscribe`.
+import { isBouncing } from '../bounce/offlineClock';
 import { ControlIn } from './controlIn';
 import { keyFromNotes, type Key } from './keys';
 import { NoteOut, type OutMode } from './noteOut';
@@ -188,7 +189,8 @@ export class MidiEngine {
 
   /** Scanner voice `i`, for time `at` on the audio clock: when its sound is heard. */
   voice(ctx: AudioContext, at: number, i: number, on: boolean, freq = 0, level = 0, strike?: boolean) {
-    if (!this.port) return;
+    // A bounce scans many times faster than it sounds: a DAW must not get its notes.
+    if (!this.port || isBouncing()) return;
     this.notes.voice(i, pageTime(ctx, at), on, freq, level, strike);
   }
 

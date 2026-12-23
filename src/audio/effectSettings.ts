@@ -7,7 +7,7 @@
 
 type Params = Record<string, number>;
 /** `curve` and `impulse` are recipes: the shape is made only when its recipe changes. */
-type Curve = ['tanh' | 'steps', number];
+type Curve = ['tanh', number] | ['steps', number, number?];
 type Impulse = ['room' | 'reverse', ...number[]];
 type NodeValues = Record<string, number | string | Curve | Impulse>;
 
@@ -19,7 +19,32 @@ export function filterCutoff(v: number): number {
 export const filterMode = (v: number): BiquadFilterType => v < 0.33 ? 'lowpass' : v < 0.66 ? 'bandpass' : 'highpass';
 
 const same: NodeValues = {}; // a node no slider touches
-const FIB_TAPS = [0.089, 0.144, 0.233, 0.377, 0.610];
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+
+/** The delay swing, in seconds, that a sine of `hz` needs to bend the pitch by `cents`. */
+const swing = (cents: number, hz: number) => cents / ((1200 / Math.LN2) * 2 * Math.PI * hz);
+// How far each slider bends the pitch at 100 %, and how often. The swing has to stay under
+// the delay it moves: 10 ms at least in Doubler, 5 ms in Cassette.
+const DETUNE = { cents: 25, hz: 0.6 };
+const WOW = { cents: 30, hz: 0.7 }, FLUTTER = { cents: 5, hz: 6.3 };
+
+// Collage's echoes: five at Fibonacci times, then five between and after them, each at the
+// geometric mean of its neighbours. [time, level]
+const ECHOES = [0.089, 0.144, 0.233, 0.377, 0.610].map((t, i) => [t, 1 / (i + 1)])
+  .concat([0.113, 0.183, 0.296, 0.480, 0.776].map((t, i) => [t, 1 / (i + 1.5)]));
+const power = (levels: number[]) => levels.reduce((sum, g) => sum + g * g, 0);
+const FIVE = power(ECHOES.slice(0, 5).map(e => e[1]));
+
+/**
+ * The level of each of Collage's echoes for its 0 to 1 Density: one echo at 0, five at 0.5,
+ * ten at 1. They come in one after another, at the same power together, so Density changes
+ * how thick the echoes are and not how loud.
+ */
+export function echoLevels(density: number): number[] {
+  const levels = ECHOES.map(([, level], i) => level * (i === 0 ? 1 : i < 5 ? clamp01(density * 8 - (i - 1)) : clamp01((density - 0.5) * 10 - (i - 5))));
+  const even = Math.sqrt(FIVE / power(levels));
+  return levels.map(g => g * even);
+}
 
 // `a` is the first setting, the builder's fallback for the effect's main one.
 const TABLE: Record<string, (p: Params, a: number) => NodeValues[]> = {
@@ -42,7 +67,8 @@ const TABLE: Record<string, (p: Params, a: number) => NodeValues[]> = {
   crush: ({ bitDepth, saturation = 0.3, mix = 0.8 }, a) =>
     [{ curve: ['tanh', 1 + saturation * 5] }, { curve: ['steps', Math.floor(3 + (1 - (bitDepth ?? a)) * 8)] }, same, { gain: 1 - mix }, { gain: mix }],
   // Movement
-  doubler: ({ delay, mix = 0.5 }, a) => [{ delayTime: 0.01 + (delay ?? a) * 0.04 }, { gain: 1 - mix }, { gain: mix }],
+  doubler: ({ delay, mix = 0.5, detune = 0.3 }, a) => [{ delayTime: 0.01 + (delay ?? a) * 0.04 }, { gain: 1 - mix }, { gain: mix },
+    { frequency: DETUNE.hz }, { gain: swing(detune * DETUNE.cents, DETUNE.hz) }],
   vibrato: ({ rate, depth = 0.5 }, a) => [same, { frequency: 1 + (rate ?? a) * 6 }, { gain: 0.001 + depth * 0.004 }],
   phaser: ({ rate, depth = 0.5, feedback = 0.4 }, a) =>
     [...Array.from({ length: 8 }, () => ({ Q: 0.5 + depth * 2 })), { frequency: 0.1 + (rate ?? a) * 1.5 }, { gain: 800 + depth * 2000 }, { gain: feedback * 0.5 }],
@@ -67,18 +93,19 @@ const TABLE: Record<string, (p: Params, a: number) => NodeValues[]> = {
     return [{ impulse: ['room', 2 + s * 6, 1.5 - decay * 0.7, 0.4 + (1 - brightness) * 0.3] }, { delayTime: 0.03 + predelay * 0.05 }, { frequency: 150 + s * 100 },
       { gain: 1 - mix * 0.4 }, { gain: 0.3 + mix * 0.5 }];
   },
-  collage: ({ spread = 0.5, mix = 0.5 }) =>
-    FIB_TAPS.flatMap((t, i): NodeValues[] => [{ delayTime: t * (0.5 + spread * 1.5) }, { gain: (0.25 * mix) / (i + 1) }]),
+  collage: ({ density, spread = 0.5, mix = 0.5 }, a) =>
+    echoLevels(density ?? a).flatMap((level, i): NodeValues[] => [{ delayTime: ECHOES[i][0] * (0.5 + spread * 1.5) }, { gain: 0.25 * mix * level }]),
   reverse: ({ time, mix = 0.5 }, a) => [{ impulse: ['reverse', 0.5 + (time ?? a) * 2] }, { gain: 1 - mix * 0.4 }, { gain: 0.3 + mix * 0.4 }],
   // Texture
   filter: ({ cutoff, resonance = 0.3, mode = 0 }, a) => [{ type: filterMode(mode), frequency: filterCutoff(cutoff ?? a), Q: 1 + resonance * 4 }],
   squash: ({ threshold, ratio = 0.5, attack = 0.3, release = 0.5 }, a) =>
     [{ threshold: -30 - (threshold ?? a) * 20, ratio: 4 + ratio * 12, attack: 0.001 + attack * 0.01, release: 0.05 + release * 0.15 }, { curve: ['tanh', 1 + a * 4] }],
-  cassette: ({ bandwidth, noise = 0.3 }, a) => {
+  cassette: ({ bandwidth, noise = 0.3, wow = 0.3 }, a) => {
     const b = bandwidth ?? a;
-    return [{ frequency: 6000 - b * 3000 }, { frequency: 60 + b * 100 }, same, same, { gain: 0.008 * noise }];
+    return [{ frequency: 6000 - b * 3000 }, { frequency: 60 + b * 100 }, same, same, { gain: 0.008 * noise },
+      { delayTime: 0.005 }, { frequency: WOW.hz }, { gain: swing(wow * WOW.cents, WOW.hz) }, { frequency: FLUTTER.hz }, { gain: swing(wow * FLUTTER.cents, FLUTTER.hz) }];
   },
-  broken: ({ bitDepth }, a) => [{ curve: ['steps', Math.floor(3 + (1 - (bitDepth ?? a)) * 12)] }],
+  broken: ({ bitDepth, mix = 0.8 }, a) => [{ curve: ['steps', Math.floor(3 + (1 - (bitDepth ?? a)) * 12), mix] }, { gain: 1 - mix * 0.2 }],
   interference: ({ frequency, amount = 0.3 }, a) => [same, { gain: 0.03 * amount }, { frequency: 2000 + (frequency ?? a) * 2000 }],
   radio: ({ bandwidth, noise = 0.3, crunch = 0.4 }, a) => {
     const b = bandwidth ?? a;
@@ -86,12 +113,26 @@ const TABLE: Record<string, (p: Params, a: number) => NodeValues[]> = {
   },
 };
 
-const valuesOf = (effect: string, p: Params) => TABLE[effect]?.(p, Object.values(p)[0] ?? 0.5) ?? [];
+/** What each node of `effect` holds for these settings, in the builder's order. */
+export const effectValues = (effect: string, p: Params): NodeValues[] => TABLE[effect]?.(p, Object.values(p)[0] ?? 0.5) ?? [];
 
-function stepCurve(n: number): Float32Array {
+/** `n` steps to each side of zero, mixed with a straight line by `mix`. */
+function stepCurve(n: number, mix = 1): Float32Array<ArrayBuffer> {
   const curve = new Float32Array(8192);
-  for (let i = 0; i < 8192; i++) curve[i] = Math.round(((i * 2) / 8192 - 1) * n) / n;
+  for (let i = 0; i < 8192; i++) {
+    const x = (i * 2) / 8192 - 1;
+    curve[i] = (1 - mix) * x + mix * Math.round(x * n) / n;
+  }
   return curve;
+}
+
+/** Give a new node its values, at once. For the effects built in effectNodes.ts. */
+export function setValues(node: any, values: NodeValues): void {
+  for (const [key, value] of Object.entries(values)) {
+    if (key === 'curve') node.curve = stepCurve(...((value as Curve).slice(1) as [number, number?]));
+    else if (node[key] instanceof AudioParam) node[key].value = value as number;
+    else node[key] = value;
+  }
 }
 
 /** An impulse that swells instead of dying away, for the Reverse effect. */
@@ -142,15 +183,15 @@ const IMPULSE_WAIT = 150; // ms after the last move: a new impulse is up to 8 s 
 
 /** Move a playing effect from one set of settings to another, touching only what differs. */
 export function moveEffect(ctx: BaseAudioContext, effect: string, nodes: any[], input: AudioNode, before: Params, after: Params, shapes: Shapes): void {
-  const was = valuesOf(effect, before);
-  valuesOf(effect, after).forEach((values, i) => {
+  const was = effectValues(effect, before);
+  effectValues(effect, after).forEach((values, i) => {
     const node = nodes[i];
     if (!node) return;
     for (const [key, value] of Object.entries(values)) {
       if (String(was[i]?.[key]) === String(value)) continue;
       if (key === 'curve') {
-        const [kind, n] = value as Curve;
-        node.curve = kind === 'tanh' ? shapes.tanh(n) : stepCurve(n);
+        const [kind, n, mix] = value as Curve;
+        node.curve = kind === 'tanh' ? shapes.tanh(n) : stepCurve(n, mix);
       } else if (key === 'impulse') {
         clearTimeout(pendingImpulse.get(nodes));
         const [kind, ...n] = value as Impulse;

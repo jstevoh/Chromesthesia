@@ -137,17 +137,18 @@ for (const model of RACK_MODELS) {
 
 console.log('the drone and the sequencer: four voices, one output each');
 /** Voice `k` of a bank told `messages`, for `seconds`. */
-function bank(messages, seconds, bend = () => 0, k = 0) {
+function bank(messages, seconds, k = 0) {
   const b = new VoiceBank(SR), n = Math.floor(seconds * SR / 128) * 128, x = new Float32Array(n), out = [0, 1, 2, 3].map(() => new Float32Array(128));
   messages.forEach(m => b.take(m));
-  for (let i = 0; i < n; i += 128) { b.process(out, 128, i / SR, bend(i / SR)); x.set(out[k], i); }
+  for (let i = 0; i < n; i += 128) { b.process(out, 128, i / SR); x.set(out[k], i); }
   return x;
 }
 const rms = (x, from, to) => db(x.slice(from * SR, to * SR).reduce((a, v) => a + v * v, 0) / ((to - from) * SR));
 for (const model of RACK_MODELS) {
   const models = Array(4).fill(model), still = { ...DRONE_DIALS, drift: 0, body: 0, timbre: 0.3 }, held = { models, dials: DRONE_DIALS };
-  // A held note moved 50 cents by the LFO's input, then to another note: it follows both.
-  const bent = centsOff(bank([{ models, dials: still }, { play: note(220) }], 6, () => 50), 220, 2.5, 3) - 50;
+  // A held note swung 50 cents each way by the LFO, measured at the top of a slow swing, then
+  // one moved to another note: it follows both.
+  const bent = centsOff(bank([{ models, dials: still }, { bend: { hz: 0.01, cents: 50 } }, { play: note(220) }], 28), 220, 23.5, 3) - 50;
   const moved = centsOff(bank([{ models, dials: still }, { play: note(220) }, { play: note(330, { at: 1, strike: false }) }], 7), 330, 3.5, 3);
   const levels = [55, 110, 220, 440].map(hz => rms(bank([held, { play: note(hz) }], 8), 4, 8));
   const spread = Math.max(...levels) - Math.min(...levels), mean = levels.reduce((a, v) => a + v, 0) / 4;

@@ -50,6 +50,7 @@ const hook = () => {
       if ((this.n += 128) >= 2048) { this.port.postMessage([this.s / this.n, this.p, this.k]); this.s = this.p = this.n = 0; this.k = []; }
       return true;
     } });`;
+  const post = MessagePort.prototype.postMessage; MessagePort.prototype.postMessage = function (m, ...a) { if (m?.bend?.cents > 0) w.bent++; return post.call(this, m, ...a); };
   const conn = AudioNode.prototype.connect, seen = new WeakSet(), mods = new WeakMap();
   const tap = (node, key) => {
     const c = node.context, g = c.createGain(); conn.call(node, g);
@@ -64,7 +65,6 @@ const hook = () => {
     const r = conn.call(this, d, ...a);
     if (d instanceof AudioDestinationNode && !seen.has(d)) { seen.add(d); tap(this, 'out'); }
     if (this instanceof AudioWorkletNode && this.numberOfOutputs === 4 && !seen.has(this)) { seen.add(this); w.banks.push(this); const g = this.context.createGain(); for (let i = 0; i < 4; i++) conn.call(this, g, i); tap(g, 'bank' + (w.banks.length - 1)); }
-    if (d instanceof AudioParam && w.banks.some(b => b.parameters.get('bend') === d)) w.bent++;
     return r;
   };
 };
