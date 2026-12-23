@@ -385,7 +385,7 @@ export default function App() {
   const [isPerfLayoutChosen, setIsPerfLayoutChosen] = useState(false);
   const hasRoomForPerf = useMedia(PERF_LAYOUT_FITS);
   const isPerformanceMode = isPerfLayoutChosen && hasRoomForPerf;
-  const isLightMode = isWeakDevice || isPerformanceMode;
+  const isLightMode = isWeakDevice || isPerfLayoutChosen;
   const [isVisualsEnabled, setIsVisualsEnabled] = useState(true);
   const perfFrameCountRef = useRef(0);
   
