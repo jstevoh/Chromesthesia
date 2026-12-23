@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "deploy:static": "vite build && echo 'Static build ready in dist/ \u2014 deploy to any static host (Vercel, Netlify, GitHub Pages, etc.)'",
+    "deploy:static": "vite build && echo 'Static build ready in dist/ — deploy to any static host (Vercel, Netlify, GitHub Pages, etc.)'",
     "check": "node scripts/check-all.mjs",
     "check:deploy": "node scripts/deploy-check.mjs",
     "check:shards": "node scripts/shards-check.mjs",
@@ -20,6 +20,7 @@
     "check:patch-file": "node scripts/patch-file-check.mjs dist",
     "check:patch-link": "node scripts/patch-link-check.mjs dist",
     "check:legend": "node scripts/legend-check.mjs dist",
+    "check:offline": "node scripts/offline-check.mjs dist",
     "check:csp": "node scripts/csp-check.mjs dist",
     "check:consent": "node scripts/consent-check.mjs dist",
     "check:filters-step": "node scripts/filters-step-check.mjs dist",
@@ -32,6 +33,7 @@
     "check:types": "node scripts/types-check.mjs",
     "check:demos": "node scripts/demos-check.mjs dist",
     "check:mapping": "node scripts/mapping-check.mjs dist",
+    "check:voices": "node scripts/voices-check.mjs dist",
     "check:pitch": "node scripts/perceptual-check.mjs",
     "check:formula-parser": "node scripts/formula-parser-check.mjs",
     "check:formula": "node scripts/formula-check.mjs dist",
@@ -77,6 +79,8 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
     "@tailwindcss/vite": "^4.1.14",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.4",

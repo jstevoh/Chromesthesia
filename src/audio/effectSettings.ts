@@ -9,7 +9,12 @@ type Params = Record<string, number>;
 /** `curve` and `impulse` are recipes: the shape is made only when its recipe changes. */
 type Curve = ['tanh', number] | ['steps', number, number?];
 type Impulse = ['room' | 'reverse', ...number[]];
-type NodeValues = Record<string, number | string | Curve | Impulse>;
+/** The settings a table row may give a node. */
+type NodeValues = {
+  gain?: number, frequency?: number, Q?: number, type?: BiquadFilterType, delayTime?: number, offset?: number,
+  threshold?: number, ratio?: number, attack?: number, release?: number, sustain?: number,
+  curve?: Curve, impulse?: Impulse,
+};
 
 /** The texture filter's cutoff in Hz for its 0 to 1 slider: 200 to 4500, always rising. */
 export function filterCutoff(v: number): number {
@@ -188,7 +193,7 @@ export function moveEffect(ctx: BaseAudioContext, effect: string, nodes: any[], 
     const node = nodes[i];
     if (!node) return;
     for (const [key, value] of Object.entries(values)) {
-      if (String(was[i]?.[key]) === String(value)) continue;
+      if (String(was[i]?.[key as keyof NodeValues]) === String(value)) continue;
       if (key === 'curve') {
         const [kind, n, mix] = value as Curve;
         node.curve = kind === 'tanh' ? shapes.tanh(n) : stepCurve(n, mix);

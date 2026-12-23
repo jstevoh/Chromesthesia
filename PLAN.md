@@ -72,7 +72,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.18 to 1.22 | The audio graph into `src/audio/`, one module a PR: master bus, effects, drone, sequencer, scanner, each with an offline check | 13 |
 | 1.23 | A safe expression parser for the formulas, replacing `new Function`, with a grammar written down so the native core can implement the same one (shipped 2026-12-22: `docs/formula-grammar.md`) | 2, 14a |
 | 1.24 | An error boundary and a small crash log, so a render error shows a message instead of a blank page (shipped 2026-12-22) | 26 |
-| 1.25 | `strict`, one directory at a time (can run alongside the rest) | 13 |
+| 1.25 | `strict`, for the whole app at once (shipped 2026-12-22) | 13 |
 
 **1C. What makes it worth paying for.** In this order; S numbers are the sound research.
 
@@ -84,9 +84,9 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.29 | A preset browser: every scanner patch, drone scene (the twelve `DRONE_PATCHES` nothing lists today) and sequencer preset, with favourites | 6 (found) |
 | 1.30 | Mapping presets with their sources named, and better defaults (S3) (shipped 2026-12-22) | 14d |
 | 1.31 | A legend on the canvas and each point's note name, so the sound reads (S11) (shipped 2026-12-22) | 14n |
-| 1.32 | Fewer, clearer voices: 4, 8 or 16 (S10) | 14m |
+| 1.32 | Fewer, clearer voices: 4, 8 or 16 (S10) (shipped 2026-12-22) | 14m |
 | 1.33 | Share a patch by link (shipped 2026-12-22) | 14a, 31 |
-| 1.34 | Installable and offline (PWA, the build precached, the fonts shipped with it (28)); also the bundle the apps will wrap | 14h |
+| 1.34 | Installable and offline (PWA, the build precached, the fonts shipped with it (28)); also the bundle the apps will wrap (shipped 2026-12-22) | 14h |
 | 1.35 | Phone pass: zoom allowed, 44 px targets everywhere, iPad width (768 px) added to `check:ui`. *Menus part shipped 2026-12-06 (section 23): every panel at 768 px and 390 px in `check:menus`, 40 px targets under a finger. The rest shipped 2026-12-22 (section 23, "The rest of the phone pass").* | 11, 15, 23 |
 | 1.36 | Accessibility pass: labels, keyboard focus, contrast (shipped 2026-12-22). *Panel text contrast and the 10 px floor shipped with section 23.* | 29, 23 |
 | 1.37 | Speed: no whole-tree re-render on every sequencer step or palette frame (shipped 2026-12-22) | 13 |
@@ -996,14 +996,14 @@ those needs firebase 13, a breaking release: see *Found* in 13.
 page. The browser now refuses any script or style written into the page, text run as code
 (`eval`, `new Function`), and anything to or from a host that is not listed.
 
-- Allowed from outside: Google Fonts, and for people who said yes to counting the hosts
-  Google lists for Analytics without ads. `blob:` is allowed for scripts, because the WAV
+- Allowed from outside: only, for people who said yes to counting, the hosts Google lists
+  for Analytics without ads. `blob:` is allowed for scripts, because the WAV
   recorder's worklet and the sequencer's timer are made that way; making one takes a script
   already running, so it opens nothing to an injected tag.
 - `public/privacy.html` had its styles in the page; they are now `public/privacy.css`.
 - **Adding something from a new host, an inline script or a `<style>`?** It will work in
   `npm run dev` and be refused live. Change the policy in `firebase.json`, or ship the file with
-  the app. When 1.34 ships the fonts, take the two Google Fonts hosts out.
+  the app.
 - `npm run check` now gives every check that loads `dist/` the live headers, read from
   `firebase.json` by `scripts/live-headers.mjs`, so each feature's own check runs under the
   policy. The reader was compared once with superstatic, the matcher Firebase's own tools use:
@@ -1141,6 +1141,20 @@ the `@` alias, `metadata.json`) are deleted.
 *Found:* firebase 13 is out and clears the last 4 audit reports; it needs its own look at
 analytics before moving (no roadmap line yet).
 
+**Strict type checking, shipped 2026-12-22 (roadmap 1.25).** `strict` is on in
+`tsconfig.json` for every file, so `npm run lint` and the CI job stop a part used before it
+exists, a value that may be missing, and a parameter with no type.
+
+- By the day it was turned on, 11 errors were left, all in `src/audio/effectSettings.ts`:
+  the table of what each effect slider sets was typed as "any name, any value". Each setting
+  now has its own name and kind. None was a fault in the app, and the built files are the
+  same byte for byte.
+- `check:types` plants five more mistakes, 14 in all: 9 of 14 caught before, 14 of 14 now.
+  It fails if `strict` is ever taken out.
+- *Left:* `any` written by hand still hides mistakes, mostly the effects' node lists in
+  `App.tsx` and `effectSettings.ts`; 1.18 to 1.22 can type those as they move.
+  `noUncheckedIndexedAccess`, which is not part of `strict`, gives 491 errors.
+
 **The presets in files of their own, shipped 2026-12-22 (roadmap 1.17).** The scan patterns,
 scanner patches, drone scenes, drone presets and sequencer presets are in `src/presets/`, one
 file a list, with their types; `App.tsx` and the checks import them from its `index.ts`. They
@@ -1216,6 +1230,7 @@ app still redraws when they do (every 2 to 3 s, and on the steps that mutate).
   installed (they are since 1.16), so React and JSX are untyped: a file with `useState<number>(0); setN('x');`
   and `<div bogusProp/>` passes `tsc`. `--strict` gives 2,113 errors, 1,857 of them
   "JSX element implicitly has type any" (TS7026), which the two type packages remove.
+  (`strict` is on since 1.25, with 0 errors.)
 - Leftovers from the template: `experimentalDecorators`, `useDefineForClassFields:
   false`, `allowJs`, an unused `@` alias to the root, `metadata.json`.
 - No tests and no ESLint (though the code has `eslint-disable` comments); `lint` is
@@ -1229,7 +1244,7 @@ app still redraws when they do (every 2 to 3 s, and on the steps that mutate).
 *Do, in this order:* install the two type packages and fix what they find; move the
 preset data into `src/presets/`; move the audio graph into `src/audio/` (the scanner, the
 drone, the sequencer, the effects and the master bus, each building its own nodes and
-exposing a small API); `strict` one directory at a time; a first test per audio module
+exposing a small API); `strict` (done, 1.25); a first test per audio module
 through `OfflineAudioContext`, beginning with items 1, 3 and 5.
 
 ## 14. Features
@@ -1322,8 +1337,34 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
   bars, on item 7's scheduler.
 - **14g. A mixer per module.** Meters, solo and mute for the scanner, the drone and the
   sequencer, and stems recorded apart.
-- **14h. Installable and offline.** It needs no server, so a PWA with its build
-  precached plays anywhere.
+- **14h. Installable and offline (shipped 2026-12-22, roadmap 1.34).** It needs no server,
+  so a PWA with its build precached plays anywhere.
+  *Shipped:* `src/pwa/`. A service worker keeps the whole build (`sw.js`, written after each
+  build by `precache.ts` with every file's hash), `public/manifest.webmanifest` and an icon
+  Android can crop make it installable, and Geist ships with the app. The guide says how to
+  install: a button where the browser offers it, the steps on an iPhone, iPad or Mac Safari.
+  *Updates:* online, the page always comes from the network, so opening the app gives the
+  newest build the first time; the kept copy answers only when the network fails or takes
+  over 4 s. A tab or app left open looks again when it comes back into view, once an hour at
+  most, and offers the new version while nothing plays. A deploy that arrives in part is
+  refused whole, and the build before is kept for tabs still running it.
+  *Measured* by `npm run check:offline` (about 40 s), desktop and phone:
+
+  | | main | this |
+  |---|---:|---:|
+  | Opens with no network | no | yes, 0.2 s |
+  | A tap gives sound with no network (peak) | - | 0.36 |
+  | Files that answer with their own bytes offline | 0 of 22 | 22 of 22 |
+  | Opens when the server never answers | no | after 4.2 s |
+  | Visits until a new deploy shows | 1 | 1 |
+  | Other sites asked on a first visit | 2 | 0 |
+
+  Pictures: https://claude.ai/artifact/VC2ahsdm4dqcHBYwkzM15f
+
+  Videos and sound files are kept once picked, never up front (`ON_DEMAND` in
+  `precache.ts`). *For 2.01:* the bundle to wrap is `dist/`; a web view without service
+  workers skips this one. *Not covered:* a real iPhone or Android device, and a picture or
+  video of your own is not kept between visits.
 
 *Added 2026-11-29 from the sound research* (`research/image-to-sound-ideas.html` in the
 project files; suggestions S1 to S11). The owner asked for all of them, each with its
@@ -1383,6 +1424,22 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
 - **14m. Fewer, clearer voices (S10).** 4, 8 or 16 voices, a register band and a timbre
   offset each, and "play on change". *Check:* distinct spectral peaks on a busy photo,
   before and after.
+  **Shipped 2026-12-22 (roadmap 1.32).** Optical panel, Voices: 4, 8 or 16. With 4 or 8,
+  each voice has a register of its own (at least 12 and 7 semitones from the next, round the
+  middle of the patch's own range), a wave of its own while its wave is Auto, and its own
+  offset on the filter. They follow every fourth or second place of the scan path, which
+  keeps its sixteen: many formulas set their points a fixed step apart, and the first four
+  alone would sit together. 16 is unchanged, and so is every shipped patch. 4 and 8 have
+  switches of their own, so 16 comes back as the patch had it. Under Picture spacing
+  (Natural, Score) the picture alone sets the register, so there they differ only in tone.
+  Play on change sounds a voice when the colour under it has moved by a set amount since its
+  last note. The count is saved with the patch and followed by the legend, MIDI out and
+  Export WAV; on the Rack, the lowest of a few voices plays the patch's bass. Showcases:
+  Quartet, Skipping Stones. `npm run check:voices`: voices with a spectral peak to themselves
+  (nothing within 3 semitones), 11 % of 16, 65 % of 8, 96 % of 4; loudness with 8 and 4
+  within 2 LU of 16 on six patches. Code: `src/voices/`.
+  *Fixed on the way:* switching to Perf mode left every other voice sounding for good if it
+  was on; picking Auto and then the same wave table again kept the Auto wave.
 - **14n. Show what the sound means (S11).** A legend on the canvas (up is higher, the
   active colour wheel) and each point's note name live. *Check:* Playwright on a 390 px
   phone and desktop: legend visible, no overlap.
@@ -1993,8 +2050,8 @@ panels' dials and the new waves. The Rack's drones have their level in 1.55's li
 
 *Overlaps:* 1.29 (the preset browser) should group patches by Rack instrument; the menu has
 the two groups Rack and Classic until then. 1.32 (fewer, clearer voices): the Rack patches
-already use 2 to 7 of the 16 points, so that line is now about the Classic patches and the
-control itself. 2C's native core has the Rack's DSP free of Web Audio to start from.
+already use 2 to 7 of the 16 points, so that line is mostly about the Classic patches; the
+control works on both. 2C's native core has the Rack's DSP free of Web Audio to start from.
 
 ## 28. Nothing is counted without a yes, and a privacy page (shipped 2026-12-22)
 
@@ -2029,9 +2086,8 @@ at 1440, 768, 390 and 360 px:
 Visitor numbers from this date count only people who said yes, so they are lower than before
 and not comparable.
 
-*Found, open:* the fonts come from Google Fonts, which sees every visitor's internet address;
-the privacy page says so. Shipping the font files with the app would end that, and offline
-use (1.34) needs it anyway.
+*Found, since fixed (1.34):* the fonts came from Google Fonts, which saw every visitor's
+internet address. They ship with the app now.
 
 ## 29. Labels, keyboard and contrast (shipped 2026-12-22)
 

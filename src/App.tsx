@@ -24,6 +24,9 @@ import { RackSection, oscillatorWave, prepareRack } from './rack/section';
 import { SCAN_PRESETS, PATCHES, DRONE_PATCHES, DRONES, SEQUENCER_PRESETS, SEQUENCES, type DroneVoice, type SeqVoice, type VoiceWave } from './presets';
 import RackSectionPanel, { RackWaves } from './components/RackSectionPanel';
 import HeadroomPanel from './components/HeadroomPanel';
+import VoicesPanel from './components/VoicesPanel';
+import { FEW_MAX, bandSemis, filterOctaves, fixedLevelLift, pathPlace, pitchOf, rackVoiceOf, toneName, toneWaves, type VoiceCount } from './voices/voices';
+import { CHANGE_RANGE, ChangeGate } from './voices/onChange';
 import { buildDroneOutput, DRONE_DRIVE, type DroneOutput } from './audio/droneSaturation';
 import { DroneEnvelope, buildDroneReverb, type DroneReverb } from './audio/droneEnvelope';
 import { generateReverbIR } from './audio/reverbIR';
@@ -73,6 +76,8 @@ import { useFirstRun } from './firstRun/useFirstRun';
 import { TapToPlay, FirstHints } from './firstRun/FirstRun';
 import { NoteNames, type ScanPoint } from './legend/NoteNames';
 import { ConsentCard } from './consent/ConsentCard';
+import { UpdateCard } from './pwa/UpdateCard';
+import { InstallRow } from './pwa/InstallRow';
 import { SoundLegend, useLegend } from './legend/SoundLegend';
 import {
   trackMediaLoaded,
@@ -414,6 +419,12 @@ export default function App() {
   const autoPaletteFrameCountRef = useRef(0);
 
   const [enabledVoices, setEnabledVoices] = useState<boolean[]>(new Array(SAMPLE_POINTS).fill(true));
+  // 4 or 8 voices have switches of their own, so going back to 16 finds the patch's as they were.
+  const [voiceCount, setVoiceCount] = useState<VoiceCount>(16);
+  const [fewVoicesOn, setFewVoicesOn] = useState<boolean[]>(new Array(FEW_MAX).fill(true));
+  const voicesOn = voiceCount === 16 ? enabledVoices : fewVoicesOn.slice(0, voiceCount);
+  const [playOnChange, setPlayOnChange] = useState(false);
+  const [changeAmount, setChangeAmount] = useState(CHANGE_RANGE.usual);
   const [error, setError] = useState<string | null>(null);
   const [baseFreq, setBaseFreq] = useState(110);
   const [freqRange, setFreqRange] = useState(880);
@@ -552,6 +563,8 @@ export default function App() {
   const [pitchModSemis, setPitchModSemis] = useState(12);
   const hueStateRef = useRef<(number | null)[]>(new Array(SAMPLE_POINTS).fill(null));
   const pitchOffsetRef = useRef<(number | null)[]>(new Array(SAMPLE_POINTS).fill(null));
+  const changeGateRef = useRef(new ChangeGate());
+  const scannedCountRef = useRef<VoiceCount>(16);
   const [sequenceLength, setSequenceLength] = useState(32);
   const [mutationAmount, setMutationAmount] = useState(0.2);
   const [isEvolving, setIsEvolving] = useState(false);
@@ -644,6 +657,10 @@ export default function App() {
       release: 0.8
     })));
     setEnabledVoices(new Array(SAMPLE_POINTS).fill(true));
+    setVoiceCount(16);
+    setFewVoicesOn(new Array(FEW_MAX).fill(true));
+    setPlayOnChange(false);
+    setChangeAmount(CHANGE_RANGE.usual);
     setCharacterEffect('none');
     setMovementEffect('none');
     setDiffusionEffect('none');
@@ -767,6 +784,11 @@ export default function App() {
     setFormulaY(s.formulaY);
     setActivePreset(s.activePreset);
     setEnabledVoices(s.enabledVoices);
+    const vs = s as { voiceCount?: VoiceCount; playOnChange?: boolean; changeAmount?: number };
+    setVoiceCount(vs.voiceCount ?? 16);
+    setFewVoicesOn(new Array(FEW_MAX).fill(true));
+    setPlayOnChange(vs.playOnChange ?? false);
+    setChangeAmount(vs.changeAmount ?? CHANGE_RANGE.usual);
     setIsSequencerEnabled(s.isSequencerEnabled);
     setBpm(s.bpm);
     setScaleName(s.scaleName);
@@ -1080,6 +1102,7 @@ export default function App() {
         new Float32Array(data.imag)
       );
     });
+    Object.assign(periodicWavesRef.current, toneWaves(ctx));
 
     // An offline context has none, and nobody to record it (src/bounce).
     if (!isBouncing()) {
@@ -2335,6 +2358,8 @@ export default function App() {
       [voiceWaveStateRef, () => new Array(SAMPLE_POINTS).fill('')],
       [hueStateRef, () => new Array(SAMPLE_POINTS).fill(null)],
       [pitchOffsetRef, () => new Array(SAMPLE_POINTS).fill(null)],
+      [changeGateRef, () => new ChangeGate()],
+      [scannedCountRef, () => 16 as VoiceCount],
       [mutationOffsetsRef, () => new Array(SAMPLE_POINTS).fill({ x: 0, y: 0 })],
       [mousePosRef, () => null],
       [droneSequencerSchedulerRef, () => null],
@@ -2616,6 +2641,7 @@ export default function App() {
     baseFreq, freqRange, freqMod, pitchMode, hueWheel, colourMode, isScaleLocked, glide, pitchModSemis, ampMod,
     cutoffMod, qMod, scanSpeed, isScanSpeedSynced, voiceWaveShapes, formulaX, formulaY, scanCenterX,
     scanCenterY, scanScale, scanPointSize, triggerThreshold, adsr, voiceMappings, enabledVoices,
+    voiceCount, fewVoicesOn, playOnChange, changeAmount,
     isSynthMatrixEnabled, synthMatrixVolume, loudnessContour, autoLevel, mouseInfluence, rack,
     isSequencerEnabled, bpm, scaleName, rootNoteIndex, quantizeAmount, sequenceLength, mutationAmount,
     isEvolving,
@@ -2656,7 +2682,8 @@ export default function App() {
     voiceWaveShapes: setVoiceWaveShapes, formulaX: setFormulaX, formulaY: setFormulaY,
     scanCenterX: setScanCenterX, scanCenterY: setScanCenterY, scanScale: setScanScale,
     scanPointSize: setScanPointSize, triggerThreshold: setTriggerThreshold, adsr: setAdsr,
-    voiceMappings: setVoiceMappings, enabledVoices: setEnabledVoices,
+    voiceMappings: setVoiceMappings, enabledVoices: setEnabledVoices, voiceCount: setVoiceCount,
+    fewVoicesOn: setFewVoicesOn, playOnChange: setPlayOnChange, changeAmount: setChangeAmount,
     isSynthMatrixEnabled: setIsSynthMatrixEnabled, synthMatrixVolume: setSynthMatrixVolume,
     loudnessContour: setLoudnessContour, autoLevel: setAutoLevel, mouseInfluence: setMouseInfluence,
     rack: setRack,
@@ -2904,7 +2931,7 @@ export default function App() {
     freqMod, ampMod, cutoffMod, qMod, voiceMappings, voiceWaveShapes,
     scanCenterX, scanCenterY, scanScale, scanPointSize, triggerThreshold, adsr,
     isWebcamActive, mediaType, isSequencerEnabled, bpm, adjustedScale,
-    quantizeAmount, mutationAmount, isEvolving, mouseInfluence, enabledVoices,
+    quantizeAmount, mutationAmount, isEvolving, mouseInfluence, voiceCount, voicesOn, playOnChange, changeAmount,
     isScanSpeedSynced, isPerformanceMode, visualColorMode,
     pitchMode, hueWheel, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex,
     loudnessContour, autoLevel, droneSequencerSyncToGlobal
@@ -2914,7 +2941,7 @@ export default function App() {
     freqMod, ampMod, cutoffMod, qMod, voiceMappings, voiceWaveShapes,
     scanCenterX, scanCenterY, scanScale, scanPointSize, triggerThreshold, adsr,
     isWebcamActive, mediaType, isSequencerEnabled, bpm, adjustedScale,
-    quantizeAmount, mutationAmount, isEvolving, mouseInfluence, enabledVoices,
+    quantizeAmount, mutationAmount, isEvolving, mouseInfluence, voiceCount, voicesOn, playOnChange, changeAmount,
     isScanSpeedSynced, isPerformanceMode, visualColorMode,
     pitchMode, hueWheel, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex,
     loudnessContour, autoLevel, droneSequencerSyncToGlobal
@@ -2961,7 +2988,7 @@ export default function App() {
       freqMod, ampMod, cutoffMod, qMod, voiceMappings, voiceWaveShapes,
       scanCenterX, scanCenterY, scanScale, scanPointSize, triggerThreshold, adsr,
       isWebcamActive, mediaType, isSequencerEnabled, bpm, adjustedScale,
-      quantizeAmount, mutationAmount, isEvolving, mouseInfluence, enabledVoices,
+      quantizeAmount, mutationAmount, isEvolving, mouseInfluence, voiceCount, voicesOn, playOnChange, changeAmount,
       isScanSpeedSynced, isPerformanceMode, visualColorMode,
       pitchMode, hueWheel, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex,
       loudnessContour, autoLevel
@@ -3073,9 +3100,9 @@ export default function App() {
     // Extract colors for auto palette — only do work on update frames
     if (visualColorMode === 'auto' && isPlaying && !isBouncing() && (step || autoPaletteFrameCountRef.current++ % 6 === 0)) {
       const newAutoPalette: string[] = [];
-      for (let i = 0; i < SAMPLE_POINTS; i++) {
-        const x = Math.floor(Math.max(0, Math.min(currentW - 1, rawX[i])));
-        const y = Math.floor(Math.max(0, Math.min(currentH - 1, rawY[i])));
+      for (let i = 0; i < voiceCount; i++) {
+        const x = Math.floor(Math.max(0, Math.min(currentW - 1, rawX[pathPlace(i, voiceCount)])));
+        const y = Math.floor(Math.max(0, Math.min(currentH - 1, rawY[pathPlace(i, voiceCount)])));
         const idx = (y * currentW + x) * 4;
         const compR = 255 - imageData[idx];
         const compG = 255 - imageData[idx + 1];
@@ -3101,15 +3128,27 @@ export default function App() {
     // Evolution drifts by the frame; a step makes up the 60ths of a second it covers.
     const evolveKeep = step ? Math.pow(0.95, step.seconds * 60) : 0.95;
     const rackVoices = rackRef.current?.playing ? rackRef.current : null;
-    const voiceStep = isPerformanceMode && !rackVoices ? 2 : 1; // Skip alternate voices in perf mode
+    const voiceStep = isPerformanceMode && !rackVoices && voiceCount === 16 ? 2 : 1; // Skip alternate voices in perf mode
+    const changes = changeGateRef.current;
+    if (!playOnChange) changes.forget();
+    if (scannedCountRef.current !== voiceCount) { // other registers, other places on the path
+      scannedCountRef.current = voiceCount;
+      pitchOffsetRef.current.fill(null);
+      hueStateRef.current.fill(null);
+      changes.forget();
+    }
     let weightSum = 0, weightCount = 0;
     const setLevels: ((norm: number) => void)[] = []; // once every voice's weight is known
-    for (let i = 0; i < SAMPLE_POINTS; i += voiceStep) {
+    for (let i = 0; i < SAMPLE_POINTS; i++) {
       try {
         const { osc, gain, envelope, filter, panner } = oscillatorsRef.current[i];
 
-        let x = rawX[i];
-        let y = rawY[i];
+        const skipped = i % voiceStep !== 0;
+        if (skipped && !voiceStatesRef.current[i]) continue;
+        const rackVoice = rackVoiceOf(i, voiceCount);
+
+        let x = rawX[pathPlace(Math.min(i, voiceCount - 1), voiceCount)];
+        let y = rawY[pathPlace(Math.min(i, voiceCount - 1), voiceCount)];
 
         // Apply Mutation Offsets
         if (isEvolving) {
@@ -3138,11 +3177,12 @@ export default function App() {
         y = Math.max(0, Math.min(currentH - 1, y));
 
         // Map to visual canvas coordinates (matching ScanningVisuals dimensions)
-        newPoints.push({ x: x * vizScaleX, y: y * vizScaleY });
+        if (i < voiceCount && !skipped) newPoints.push({ x: x * vizScaleX, y: y * vizScaleY });
 
-        if (!enabledVoices[i]) {
+        if (!voicesOn[i] || skipped) {
+          changes.forget(i);
           envelope.fade(envAt, 0.05);
-          rackVoices?.off(i, audioNow);
+          rackVoices?.off(rackVoice, audioNow);
           voiceStatesRef.current[i] = false;
           midi.voice(audioContextRef.current, audioNow, i, false);
           continue;
@@ -3203,8 +3243,8 @@ export default function App() {
 
           // Apply Mappings
           const freqTrait = traits[voiceMapping.frequency];
-          const pitch = voiceFrequency({
-            mode: pitchMode, i, n: SAMPLE_POINTS, baseFreq, freqRange, freqMod, pitchModSemis,
+          const pitch = pitchOf(voiceCount, {
+            mode: pitchMode, i, baseFreq, freqRange, freqMod, pitchModSemis,
             trait: freqTrait, traitIsHue: voiceMapping.frequency === 'hue', hasHue: colour.hasHue,
             rootPc: rootNoteIndex, prevOffset: pitchOffsetRef.current[i],
             huePc: hueWheel === 'even' ? undefined : wheelPitchClass(hueWheel, namedHue(colour.hue, colourMode)),
@@ -3225,14 +3265,11 @@ export default function App() {
           // This prevents rapid chattering at light/dark boundaries
           const onThreshold = triggerThreshold;
           const offThreshold = Math.max(0.02, triggerThreshold * 0.6);
-          const isTriggered = voiceStatesRef.current[i]
+          const isBright = voiceStatesRef.current[i]
             ? ampTrait > offThreshold   // already on: stay on until well below threshold
             : ampTrait > onThreshold;   // currently off: need to exceed threshold to turn on
 
           // Standard scanning synthesis for all voices
-          const cents = pitchMode === 'picture' ? unisonCents(i, SAMPLE_POINTS) : 0;
-          osc.frequency.setTargetAtTime(freq * Math.pow(2, cents / 1200), audioNow, Math.max(0.005, glide));
-
           // The gate shapes the note (scannerEnvelope.ts); the picture sets its level. The
           // bus carries the overall level (voiceCountGain); each voice carries its trait and
           // its equal-loudness weight (S4). A closed gate rings out at its last level.
@@ -3240,8 +3277,16 @@ export default function App() {
             attack: traits[voiceMapping.attack], decay: traits[voiceMapping.decay],
             sustain: traits[voiceMapping.sustain], release: traits[voiceMapping.release],
           });
+          // Play on change: a note starts when the colour has changed enough, is held for its
+          // attack and decay, and keeps its pitch until the next one.
+          const strikes = playOnChange && isBright && changes.strikes(i, envAt, r, g, b, changeAmount);
+          if (strikes) changes.strike(i, envAt, r, g, b, freq, times.attack + times.decay);
+          if (playOnChange) freq = changes.pitch(i) ?? freq;
+          const isTriggered = isBright && (!playOnChange || changes.holds(i, envAt));
+          const cents = pitchMode === 'picture' ? unisonCents(i, voiceCount) : 0;
+          osc.frequency.setTargetAtTime(freq * Math.pow(2, cents / 1200), audioNow, Math.max(0.005, glide));
           if (isTriggered) {
-            const opening = !voiceStatesRef.current[i];
+            const opening = strikes || !voiceStatesRef.current[i];
             const level = ampTrait * rawWeight * ampMod * (isMuted ? 0 : 1), envelopeNow = envelope.levelAt(envAt);
             setLevels.push(norm => setVoiceLevel(gain.gain, envAt, level / norm, opening, envelopeNow));
             if (opening) envelope.open(envAt, times);
@@ -3250,16 +3295,17 @@ export default function App() {
             envelope.close(envAt, times.release);
           }
           voiceStatesRef.current[i] = isTriggered;
-          const struck = rackVoices?.voice(i, audioNow, {
+          const struck = rackVoices?.voice(rackVoice, audioNow, {
             hz: freq, level: Math.min(1, ampTrait * rawWeight * ampMod * RACK_VOICE_LEVEL) * (isMuted ? 0 : 1),
-            bright: traits[voiceMapping.cutoff], pan: traits[voiceMapping.pan] * 2 - 1, open: isTriggered,
+            bright: Math.max(0, Math.min(1, traits[voiceMapping.cutoff] + filterOctaves(i, voiceCount) / 5)),
+            pan: traits[voiceMapping.pan] * 2 - 1, open: isTriggered, strike: playOnChange ? strikes : undefined,
           });
-          midi.voice(audioContextRef.current, struck?.at ?? envAt, i, isTriggered, struck?.hz ?? freq, ampTrait, rackVoices ? !!struck?.strike : undefined);
+          midi.voice(audioContextRef.current, struck?.at ?? envAt, i, isTriggered, struck?.hz ?? freq, ampTrait, rackVoices ? !!struck?.strike : playOnChange ? strikes : undefined);
           if (isTriggered) newPoints[newPoints.length - 1].freq = freq; // its name on the picture
 
           const cutoffTrait = traits[voiceMapping.cutoff];
           // Raise minimum cutoff to 800Hz so fundamentals aren't buried
-          filter.frequency.setTargetAtTime(800 + cutoffTrait * cutoffMod, audioNow, 0.05);
+          filter.frequency.setTargetAtTime((800 + cutoffTrait * cutoffMod) * Math.pow(2, filterOctaves(i, voiceCount)), audioNow, 0.05);
 
           const qTrait = traits[voiceMapping.q];
           // Cap Q at 12 to prevent extreme resonance that creates noise
@@ -3281,21 +3327,14 @@ export default function App() {
 
           // Only update oscillator wave type when it has actually changed
           whenHeard(() => {
-          const voiceWave = voiceWaveShapes[i];
-          if (voiceWave === 'auto') {
-            const newType: OscillatorType = hsl.h < 0.66 ? (hsl.h < 0.33 ? 'sine' : 'triangle') : 'sine';
-            if (osc.type !== newType) osc.type = newType;
-          } else if (voiceWave in WAVE_TABLES) {
-            if (voiceWaveStateRef.current[i] !== voiceWave) {
-              const periodicWave = periodicWavesRef.current[voiceWave];
-              if (periodicWave) {
-                osc.setPeriodicWave(periodicWave);
-                voiceWaveStateRef.current[i] = voiceWave;
-              }
-            }
-          } else {
-            const wt = voiceWave as OscillatorType;
-            if (osc.type !== wt) osc.type = wt;
+          const chosen = voiceWaveShapes[i];
+          const wave = chosen !== 'auto' ? chosen
+            : voiceCount !== 16 ? toneName(i)
+            : hsl.h >= 0.33 && hsl.h < 0.66 ? 'triangle' : 'sine';
+          if (voiceWaveStateRef.current[i] !== wave) {
+            const table = periodicWavesRef.current[wave];
+            if (table) osc.setPeriodicWave(table); else osc.type = wave as OscillatorType;
+            voiceWaveStateRef.current[i] = wave;
           }
           });
         }
@@ -3317,7 +3356,7 @@ export default function App() {
     if (scannerLevelGainRef.current) {
       let sounding = 0;
       for (let i = 0; i < SAMPLE_POINTS; i += voiceStep) if (voiceStatesRef.current[i]) sounding++;
-      const level = voiceCountGain(sounding * voiceStep, autoLevel);
+      const level = voiceCountGain(sounding * voiceStep, autoLevel) * (autoLevel ? 1 : fixedLevelLift(voiceCount));
       if (level !== scannerLevelRef.current) {
         scannerLevelGainRef.current.gain.setTargetAtTime(level, audioNow, level < scannerLevelRef.current ? 0.015 : 0.25);
         scannerLevelRef.current = level;
@@ -4481,11 +4520,12 @@ export default function App() {
             }}
           />
         )}
+        {!firstRun.isFirstRun && !firstRun.showHints && !isPlaying && !isRecording && <UpdateCard />}
         {!firstRun.isFirstRun && !firstRun.showHints && <ConsentCard />}
       </motion.main>
       {isVisualsEnabled && isScannerHeard && (
         <SoundLegend
-          legend={legend} hintsUp={firstRun.showHints} mappings={voiceMappings} enabled={enabledVoices}
+          legend={legend} hintsUp={firstRun.showHints} mappings={voiceMappings} enabled={voicesOn}
           pitchMode={pitchMode} pitchModSemis={pitchModSemis} freqMod={freqMod} freqRange={freqRange} hueWheel={hueWheel} colourMode={colourMode}
           rootNoteIndex={rootNoteIndex} scale={(isScaleLocked || isSequencerEnabled) && quantizeAmount > 0 ? adjustedScale : null}
         />
@@ -4519,6 +4559,8 @@ export default function App() {
                   </div>
                 </div>
 
+                <InstallRow />
+
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
                   <div className="glass-dark rounded-3xl p-8 space-y-4 border border-white/5">
                     <div className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center">
@@ -4536,7 +4578,7 @@ export default function App() {
                     </div>
                     <h3 className="text-lg font-black uppercase tracking-tighter text-white">Core Modules</h3>
                     <p className="text-xs text-white/70 leading-relaxed font-medium">
-                      **Optical Synth**: Translates pixels into 16 voices (Picture to Sound in the Optical panel picks how: by colour or by height). **Drone Unit**: Generates evolving atmospheric textures. **Poly Sequencer**: Creates rhythmic patterns and melodies synced to the global BPM.
+                      **Optical Synth**: Translates pixels into 4, 8 or 16 voices (Picture to Sound in the Optical panel picks how: by colour or by height). **Drone Unit**: Generates evolving atmospheric textures. **Poly Sequencer**: Creates rhythmic patterns and melodies synced to the global BPM.
                     </p>
                   </div>
 
@@ -6668,7 +6710,7 @@ export default function App() {
                     <div className="space-y-3">
                       <div className="flex justify-between items-baseline">
                         <span className="text-[10px] text-white/80 uppercase font-black tracking-widest">Freq Spread</span>
-                        <span className="font-mono text-[10px] font-black text-emerald-400">{Math.round(freqRange)}Hz{pitchMode === 'octaves' ? ` · ${Math.round(voiceSpacingSemis(SAMPLE_POINTS, baseFreq, freqRange) * (SAMPLE_POINTS - 1))} st` : ''}</span>
+                        <span className="font-mono text-[10px] font-black text-emerald-400">{Math.round(freqRange)}Hz{voiceCount !== 16 && pitchMode !== 'picture' ? ` · ${Math.round(bandSemis(voiceCount, baseFreq, freqRange) * (voiceCount - 1))} st` : pitchMode === 'octaves' ? ` · ${Math.round(voiceSpacingSemis(SAMPLE_POINTS, baseFreq, freqRange) * (SAMPLE_POINTS - 1))} st` : ''}</span>
                       </div>
                       <input aria-label="Frequency spread in hertz" 
                         type="range" 
@@ -6871,53 +6913,17 @@ export default function App() {
                 scaleName={scaleName} setScaleName={setScaleName}
                 quantizeAmount={quantizeAmount} setQuantizeAmount={setQuantizeAmount}
                 glide={glide} setGlide={setGlide}
-                baseFreq={baseFreq} freqRange={freqRange} voices={SAMPLE_POINTS}
+                baseFreq={baseFreq} freqRange={freqRange} voices={voiceCount}
                 compact={isPerformanceMode}
               />
 
-              <section className="border-t border-white/10 pt-10">
-                <div className="flex items-center justify-between mb-6">
-                  <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] font-black">Active Voices</label>
-                  <div className="flex gap-3">
-                    <button aria-label="All voices on" 
-                      onClick={() => setEnabledVoices(new Array(SAMPLE_POINTS).fill(true))}
-                      className="text-[10px] text-white/40 hover:text-white uppercase tracking-widest font-black transition-colors"
-                    >
-                      All On
-                    </button>
-                    <button aria-label="All voices off" 
-                      onClick={() => setEnabledVoices(new Array(SAMPLE_POINTS).fill(false))}
-                      className="text-[10px] text-white/40 hover:text-white uppercase tracking-widest font-black transition-colors"
-                    >
-                      All Off
-                    </button>
-                  </div>
-                </div>
-                <div role="group" aria-label="Active voices" className="grid grid-cols-4 @sm:grid-cols-8 gap-2">
-                  {enabledVoices.map((isEnabled, idx) => (
-                    <button aria-label={`Voice ${idx + 1}`} aria-pressed={isEnabled}
-                      key={idx}
-                      onClick={() => {
-                        const newVoices = [...enabledVoices];
-                        newVoices[idx] = !newVoices[idx];
-                        setEnabledVoices(newVoices);
-                        // Also select the voice for editing when toggling
-                        setSelectedVoice(idx);
-                      }}
-                      className={`h-11 @sm:h-auto @sm:aspect-square rounded-xl flex items-center justify-center text-[11px] font-black transition-all duration-300 border ${
-                        isEnabled 
-                          ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg' 
-                          : 'bg-white/5 text-white/20 border-white/5'
-                      }`}
-                    >
-                      {idx + 1}
-                    </button>
-                  ))}
-                </div>
-                <p className="text-[10px] text-white/20 mt-4 uppercase tracking-widest text-center font-black">
-                  Toggle individual oscillators (1-16)
-                </p>
-              </section>
+              <VoicesPanel
+                count={voiceCount} setCount={(n) => { setVoiceCount(n); setSelectedVoice(v => Math.min(v, n - 1)); }}
+                on={voicesOn} setOn={voiceCount === 16 ? setEnabledVoices : (on) => setFewVoicesOn(was => was.map((v, i) => on[i] ?? v))}
+                onSelect={setSelectedVoice} byPicture={pitchMode === 'picture'} byRack={rack !== null}
+                playOnChange={playOnChange} setPlayOnChange={setPlayOnChange}
+                changeAmount={changeAmount} setChangeAmount={setChangeAmount}
+              />
 
               <section className="border-t border-white/10 pt-10">
                 <div className="flex items-center justify-between mb-6">
@@ -7032,7 +7038,7 @@ export default function App() {
               <section className="border-t border-white/10 pt-10">
                 <label className="text-[11px] text-white/60 uppercase tracking-[0.3em] block mb-6 font-black">Voice Activity</label>
                 <div className="grid grid-cols-4 @sm:grid-cols-8 gap-3 bg-white/5 p-6 rounded-2xl border border-white/10">
-                  {new Array(SAMPLE_POINTS).fill(0).map((_, i) => (
+                  {new Array(voiceCount).fill(0).map((_, i) => (
                     <div aria-hidden="true" 
                       key={i}
                       onClick={() => setSelectedVoice(i)}
@@ -7052,7 +7058,7 @@ export default function App() {
               <section className="border-t border-white/10 pt-10">
                 <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] block mb-6 font-black">Voice Selection</label>
                 <div role="group" aria-label="Voice to edit" className="grid grid-cols-4 @sm:grid-cols-8 gap-2 @sm:gap-1 bg-white/5 p-4 rounded-3xl border border-white/10">
-                  {new Array(SAMPLE_POINTS).fill(0).map((_, i) => (
+                  {new Array(voiceCount).fill(0).map((_, i) => (
                     <button aria-label={`Voice ${i + 1}`} aria-pressed={selectedVoice === i}
                       key={i}
                       onClick={() => setSelectedVoice(i)}

@@ -56,8 +56,6 @@ async function visitor(o) {
     const to = new URL(r.request().url()); asked.push(to.hostname);
     if (r.request().method() === 'OPTIONS') return r.fulfill({ headers: open });
     if (to.hostname === 'www.googletagmanager.com') return r.fulfill({ contentType: 'text/javascript', body: GTAG });
-    if (to.hostname === 'fonts.googleapis.com') return r.fulfill({ contentType: 'text/css', headers: open, body: "@font-face{font-family:Geist;src:url(https://fonts.gstatic.com/geist.woff2) format('woff2')}" });
-    if (to.hostname === 'fonts.gstatic.com') return r.fulfill({ status: 404, headers: open });
     if (to.hostname === 'firebaseinstallations.googleapis.com') return r.fulfill({ headers: open, json: { name: 'x', fid: 'cccccccccccccccccccccc', refreshToken: 'r', authToken: { token: 't', expiresIn: '604800s' } } });
     if (to.hostname === 'firebase.googleapis.com') return r.fulfill({ headers: open, json: { measurementId: 'G-VM9HTQRLCE', appId: '1:893760100292:web:bf7dcd683e011768aaf691' } });
     if (to.pathname.endsWith('.js')) return r.fulfill({ contentType: 'text/javascript', body: 'window.__got.push("a script from another site")' });
@@ -127,7 +125,7 @@ await Promise.all(Object.entries({
   const see = async (what, ok) => { did[what] = !!await ok; need(did[what], `${name}: ${what} does not work`); };
   const panel = async (title) => { await click(pg, `button[title="${title}"]`); await pg.waitForTimeout(700); };
   await pg.waitForSelector('footer');
-  await see('fonts', pg.evaluate(() => document.fonts.load('16px Geist').catch(() => {})).then(() => asked.includes('fonts.googleapis.com') && asked.includes('fonts.gstatic.com')));
+  await see('fonts', pg.evaluate(() => document.fonts.load('16px Geist').then(f => f.length > 0, () => false)).then(ok => ok && !asked.some(h => /^fonts\./.test(h))));
   await click(pg, '[data-testid="tap-to-play"]');
   await see('the first tap makes sound', until(pg, () => window.__sound.out > 0.001));
   await click(pg, '[data-testid="first-hints"] button[aria-label="Close the hints"]'); await pg.waitForTimeout(700);

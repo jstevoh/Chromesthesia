@@ -1,4 +1,4 @@
-import { Activity, BookOpen, Circle, Clock, Cloud, Cpu, Eye, Layers, Music, Sparkles, Target, Waves, Wind, Zap } from 'lucide-react';
+import { Activity, BookOpen, Circle, Clock, Cloud, Cpu, Droplets, Eye, Layers, Music, Sparkles, Target, Waves, Wind, Zap } from 'lucide-react';
 import { FIRST_LIGHT } from '../firstRun/firstLight';
 import { RACK_PATCHES } from '../rack/patches';
 
@@ -910,6 +910,53 @@ export const PATCHES = [
       diffusionParams: { size: 0.85, decay: 0.85, brightness: 0.7, mix: 0.55, predelay: 0.3 },
       textureParams: { cutoff: 0.275, resonance: 0.1, mode: 0.0 },
       adsr: { attack: 0.08, decay: 0.3, sustain: 0.7, release: 1.0 }
+    }
+  },
+  {
+    // Showcase for PLAN 14m (S10): four voices an octave apart, each with a tone of its own.
+    name: "Quartet",
+    description: "Four voices, from bass to treble, each following a point of its own.",
+    icon: Music,
+    settings: {
+      baseFreq: 98, freqRange: 784, freqMod: 200, ampMod: 1.0, cutoffMod: 4500, qMod: 3,
+      scanSpeed: 0.35, scanScale: 1.0, scanCenterX: 0.5, scanCenterY: 0.5,
+      formulaX: "w*0.14 + (i + 0.5) / n * w*0.8", formulaY: "h/2 + Math.sin(t*0.45 + i*1.3) * h*0.38",
+      activePreset: 1, enabledVoices: new Array(16).fill(true), voiceCount: 4 as const, isSequencerEnabled: false, bpm: 72,
+      scaleName: 'Dorian' as const, rootNoteIndex: 7, isEvolving: false, mutationAmount: 0.05,
+      sequenceLength: 32, quantizeAmount: 1.0,
+      pitchMode: 'octaves' as const, colourMode: 'oklab' as const, scaleLock: true, glide: 0.07, pitchModSemis: 12,
+      characterEffect: 'sweeten' as const, movementEffect: 'vibrato' as const,
+      diffusionEffect: 'space' as const, textureEffect: 'filter' as const,
+      characterParams: { compression: 0.3, warmth: 0.6, bass: 0.4 },
+      movementParams: { rate: 0.3, depth: 0.12 },
+      diffusionParams: { size: 0.75, decay: 0.75, brightness: 0.55, mix: 0.4, predelay: 0.25 },
+      textureParams: { cutoff: 0.6, resonance: 0.1, mode: 0.0 },
+      adsr: { attack: 0.15, decay: 0.3, sustain: 0.8, release: 0.9 }
+    }
+  },
+  {
+    // Showcase for PLAN 14m's Play on change: eight points cross the picture, and each one
+    // sounds a short note only where the colour under it changes.
+    name: "Skipping Stones",
+    description: "Eight points skim the picture and ring only where its colours change.",
+    icon: Droplets,
+    settings: {
+      baseFreq: 196, freqRange: 1175, freqMod: 200, ampMod: 1.0, cutoffMod: 5500, qMod: 2,
+      scanSpeed: 0.5, scanScale: 1.0, scanCenterX: 0.5, scanCenterY: 0.5,
+      formulaX: "w/2 + Math.sin(t*0.4 + i*0.39) * w*0.46", formulaY: "(i + 0.5) * h / n",
+      activePreset: 0, enabledVoices: new Array(16).fill(true), voiceCount: 8 as const, playOnChange: true, changeAmount: 0.1,
+      isSequencerEnabled: false, bpm: 84,
+      scaleName: 'Pentatonic Major' as const, rootNoteIndex: 2, isEvolving: false, mutationAmount: 0.05,
+      sequenceLength: 32, quantizeAmount: 1.0,
+      pitchMode: 'octaves' as const, colourMode: 'oklab' as const, scaleLock: true, glide: 0.005, pitchModSemis: 12,
+      triggerThreshold: 0.05,
+      characterEffect: 'sweeten' as const, movementEffect: 'none' as const,
+      diffusionEffect: 'space' as const, textureEffect: 'filter' as const,
+      characterParams: { compression: 0.3, warmth: 0.5, bass: 0.4 },
+      movementParams: { rate: 0.2, depth: 0.2 },
+      diffusionParams: { size: 0.85, decay: 0.8, brightness: 0.65, mix: 0.45, predelay: 0.2 },
+      textureParams: { cutoff: 0.7, resonance: 0.1, mode: 0.0 },
+      adsr: { attack: 0.02, decay: 0.25, sustain: 0.35, release: 0.9 }
     }
   },
   ...RACK_PATCHES,

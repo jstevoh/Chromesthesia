@@ -65,7 +65,7 @@ export default function MidiPanel({ midi, compact }: { midi: MidiEngine; compact
             )}
             <p className={hint}>
               {!outputs.length ? 'No MIDI output found. To reach a DAW on this computer, turn on a virtual cable first: the IAC Driver on a Mac, loopMIDI on Windows.'
-                : !midi.sending ? 'Each of the sixteen scan points plays its note.'
+                : !midi.sending ? 'Each scan point plays its note.'
                 : midi.notes.mode === 'each' ? 'Sixteen channels, with pitch bend (2 semitones) between the notes. Channel 10 is often drums.'
                 : 'Rounded to the nearest note. Mute silences the app and keeps the notes going.'}
             </p>

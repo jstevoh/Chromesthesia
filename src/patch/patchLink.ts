@@ -36,6 +36,7 @@ const ORDER = [
   'masterReverbSend', 'masterCompression', 'masterSaturation', 'masterFilterCutoff', 'visualColorMode', 'visualPalette',
   'visualPaletteName', 'visualBackgroundFilter', 'isVisualsEvolving', 'visualsEvolutionAmount', 'isEvolutionLinked', 'scanPreset',
   'patchName', 'dronePatch', 'dronePreset', 'sequencerPreset', 'hueWheel', 'droneRack', 'seqRack',
+  'voiceCount', 'fewVoicesOn', 'playOnChange', 'changeAmount',
 ] as const satisfies readonly (keyof Patch)[];
 // A setting added to PATCH and not here fails the typecheck on this line: add it to ORDER's end.
 const everySetting: [Exclude<keyof Patch, typeof ORDER[number]>] extends [never] ? true : Exclude<keyof Patch, typeof ORDER[number]> = true;
