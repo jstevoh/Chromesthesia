@@ -7,9 +7,16 @@
 import React, { useState, useRef, useEffect, useCallback, ChangeEvent, useMemo, MutableRefObject, FormEvent } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import ScanningVisuals from './components/ScanningVisuals';
+import { errorOnce } from './lib/errorOnce';
 import PitchColourPanel from './components/PitchColourPanel';
+import RackPanel from './components/RackPanel';
+import { Rack } from './rack/rack';
+import { RACK_PATCHES } from './rack/patches';
+import { RACK_VOICE_LEVEL, type RackSettings } from './rack/settings';
 import HeadroomPanel from './components/HeadroomPanel';
 import { buildDroneOutput, DRONE_DRIVE, type DroneOutput } from './audio/droneSaturation';
+import { DroneEnvelope, buildDroneReverb, type DroneReverb } from './audio/droneEnvelope';
+import { generateReverbIR } from './audio/reverbIR';
 import { buildOutputStage, loudnessWeight, voiceCountGain, lfoDepth, tremolo, LFO_RANGES, BUS_BUDGET, CEILING_DB_DEFAULT, LOUDNESS_CONTOUR_DEFAULT, type OutputStage, type LfoTarget } from './audio/headroom';
 import { SCALES, quantizeFrequency, rgbToHsl, readColour, voiceFrequency, voiceSpacingSemis, evolveBaseFreq, evolveFreqRange, type PitchMode, type ColourMode } from './lib/perceptual';
 import { scheduleStepEnvelope, fadeOutStep } from './lib/stepEnvelope';
@@ -1496,6 +1503,7 @@ const PATCHES = [
       adsr: { attack: 0.08, decay: 0.3, sustain: 0.7, release: 1.0 }
     }
   },
+  ...RACK_PATCHES,
   FIRST_LIGHT
 ];
 
@@ -2336,29 +2344,6 @@ function makeDistortionCurve(amount: number) {
   return curve;
 }
 
-// Generate a rich reverb impulse response with frequency-dependent decay
-function generateReverbIR(ctx: AudioContext, duration: number, decay: number, brightness: number = 0.5) {
-  const sampleRate = ctx.sampleRate;
-  const length = Math.floor(sampleRate * duration);
-  const impulse = ctx.createBuffer(2, length, sampleRate);
-  // Pre-compute per-sample decay with high-frequency damping
-  for (let ch = 0; ch < 2; ch++) {
-    const data = impulse.getChannelData(ch);
-    for (let i = 0; i < length; i++) {
-      const t = i / length;
-      // Exponential decay envelope
-      const env = Math.pow(1 - t, decay);
-      // High-frequency damping: reduce brightness over time
-      const noise = Math.random() * 2 - 1;
-      // Simple lowpass: blend current noise with previous sample
-      const damping = 0.3 + (1 - brightness) * 0.6; // 0.3 (bright) to 0.9 (dark)
-      const dampedNoise = i > 0 ? noise * (1 - damping * t) + data[i - 1] * damping * t : noise;
-      data[i] = dampedNoise * env;
-    }
-  }
-  return impulse;
-}
-
 // --- Components ---
 
 export default function App() {
@@ -2628,6 +2613,7 @@ export default function App() {
     setIsScaleLocked(false);
     setGlide(0.05);
     setPitchModSemis(12);
+    setRack(null);
     setAmpMod(1.0);
     setCutoffMod(4000);
     setQMod(15);
@@ -2722,6 +2708,17 @@ export default function App() {
   const scannerLevelRef = useRef(0);
   const [loudnessContour, setLoudnessContour] = useState(LOUDNESS_CONTOUR_DEFAULT);
   const [autoLevel, setAutoLevel] = useState(true);
+  // The Rack (PLAN 27): the scan points' second set of voices; null plays the oscillators.
+  const [rack, setRack] = useState<RackSettings | null>(null);
+  const rackRef = useRef<Rack | null>(null);
+  const rackSettingsRef = useRef(rack);
+  useEffect(() => {
+    rackSettingsRef.current = rack;
+    rackRef.current?.set(rack);
+  }, [rack]);
+  useEffect(() => {
+    if (!isPlaying || !isSynthMatrixEnabled) rackRef.current?.release();
+  }, [isPlaying, isSynthMatrixEnabled]);
   const [limiterCeiling, setLimiterCeiling] = useState(CEILING_DB_DEFAULT);
   const limiterCeilingRef = useRef(limiterCeiling);
   useEffect(() => {
@@ -2774,6 +2771,7 @@ export default function App() {
     setLoudnessContour(hs.loudnessContour ?? LOUDNESS_CONTOUR_DEFAULT);
     setAutoLevel(hs.autoLevel ?? true);
     setTriggerThreshold(hs.triggerThreshold ?? 0.1);
+    setRack((s as { rack?: RackSettings }).rack ?? null);
     hueStateRef.current.fill(null);
     pitchOffsetRef.current.fill(null);
     // Build the scanner's effects afresh. Two patches can share an effect type, and the
@@ -2895,14 +2893,14 @@ export default function App() {
   const lfoGainRef = useRef<GainNode | null>(null);
 
     // Drone & Sequence Module Refs
-    const droneOscillatorsRef = useRef<{ osc: OscillatorNode; gain: GainNode; filter: BiquadFilterNode; panner: StereoPannerNode }[]>([]);
+    const droneOscillatorsRef = useRef<{ osc: OscillatorNode; gain: GainNode; envelope: DroneEnvelope; filter: BiquadFilterNode; panner: StereoPannerNode }[]>([]);
     const droneLfoRef = useRef<OscillatorNode | null>(null);
     const droneLfoGainRef = useRef<GainNode | null>(null);
     const droneSequencerVoicesRef = useRef<{ osc: OscillatorNode; gain: GainNode; filter: BiquadFilterNode; panner: StereoPannerNode }[]>([]);
     const droneUnitGainRef = useRef<GainNode | null>(null);
     const droneSeqGainRef = useRef<GainNode | null>(null);
     const droneOutputRef = useRef<DroneOutput | null>(null);
-    const droneReverbGainRef = useRef<GainNode | null>(null);
+    const droneReverbRef = useRef<DroneReverb | null>(null);
     const droneSubOscillatorsRef = useRef<{ osc: OscillatorNode; gain: GainNode }[]>([]);
   const droneSequencerClockRef = useRef<number>(0);
   const droneSequencerLastStepRef = useRef<number>(-1);
@@ -3071,7 +3069,10 @@ export default function App() {
     // The scanner's level (S4): SCANNER_LEVEL / sqrt(voices sounding), set by the scan loop.
     const scannerLevelGain = ctx.createGain();
     scannerLevelGain.gain.value = voiceCountGain(1, true);
-    scannerLevelGain.connect(synthMatrixGain);
+    const rack = new Rack(ctx, synthMatrixGain);
+    rack.set(rackSettingsRef.current);
+    rackRef.current = rack;
+    scannerLevelGain.connect(rack.oscillators);
     scannerLevelGainRef.current = scannerLevelGain;
 
     // Create a bank of oscillators
@@ -3103,7 +3104,6 @@ export default function App() {
     // Initialize Drone Module
     const droneUnitGain = ctx.createGain();
     const droneSeqGain = ctx.createGain();
-    const droneReverbGain = ctx.createGain();
     
     droneUnitGain.gain.value = DRONE_DRIVE;
     droneSeqGain.gain.value = droneSequencerOverallVolumeRef.current;
@@ -3112,7 +3112,6 @@ export default function App() {
     // Bus budgets (PLAN 6): fixed trims so each bus's sliders keep their 0-100 % meaning.
     const seqTrim = ctx.createGain();
     seqTrim.gain.value = BUS_BUDGET.sequencer;
-    droneReverbGain.gain.value = droneReverbSend;
 
     // Drone Chain Connections
     droneUnitGain.connect(dCharIn);
@@ -3125,6 +3124,10 @@ export default function App() {
     dTextIn.connect(dTextOut);
     dTextOut.connect(droneOutput.input);
     droneOutput.output.connect(masterGain);
+    // Drone Reverb: a send after the drone's volume, so the tail follows it (PLAN 10).
+    const droneReverb = buildDroneReverb(ctx, droneOutput.output, () => generateReverbIR(ctx, 4, 1.2, 0.4));
+    droneReverb.output.connect(masterGain);
+    droneReverb.setSend(droneReverbSend, ctx.currentTime);
 
     // Sequencer Chain Connections
     droneSeqGain.connect(seqTrim);
@@ -3141,19 +3144,24 @@ export default function App() {
     droneUnitGainRef.current = droneUnitGain;
     droneSeqGainRef.current = droneSeqGain;
     droneOutputRef.current = droneOutput;
-    droneReverbGainRef.current = droneReverbGain;
+    droneReverbRef.current = droneReverb;
 
     const newDroneOscillators = [];
+    const subEnvGains: GainNode[] = [];
     for (let i = 0; i < 4; i++) {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       const filter = ctx.createBiquadFilter();
       const panner = ctx.createStereoPanner();
+      // The voice's ADSR, shared by its sub-oscillator (PLAN 10).
+      const envGain = ctx.createGain();
+      const subEnvGain = ctx.createGain();
+      const envelope = new DroneEnvelope([envGain.gain, subEnvGain.gain]);
 
       osc.type = droneVoices[i].type as OscillatorType;
       osc.frequency.value = droneVoices[i].freq;
       osc.detune.value = droneVoices[i].detune;
-      gain.gain.value = 0; // Start muted
+      gain.gain.value = 0; // the voice's volume, set as it opens
       filter.type = 'lowpass';
       filter.frequency.value = droneFilterCutoff;
       filter.Q.value = droneFilterResonance;
@@ -3161,11 +3169,13 @@ export default function App() {
 
       osc.connect(filter);
       filter.connect(gain);
-      gain.connect(panner);
+      gain.connect(envGain);
+      envGain.connect(panner);
       panner.connect(droneUnitGain);
 
       osc.start();
-      newDroneOscillators.push({ osc, gain, filter, panner });
+      newDroneOscillators.push({ osc, gain, envelope, filter, panner });
+      subEnvGains.push(subEnvGain);
     }
     droneOscillatorsRef.current = newDroneOscillators;
 
@@ -3179,7 +3189,8 @@ export default function App() {
       gain.gain.value = 0;
       
       osc.connect(gain);
-      gain.connect(droneUnitGain);
+      gain.connect(subEnvGains[i]);
+      subEnvGains[i].connect(droneUnitGain);
       osc.start();
       newDroneSubOscillators.push({ osc, gain });
     }
@@ -3273,6 +3284,11 @@ export default function App() {
     setIsSynthMatrixEnabled(true);
     setIsDroneEnabled(false);
     setIsDroneSequencerEnabled(false);
+    // The last patch's LFO and reverb used to play on in the next drone (PLAN 5, 10).
+    setDroneLfoFreq(0.5);
+    setDroneLfoAmount(0);
+    setDroneLfoTarget('cutoff');
+    setDroneReverbSend(0);
     setIsEvolving(false);
     // Reset Patches
     setActivePatch(null);
@@ -4989,7 +5005,8 @@ export default function App() {
     const audioNow = step ? envAt : clockNow;
     // Evolution drifts by the frame; a step makes up the 60ths of a second it covers.
     const evolveKeep = step ? Math.pow(0.95, step.seconds * 60) : 0.95;
-    const voiceStep = isPerformanceMode ? 2 : 1; // Skip alternate voices in perf mode
+    const rackVoices = rackRef.current?.playing ? rackRef.current : null;
+    const voiceStep = isPerformanceMode && !rackVoices ? 2 : 1; // Skip alternate voices in perf mode
     let weightSum = 0, weightCount = 0;
     const setLevels: ((norm: number) => void)[] = []; // once every voice's weight is known
     for (let i = 0; i < SAMPLE_POINTS; i += voiceStep) {
@@ -5030,6 +5047,7 @@ export default function App() {
 
         if (!enabledVoices[i]) {
           envelope.fade(envAt, 0.05);
+          rackVoices?.off(i, audioNow);
           voiceStatesRef.current[i] = false;
           continue;
         }
@@ -5133,6 +5151,10 @@ export default function App() {
             envelope.close(envAt, times.release);
           }
           voiceStatesRef.current[i] = isTriggered;
+          rackVoices?.voice(i, audioNow, {
+            hz: freq, level: Math.min(1, ampTrait * rawWeight * ampMod * RACK_VOICE_LEVEL) * (isMuted ? 0 : 1),
+            bright: traits[voiceMapping.cutoff], pan: traits[voiceMapping.pan] * 2 - 1, open: isTriggered,
+          });
           if (isTriggered) newPoints[newPoints.length - 1].freq = freq; // its name on the picture
 
           const cutoffTrait = traits[voiceMapping.cutoff];
@@ -5178,10 +5200,12 @@ export default function App() {
           });
         }
       } catch (e) {
-        console.error("Scanning error at point", i, e);
+        errorOnce("Scanning error at point", i, e);
       }
     }
     whenHeard(() => { scanPointsRef.current = newPoints; });
+
+    rackVoices?.flush();
 
     if (weightCount) {
       const norm = Math.sqrt(weightSum / weightCount);
@@ -5317,12 +5341,11 @@ export default function App() {
 
     // Update LFO. Its depth is in its target's units (PLAN 6): it used to be 0 to 1000 raw
     // on every target, so on Volume it swung each voice's gain by up to ±1000.
-    const droneOn = isDroneEnabled && isPlaying;
     const lfoD = lfoDepth(droneLfoTarget, droneLfoAmount);
     const trem = tremolo(DRONE_DRIVE, droneLfoTarget === 'volume' ? lfoD : 0);
     if (droneLfoRef.current && droneLfoGainRef.current) {
       droneLfoRef.current.frequency.setTargetAtTime(droneLfoFreq, now, 0.1);
-      const lfoGain = droneLfoTarget === 'volume' ? (droneOn ? trem.swing : 0) : lfoD;
+      const lfoGain = droneLfoTarget === 'volume' ? trem.swing : lfoD;
       droneLfoGainRef.current.gain.setTargetAtTime(lfoGain, now, 0.1);
 
       // Disconnect from all possible targets first
@@ -5351,51 +5374,33 @@ export default function App() {
 
     droneOutputRef.current?.setSaturation(droneSaturation);
     droneOutputRef.current?.setVolume(droneMasterVolume, now);
-    if (droneReverbGainRef.current) {
-      droneReverbGainRef.current.gain.setTargetAtTime(droneReverbSend, now, 0.1);
-    }
+    droneReverbRef.current?.setSend(droneReverbSend, now);
 
+    // The voices' settings apply through a release too, so its tail follows the sliders. A
+    // voice starting from silence starts on them; one sounding glides there.
     droneOscillatorsRef.current.forEach((voice, i) => {
       const settings = droneVoices[i];
       const subVoice = droneSubOscillatorsRef.current[i];
+      const fresh = voice.envelope.gate(now, isDroneEnabled, isPlaying, settings.adsr);
+      const glide = (param: AudioParam, value: number) => {
+        if (fresh) param.setValueAtTime(value, now); else param.setTargetAtTime(value, now, 0.1);
+      };
 
-      if (isDroneEnabled && isPlaying) {
-        voice.osc.type = settings.type as OscillatorType;
-        voice.osc.frequency.setTargetAtTime(settings.freq, now, 0.1);
-
-        if (subVoice) {
-          subVoice.osc.frequency.setTargetAtTime(settings.freq / 2, now, 0.1);
-          // Fade sub-oscillator in over 0.8s for smooth onset
-          subVoice.gain.gain.setTargetAtTime(settings.volume * DRONE_DRIVE * droneSubAmount, now, 0.8);
-        }
-
-        // Apply Spread to detune
-        const spreadDetune = (i - 1.5) * droneSpread * 100; // Spread across voices
-        voice.osc.detune.setTargetAtTime(settings.detune + spreadDetune, now, 0.1);
-
-        // Fade voices in over 0.8s to avoid sudden loud onset
-        voice.gain.gain.setTargetAtTime(settings.volume, now, 0.8);
-        voice.panner.pan.setTargetAtTime(settings.pan, now, 0.1);
-        voice.filter.frequency.setTargetAtTime(droneFilterCutoff, now, 0.1);
-        voice.filter.Q.setTargetAtTime(droneFilterResonance, now, 0.1);
-      } else {
-        // Fade out over 0.3s for clean stop
-        voice.gain.gain.setTargetAtTime(0, now, 0.3);
-        // Also silence sub-oscillators when drone is disabled
-        if (subVoice) {
-          subVoice.gain.gain.setTargetAtTime(0, now, 0.3);
-        }
+      voice.osc.type = settings.type as OscillatorType;
+      glide(voice.osc.frequency, settings.freq);
+      glide(voice.osc.detune, settings.detune + (i - 1.5) * droneSpread * 100); // spread across voices
+      glide(voice.gain.gain, settings.volume);
+      glide(voice.panner.pan, settings.pan);
+      glide(voice.filter.frequency, droneFilterCutoff);
+      glide(voice.filter.Q, droneFilterResonance);
+      if (subVoice) {
+        glide(subVoice.osc.frequency, settings.freq / 2);
+        glide(subVoice.gain.gain, settings.volume * DRONE_DRIVE * droneSubAmount);
       }
     });
 
-    if (droneUnitGainRef.current) {
-      // The voices' fade in and out. The volume itself comes after the saturation (PLAN 5).
-      if (isDroneEnabled && isPlaying) {
-        droneUnitGainRef.current.gain.setTargetAtTime(trem.base, now, 0.8);
-      } else {
-        droneUnitGainRef.current.gain.setTargetAtTime(0, now, 0.3);
-      }
-    }
+    // The gain the voices share only carries the tremolo: the envelopes open and close them.
+    droneUnitGainRef.current?.gain.setTargetAtTime(trem.base, now, 0.1);
   }, [isDroneEnabled, droneVoices, droneMasterVolume, droneFilterCutoff, droneFilterResonance, isPlaying, droneSpread, droneLfoFreq, droneLfoAmount, droneLfoTarget, droneSaturation, droneReverbSend, droneSubAmount]);
 
   // Drone Sequencer Loop
@@ -7109,7 +7114,7 @@ export default function App() {
                               <input 
                                 type="range" 
                                 min={param === 'sustain' ? 0 : 0.01} 
-                                max={param === 'sustain' ? 1 : 5} 
+                                max={param === 'sustain' ? 1 : 10} 
                                 step="0.01" 
                                 value={voice.adsr[param as keyof typeof voice.adsr]}
                                 onChange={(e) => {
@@ -8405,10 +8410,12 @@ export default function App() {
                     className="w-full bg-white/5 border border-white/10 rounded-2xl pl-4 pr-10 py-4 text-[12px] text-white outline-none focus:border-emerald-500/50 font-mono appearance-none cursor-pointer hover:bg-white/10 transition-all"
                   >
                     <option value="" disabled className="bg-[#0a0a0a]">Select a Patch Preset...</option>
-                    {PATCHES.map((patch, idx) => (
-                      <option key={patch.name} value={idx} className="bg-[#0a0a0a]">
-                        {patch.name}
-                      </option>
+                    {([['Rack', true], ['Classic', false]] as const).map(([group, isRack]) => (
+                      <optgroup key={group} label={group} className="bg-[#0a0a0a]">
+                        {PATCHES.map((patch, idx) => 'rack' in patch.settings === isRack && (
+                          <option key={patch.name} value={idx} className="bg-[#0a0a0a]">{patch.name}</option>
+                        ))}
+                      </optgroup>
                     ))}
                   </select>
                   <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-white/40">
@@ -8704,6 +8711,8 @@ export default function App() {
                   </div>
                 </div>
               </section>
+
+              <RackPanel rack={rack} setRack={setRack} compact={isPerformanceMode} />
 
               <PitchColourPanel
                 pitchMode={pitchMode} setPitchMode={setPitchMode}

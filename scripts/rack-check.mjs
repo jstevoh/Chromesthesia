@@ -1,0 +1,121 @@
+// Sound check for the Rack (PLAN 27). Runs src/rack (the code the audio worklet runs) in
+// Node and measures:
+//   1. tuning: each instrument's fundamental at 55 to 880 Hz, in cents off the note
+//   2. drift: at full Drift a voice wanders, but stays under 12 cents
+//   3. timing: a note asked for in the middle of a block starts on that sample
+//   4. the showcase patches over the same made-up picture: loudness (BS.1770, ungated),
+//      peak, and crackle, the energy over 12 kHz in the held patches, where there should be none
+//   5. silence: after the notes are let go the whole Rack decays, and never blows up
+//   6. processor load with all sixteen voices held and every effect on
+//   node scripts/rack-check.mjs [--wav dir]
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const require = createRequire(import.meta.url);
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const bundle = require('esbuild').buildSync({
+  stdin: { contents: `export * from './engine'; export * from './striker'; export * from './settings'; export * from './patches'; export { SCALES, quantizeFrequency } from '../lib/perceptual'; export { loudnessWeight } from '../audio/headroom';`, resolveDir: path.join(root, 'src/rack'), loader: 'ts' },
+  bundle: true, write: false, format: 'cjs', platform: 'node', target: 'es2022', external: ['lucide-react'],
+}).outputFiles[0].text;
+const m = { exports: {} };
+new Function('module', 'exports', 'require', bundle)(m, m.exports, n => n === 'lucide-react' ? new Proxy({}, { get: () => null }) : require(n));
+const { RackEngine, Striker, RACK_DEFAULT, RACK_MODELS, RACK_PATCHES, RACK_VOICE_LEVEL, SCALES, quantizeFrequency, loudnessWeight } = m.exports;
+const wavAt = process.argv.indexOf('--wav'), wavDir = wavAt > 0 ? process.argv[wavAt + 1] : null;
+
+const SR = 48000, fails = [];
+const expect = (ok, what) => { if (!ok) fails.push(what); return ok ? 'ok  ' : 'FAIL'; };
+const db = x => 10 * Math.log10(x + 1e-20);
+
+function render(settings, events, seconds) {
+  const e = new RackEngine(SR); e.set({ ...RACK_DEFAULT, ...settings }); events.forEach(v => e.push(v));
+  const n = Math.floor(seconds * SR / 128) * 128, out = [new Float32Array(n), new Float32Array(n)], L = new Float32Array(128), R = new Float32Array(128);
+  for (let i = 0; i < n; i += 128) { e.process(L, R, 128, i / SR); out[0].set(L, i); out[1].set(R, i); }
+  return out;
+}
+const note = (hz, o = {}) => ({ at: 0, voice: 0, hz, level: 0.7, bright: 0.6, pan: 0, open: true, strike: true, ...o });
+const DRY = { space: 0, echo: 0, echoFeedback: 0, shimmer: 0, drift: 0, strum: 0 };
+
+/** Cents between `hz` and the strongest partial within a semitone of it. */
+function centsOff(x, hz, from, span) {
+  const a = Math.round(from * SR), n = Math.round(span * SR); let best = 0, at = 0;
+  const power = c => { const w = 2 * Math.PI * hz * 2 ** (c / 1200) / SR; let re = 0, im = 0; for (let i = 0; i < n; i++) { const v = x[a + i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / n)); re += v * Math.cos(w * i); im += v * Math.sin(w * i); } return re * re + im * im; };
+  for (let c = -96; c <= 96; c += 8) { const p = power(c); if (p > best) { best = p; at = c; } }
+  for (let c = at - 7, mid = at; c <= mid + 7; c++) { const p = power(c); if (p > best) { best = p; at = c; } }
+  return at;
+}
+
+console.log('tuning, cents off the note');
+for (const model of RACK_MODELS) {
+  const row = [55, 110, 220, 440, 880].map(hz => centsOff(render({ ...DRY, model, body: 0, timbre: 0.3, decay: 0.8, hold: model === 'fold' || model === 'ladder' ? 1 : 0 }, [note(hz)], 1.3)[0], hz, 0.25, 1));
+  console.log(` ${expect(row.every(c => Math.abs(c) <= 6), `${model} is out of tune: ${row}`)} ${model.padEnd(7)} ${row.map(c => String(c).padStart(4)).join('')}`);
+}
+
+{
+  const x = render({ ...DRY, model: 'fold', timbre: 0.1, hold: 1, drift: 1 }, [note(440)], 14)[0];
+  const row = Array.from({ length: 12 }, (_, k) => centsOff(x, 440, 1 + k, 1)), range = Math.max(...row) - Math.min(...row);
+  console.log(`drift at full\n ${expect(range >= 2 && Math.max(...row.map(Math.abs)) <= 12, `drift ${row}`)} ${row.join(' ')} cents, second by second`);
+}
+
+{
+  const start = at => render({ ...DRY, model: 'bell' }, [note(220, { at })], 0.2)[0].findIndex(v => Math.abs(v) > 1e-7);
+  const early = start(0.1), row = [1, 37, 64, 200].map(k => start(0.1 + k / SR) - early - k);
+  console.log(`timing\n ${expect(row.every(d => Math.abs(d) <= 1), `notes asked for 1, 37, 64 and 200 samples later came ${row} samples off`)} notes asked for 1, 37, 64 and 200 samples later are ${row.join(', ')} samples off`);
+}
+
+// K-weighting at 48 kHz (BS.1770).
+function kPower(ch, from, to) {
+  let s = 0;
+  for (const x of ch) {
+    let a1 = 0, a2 = 0, b1 = 0, b2 = 0, c1 = 0, c2 = 0;
+    for (let i = from; i < to; i++) {
+      const y = 1.53512485958697 * x[i] - 2.69169618940638 * a1 + 1.19839281085285 * a2 + 1.69065929318241 * b1 - 0.73248077421585 * b2; a2 = a1; a1 = x[i];
+      const z = y - 2 * b1 + b2 + 1.99004745483398 * c1 - 0.99007225036621 * c2; b2 = b1; b1 = y; c2 = c1; c1 = z; s += z * z;
+    }
+  }
+  return s / (to - from);
+}
+/** Power above 12 kHz: a fourth-order high-pass. */
+function top(x, from, to) {
+  const w = 2 * Math.PI * 12000 / SR, al = Math.sin(w) / 1.414, c = Math.cos(w), a0 = 1 + al, B = (1 + c) / 2 / a0;
+  let y = x.slice(from, to);
+  for (let p = 0; p < 2; p++) { let x1 = 0, x2 = 0, y1 = 0, y2 = 0; y = y.map(v => { const o = B * v - 2 * B * x1 + B * x2 + 2 * c / a0 * y1 - (1 - al) / a0 * y2; x2 = x1; x1 = v; y2 = y1; y1 = o; return o; }); }
+  let s = 0; for (const v of y) s += v * v; return s / y.length;
+}
+
+console.log('patches                loudness   peak   over 12 kHz   strikes/s   tail');
+const PLAY = 20, REST = 22, loud = [];
+for (const p of RACK_PATCHES) {
+  const s = p.settings, scale = SCALES[s.scaleName].map(d => (d + s.rootNoteIndex) % 12).sort((a, b) => a - b);
+  const striker = new Striker(), events = [], dt = s.isSequencerEnabled ? 60 / s.bpm / 4 : 1 / 60, open = Array(16).fill(false); let strikes = 0;
+  for (let t = 0.05; t < PLAY; t += dt) for (let i = 0; i < 16; i++) {
+    if (!s.enabledVoices[i]) continue;
+    // A picture of slow bands: each point crosses light and dark, warm and cold, at its own pace.
+    const u = t * s.scanSpeed, lit = 0.5 + 0.45 * Math.sin(u * 1.3 + i * 2.1), hue = Math.sin(u * 0.7 + i * 1.3);
+    const f = quantizeFrequency((s.baseFreq + s.freqRange / 16) * ((s.baseFreq + s.freqRange) / (s.baseFreq + s.freqRange / 16)) ** ((15 - i) / 15) * 2 ** (hue * 0.5), scale);
+    open[i] = lit > s.triggerThreshold * (open[i] ? 0.6 : 1);
+    const e = striker.read(i, t, { hz: f, level: Math.min(1, lit * loudnessWeight(f, s.loudnessContour) * RACK_VOICE_LEVEL), bright: lit, pan: i / 7.5 - 1, open: open[i] }, s.rack.strum);
+    if (e) { events.push(e); strikes += e.strike; }
+  }
+  for (let voice = 0; voice < 16; voice++) events.push(note(220, { at: PLAY, voice, open: false, strike: false, level: 0 }));
+  const out = render(s.rack, events, PLAY + REST), n = PLAY * SR;
+  let peak = 0, bad = 0; for (const c of out) for (const v of c) { if (!Number.isFinite(v)) bad++; peak = Math.max(peak, Math.abs(v)); }
+  const lufs = -0.691 + db(kPower(out, SR, n)), high = db(top(out[0], SR, n)) - db(out[0].slice(SR, n).reduce((a, v) => a + v * v, 0) / (n - SR));
+  const tail = -0.691 + db(kPower(out, n + (REST - 1) * SR, n + REST * SR - 128)); loud.push(lufs);
+  const held = s.rack.hold > 0.5 && s.rack.model !== 'string';
+  const ok = !bad && peak < 0.67 && lufs > -27 && lufs < -16 && tail < -65 && (!held || high < -60);
+  console.log(` ${expect(ok, `${p.name}: bad ${bad}, peak ${peak.toFixed(2)}, ${lufs.toFixed(1)} LUFS, over 12 kHz ${high.toFixed(0)}, tail ${tail.toFixed(0)}`)} ${p.name.padEnd(18)} ${lufs.toFixed(1).padStart(6)}   ${peak.toFixed(2)}   ${high.toFixed(0).padStart(6)} dB     ${(strikes / PLAY).toFixed(1).padStart(5)}     ${tail.toFixed(0)}`);
+  if (wavDir) { fs.mkdirSync(wavDir, { recursive: true }); const b = Buffer.alloc(out[0].length * 8); out[0].forEach((v, i) => { b.writeFloatLE(v, i * 8); b.writeFloatLE(out[1][i], i * 8 + 4); }); fs.writeFileSync(path.join(wavDir, `${p.name.replace(/ /g, '-')}.f32`), b); }
+}
+console.log(` ${expect(Math.max(...loud) - Math.min(...loud) < 7, `patches are ${(Math.max(...loud) - Math.min(...loud)).toFixed(1)} LU apart`)} ${(Math.max(...loud) - Math.min(...loud)).toFixed(1)} LU between the loudest and the quietest`);
+
+console.log('load with 16 voices held, part of one core');
+for (const model of RACK_MODELS) {
+  const all = Array.from({ length: 16 }, (_, voice) => note(82 * 1.19 ** voice, { voice }));
+  render({ model, hold: 1, shimmer: 0.5 }, all, 0.5); // warm
+  const t = performance.now(); render({ model, hold: 1, shimmer: 0.5 }, all, 3); const part = (performance.now() - t) / 3000;
+  console.log(` ${expect(part < 0.5, `${model} takes ${(part * 100).toFixed(0)} % of a core`)} ${model.padEnd(7)} ${(part * 100).toFixed(1)} %`);
+}
+
+if (fails.length) { console.error('\nFAILED\n' + fails.map(f => ' - ' + f).join('\n')); process.exit(1); }
+console.log('\nall ok');

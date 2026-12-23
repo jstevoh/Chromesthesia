@@ -46,7 +46,7 @@ The numbers stay as they are.
 | 1.05 | Patches keep their effects' settings (shipped 2026-12-22) | 4 |
 | 1.06 | Drone saturation as a gentle shaper with a mix, bypassed at 0; the drone's trim set again (shipped 2026-12-22) | 5, 6 |
 | 1.07 | The scanner's step quantisation on the audio clock, so "sync to global" holds (shipped 2026-12-22) | 7 |
-| 1.08 | Drone ADSR sliders and Drone Reverb wired | 10 |
+| 1.08 | Drone ADSR sliders and Drone Reverb wired; Reset clears the drone's LFO and reverb (shipped 2026-12-22) | 10 |
 | 1.09 | The scanner's attack and decay shape the note (shipped 2026-12-22) | 10 |
 | 1.10 | Every video routed through the master bus; uploads as object URLs; a counter for the image cache key (shipped 2026-12-22) | 10 |
 | 1.11 | Recordings named for what they are; WAV from PCM; download URLs revoked late (shipped 2026-12-22) | 9 |
@@ -62,7 +62,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 |---|---|---|
 | 1.13 | One CI job on pull requests: install, typecheck, build, and every `check:*` script; delete `npm-publish.yml` (shipped 2026-12-22) | 12 |
 | 1.14 | Deploy hardened: `permissions: contents: read`, pinned `firebase-tools`, Node 22, deploy only after the CI job (shipped 2026-12-22); service-account auth if the owner sets one up | 12 |
-| 1.15 | Delete `server.ts` and its packages; `dev` is plain `vite`; tidy dependencies and the React chunk; keep `console.error` in production | 11, 13 |
+| 1.15 | Delete `server.ts` and its packages; `dev` is plain `vite`; tidy dependencies and the React chunk; keep `console.error` in production (shipped 2026-12-22) | 11, 13 |
 | 1.16 | Install the React type packages and fix what they find (shipped 2026-12-22) | 13 |
 | 1.17 | Preset data out of `App.tsx` into `src/presets/` | 13 |
 | 1.18 to 1.22 | The audio graph into `src/audio/`, one module a PR: master bus, effects, drone, sequencer, scanner, each with an offline check | 13 |
@@ -92,6 +92,9 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.41 | Demo pictures and videos the app ships with, each one the owner's or with a licence noted | new |
 | 1.42 | An offline bounce to WAV, faster than real time (14e); doubles as the way to make demo clips | 14e |
 | 1.43 | Web MIDI: CCs in, notes out (14b) | 14b |
+| 1.51 | The Rack: a second set of voices for the scan points, built like modular ones (wavefolder and low pass gate, ladder filter, strings, bells, tape echo, moving reverb), with eight showcase patches (shipped 2026-12-22) | 27 |
+| 1.52 | The drone and the sequencer can play the Rack's voices too, and share its space; showcase drone and sequencer presets for them | 27 |
+| 1.53 | Rack modulation: the picture, a slow random or a clocked random patched to any Rack dial, like cables | 27 |
 
 **Exit bar for phase 1:** no open item in sections 1 to 13 that touches sound, every
 check in CI and green, `check:ui` clean at 390, 768 and 1440 px, and a first-time
@@ -445,9 +448,9 @@ saturation 0, −63.1 dB before (nothing) and −24.1 after; the same gain chang
 −2.5 dB at 20 % before, −15.4 after. `check:headroom-app`, the drone and sequencer pairs at
 their maxima: −10.3 LUFS before, −19.5 after, nothing over full scale in either.
 
-*Found on the way, open:* Reset leaves the drone's LFO running at the last patch's
-settings (item 10's neighbourhood; seen when a leftover filter sweep moved the drone by
-12 dB after a Reset).
+*Found on the way:* Reset left the drone's LFO running at the last patch's settings (seen
+when a leftover filter sweep moved the drone by 12 dB after a Reset). Fixed with roadmap
+1.08, item 10.
 
 ## 6. The "safety limiter" lets the output clip
 
@@ -695,9 +698,9 @@ sequencer's timer.
 **Read in the code.**
 
 - The drone's per-voice ADSR sliders (about lines 6908–6926) are never read; the drone
-  fades in 0.8 s and out in 0.3 s whatever they say.
+  fades in 0.8 s and out in 0.3 s whatever they say. (Fixed 2026-12-22, see below.)
 - `droneReverbGain` is made (about line 2963) and never connected, so Drone Reverb does
-  nothing.
+  nothing. (Fixed 2026-12-22, see below.)
 - The scanner's sustain (about lines 5017–5020) calls `setTargetAtTime` the frame after
   the gate opens, over the attack and decay ramps still pending, so the attack and decay
   sliders barely shape the note. (Fixed 2026-12-22, see below.)
@@ -744,6 +747,42 @@ flat picture, desktop and phone; headless Chromium gives few frames, which hides
 the old steps): attack at 1 rose in 1.31 s before, 1.22 after (asked: 1.22); decay at 1
 fell in 0.53 and 0.83 s before, 0.48 after (asked: 0.47). `npm run check:headroom-app`:
 no sample over full scale; the 37 patches average -33.1 LUFS before, -31.9 after.
+
+**Shipped 2026-12-22 for the drone's ADSR and reverb (roadmap 1.08).**
+`src/audio/droneEnvelope.ts` holds both.
+
+- *ADSR:* each drone voice has an envelope gain after its volume, and its sub-oscillator
+  has the same one. The note starts when the drone is turned on and is held until it is
+  turned off, so Attack and Decay are heard on the next start, Sustain at once, and
+  Release when the drone is turned off. Stop still fades everything quickly. A voice
+  starting from silence starts on its pitch and filter instead of gliding to them. The
+  sliders end at 10 s, up from 5: some patches hold up to 10.
+- *Reverb:* a 4 s convolver fed after Drone Gain, beside the dry drone. It is built and fed
+  only once the send is over 0, so a drone without reverb costs nothing.
+- *Reset* sets the drone's LFO and Reverb Send back to their defaults.
+
+*Measured* by `npm run check:drone-env` (OfflineAudioContext): attack at 3 s reaches 90 %
+in 1.80 s before, 2.71 after (asked: 2.70); sustain 0.2 held at 0.99 before, 0.20 after;
+90 % of a 5 s release gone in 0.70 s before, 4.51 after (asked: 4.50). Reverb at 100 %
+leaves a tail about 6 dB under the drone a quarter of a second after it ends, 22 dB under
+after 2 s, and none past 4 s. `npm run check:drone-env-app` (the built app, its real sliders,
+desktop and phone), before and after: 10 to 90 % of an attack at 0.01 s takes 2.0 s and
+0.05 at most, at 3 s 2.0 and 2.4 (asked: 2.4); 89 to 10 % of a 3 s release takes 0.4 s and 2.4
+(asked: 2.4); sustain 0.2 is -3 to -4 dB and -13.9 (asked: -14.0); with the reverb at 100 %, 0.5
+to 1 s after the drone is off, -37 dB and -13.
+
+`npm run check:headroom-app`: nothing over full scale. From the same first patch, Deep Space
+and Tremolo Choir with a sequencer at their maxima read -10.2 and -6.4 LUFS before, -10.1
+and -8.7 after.
+
+Sustain takes 0.6 to 5.8 dB off the drones (2.6 on average over the 27 presets and
+patches), which narrows the drone's lead over the scanner noted in item 5. If they are now
+too quiet, `BUS_BUDGET.drone` is the one number to change.
+
+*Found on the way, open:* Reset leaves the drone's voices, filter, spread, saturation, sub
+and gain, and the effects, on the last patch's settings; a patch's tape hiss sounds at
+-69 dB whether or not anything plays through it; and `check:headroom-app` starts from a
+random first patch whose effects stay on, which moves its readings by up to 15 LU a run.
 
 **Video sound, uploads and the cache key shipped 2026-12-22 (roadmap 1.10).** Each
 `<video>` element gets its own source (`src/audio/videoSound.ts`) and always plays into the
@@ -796,6 +835,12 @@ six looks (three before). Camera: 1 look for 6 buttons before, 6 after. Preview 
 266.7, 133.3 and 85.7 ms after, as asked. Synced to a global 100: 120 ms before and after.
 
 ## 11. The server, the keys and the hosting
+
+**The server is gone, shipped 2026-12-22 (roadmap 1.15).** `server.ts` and its packages are
+deleted and `npm run dev` is plain `vite` (http://localhost:5173). `npm audit fix`, within
+the version ranges already set, took the reported issues from 18 (4 critical) to 4 (none
+critical), all in Firebase's database client, which the app doesn't use or ship. Clearing
+those needs firebase 13, a breaking release: see *Found* in 13.
 
 **Read in the code.**
 
@@ -890,7 +935,30 @@ of `FIREBASE_TOKEN`, before moving to the `firebase-tools` that drops it.
 
 ## 13. One file, and almost no type checking
 
-**Read in the code; the type check was run.**
+**Packages, the React chunk and production errors, shipped 2026-12-22 (roadmap 1.15).**
+Measured by `npm run check:build`, on a build of main and on this one:
+
+| | Before | After |
+|---|---|---|
+| Direct packages nothing uses | 8 | 0 |
+| Packages installed (platform extras aside) | 276 | 170 |
+| Main chunk | 545.8 kB | 367.9 kB |
+| `vendor-react` | 3.6 kB, no react-dom | 182.6 kB, with react-dom |
+| All JavaScript, gzipped | 184.7 kB | 185.3 kB |
+| Console errors when the camera is refused, desktop / phone | 0 / 0 | 1 / 1 |
+| `npm run dev` ready | 1.2 s | 0.4 s |
+
+The first download is the same size; what changes is that a returning visitor keeps React
+from the last visit when only the app changed. The raised chunk warning limit is gone, and
+the check fails over 500 kB. `console.log`, `info`, `debug` and `warn` are still stripped.
+A voice that fails would now log on every frame, so that one goes through
+`src/lib/errorOnce.ts`: each fault once (a fault forced for 4 s: 384 lines without it, 1 with it). Use it for any `console.error` that runs per frame.
+The build tools moved to devDependencies, `esbuild` is listed because the checks load it, and
+the template's leftovers (`experimentalDecorators`, `useDefineForClassFields`, `allowJs`,
+the `@` alias, `metadata.json`) are deleted.
+
+*Found:* firebase 13 is out and clears the last 4 audit reports; it needs its own look at
+analytics before moving (no roadmap line yet).
 
 **React types, shipped 2026-12-22 (roadmap 1.16).** `@types/react` and `@types/react-dom`
 are installed, so hooks, setters and JSX props are checked by `npm run lint`.
@@ -907,6 +975,8 @@ are installed, so hooks, setters and JSX props are checked by `npm run lint`.
 - *Found for 1.25:* `--strict` now gives 4 errors, not 2,113, all in `applyPatch` (each
   patch's effect settings are inferred with optional keys; a type on `PATCHES` like the
   ones above clears them).
+
+**Read in the code; the type check was run.**
 
 - `App.tsx` is one component: 134 `useState`, 82 `useRef`, 24 `useEffect`. About 2,060
   lines are preset data (lines 67–2125), about 3,300 audio, about 3,600 JSX, and the
@@ -1329,6 +1399,43 @@ the Mixer's render throw and opens it, at 1440 px and by touch at 390 px:
 
 *Found, open:* a recording in progress is lost in a crash (read in the code, not run). The
 take could be stopped and saved as the app goes.
+
+## 27. The Rack: voices built like modular ones (shipped 2026-12-22)
+
+The owner asked for sounds that can rival a Eurorack. Every scan point was one oscillator
+through one filter, whose tone never moved during a note, so the character had to come from
+the effects. The Rack (roadmap 1.51) is a second set of voices for the same sixteen points.
+A patch chooses it; every older patch plays its oscillators as before.
+
+- `src/rack/voices.ts`: four instruments. **Fold**, a sine with FM folded over on itself,
+  closed by a low pass gate whose level and tone fall together. **Ladder**, two saws and a
+  sub through a four-pole filter that saturates inside. **String**, plucked, or bowed with
+  Hold. **Bell**, twelve modes from harmonic bars to plate metal. Each voice drifts slowly.
+- `space.ts`: a tape-like echo and an eight-line reverb that moves, with an octave shimmer.
+- `striker.ts` decides when a point plays a note: when its gate opens or its note changes.
+  Notes that land together can roll (Strum).
+- A second instrument can hold a **bed** under the others, played by the four lowest points.
+- It is plain TypeScript in one audio worklet (`rack.worklet.ts`), loaded when a patch first
+  asks for it. Where it can't load, the oscillators play.
+- `patches.ts`: eight showcase patches, first in the patch menu. The panel is Optical
+  Settings, Rack.
+
+Checks: `npm run check:rack` (Node, about 20 s) and `npm run check:rack-app` (built app,
+about 65 s).
+
+| | measured | limit |
+|---|---|---|
+| Tuning, 55 to 880 Hz, every instrument | 5 cents off at most | 6 |
+| Start of a note against when it was asked for | 0 samples | 1 |
+| Loudness of the eight patches | 4.3 LU apart | 7 |
+| Sixteen held voices with all effects | 7 to 12% of a core | 50% |
+| Crackle over 12 kHz in the held patches, against the sound | -62 dB or lower | -60 dB |
+| In the app, against First Light | from level to 8 dB quieter | 9 dB |
+
+*Overlaps:* 1.29 (the preset browser) should group patches by Rack instrument; the menu has
+the two groups Rack and Classic until then. 1.32 (fewer, clearer voices): the Rack patches
+already use 2 to 7 of the 16 points, so that line is now about the Classic patches and the
+control itself. 2C's native core has the Rack's DSP free of Web Audio to start from.
 
 ## 28. Nothing is counted without a yes, and a privacy page (shipped 2026-12-22)
 
