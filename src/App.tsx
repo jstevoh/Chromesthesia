@@ -9,6 +9,10 @@ import { motion, AnimatePresence } from 'motion/react';
 import ScanningVisuals from './components/ScanningVisuals';
 import { errorOnce } from './lib/errorOnce';
 import PitchColourPanel from './components/PitchColourPanel';
+import RackPanel from './components/RackPanel';
+import { Rack } from './rack/rack';
+import { RACK_PATCHES } from './rack/patches';
+import { RACK_VOICE_LEVEL, type RackSettings } from './rack/settings';
 import HeadroomPanel from './components/HeadroomPanel';
 import { buildDroneOutput, DRONE_DRIVE, type DroneOutput } from './audio/droneSaturation';
 import { DroneEnvelope, buildDroneReverb, type DroneReverb } from './audio/droneEnvelope';
@@ -19,6 +23,7 @@ import { scheduleStepEnvelope, fadeOutStep } from './lib/stepEnvelope';
 import { BACKGROUND_FILTERS, backgroundFilterCss, type BackgroundFilterId } from './lib/backgroundFilters';
 import { StepScheduler, startTicker, swungStepDuration } from './lib/stepScheduler';
 import { GateEnvelope, envelopeTimes, setVoiceLevel, ENVELOPE_LEAD } from './audio/scannerEnvelope';
+import { moveEffect, dropEffect, filterCutoff, filterMode, reverseImpulse } from './audio/effectSettings';
 import { ScannerClock, type ScannerStep } from './audio/scannerClock';
 import { createAudioContext, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
 import { routeVideoSound } from './audio/videoSound';
@@ -285,7 +290,7 @@ const EFFECT_PARAMS: Record<string, EffectParamDef[]> = {
   ],
   // Texture Effects
   'filter': [
-    { id: 'cutoff', label: 'Cutoff', default: 0.5 },
+    { id: 'cutoff', label: 'Cutoff', default: 0.08 },
     { id: 'resonance', label: 'Resonance', default: 0.3 },
     { id: 'mode', label: 'LP → HP', default: 0.0 },
   ],
@@ -842,7 +847,7 @@ const PATCHES = [
       characterParams: { drive: 0.3, frequency: 0.3, resonance: 0.4 },
       movementParams: { rate: 0.15, depth: 0.3, feedback: 0.35 },
       diffusionParams: { size: 1.0, decay: 0.95, brightness: 0.3, mix: 0.9, predelay: 0.5 },
-      textureParams: { cutoff: 0.5, resonance: 0.4, mode: 0.0 },
+      textureParams: { cutoff: 0.075, resonance: 0.4, mode: 0.0 },
       adsr: { attack: 2.0, decay: 1.0, sustain: 0.8, release: 4.0 }
     }
   },
@@ -956,7 +961,7 @@ const PATCHES = [
       characterParams: { compression: 0.3, warmth: 0.4, bass: 0.2 },
       movementParams: { rate: 0.5, depth: 0.5 },
       diffusionParams: { density: 0.7, spread: 0.8, mix: 0.8 },
-      textureParams: { cutoff: 0.55, resonance: 0.15, mode: 0.0 },
+      textureParams: { cutoff: 0.175, resonance: 0.15, mode: 0.0 },
       adsr: { attack: 0.08, decay: 0.15, sustain: 0.2, release: 0.6 }
     }
   },
@@ -1032,7 +1037,7 @@ const PATCHES = [
       characterParams: { compression: 0.4, warmth: 0.3, bass: 0.4 },
       movementParams: { rate: 0.5, depth: 0.45 },
       diffusionParams: { time: 0.3, feedback: 0.3, tone: 0.6, modulation: 0.3 },
-      textureParams: { cutoff: 0.5, resonance: 0.15, mode: 0.0 },
+      textureParams: { cutoff: 0.075, resonance: 0.15, mode: 0.0 },
       adsr: { attack: 0.06, decay: 0.15, sustain: 0.3, release: 0.2 }
     }
   },
@@ -1070,7 +1075,7 @@ const PATCHES = [
       characterParams: { drive: 0.3, frequency: 0.2, resonance: 0.4 },
       movementParams: { rate: 0.1, depth: 0.2, feedback: 0.3 },
       diffusionParams: { size: 1.0, decay: 1.0, brightness: 0.2, mix: 0.95, predelay: 0.6 },
-      textureParams: { cutoff: 0.7, resonance: 0.5, mode: 0.0 },
+      textureParams: { cutoff: 0.475, resonance: 0.5, mode: 0.0 },
       adsr: { attack: 5.0, decay: 2.0, sustain: 0.9, release: 8.0 }
     }
   },
@@ -1089,7 +1094,7 @@ const PATCHES = [
       characterParams: { drive: 0.35, tone: 0.6, mix: 0.5 },
       movementParams: { rate: 0.7, depth: 0.5 },
       diffusionParams: { time: 0.4, mix: 0.5 },
-      textureParams: { cutoff: 0.6, resonance: 0.15, mode: 0.0 },
+      textureParams: { cutoff: 0.275, resonance: 0.15, mode: 0.0 },
       adsr: { attack: 0.06, decay: 0.15, sustain: 0.25, release: 0.15 }
     }
   },
@@ -1127,7 +1132,7 @@ const PATCHES = [
       characterParams: { compression: 0.5, warmth: 0.35, bass: 0.4 },
       movementParams: { rate: 0.4, depth: 0.4, feedback: 0.3 },
       diffusionParams: { time: 0.25, feedback: 0.3, tone: 0.6 },
-      textureParams: { cutoff: 0.5, resonance: 0.15, mode: 0.0 },
+      textureParams: { cutoff: 0.075, resonance: 0.15, mode: 0.0 },
       adsr: { attack: 0.06, decay: 0.15, sustain: 0.4, release: 0.3 }
     }
   },
@@ -1184,7 +1189,7 @@ const PATCHES = [
       characterParams: { drive: 0.35, tone: 0.65, mix: 0.5 },
       movementParams: { rate: 0.6, depth: 0.5 },
       diffusionParams: { size: 0.8, decay: 0.85, brightness: 0.7, mix: 0.8, predelay: 0.1 },
-      textureParams: { cutoff: 0.6, resonance: 0.15, mode: 0.0 },
+      textureParams: { cutoff: 0.275, resonance: 0.15, mode: 0.0 },
       adsr: { attack: 0.06, decay: 0.2, sustain: 0.4, release: 0.2 }
     }
   },
@@ -1445,7 +1450,7 @@ const PATCHES = [
       characterParams: { compression: 0.5, warmth: 0.5, bass: 0.5 },
       movementParams: { delay: 0.3, mix: 0.3, detune: 0.2 },
       diffusionParams: { size: 0.6, decay: 0.7, brightness: 0.6, mix: 0.45, predelay: 0.2 },
-      textureParams: { cutoff: 0.5, resonance: 0.1, mode: 0.0 },
+      textureParams: { cutoff: 0.075, resonance: 0.1, mode: 0.0 },
       adsr: { attack: 0.05, decay: 0.2, sustain: 0.8, release: 0.4 }
     },
     mapping: { frequency: 'lightness' as const, amplitude: 'brightness' as const }
@@ -1470,7 +1475,7 @@ const PATCHES = [
       characterParams: { compression: 0.4, warmth: 0.5, bass: 0.5 },
       movementParams: { rate: 0.2, depth: 0.2 },
       diffusionParams: { size: 0.6, decay: 0.7, brightness: 0.5, mix: 0.35, predelay: 0.2 },
-      textureParams: { cutoff: 0.8, resonance: 0.1, mode: 0.0 },
+      textureParams: { cutoff: 0.652, resonance: 0.1, mode: 0.0 },
       adsr: { attack: 0.2, decay: 0.3, sustain: 0.8, release: 0.8 }
     },
     mapping: { frequency: 'y' as const, amplitude: 'brightness' as const }
@@ -1495,10 +1500,11 @@ const PATCHES = [
       characterParams: { compression: 0.3, warmth: 0.5, bass: 0.4 },
       movementParams: { rate: 0.3, depth: 0.15 },
       diffusionParams: { size: 0.85, decay: 0.85, brightness: 0.7, mix: 0.55, predelay: 0.3 },
-      textureParams: { cutoff: 0.6, resonance: 0.1, mode: 0.0 },
+      textureParams: { cutoff: 0.275, resonance: 0.1, mode: 0.0 },
       adsr: { attack: 0.08, decay: 0.3, sustain: 0.7, release: 1.0 }
     }
   },
+  ...RACK_PATCHES,
   FIRST_LIGHT
 ];
 
@@ -2608,6 +2614,7 @@ export default function App() {
     setIsScaleLocked(false);
     setGlide(0.05);
     setPitchModSemis(12);
+    setRack(null);
     setAmpMod(1.0);
     setCutoffMod(4000);
     setQMod(15);
@@ -2703,6 +2710,17 @@ export default function App() {
   const scannerLevelRef = useRef(0);
   const [loudnessContour, setLoudnessContour] = useState(LOUDNESS_CONTOUR_DEFAULT);
   const [autoLevel, setAutoLevel] = useState(true);
+  // The Rack (PLAN 27): the scan points' second set of voices; null plays the oscillators.
+  const [rack, setRack] = useState<RackSettings | null>(null);
+  const rackRef = useRef<Rack | null>(null);
+  const rackSettingsRef = useRef(rack);
+  useEffect(() => {
+    rackSettingsRef.current = rack;
+    rackRef.current?.set(rack);
+  }, [rack]);
+  useEffect(() => {
+    if (!isPlaying || !isSynthMatrixEnabled) rackRef.current?.release();
+  }, [isPlaying, isSynthMatrixEnabled]);
   const [limiterCeiling, setLimiterCeiling] = useState(CEILING_DB_DEFAULT);
   const limiterCeilingRef = useRef(limiterCeiling);
   useEffect(() => {
@@ -2755,6 +2773,7 @@ export default function App() {
     setLoudnessContour(hs.loudnessContour ?? LOUDNESS_CONTOUR_DEFAULT);
     setAutoLevel(hs.autoLevel ?? true);
     setTriggerThreshold(hs.triggerThreshold ?? 0.1);
+    setRack((s as { rack?: RackSettings }).rack ?? null);
     hueStateRef.current.fill(null);
     pitchOffsetRef.current.fill(null);
     // Build the scanner's effects afresh. Two patches can share an effect type, and the
@@ -3052,7 +3071,10 @@ export default function App() {
     // The scanner's level (S4): SCANNER_LEVEL / sqrt(voices sounding), set by the scan loop.
     const scannerLevelGain = ctx.createGain();
     scannerLevelGain.gain.value = voiceCountGain(1, true);
-    scannerLevelGain.connect(synthMatrixGain);
+    const rack = new Rack(ctx, synthMatrixGain);
+    rack.set(rackSettingsRef.current);
+    rackRef.current = rack;
+    scannerLevelGain.connect(rack.oscillators);
     scannerLevelGainRef.current = scannerLevelGain;
 
     // Create a bank of oscillators
@@ -3307,113 +3329,21 @@ export default function App() {
       const amount = Object.values(params)[0] ?? 0.5; // primary param for backward compat
       if (!moduleRef.current) return;
       const { input, output, effectNodes, currentEffect } = moduleRef.current;
-      const unchanged = lastEffectParams.get(moduleRef.current) === params;
+      const before = lastEffectParams.get(moduleRef.current);
       lastEffectParams.set(moduleRef.current, params);
 
       // If effect type hasn't changed, just update parameters if possible
       if (currentEffect === effect && (effect === 'none' || (effectNodes.length > 0 && isPlaying))) {
-        if (unchanged) return; // another module's change ran this effect: leave this one's nodes alone
-        effectNodes.forEach(node => {
-          try {
-            if (node instanceof BiquadFilterNode) {
-              if (type === 'character') {
-                if (effect === 'drive') {
-                  const toneVal = params.tone ?? 0.7;
-                  node.frequency.setTargetAtTime(1000 + toneVal * 10000, ctx.currentTime, 0.1);
-                }
-                if (effect === 'fuzz') {
-                  const toneVal = params.tone ?? 0.6;
-                  node.frequency.setTargetAtTime(1000 + toneVal * 9000, ctx.currentTime, 0.1);
-                }
-                if (effect === 'howl') {
-                  const freqVal = params.frequency ?? 0.5;
-                  const resVal = params.resonance ?? 0.5;
-                  node.frequency.setTargetAtTime(400 + freqVal * 2500, ctx.currentTime, 0.1);
-                  node.Q.setTargetAtTime(2 + resVal * 10, ctx.currentTime, 0.1);
-                }
-              } else if (type === 'texture') {
-                if (effect === 'filter') {
-                  const cutoff = params.cutoff ?? amount;
-                  const res = params.resonance ?? 0.3;
-                  const mode = params.mode ?? 0.0;
-                  node.type = mode < 0.33 ? 'lowpass' : mode < 0.66 ? 'bandpass' : 'highpass';
-                  node.frequency.setTargetAtTime(cutoff < 0.5 ? cutoff * 4000 + 200 : (cutoff - 0.5) * 8000 + 500, ctx.currentTime, 0.1);
-                  node.Q.setTargetAtTime(1 + res * 4, ctx.currentTime, 0.1);
-                } else if (effect === 'cassette') {
-                  const bw = params.bandwidth ?? amount;
-                  node.frequency.setTargetAtTime(6000 - bw * 3000, ctx.currentTime, 0.1);
-                } else if (effect === 'interference') {
-                  const freq = params.frequency ?? amount;
-                  node.frequency.setTargetAtTime(2000 + freq * 2000, ctx.currentTime, 0.1);
-                } else if (effect === 'radio') {
-                  const bw = params.bandwidth ?? amount;
-                  node.frequency.setTargetAtTime(800 + bw * 2000, ctx.currentTime, 0.1);
-                }
-              } else if (type === 'diffusion') {
-                if (effect === 'reels') {
-                  const toneVal = params.tone ?? 0.6;
-                  node.frequency.setTargetAtTime(3500 - toneVal * 1500, ctx.currentTime, 0.1);
-                } else if (effect === 'echo') {
-                  const toneVal = params.tone ?? 0.6;
-                  node.frequency.setTargetAtTime(4000 - toneVal * 1500, ctx.currentTime, 0.1);
-                } else if (effect === 'cascade') {
-                  const toneVal = params.tone ?? 0.6;
-                  node.frequency.setTargetAtTime(5000 - toneVal * 2000, ctx.currentTime, 0.1);
-                }
-              }
-            } else if (node instanceof WaveShaperNode) {
-              if (effect === 'drive') { const d = params.drive ?? amount; node.curve = makeDistortionCurve(2 + d * 8); }
-              if (effect === 'sweeten') { const w = params.warmth ?? 0.3; node.curve = makeDistortionCurve(1 + w * 4); }
-              if (effect === 'fuzz') { const f = params.fuzz ?? amount; node.curve = makeDistortionCurve(5 + f * 25); }
-              if (effect === 'howl') { const d = params.drive ?? amount; node.curve = makeDistortionCurve(3 + d * 12); }
-              if (effect === 'squash') node.curve = makeDistortionCurve(1 + amount * 4);
-              if (effect === 'broken' || effect === 'crush' || effect === 'radio') {
-                const bd = params.bitDepth ?? amount;
-                const n = effect === 'crush' ? Math.floor(3 + (1 - bd) * 8) : Math.floor(3 + (1 - bd) * 12);
-                const curve = new Float32Array(1024);
-                for (let i = 0; i < 1024; i++) {
-                  const x = (i * 2) / 1024 - 1;
-                  curve[i] = Math.round(x * n) / n;
-                }
-                node.curve = curve;
-              }
-            } else if (node instanceof GainNode) {
-              if (effect === 'cassette') { const n = params.noise ?? 0.3; node.gain.setTargetAtTime(0.008 * n, ctx.currentTime, 0.1); }
-              if (effect === 'interference') { const a = params.amount ?? 0.3; node.gain.setTargetAtTime(0.03 * a, ctx.currentTime, 0.1); }
-              if (effect === 'radio') { const n = params.noise ?? 0.3; node.gain.setTargetAtTime(0.015 * n, ctx.currentTime, 0.1); }
-              if (effect === 'cascade') { const fb = params.feedback ?? 0.5; node.gain.setTargetAtTime(0.25 + fb * 0.45, ctx.currentTime, 0.1); }
-              if (effect === 'echo') { const fb = params.feedback ?? 0.5; node.gain.setTargetAtTime(0.3 + fb * 0.45, ctx.currentTime, 0.1); }
-              if (effect === 'vortex') { const fb = params.feedback ?? 0.5; node.gain.setTargetAtTime(0.3 + fb * 0.45, ctx.currentTime, 0.1); }
-              if (effect === 'doubler') { const mix = params.mix ?? 0.5; node.gain.setTargetAtTime(mix, ctx.currentTime, 0.1); }
-              if (effect === 'space') { const mix = params.mix ?? 0.5; node.gain.setTargetAtTime(0.3 + mix * 0.5, ctx.currentTime, 0.1); }
-              if (effect === 'drive') { const mix = params.mix ?? 1.0; node.gain.setTargetAtTime(mix, ctx.currentTime, 0.1); }
-              if (effect === 'fuzz') { const mix = params.mix ?? 0.8; node.gain.setTargetAtTime(mix, ctx.currentTime, 0.1); }
-            } else if (node instanceof OscillatorNode) {
-              if (effect === 'vibrato') { const r = params.rate ?? amount; node.frequency.setTargetAtTime(1 + r * 6, ctx.currentTime, 0.1); }
-              if (effect === 'phaser') { const r = params.rate ?? amount; node.frequency.setTargetAtTime(0.1 + r * 1.5, ctx.currentTime, 0.1); }
-              if (effect === 'tremolo') { const r = params.rate ?? amount; node.frequency.setTargetAtTime(1 + r * 10, ctx.currentTime, 0.1); }
-              if (effect === 'pitch') { const s = params.shift ?? amount; node.frequency.setTargetAtTime(5 + s * 40, ctx.currentTime, 0.1); }
-              if (effect === 'vortex') { const r = params.rate ?? amount; node.frequency.setTargetAtTime(0.08 + r * 0.4, ctx.currentTime, 0.1); }
-              if (effect === 'reels') { const w = params.wow ?? 0.4; node.frequency.setTargetAtTime(0.4 + w * 1.2, ctx.currentTime, 0.1); }
-              if (effect === 'echo') { const mod = params.modulation ?? 0.3; node.frequency.setTargetAtTime(0.1 + mod * 0.4, ctx.currentTime, 0.1); }
-            } else if (node instanceof DelayNode) {
-              if (effect === 'doubler') { const d = params.delay ?? amount; node.delayTime.setTargetAtTime(0.01 + d * 0.04, ctx.currentTime, 0.1); }
-              if (effect === 'cascade') { const t = params.time ?? amount; node.delayTime.setTargetAtTime(0.2 + t * 0.6, ctx.currentTime, 0.1); }
-              if (effect === 'echo') { const t = params.time ?? amount; node.delayTime.setTargetAtTime(0.15 + t * 0.8, ctx.currentTime, 0.1); }
-              if (effect === 'reels') { const t = params.time ?? amount; node.delayTime.setTargetAtTime(0.15 + t * 0.35, ctx.currentTime, 0.1); }
-              if (effect === 'reverse') { const t = params.time ?? amount; node.delayTime.setTargetAtTime(0.5 + t * 1.5, ctx.currentTime, 0.1); }
-              if (effect === 'collage') { const d = params.density ?? amount; node.delayTime.setTargetAtTime(0.05 + d * 0.4, ctx.currentTime, 0.1); }
-              if (effect === 'vortex') { const r = params.rate ?? amount; node.delayTime.setTargetAtTime(0.001 + r * 0.01, ctx.currentTime, 0.1); }
-            } else if (node instanceof DynamicsCompressorNode) {
-              if (effect === 'squash') { const t = params.threshold ?? amount; node.threshold.setTargetAtTime(-30 - t * 20, ctx.currentTime, 0.1); }
-              if (effect === 'sweeten') { const c = params.compression ?? amount; node.threshold.setTargetAtTime(-10 - c * 20, ctx.currentTime, 0.1); }
-            }
-          } catch (e) {
-            console.warn("Error updating node parameter:", e);
-          }
-        });
+        if (before === params) return; // another module's change ran this effect: leave this one's nodes alone
+        try {
+          moveEffect(ctx, effect, effectNodes, input, before ?? {}, params, { tanh: makeDistortionCurve, room: generateReverbIR });
+        } catch (e) {
+          console.warn("Error updating effect:", e);
+        }
         return;
       }
+
+      dropEffect(effectNodes);
 
       // Disconnect old nodes
       try {
@@ -3542,14 +3472,14 @@ export default function App() {
             postGain.connect(output);
             nodes.push(shaper, filter, postGain);
           } else if (effect === 'swell') {
-            const attackVal = params.attack ?? amount;
-            const sustainVal = params.sustain ?? 0.7;
+            // Read by the interval below, so the sliders move them while playing.
+            const swell = { attack: params.attack ?? amount, sustain: params.sustain ?? 0.7 };
             const swellGain = ctx.createGain();
             swellGain.gain.value = 0;
             const checkSwell = () => {
               const anyActive = voiceStatesRef.current.some(s => s);
               if (anyActive) {
-                swellGain.gain.setTargetAtTime(sustainVal, ctx.currentTime, 0.5 + (1 - attackVal) * 2);
+                swellGain.gain.setTargetAtTime(swell.sustain, ctx.currentTime, 0.5 + (1 - swell.attack) * 2);
               } else {
                 swellGain.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
               }
@@ -3557,7 +3487,7 @@ export default function App() {
             const interval = setInterval(checkSwell, 100);
             input.connect(swellGain);
             swellGain.connect(output);
-            nodes.push(swellGain, { disconnect: () => {}, cleanup: () => clearInterval(interval) });
+            nodes.push(swellGain, Object.assign(swell, { disconnect: () => {}, cleanup: () => clearInterval(interval) }));
           } else if (effect === 'crush') {
             // Bitcrusher with controlled gain — no double-waveshaper pileup
             const bitVal = params.bitDepth ?? amount;
@@ -3911,17 +3841,7 @@ export default function App() {
             const timeVal = params.time ?? amount;
             const mixVal = params.mix ?? 0.5;
             const reverb = ctx.createConvolver();
-            const length = Math.floor(ctx.sampleRate * (0.5 + timeVal * 2));
-            const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
-            for (let ch = 0; ch < 2; ch++) {
-              const data = impulse.getChannelData(ch);
-              for (let i = 0; i < length; i++) {
-                // Reversed envelope — builds up instead of decaying
-                const t = i / length;
-                data[i] = (Math.random() * 2 - 1) * Math.pow(t, 1.5) * 0.8;
-              }
-            }
-            reverb.buffer = impulse;
+            reverb.buffer = reverseImpulse(ctx, 0.5 + timeVal * 2);
             const dry = ctx.createGain();
             dry.gain.value = 1 - mixVal * 0.4;
             const wet = ctx.createGain();
@@ -3940,8 +3860,8 @@ export default function App() {
             const res = params.resonance ?? 0.3;
             const mode = params.mode ?? 0.0;
             const filter = ctx.createBiquadFilter();
-            filter.type = mode < 0.33 ? 'lowpass' : mode < 0.66 ? 'bandpass' : 'highpass';
-            filter.frequency.value = cutoff < 0.5 ? cutoff * 4000 + 200 : (cutoff - 0.5) * 8000 + 500;
+            filter.type = filterMode(mode);
+            filter.frequency.value = filterCutoff(cutoff);
             filter.Q.value = 1 + res * 4;
             input.connect(filter);
             filter.connect(output);
@@ -4989,7 +4909,8 @@ export default function App() {
     const audioNow = step ? envAt : clockNow;
     // Evolution drifts by the frame; a step makes up the 60ths of a second it covers.
     const evolveKeep = step ? Math.pow(0.95, step.seconds * 60) : 0.95;
-    const voiceStep = isPerformanceMode ? 2 : 1; // Skip alternate voices in perf mode
+    const rackVoices = rackRef.current?.playing ? rackRef.current : null;
+    const voiceStep = isPerformanceMode && !rackVoices ? 2 : 1; // Skip alternate voices in perf mode
     let weightSum = 0, weightCount = 0;
     const setLevels: ((norm: number) => void)[] = []; // once every voice's weight is known
     for (let i = 0; i < SAMPLE_POINTS; i += voiceStep) {
@@ -5030,6 +4951,7 @@ export default function App() {
 
         if (!enabledVoices[i]) {
           envelope.fade(envAt, 0.05);
+          rackVoices?.off(i, audioNow);
           voiceStatesRef.current[i] = false;
           continue;
         }
@@ -5133,6 +5055,10 @@ export default function App() {
             envelope.close(envAt, times.release);
           }
           voiceStatesRef.current[i] = isTriggered;
+          rackVoices?.voice(i, audioNow, {
+            hz: freq, level: Math.min(1, ampTrait * rawWeight * ampMod * RACK_VOICE_LEVEL) * (isMuted ? 0 : 1),
+            bright: traits[voiceMapping.cutoff], pan: traits[voiceMapping.pan] * 2 - 1, open: isTriggered,
+          });
           if (isTriggered) newPoints[newPoints.length - 1].freq = freq; // its name on the picture
 
           const cutoffTrait = traits[voiceMapping.cutoff];
@@ -5182,6 +5108,8 @@ export default function App() {
       }
     }
     whenHeard(() => { scanPointsRef.current = newPoints; });
+
+    rackVoices?.flush();
 
     if (weightCount) {
       const norm = Math.sqrt(weightSum / weightCount);
@@ -5917,15 +5845,7 @@ export default function App() {
         </div>
 
       {/* Header */}
-      <motion.header 
-        animate={{ 
-          y: [0, -1, 0],
-        }}
-        transition={{ 
-          duration: 10, 
-          repeat: Infinity, 
-          ease: "easeInOut" 
-        }}
+      <header
         className="px-4 py-2 flex flex-col lg:flex-row justify-between items-center gap-3 border-b border-white/10 bg-[#0f172a]/80 backdrop-blur-xl z-20 relative"
       >
         <div className="flex items-center gap-3 w-full lg:w-auto justify-between lg:justify-start">
@@ -6210,7 +6130,7 @@ export default function App() {
             </motion.button>
           </div>
         </div>
-      </motion.header>
+      </header>
 
       {/* Main Content */}
       <motion.main 
@@ -6284,7 +6204,7 @@ export default function App() {
                             videoRef.current.currentTime = (val / 100) * videoDuration;
                           }
                         }}
-                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"
+                        className="absolute inset-0 my-auto w-full h-full opacity-0 cursor-pointer z-20"
                       />
                       
                       {/* End Handle */}
@@ -6297,7 +6217,7 @@ export default function App() {
                           const val = Math.max(parseFloat(e.target.value), videoRange[0] + 1);
                           setVideoRange([videoRange[0], val]);
                         }}
-                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"
+                        className="absolute inset-0 my-auto w-full h-full opacity-0 cursor-pointer z-20"
                       />
                       
                       {/* Visual Handles */}
@@ -6431,15 +6351,7 @@ export default function App() {
             </motion.div>
           )}
         </AnimatePresence>
-        <motion.footer 
-          animate={{ 
-            y: [0, 2, 0],
-          }}
-          transition={{ 
-            duration: 8, 
-            repeat: Infinity, 
-            ease: "easeInOut" 
-          }}
+        <footer
           className="p-8 flex justify-between items-center text-[10px] text-white/40 uppercase tracking-[0.3em] font-black border-t border-white/10 bg-[#0f172a]/80 backdrop-blur-xl relative"
         >
           <div className="flex items-center gap-8">
@@ -6474,7 +6386,7 @@ export default function App() {
             <span>Chromesthesia v2.5</span>
             <span>Optical Scanning Synthesizer</span>
           </div>
-        </motion.footer>
+        </footer>
       </div>
 
       {/* Mixer Console Overlay */}
@@ -7461,7 +7373,7 @@ export default function App() {
                                 <div className={isPerformanceMode ? 'space-y-3' : 'space-y-5'}>
                   {droneSequencerVoices.map((v, vIdx) => (
                     <div key={vIdx} className={isPerformanceMode ? 'space-y-2' : 'space-y-4'}>
-                      <div className={`flex ${isPerformanceMode ? 'flex-col items-start gap-1' : 'flex-col items-start gap-1 @sm:flex-row @sm:items-center @sm:gap-4'} min-w-0`}>
+                      <div className={`seq-row flex ${isPerformanceMode ? 'flex-col items-start gap-1' : 'flex-col items-start gap-1 @sm:flex-row @sm:items-center @sm:gap-4'} min-w-0`}>
                         <div className={`flex-shrink-0 relative ${isPerformanceMode ? '' : '@sm:w-24'}`}>
                           <button 
                             onClick={() => setSelectedDroneSequencerVoice(vIdx)}
@@ -7476,7 +7388,7 @@ export default function App() {
                             />
                           )}
                         </div>
-                        <div className={`w-full grid grid-cols-8 gap-1 @sm:gap-2 min-w-0 py-1 @sm:py-3`}>
+                        <div className={`seq-grid w-full grid grid-cols-8 gap-1 @sm:gap-2 min-w-0 py-1 @sm:py-3`}>
                           {v.steps.map((active, sIdx) => (
                             <button
                               key={sIdx}
@@ -7512,7 +7424,7 @@ export default function App() {
                                   }
                                 }
                               }}
-                              className={`w-full aspect-square rounded-md transition-all border relative ${
+                              className={`seq-step w-full aspect-square rounded-md transition-all border relative ${
                                 active 
                                   ? 'bg-emerald-500 border-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.4)]' 
                                   : 'bg-white/5 border-white/5 hover:bg-white/10'
@@ -8384,10 +8296,12 @@ export default function App() {
                     className="w-full bg-white/5 border border-white/10 rounded-2xl pl-4 pr-10 py-4 text-[12px] text-white outline-none focus:border-emerald-500/50 font-mono appearance-none cursor-pointer hover:bg-white/10 transition-all"
                   >
                     <option value="" disabled className="bg-[#0a0a0a]">Select a Patch Preset...</option>
-                    {PATCHES.map((patch, idx) => (
-                      <option key={patch.name} value={idx} className="bg-[#0a0a0a]">
-                        {patch.name}
-                      </option>
+                    {([['Rack', true], ['Classic', false]] as const).map(([group, isRack]) => (
+                      <optgroup key={group} label={group} className="bg-[#0a0a0a]">
+                        {PATCHES.map((patch, idx) => 'rack' in patch.settings === isRack && (
+                          <option key={patch.name} value={idx} className="bg-[#0a0a0a]">{patch.name}</option>
+                        ))}
+                      </optgroup>
                     ))}
                   </select>
                   <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-white/40">
@@ -8684,6 +8598,8 @@ export default function App() {
                 </div>
               </section>
 
+              <RackPanel rack={rack} setRack={setRack} compact={isPerformanceMode} />
+
               <PitchColourPanel
                 pitchMode={pitchMode} setPitchMode={setPitchMode}
                 colourMode={colourMode} setColourMode={(m) => { hueStateRef.current.fill(null); setColourMode(m); }}
@@ -8715,7 +8631,7 @@ export default function App() {
                     </button>
                   </div>
                 </div>
-                <div className="grid grid-cols-4 @sm:grid-cols-8 gap-2 @sm:gap-3">
+                <div className="grid grid-cols-4 @sm:grid-cols-8 gap-2">
                   {enabledVoices.map((isEnabled, idx) => (
                     <button
                       key={idx}
@@ -8887,7 +8803,7 @@ export default function App() {
 
               <section className="border-t border-white/10 pt-10">
                 <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] block mb-6 font-black">Voice Selection</label>
-                <div className="grid grid-cols-4 @sm:grid-cols-8 gap-2 bg-white/5 p-4 rounded-3xl border border-white/10">
+                <div className="grid grid-cols-4 @sm:grid-cols-8 gap-2 @sm:gap-1 bg-white/5 p-4 rounded-3xl border border-white/10">
                   {new Array(SAMPLE_POINTS).fill(0).map((_, i) => (
                     <button
                       key={i}

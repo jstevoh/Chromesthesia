@@ -77,7 +77,7 @@
 [class*="shadow-[0_0_"][class*="#10b981"] { box-shadow: none; }
 
 /* Range inputs: ChromaGlass's slider, a dim 6 px track and a white handle
-   (24 px tall to grab; 32 px under a finger). */
+   (24 px tall to grab; 44 px under a finger). */
 input[type="range"] {
   -webkit-appearance: none; appearance: none;
   background: transparent; accent-color: var(--color-accent);
@@ -93,16 +93,17 @@ input[type="range"]::-webkit-slider-thumb {
 }
 input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 9999px; background: #fff; border: 0; box-shadow: 0 1px 3px rgba(0,0,0,.6); }
 @media (pointer: coarse) {
-  input[type="range"] { height: 32px; }
+  input[type="range"] { height: 44px; }
   input[type="range"]::-webkit-slider-thumb { width: 26px; height: 26px; margin-top: -10px; }
   input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; }
 }
 
-/* A thumb's 48 px (44 minimum) on a phone, for the header's controls. 45, not 44:
-   the header drifts by a fraction of a pixel, and mid-drift 44 measures 43.999996. */
+/* At least 44 px under a finger for the header's and footer's controls. */
 @media (pointer: coarse) {
-  header button { min-width: 45px; min-height: 45px; }
+  header button, footer button { min-width: 45px; min-height: 45px; }
 }
+/* The page can be pinched to zoom; two quick taps (a step, a voice) are two taps, not a zoom. */
+html { touch-action: manipulation; }
 /* On a phone the header's two bars were wider than the screen and, centred,
    lost both ends with no way to reach them (the Optical and Mixer tabs). Each
    bar now fits or scrolls; the header's volume slider gives way to the Mixer's,
@@ -291,9 +292,12 @@ input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border-radius
   }
 }
 
-/* Phone footer: the credits ran off the right edge; they give way, and the
-   guide and "I'm Feeling Lucky" share the row. */
-@media (max-width: 639px) {
+/* Phone and tablet footer: the credits ran off the phone's right edge and squeezed
+   every label onto two or three lines on a tablet; they give way until there is room
+   (1280 px), and the guide and "I'm Feeling Lucky" share the row. */
+footer > div:first-child > div > button { white-space: nowrap; }
+@media (min-width: 640px) { footer > div:first-child > button { white-space: nowrap; } }
+@media (max-width: 1279px) {
   footer { padding: 12px 16px; }
   footer > div:last-child { display: none; }
   footer > div:first-child { gap: 12px; width: 100%; justify-content: space-between; }

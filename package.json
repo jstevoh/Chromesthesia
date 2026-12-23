@@ -29,6 +29,8 @@
     "check:timing": "node scripts/seq-timing-check.mjs",
     "check:headroom": "node scripts/headroom-check.mjs",
     "check:headroom-app": "node scripts/headroom-app-check.mjs dist",
+    "check:rack": "node scripts/rack-check.mjs",
+    "check:rack-app": "node scripts/rack-app-check.mjs dist",
     "check:drone": "node scripts/drone-saturation-check.mjs",
     "check:drone-app": "node scripts/drone-app-check.mjs dist",
     "check:drone-env": "node scripts/drone-envelope-check.mjs",
@@ -44,6 +46,7 @@
     "check:scanner-steps-app": "node scripts/scanner-steps-app-check.mjs dist",
     "check:patch-effects": "node scripts/patch-effects-check.mjs dist",
     "check:share": "node scripts/share-check.mjs dist",
+    "check:effect-sliders": "node scripts/effect-sliders-check.mjs dist",
     "check:patch-level": "node scripts/patch-level-check.mjs dist"
   },
   "dependencies": {

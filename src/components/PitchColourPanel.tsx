@@ -86,7 +86,7 @@ export default function PitchColourPanel(p: Props) {
           </button>
         </div>
 
-        <div className={`grid grid-cols-1 @sm:grid-cols-2 gap-4 ${snapping ? '' : 'opacity-50'}`}>
+        <div className={`grid grid-cols-1 @sm:grid-cols-[2fr_3fr] gap-4 ${snapping ? '' : 'opacity-50'}`}>
           <div className="space-y-2">
             <label htmlFor="pc-root" className={label}>Root</label>
             <select id="pc-root" value={p.rootNoteIndex} onChange={(e) => p.setRootNoteIndex(parseInt(e.target.value))} className={select}>
