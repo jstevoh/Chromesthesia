@@ -166,6 +166,7 @@ async function onScreen(name) {
   }
   // No connection, then a file the site no longer has (Hosting sends the page instead).
   for (const [why, answer] of [['offline', q => q.abort()], ['missing', q => q.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html>' })]]) {
+    await pg.evaluate(() => globalThis.caches?.delete('chromesthesia-picked')); // a copy kept for offline use would play
     await ctx.route('**/*.mp4', answer); await openPanel();
     await press('lanterns'); await pg.waitForTimeout(800);
     r[why] = { says: (await pg.locator('[data-testid="demo-gallery"] [role="alert"]').allTextContents()).join(), ...await listen(pg, 1500) };
