@@ -1,7 +1,7 @@
 // In-app check for MIDI (PLAN 14b, roadmap 1.43): serves a built dist/ in headless
 // Chromium with a made-up MIDI interface (one keyboard with knobs, one synth), connects it
 // in the Mixer and measures, on a desktop with a mouse and a phone by touch:
-//   - notes: what the synth is sent against what the oscillators are told to play (cents),
+//   - notes: what the synth is sent against what the oscillators are told to play (cents, every scan),
 //     how far ahead each note is dated, and what is still held after Stop;
 //   - knobs: 600 messages in a burst, how many values the app set, and where it
 //     ended; a knob that hasn't reached the control's value; learning a knob;
@@ -36,7 +36,24 @@ const hook = (kind) => {
   const M = window.__midi = { sent: [], freq: [], oscs: [], asked: 0, hidden: false };
   const port = (type, name) => ({ type, name, id: name, state: 'connected', connection: 'open', onmidimessage: null });
   M.keys = port('input', 'Test Keys'); M.synth = port('output', 'Test Synth');
-  M.synth.send = (bytes, ms) => M.sent.push({ b: [...bytes], ms, now: performance.now() });
+  M.on = new Map(); M.bend = new Array(16).fill(0); M.judged = 0; M.worst = 0; M.short = 0;
+  M.synth.send = (bytes, ms) => {
+    const [s, a, v] = bytes, c = s & 15, now = performance.now();
+    M.sent.push({ b: [...bytes], ms, now });
+    if ((s & 0xf0) === 0xe0) M.bend[c] = (v * 128 + a - 8192) / 4096;
+    if ((s & 0xf0) === 0x90) M.on.set(c, { note: a, now });
+    if ((s & 0xf0) === 0x80) M.on.delete(c);
+  };
+  // What a scan left a point's channel playing, against the pitch that scan gave its voice.
+  // A note lasts 50 ms at least, so one just begun may trail the voice; it is counted apart.
+  const judge = (i) => {
+    const n = M.each && M.on.get(i);
+    if (!n || M.freq[i] === undefined) return;
+    const cents = 100 * Math.abs(n.note + M.bend[i] - 69 - 12 * Math.log2(M.freq[i] / 440));
+    if (cents > 10 && M.scanned[i] - n.now < 60) { M.short++; return; }
+    M.judged++; M.worst = Math.max(M.worst, cents);
+  };
+  M.scanned = [];
   M.play = (...b) => M.keys.onmidimessage?.({ data: new Uint8Array(b) });
   const query = navigator.permissions.query.bind(navigator.permissions);
   navigator.permissions.query = (d) => d.name === 'midi' ? Promise.resolve({ state: 'granted' }) : query(d);
@@ -51,7 +68,7 @@ const hook = (kind) => {
   const target = AudioParam.prototype.setTargetAtTime;
   AudioParam.prototype.setTargetAtTime = function (v, t, c) {
     const i = M.scan ? M.scan.get(this) : undefined;
-    if (i !== undefined) M.freq[i] = v;
+    if (i !== undefined) { judge(i); M.freq[i] = v; M.scanned[i] = performance.now(); }
     return target.call(this, v, t, c);
   };
   const pan = BaseAudioContext.prototype.createStereoPanner;
@@ -104,19 +121,18 @@ await Promise.all(DEVICES.map(async ([name, o, min]) => {
   // ---- Notes ----
   await header(pg, 'Play'); await pg.waitForTimeout(3000);
   const n = await pg.evaluate(async () => {
-    const M = window.__midi, bend = new Array(16).fill(0), on = new Map(); let i = 0, worst = 0, seen = 0;
-    for (let k = 0; k < 20; k++) {
-      await new Promise(r => setTimeout(r, 100));
-      for (; i < M.sent.length; i++) { const [s, a, v] = M.sent[i].b, c = s & 15; if ((s & 0xf0) === 0xe0) bend[c] = (v * 128 + a - 8192) / 4096; if ((s & 0xf0) === 0x90) on.set(c, a); if ((s & 0xf0) === 0x80) on.delete(c); }
-      for (const [c, note] of on) { seen++; worst = Math.max(worst, 100 * Math.abs(note + bend[c] - 69 - 12 * Math.log2(M.freq[c] / 440))); }
-    }
+    const M = window.__midi; M.each = true;
+    // Headless frames are few on a busy machine: go on until there are scans enough to judge.
+    for (let k = 0; k < 150 && M.judged <= 150; k++) await new Promise(r => setTimeout(r, 100));
+    M.each = false;
     const ons = M.sent.filter(m => (m.b[0] & 0xf0) === 0x90), ahead = ons.map(m => m.ms - m.now);
-    return { ons: ons.length, seen, worst, min: Math.min(...ahead), max: Math.max(...ahead), vel: [Math.min(...ons.map(m => m.b[2])), Math.max(...ons.map(m => m.b[2]))] };
+    return { ons: ons.length, judged: M.judged, worst: M.worst, short: M.short, min: Math.min(...ahead), max: Math.max(...ahead), vel: [Math.min(...ons.map(m => m.b[2])), Math.max(...ons.map(m => m.b[2]))] };
   });
   await shoot(pg, 'on');
-  say('notes', `${n.ons} notes, within ${n.worst.toFixed(1)} cents of the voices, dated ${n.min.toFixed(0)} to ${n.max.toFixed(0)} ms ahead, velocity ${n.vel.join(' to ')}`);
-  want(n.ons > 5 && n.seen > 50, `only ${n.ons} notes`);
-  want(n.worst < 60, `notes are ${n.worst.toFixed(1)} cents from the voices`);
+  say('notes', `${n.ons} notes, ${n.judged} scans of a sounding point within ${n.worst.toFixed(1)} cents of its voice (${n.short} in a note's first 50 ms), dated ${n.min.toFixed(0)} to ${n.max.toFixed(0)} ms ahead, velocity ${n.vel.join(' to ')}`);
+  want(n.ons > 5 && n.judged > 100, `only ${n.ons} notes, ${n.judged} scans`);
+  want(n.short < n.judged * 0.05, `${n.short} scans left a new note off its voice`);
+  want(n.worst < 10, `notes are ${n.worst.toFixed(1)} cents from the voices`);
   want(n.min >= 0 && n.max <= 250, `notes dated ${n.min} to ${n.max} ms ahead`);
 
   // ---- Hidden ----
