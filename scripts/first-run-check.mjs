@@ -97,11 +97,13 @@ for (const [name, o] of Object.entries(screens)) {
   if (r.tap.peak > 1) fail(`peak ${r.tap.peak.toFixed(2)}`);
 
   const card = (await boxes(pg, '[data-testid="first-hints"]'))[0];
-  r.hints = await boxes(pg, '[data-testid="first-hints"] :is(p, label, button:not([aria-label]))');
+  r.hints = await boxes(pg, '[data-testid="first-hints"] :is(p, label, button:not([aria-label], [aria-haspopup]))');
+  const noSound = await boxes(pg, '[data-testid="first-hints"] button[aria-haspopup]'); // not a hint: the way to the sound card (1.62)
+  if (noSound.length !== 1) fail(`${noSound.length} "No sound?" buttons in the hints`);
   const close = (await boxes(pg, '[data-testid="first-hints"] button[aria-label]'))[0];
   if (r.hints.length !== 3) fail(`${r.hints.length} hints`);
   if (card && (card.left < 0 || card.right > W || card.top < bars.top || card.bottom > bars.bottom + 3)) fail(`hints ${card.top | 0}..${card.bottom | 0} between header ${bars.top | 0} and footer ${bars.bottom | 0}`);
-  for (const h of [...r.hints, ...(close ? [close] : [])]) if (h.cut || (touch && h.height < 43.9)) fail(`hint "${h.text}" ${h.cut ? 'is cut off' : h.height + ' px tall'}`);
+  for (const h of [...r.hints, ...noSound, ...(close ? [close] : [])]) if (h.cut || (touch && h.height < 43.9)) fail(`hint "${h.text}" ${h.cut ? 'is cut off' : h.height + ' px tall'}`);
 
   // Own file, from the hint.
   if (r.hints.length) {

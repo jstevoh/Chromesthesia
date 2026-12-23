@@ -62,6 +62,7 @@ The numbers stay as they are.
 | 1.59 | The first note starts on its pitch (shipped 2026-12-22) | 10 (found), 31 |
 | 1.60 | The background holds still behind a picture, and for anyone who asks their system for less motion (shipped 2026-12-22) | 23, 29 (found), 31 |
 | 1.61 | Drive, Fuzz and Crush no longer hollow out notes with Mix under 100% (shipped 2026-12-22; called 1.54 until then) | 1.49 (found), 31 |
+| 1.62 | An iPhone in silent mode plays the app, and a "No sound?" card says why it is silent (shipped 2026-12-23) | 8, 33 |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
 native core needs one audio boundary to stand behind, and it cannot run `new Function`.
@@ -2312,6 +2313,37 @@ Check: `npm run check:browser` (built app, about 50 s). `check:a11y`, `check:men
 | Every preset tapped is the one shown on | no browser | 96 of 96 |
 
 Not tried on a real phone.
+
+## 33. Silent on an iPhone (shipped 2026-12-23)
+
+The first report from a real iPhone (2026-12-22): the app played, unmuted, with its points
+moving and no "Sound paused" notice, and nothing was heard. The likeliest cause, not yet
+confirmed on that phone, is silent mode: iOS mutes Web Audio in it unless the page sets
+`navigator.audioSession.type` to `'playback'` (Safari 16.4 and later), and nothing here did.
+
+**Shipped (roadmap 1.62).**
+
+- `createAudioContext()` in `src/audio/audioSession.ts` sets it before it makes the context.
+  The cost: music from another app stops when this one starts.
+- Such a session is for output only, and Safari may refuse a capture under it. `openCamera()`
+  then lets go of it, asks again and takes it back. Use it for any new camera or microphone.
+- "No sound?", in the first hints and the footer, opens a card (`src/components/SoundCheck.tsx`)
+  that names the first cause it finds: stopped, muted, paused by the browser, its clock stuck,
+  a broken signal, a silent picture, or else the device. Its figures and build name fit in one
+  screenshot, and a test tone goes straight to the speakers, past the app's own audio.
+- On a phone the footer's guide button now reads "Guide", to make room.
+
+Check: `npm run check:silent-mode` (built app, phone and desktop, about 25 s). Chromium has no
+silent mode, so the check plays WebKit's rule: sound is heard only in a `'playback'` session.
+
+| Silent mode on, one tap on "Tap to play" | main | this fix |
+|---|---|---|
+| Peak made / heard, phone | 0.23 / 0 | 0.25 / 0.25 |
+| Peak made / heard, desktop | 0.25 / 0 | 0.23 / 0.23 |
+| Causes the card names, of the 5 staged (phone and desktop) | no card | 5 and 5 |
+| Camera refused under `'playback'` | not applicable | opens on the second ask, session back to `'playback'` |
+
+Not covered: a real iPhone, and Safari before 16.4, which silent mode still mutes.
 
 ## Beside ChromaGlass
 
