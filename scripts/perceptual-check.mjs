@@ -10,9 +10,9 @@
 //   5. that every patch's scale exists, and that evolution keeps a patch's spread.
 //   node scripts/perceptual-check.mjs
 import { createRequire } from 'node:module';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { load } from './patch-app.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const esbuild = require('esbuild');
@@ -123,8 +123,7 @@ const res = await pg.evaluate(async () => {
 });
 await b.close();
 
-const app = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
-const asked = [...new Set([...app.matchAll(/scaleName: '([^']+)'/g)].map(m => m[1]))];
+const asked = [...new Set(load('presets/index.ts').PATCHES.map(p => p.settings.scaleName))];
 res.missingScales = asked.filter(s => !res.scales.includes(s));
 delete res.scales;
 console.log(JSON.stringify(res, (k, v) => typeof v === 'number' ? Math.round(v * 1000) / 1000 : v, 2));

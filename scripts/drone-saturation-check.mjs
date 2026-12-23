@@ -1,6 +1,6 @@
 // Sound check for the drone's saturation and level (PLAN 5 and 6, roadmap 1.06).
 // Bundles src/audio/droneSaturation.ts (the code the app runs), reads DRONE_PRESETS and
-// DRONE_PATCHES from App.tsx, and renders them in headless Chromium through
+// DRONE_PATCHES from src/presets, and renders them in headless Chromium through
 // OfflineAudioContext, old chain (copied below as it was) against new:
 //   1. every preset and patch at saturation 0: is there sound;
 //   2. Drone Gain from 0.6 to 0.1 (-15.6 dB) at 0, 0.2 and 1: the change in RMS;
@@ -13,9 +13,9 @@
 // It leaves out the LFO and the effects.
 //   node scripts/drone-saturation-check.mjs
 import { createRequire } from 'node:module';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { load } from './patch-app.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const esbuild = require('esbuild');
@@ -25,13 +25,8 @@ const bundle = esbuild.buildSync({
   stdin: { contents: "export * from './droneSaturation'; export { BUS_BUDGET } from './headroom'; export { droneTrim } from './levels';", resolveDir: path.join(root, 'src/audio'), loader: 'ts' },
   bundle: true, write: false, format: 'iife', globalName: 'D', target: 'es2020',
 }).outputFiles[0].text;
-const app = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
-const list = (name) => {
-  const at = app.search(new RegExp(`^const ${name}\\b`, 'm'));
-  if (at < 0) throw new Error(`${name} not found in App.tsx`);
-  return app.slice(app.indexOf('= [', at) + 2, app.indexOf('\n];', at) + 2);
-};
-const data = esbuild.transformSync(`window.PRESETS = ${list('DRONE_PRESETS')};\nwindow.PATCHES = ${list('DRONE_PATCHES')};`, { loader: 'ts' }).code;
+const { DRONE_PRESETS, DRONE_PATCHES } = load('presets/index.ts');
+const data = `window.PRESETS = ${JSON.stringify(DRONE_PRESETS)};\nwindow.PATCHES = ${JSON.stringify(DRONE_PATCHES)};`;
 
 const b = await chromium.launch();
 const pg = await b.newPage();
@@ -156,7 +151,7 @@ const mean = (law) => all.reduce((a, [, r]) => a + r[law].ownLufs, 0) / all.leng
 console.log(`mean as shipped: old ${f1(mean('old'))} LUFS (silent ones count as -200), new ${f1(mean('new'))}`);
 console.log(JSON.stringify({ tone: res.tone, drag: res.drag }, (k, v) => typeof v === 'number' ? Math.round(v * 10000) / 10000 : v));
 
-if (all.length < 20) fails.push(`only ${all.length} drones read from App.tsx`);
+if (all.length < 20) fails.push(`only ${all.length} drones read from src/presets`);
 for (const [name, { new: m }] of all) {
   if (m.at0 < -45) fails.push(`${name}: ${f1(m.at0)} dB at saturation 0`);
   for (const [at, v] of [['0', m.vol0], ['0.2', m.vol2], ['1', m.vol10]]) if (Math.abs(v - want) > 0.5) fails.push(`${name}: gain ${f1(want)} dB gives ${f1(v)} at saturation ${at}`);

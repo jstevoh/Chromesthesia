@@ -1,5 +1,5 @@
 // Check for PLAN 2 (roadmap 1.04): a bad formula must not stop the scanner.
-//   1. src/lib/scanFormula.ts takes every formula that ships in App.tsx, and gives the
+//   1. src/lib/scanFormula.ts takes every formula that ships in src/presets, and gives the
 //      same positions as the plain function; and it turns down a list of bad ones.
 //   2. In a built dist/ in headless Chromium, on a 1440 px desktop and a 390 px phone:
 //      bad formulas are typed into the X formula while the scanner plays. For each, the
@@ -14,6 +14,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { load } from './patch-app.mjs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const esbuild = require('esbuild');
@@ -27,9 +28,9 @@ const fails = [];
 // 1. The module.
 const built = await esbuild.build({ entryPoints: [path.join(root, 'src/lib/scanFormula.ts')], bundle: true, write: false, format: 'esm' });
 const { ScanFormula } = await import('data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].text).toString('base64'));
-const app = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
-const shipped = [...new Set([...app.matchAll(/formula[XY]: "([^"]+)"/g)].map(m => m[1]))];
-if (shipped.length < 80) fails.push(`only ${shipped.length} formulas found in App.tsx (the check is broken)`);
+const { SCAN_PRESETS, PATCHES } = load('presets/index.ts');
+const shipped = [...new Set([...SCAN_PRESETS, ...PATCHES.map(p => p.settings)].flatMap(p => [p.formulaX, p.formulaY]))];
+if (shipped.length < 80) fails.push(`only ${shipped.length} formulas found in src/presets (the check is broken)`);
 const start = (_t, i, n, w) => i / n * w;
 let worst = 0;
 for (const text of shipped) {
