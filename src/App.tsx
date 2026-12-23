@@ -57,6 +57,8 @@ import { startWavCapture, type Capture } from './audio/wavCapture';
 import { startMediaCapture } from './audio/mediaCapture';
 import { every, isBouncing, FRAME } from './bounce/offlineClock';
 import { useBounce } from './bounce/useBounce';
+import { liveValue } from './live/liveValue';
+import { StepButton, SampledColours, Playhead, RecordingClock } from './live/LiveParts';
 import { BouncePanel, BounceProgress } from './bounce/BouncePanel';
 import RecordingFormatPicker from './components/RecordingFormatPicker';
 import { watchHeaderHeight } from './lib/headerHeight';
@@ -2384,7 +2386,7 @@ export default function App() {
   const [visualPalette, setVisualPalette] = useState<string[]>(['#ff3b30', '#ffffff', '#007aff']);
   const [visualPaletteName, setVisualPaletteName] = useState<string>('');
   const [visualBackgroundFilter, setVisualBackgroundFilter] = useState<BackgroundFilterId>('none');
-  const [autoPalette, setAutoPalette] = useState<string[]>([]);
+  const [autoPalette] = useState(() => liveValue<string[]>([]));
   const autoPaletteFrameCountRef = useRef(0);
 
   const [enabledVoices, setEnabledVoices] = useState<boolean[]>(new Array(SAMPLE_POINTS).fill(true));
@@ -2476,7 +2478,7 @@ export default function App() {
 
   const [isSequencerGenerative, setIsSequencerGenerative] = useState(false);
   const [sequencerMutationRate, setSequencerMutationRate] = useState(0.05);
-  const [currentDroneStep, setCurrentDroneStep] = useState(0);
+  const [currentDroneStep] = useState(() => liveValue(0));
   const [selectedDroneSequencerVoice, setSelectedDroneSequencerVoice] = useState(0);
   const [selectedDroneSequencerStep, setSelectedDroneSequencerStep] = useState(0);
   const [isDroneEvolving, setIsDroneEvolving] = useState(false);
@@ -2630,7 +2632,7 @@ export default function App() {
 
   const [videoDuration, setVideoDuration] = useState(0);
   const scanPointsRef = useRef<ScanPoint[]>([]);
-  const [videoCurrentTime, setVideoCurrentTime] = useState(0);
+  const [videoCurrentTime] = useState(() => liveValue(0));
   const [videoRange, setVideoRange] = useState<[number, number]>([0, 100]); // percentage
   const [isRecording, setIsRecording] = useState(false);
   const [recordingFrame, setRecordingFrame] = useState<{ w: number; h: number } | null>(null); // the shape being recorded, visuals only
@@ -2647,7 +2649,7 @@ export default function App() {
   const [recordingProgress, setRecordingProgress] = useState(0);
   const [recordingResolution, setRecordingResolution] = useState<'720p' | '1080p' | '1440p' | '4k' | '1080v' | '1440v'>('1080p');
   const [recordingCapture, setRecordingCapture] = useState<'visualization' | 'full'>('visualization');
-  const [recordingElapsed, setRecordingElapsed] = useState(0);
+  const [recordingElapsed] = useState(() => liveValue(0));
   const [isWebcamActive, setIsWebcamActive] = useState(false);
   const [isWebcamReady, setIsWebcamReady] = useState(false);
   const [isVideoAudioRouted, setIsVideoAudioRouted] = useState(false);
@@ -4135,7 +4137,7 @@ export default function App() {
     }
 
     setRecordingProblem(null);
-    setRecordingElapsed(0);
+    recordingElapsed.set(0);
     if (!recordingFormat) {
       recordingFailed("This browser can't record this. Try Audio, or another browser.");
       return;
@@ -4212,7 +4214,7 @@ export default function App() {
     const startTimer = () => {
       recordingStartTimeRef.current = Date.now();
       recordingTimerRef.current = setInterval(() => {
-        setRecordingElapsed(Math.floor((Date.now() - recordingStartTimeRef.current) / 1000));
+        recordingElapsed.set(Math.floor((Date.now() - recordingStartTimeRef.current) / 1000));
       }, 1000);
     };
 
@@ -4229,7 +4231,7 @@ export default function App() {
       captureRef.current = null;
       setIsRecording(false);
       setRecordingFrame(null);
-      setRecordingElapsed(0);
+      recordingElapsed.set(0);
       // Stop any display media tracks
       stream.getTracks().forEach(t => { if (t.readyState === 'live' && t.kind === 'video') t.stop(); });
       if (file.size > 0) downloadRecording(file);
@@ -4259,7 +4261,7 @@ export default function App() {
   };
 
   const stopRecording = () => {
-    trackRecordingComplete(recordingElapsed, recordingMode);
+    trackRecordingComplete(recordingElapsed.get(), recordingMode);
     captureRef.current?.stop();
     if (recordingTimerRef.current) {
       clearInterval(recordingTimerRef.current);
@@ -5026,7 +5028,7 @@ export default function App() {
         const compB = 255 - imageData[idx + 2];
         newAutoPalette.push(`rgb(${compR}, ${compG}, ${compB})`);
       }
-      setAutoPalette(newAutoPalette);
+      autoPalette.set(newAutoPalette);
     }
 
     // Precompute constants outside the voice loop
@@ -5608,7 +5610,7 @@ export default function App() {
       let shown = -1;
       const now = audioContextRef.current?.currentTime ?? 0;
       while (uiQueue.length && uiQueue[0].time <= now) shown = uiQueue.shift()!.step;
-      if (shown >= 0 && !isBouncing()) setCurrentDroneStep(shown);
+      if (shown >= 0 && !isBouncing()) currentDroneStep.set(shown);
       animationFrameId = requestAnimationFrame(draw);
     };
     animationFrameId = requestAnimationFrame(draw);
@@ -5978,7 +5980,7 @@ export default function App() {
                 }}
                 onTimeUpdate={(e) => {
                   const video = e.currentTarget;
-                  setVideoCurrentTime(video.currentTime);
+                  videoCurrentTime.set(video.currentTime);
 
                   // Handle loop range
                   const start = (videoRange[0] / 100) * video.duration;
@@ -6083,9 +6085,7 @@ export default function App() {
                   <Circle className={`w-3.5 h-3.5 ${isRecording ? 'fill-current' : ''}`} />
                 </button>
                 {isRecording && (
-                  <span className="text-[10px] font-mono font-bold text-red-400 px-1.5 tabular-nums min-w-[36px] text-center">
-                    {formatRecordingTime(recordingElapsed)}
-                  </span>
+                  <RecordingClock seconds={recordingElapsed} format={formatRecordingTime} />
                 )}
                 <div className="w-px h-3 bg-white/10 mx-0.5" />
                 <button aria-expanded={showRecordingSettings}
@@ -6366,10 +6366,7 @@ export default function App() {
                       />
                       
                       {/* Playhead */}
-                      <div 
-                        className="absolute h-full w-0.5 bg-white z-10 transition-all duration-100"
-                        style={{ left: `${(videoCurrentTime / videoDuration) * 100}%` }}
-                      />
+                      <Playhead time={videoCurrentTime} duration={videoDuration} />
 
                       {/* Start Handle */}
                       <input aria-label="Loop start, percent of the video" 
@@ -7579,7 +7576,7 @@ export default function App() {
                         </div>
                         <div className={`seq-grid w-full grid grid-cols-8 gap-1 @sm:gap-2 min-w-0 py-1 @sm:py-3`}>
                           {v.steps.map((active, sIdx) => (
-                            <button aria-label={`${v.name} step ${sIdx + 1}`} aria-pressed={active} onClick={pressByKey}
+                            <StepButton step={sIdx} playing={currentDroneStep} aria-label={`${v.name} step ${sIdx + 1}`} aria-pressed={active} onClick={pressByKey}
                               key={sIdx}
                               onMouseDown={(e) => {
                                 const isCurrentlySelected = selectedDroneSequencerVoice === vIdx && selectedDroneSequencerStep === sIdx;
@@ -7617,7 +7614,7 @@ export default function App() {
                                 active 
                                   ? 'bg-emerald-500 border-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.4)]' 
                                   : 'bg-white/5 border-white/5 hover:bg-white/10'
-                              } ${currentDroneStep === sIdx ? 'ring-2 ring-white/40' : ''} ${selectedDroneSequencerVoice === vIdx && selectedDroneSequencerStep === sIdx ? 'border-white ring-2 ring-white/50 scale-110 z-10 shadow-[0_0_15px_rgba(255,255,255,0.3)]' : ''}`}
+                              } ${selectedDroneSequencerVoice === vIdx && selectedDroneSequencerStep === sIdx ? 'border-white ring-2 ring-white/50 scale-110 z-10 shadow-[0_0_15px_rgba(255,255,255,0.3)]' : ''}`}
                             >
                               {selectedDroneSequencerVoice === vIdx && selectedDroneSequencerStep === sIdx && (
                                 <motion.div 
@@ -7625,7 +7622,7 @@ export default function App() {
                                   className="absolute -top-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-white rounded-full shadow-[0_0_8px_white]"
                                 />
                               )}
-                            </button>
+                            </StepButton>
                           ))}
                         </div>
                       </div>
@@ -8163,11 +8160,7 @@ export default function App() {
                   </div>
                   <div className={`bg-white/5 rounded-3xl border border-white/10 ${isPerformanceMode ? 'p-4' : 'p-6'}`}>
                     <div className="flex h-8 w-full rounded-xl overflow-hidden shadow-2xl border border-white/10">
-                      {autoPalette.length > 0 ? autoPalette.map((c, i) => (
-                        <div key={i} className="flex-1" style={{ backgroundColor: c }} />
-                      )) : (
-                        <div className="w-full flex items-center justify-center bg-white/5 text-[10px] text-white/20 uppercase font-black tracking-widest">Sampling Media...</div>
-                      )}
+                      <SampledColours palette={autoPalette} />
                     </div>
                     <p className="text-[10px] text-white/30 uppercase font-bold tracking-widest mt-4 text-center">Colors extracted from background</p>
                   </div>

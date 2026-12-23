@@ -89,7 +89,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.34 | Installable and offline (PWA, the build precached, the fonts shipped with it (28)); also the bundle the apps will wrap | 14h |
 | 1.35 | Phone pass: zoom allowed, 44 px targets everywhere, iPad width (768 px) added to `check:ui`. *Menus part shipped 2026-12-06 (section 23): every panel at 768 px and 390 px in `check:menus`, 40 px targets under a finger. The rest shipped 2026-12-22 (section 23, "The rest of the phone pass").* | 11, 15, 23 |
 | 1.36 | Accessibility pass: labels, keyboard focus, contrast (shipped 2026-12-22). *Panel text contrast and the 10 px floor shipped with section 23.* | 29, 23 |
-| 1.37 | Speed: no whole-tree re-render on every sequencer step or palette frame | 13 |
+| 1.37 | Speed: no whole-tree re-render on every sequencer step or palette frame (shipped 2026-12-22) | 13 |
 | 1.38 | Page metadata: title, description (still says "AI-powered"), a share image, so links look right (shipped 2026-12-22) | 11 |
 | 1.39 | Analytics only with consent; a short privacy page (the stores ask for one) (shipped 2026-12-22) | 28 |
 | 1.40 | A content security policy (after 1.23 removes `new Function`) (shipped 2026-12-22) | 11 |
@@ -1138,13 +1138,41 @@ are installed, so hooks, setters and JSX props are checked by `npm run lint`.
   patch's effect settings are inferred with optional keys; a type on `PATCHES` like the
   ones above clears them).
 
+**Only what moves redraws, shipped 2026-12-22 (roadmap 1.37).** Four things that change by
+themselves while the app plays were App state, so each change ran the whole app again: the
+sequencer's lit step, the sampled palette, the video's playhead (about 4 times a second)
+and the recording clock (once a second). They are now `liveValue`s (`src/live/`): a value
+outside React's tree that only the small part showing it follows (`LiveParts.tsx`), and
+that the visuals' canvas reads as it draws. Use one for anything new that moves by itself.
+Measured by `npm run check:speed`, 4 s a scene, the phone's processor slowed 4 times:
+
+| | Whole app, renders/s | Components rendered/s | Script, style and layout, ms/s |
+|---|---|---|---|
+| Sequencer, desktop | 6.0 → 0 | 629 → 48 | 83 → 57 |
+| Sequencer, phone | 6.1 → 0 | 643 → 49 | 278 → 232 |
+| Auto palette and sequencer, desktop | 8.2 → 0 | 626 → 3 | 71 → 40 |
+| Auto palette and sequencer, phone | 9.6 → 0 | 732 → 4 | 254 → 193 |
+| The same with a Rack patch, desktop | 8.0 → 0 | 607 → 3 | 57 → 39 |
+| The same with a Rack patch, phone | 8.5 → 0 | 645 → 3 | 228 → 170 |
+| Video with auto palette, desktop | 6.5 → 0 | 357 → 4 | 53 → 39 |
+| Video with auto palette, phone | 6.2 → 0 | 340 → 3 | 242 → 218 |
+| Recording that video, desktop | 6.9 → 0 | 377 → 4 | 343 → 318 |
+
+With nothing but the scanner playing, the page does about 40 ms/s on the desktop and 180 on
+the phone, so the sequencer and palette now add little to that. The time between frames did
+not change measurably (33 to 83 ms before and after): without a GPU, painting decides
+it here, and it was not measured on a real phone.
+
+*Left as it is:* Evolve and the sequencer's Generative mode change real settings, so the
+app still redraws when they do (every 2 to 3 s, and on the steps that mutate).
+
 **Read in the code; the type check was run.**
 
 - `App.tsx` is one component: 134 `useState`, 82 `useRef`, 24 `useEffect`. About 2,060
   lines are preset data (lines 67–2125), about 3,300 audio, about 3,600 JSX, and the
   effect chain's wiring is written out three times (about 2780–2995). Every sequencer
-  step (`setCurrentDroneStep`) and every sixth frame in auto-palette mode re-renders the
-  whole tree.
+  step (`setCurrentDroneStep`) and every sixth frame in auto-palette mode re-rendered the
+  whole tree (until 1.37).
 - `tsconfig.json` has no `strict`, and `@types/react` and `@types/react-dom` were not
   installed (they are since 1.16), so React and JSX are untyped: a file with `useState<number>(0); setN('x');`
   and `<div bogusProp/>` passes `tsc`. `--strict` gives 2,113 errors, 1,857 of them
