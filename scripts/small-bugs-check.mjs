@@ -250,7 +250,12 @@ const parts = {
     // voice 40 to 100 ms in against where it settles, in cents.
     const note = async () => {
       await pg.evaluate(() => { window.__notes = []; });
-      await press(title('Play')); await pg.waitForTimeout(2200);
+      await press(title('Play'));
+      // 1.6 s of the note, however late a busy machine starts it.
+      await pg.waitForFunction(() => {
+        const x = window.__notes, from = x.findIndex(([p]) => p > 1e-7);
+        return from >= 0 && x.length - from > 1.6 * window.__heard.context.sampleRate / 128;
+      }, null, { timeout: 8000, polling: 100 }).catch(() => {});
       const r = await pg.evaluate(() => {
         const x = window.__notes, rate = window.__heard.context.sampleRate, from = x.findIndex(([p]) => p > 1e-7);
         if (from < 0) return { power: [], cents: 0 };
