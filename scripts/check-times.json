@@ -3,6 +3,8 @@
  "native-sound": 45,
  "native-formula": 8,
  "native-patches": 3,
+ "safari-phone": 80,
+ "safari-first-run": 65,
  "headroom-app-max": 163,
  "bounce": 122,
  "rack-sections-app": 105,

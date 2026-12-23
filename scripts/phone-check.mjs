@@ -10,15 +10,17 @@
 //   oval     - how much taller than wide a scan point is drawn (1 is round)
 //   haze     - share of the picture under the light trails after 6 s of playing
 //   loopBar  - gap in px between a video's loop bar and the footer below it
-//   node scripts/phone-check.mjs [distDir] [--shots outDir] [--no-fail]
+// With --webkit the same runs in WebKit, Safari's engine (check:safari-phone, PLAN 35). Playwright
+// can't drag a finger there, so the menu is scrolled from inside the page instead.
+//   node scripts/phone-check.mjs [distDir] [--webkit] [--shots outDir] [--no-fail]
 import { createRequire } from 'node:module';
-const { chromium } = createRequire(import.meta.url)('playwright');
+const playwright = createRequire(import.meta.url)('playwright');
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const args = process.argv.slice(2);
+const args = process.argv.slice(2), webkit = args.includes('--webkit');
 const si = args.indexOf('--shots'), shots = si >= 0 ? args[si + 1] : null;
 const dir = path.resolve(args.find((a, i) => !a.startsWith('--') && (si < 0 || i !== si + 1)) || 'dist');
 if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -79,11 +81,11 @@ const inPage = () => {
   };
 };
 
-const b = await chromium.launch();
+const b = await playwright[webkit ? 'webkit' : 'chromium'].launch();
 const run = async (name, [width, height]) => {
   const ctx = await b.newContext({ viewport: { width, height }, userAgent: iPhone, isMobile: true, hasTouch: true, deviceScaleFactor: shots ? 2 : 1 });
   await ctx.addInitScript(inPage);
-  const pg = await ctx.newPage(), cdp = await ctx.newCDPSession(pg);
+  const pg = await ctx.newPage(), cdp = webkit ? null : await ctx.newCDPSession(pg);
   const wrong = [], r = { menus: 0 };
   pg.on('pageerror', e => wrong.push(`error: ${e.message}`));
   const shot = async n => { if (shots) await pg.screenshot({ path: path.join(shots, `${name}-${n}.jpg`), type: 'jpeg', quality: 85 }); };
@@ -113,6 +115,8 @@ const run = async (name, [width, height]) => {
   await shot('start');
   const start = await spot('css', '[data-testid=tap-to-play]');
   if (start) await tap(start); else wrong.push('Tap to play is covered');
+  // From the first points drawn: a machine with no graphics card can take seconds to get there.
+  await pg.waitForFunction(() => window.__t.light().haze > 0, null, { timeout: 30000 }).catch(() => {});
   await pg.waitForTimeout(6000);
   const { haze, oval } = await pg.evaluate(() => window.__t.light());
   r.haze = +haze.toFixed(3); r.oval = +oval.toFixed(2);
@@ -144,9 +148,11 @@ const run = async (name, [width, height]) => {
     const scrolled = l => pg.evaluate(l => Math.max(...[window.__t.panel(l), ...window.__t.panel(l).querySelectorAll('*')].filter(e => /auto|scroll/.test(getComputedStyle(e).overflowY)).map(e => e.scrollTop)), l);
     const x = box.left + box.width - 14, y0 = box.top + box.height * 0.65, y1 = box.top + box.height * 0.35;
     const was = await scrolled(label);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: y0 }] });
-    for (let k = 1; k <= 8; k++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y0 + (y1 - y0) * k / 8 }] });
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    if (cdp) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: y0 }] });
+      for (let k = 1; k <= 8; k++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y0 + (y1 - y0) * k / 8 }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } else await pg.evaluate(([l, by]) => { for (const e of [window.__t.panel(l), ...window.__t.panel(l).querySelectorAll('*')]) if (/auto|scroll/.test(getComputedStyle(e).overflowY)) e.scrollBy(0, by); }, [label, y0 - y1]);
     // The menu glides on after the finger lifts, longer on a slow machine, and a tap while it
     // moves only stops it, as on any phone: aim once it has stood still for 300 ms and 10 frames.
     await pg.evaluate(l => new Promise(done => {
@@ -159,7 +165,7 @@ const run = async (name, [width, height]) => {
       };
       requestAnimationFrame(look);
     }), label);
-    if (await scrolled(label) <= was) bad.push('a drag does not scroll it');
+    if (await scrolled(label) <= was) bad.push(cdp ? 'a drag does not scroll it' : 'it does not scroll');
     // The first control on screen that says whether it is on changes when tapped.
     const press = await pg.evaluate(l => {
       const p = window.__t.panel(l);
@@ -194,7 +200,9 @@ const run = async (name, [width, height]) => {
   return { ...r, wrong };
 };
 const out = {};
-await Promise.all(Object.entries(SCREENS).map(async ([n, size]) => { out[n] = await run(n, size); }));
+// One at a time in WebKit: it draws without a graphics card there, too slowly for three at once.
+if (webkit) for (const [n, size] of Object.entries(SCREENS)) out[n] = await run(n, size);
+else await Promise.all(Object.entries(SCREENS).map(async ([n, size]) => { out[n] = await run(n, size); }));
 await b.close(); srv.close();
 console.log(JSON.stringify(out, null, 1));
 

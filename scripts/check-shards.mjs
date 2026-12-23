@@ -5,6 +5,8 @@
 // A share runs its checks one after another (check-all.mjs), so the timing checks still
 // have a machine to themselves. scripts/check-times.json says how long each check takes:
 // it only balances the shares. A check it doesn't know still runs, counted as NEW_S.
+// The check:safari-* ones run in WebKit, Safari's engine, on machines of their own that start
+// from Playwright's container: it has the browser and the many libraries it needs already.
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -12,6 +14,8 @@ import { pathToFileURL } from 'node:url';
 const TARGET_S = 270; // a share's length: shorter means more machines, and the account has 20
 const MAX_SHARES = 10;
 const NEW_S = 60;
+const SAFARI_IMAGE = 'mcr.microsoft.com/playwright:v1.63.0-noble'; // the Playwright of checks.yml
+export const isSafari = name => name.startsWith('check:safari-');
 
 export function readChecks(root) {
   const { scripts } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
@@ -24,17 +28,24 @@ export function readChecks(root) {
 
 const seconds = (name, times) => times[name.replace('check:', '')] ?? NEW_S;
 
-/** The longest check first, each to the share with the least to do. */
+/** Safari's checks in shares of their own, after the others. */
 export function plan(all, times) {
+  const shares = [...deal(all.filter(n => !isSafari(n)), times, ''), ...deal(all.filter(isSafari), times, SAFARI_IMAGE)];
+  return shares.map((share, i) => ({ n: i + 1, ...share }));
+}
+
+/** The longest check first, each to the share with the least to do. */
+function deal(all, times, container) {
+  if (!all.length) return [];
   const total = all.reduce((a, n) => a + seconds(n, times), 0);
   const count = Math.max(1, Math.min(MAX_SHARES, all.length, Math.ceil(total / TARGET_S)));
-  const shares = Array.from({ length: count }, (_, i) => ({ n: i + 1, s: 0, names: [] }));
+  const shares = Array.from({ length: count }, () => ({ s: 0, names: [] }));
   for (const name of [...all].sort((a, b) => seconds(b, times) - seconds(a, times))) {
     const least = shares.reduce((a, b) => (b.s < a.s ? b : a));
     least.names.push(name);
     least.s += seconds(name, times);
   }
-  return shares.map(({ n, s, names }) => ({ n, s, names: names.join(' ') }));
+  return shares.map(({ s, names }) => ({ s, names: names.join(' '), container }));
 }
 
 /** What is wrong with the shares' results, given the checks that should have run. */
@@ -59,7 +70,7 @@ function main([command, dir]) {
       process.exit(1);
     }
     const shares = plan(all, times);
-    for (const { n, s, names } of shares) console.log(`${n}: about ${s} s  ${names}`);
+    for (const { n, s, names, container } of shares) console.log(`${n}: about ${s} s  ${names}${container && `  in ${container}`}`);
     if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `shares=${JSON.stringify(shares)}\n`);
   } else if (command === 'verify' && dir) {
     const files = fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true }).filter(f => f.endsWith('.json')) : [];
