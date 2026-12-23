@@ -52,7 +52,8 @@ The numbers stay as they are.
 | 1.11 | Recordings named for what they are; WAV from PCM; download URLs revoked late (shipped 2026-12-22) | 9 |
 | 1.12 | Background filters and `playStep`'s tempo | 10 |
 | 1.44 | The scanner's unused noise source taken out: it puts a constant offset in the output, different on every load | 4 (found) |
-| 1.45 | Effect sliders change only their own setting while playing, and the texture filter's cutoff has no jump at 50% | 4 (found) |
+| 1.45 | Effect sliders change only their own setting while playing, and the texture filter's cutoff has no jump at 50% (shipped 2026-12-22) | 4 (found) |
+| 1.49 | Four effect sliders do nothing, playing or stopped: Doubler's Detune, Cassette's Wow, Broken's Mix, Collage's Density. Wire them or take them out | 1.45 (found) |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
 native core needs one audio boundary to stand behind, and it cannot run `new Function`.
@@ -386,10 +387,35 @@ Silk Threads and Midnight Lullaby. No peak passed 0.51.
   to −0.62 at the speakers in six patches, on main and on this fix. It is a new number on every
   load, drives the shapers off centre and takes the limiter's room, so the same patch can
   be over 10 LU quieter on one load than on another. *Fix:* take the source out.
-- **Effect sliders (roadmap 1.45), read in the code.** Moving one slider while playing runs
-  the in-place update, so in Drive the pre-gain, post-gain, dry and wet all become Mix;
-  Space, Cascade, Echo, Doubler, Fuzz and Vortex do the same with one of theirs. The
-  texture filter's cutoff climbs to 2200 Hz just under 50% and is 500 Hz at 50%.
+- **Effect sliders (roadmap 1.45).** Shipped 2026-12-22, below.
+
+**Shipped 2026-12-22 (roadmap 1.45).** Moving one slider while playing ran an update that
+gave every gain in the effect one value and every filter one frequency, and skipped many
+settings. It is gone. `src/audio/effectSettings.ts` lists what each node of each effect
+holds for its settings, and a slider moves only what differs. The reverb's Size, Decay and
+Brightness and Reverse's Time now work while playing: a new reverb takes over 0.15 s after
+the last move and the old one rings out.
+
+The texture filter's cutoff now only rises, 200 to 4500 Hz. Below 50% it is as it was. The
+eleven patches at 50% or more have the number that gives their old cutoff, and a new filter
+starts at 8% (520 Hz; it was 500), so all 25 patches with a filter sound the same.
+
+Check: `npm run check:effect-sliders` (built app, about 90 s). It moves every slider while
+playing and compares the nodes with the same settings built afresh:
+
+| | main | this fix |
+|---|---|---|
+| Sliders that leave the right nodes | 13 / 79 | 79 / 79 |
+| Wrong values in those nodes | 173 | 0 |
+| Cutoff, largest fall in a 1% step | 1660 Hz | none |
+| Cutoff, largest rise in a 1% step | 80 Hz | 46 Hz |
+| Level when the reverb is swapped | not swapped | within 0.2 dB |
+
+Drive at its defaults, a 220 Hz tone at 0.2 through those gains: touching Tone made it
+7.3 dB louder (−9.8 to −2.5 dB). Now it changes only the tone.
+
+*Found on the way, open (roadmap 1.49):* four sliders reach no node at all, playing or
+stopped: Doubler's Detune, Cassette's Wow, Broken's Mix and Collage's Density.
 
 ## 5. The drone's saturation is silent at 0 and a square wave above
 
