@@ -28,6 +28,8 @@ import { watchHeaderHeight } from './lib/headerHeight';
 import { FIRST_LIGHT, FIRST_LIGHT_COMPANIONS, FIRST_LIGHT_PALETTE } from './firstRun/firstLight';
 import { useFirstRun } from './firstRun/useFirstRun';
 import { TapToPlay, FirstHints } from './firstRun/FirstRun';
+import { NoteNames, type ScanPoint } from './legend/NoteNames';
+import { SoundLegend, useLegend } from './legend/SoundLegend';
 import {
   trackMediaLoaded,
   trackFeelingLucky,
@@ -2609,7 +2611,7 @@ export default function App() {
   };
 
   const [videoDuration, setVideoDuration] = useState(0);
-  const scanPointsRef = useRef<{x: number, y: number}[]>([]);
+  const scanPointsRef = useRef<ScanPoint[]>([]);
   const [videoCurrentTime, setVideoCurrentTime] = useState(0);
   const [videoRange, setVideoRange] = useState<[number, number]>([0, 100]); // percentage
   const [isRecording, setIsRecording] = useState(false);
@@ -4610,6 +4612,8 @@ export default function App() {
     return c.toDataURL('image/png');
   }, []);
 
+  const legend = useLegend();
+  const isScannerHeard = isPlaying && isSynthMatrixEnabled && !isMuted;
   const firstRun = useFirstRun({ image, videoUrl, isPlaying, setIsPlaying });
 
   // Pre-select random image, patches, and presets on load; a first visit opens on the
@@ -4902,7 +4906,7 @@ export default function App() {
       phaseRef.current.textContent = String(Math.floor(t));
     }
 
-    const newPoints: {x: number, y: number}[] = [];
+    const newPoints: ScanPoint[] = [];
 
     const evalX = formulaXRef.current;
     const evalY = formulaYRef.current;
@@ -5095,6 +5099,7 @@ export default function App() {
             envelope.close(envAt, times.release);
           }
           voiceStatesRef.current[i] = isTriggered;
+          if (isTriggered) newPoints[newPoints.length - 1].freq = freq; // its name on the picture
 
           const cutoffTrait = traits[voiceMapping.cutoff];
           // Raise minimum cutoff to 800Hz so fundamentals aren't buried
@@ -5856,6 +5861,9 @@ export default function App() {
                 pointSize={scanPointSize}
               />
             )}
+            {isVisualsEnabled && isScannerHeard && legend.names && (
+              <NoteNames pointsRef={scanPointsRef} width={isPerformanceMode ? 320 : 640} height={isPerformanceMode ? 180 : 360} />
+            )}
         </div>
 
       {/* Header */}
@@ -6282,6 +6290,13 @@ export default function App() {
           />
         )}
       </motion.main>
+      {isVisualsEnabled && isScannerHeard && (
+        <SoundLegend
+          legend={legend} hintsUp={firstRun.showHints} mappings={voiceMappings} enabled={enabledVoices}
+          pitchMode={pitchMode} pitchModSemis={pitchModSemis} freqMod={freqMod} colourMode={colourMode}
+          rootNoteIndex={rootNoteIndex} scale={(isScaleLocked || isSequencerEnabled) && quantizeAmount > 0 ? adjustedScale : null}
+        />
+      )}
 
       {/* Footer Info */}
       <div className="relative z-20">
