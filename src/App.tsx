@@ -18,6 +18,10 @@ import { GateEnvelope, envelopeTimes, setVoiceLevel, ENVELOPE_LEAD } from './aud
 import { createAudioContext, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
 import { routeVideoSound } from './audio/videoSound';
 import { useObjectUrlCleanup } from './lib/useObjectUrlCleanup';
+import { audioFormats, videoFormats, pickFormat, downloadRecording } from './audio/recordingFormats';
+import { startWavCapture, type Capture } from './audio/wavCapture';
+import { startMediaCapture } from './audio/mediaCapture';
+import RecordingFormatPicker from './components/RecordingFormatPicker';
 import { watchHeaderHeight } from './lib/headerHeight';
 import {
   trackMediaLoaded,
@@ -2616,9 +2620,14 @@ export default function App() {
   const [videoRange, setVideoRange] = useState<[number, number]>([0, 100]); // percentage
   const [isRecording, setIsRecording] = useState(false);
   const [recordingMode, setRecordingMode] = useState<'audio' | 'video' | 'both'>('video');
-  const [audioFormat, setAudioFormat] = useState<'wav' | 'mp3' | 'flac'>('flac');
-  const [videoFormat, setVideoFormat] = useState<'webm' | 'mp4'>('webm');
-  const [recordingQuality, setRecordingQuality] = useState<'lossless' | 'high' | 'medium' | 'low'>('high');
+  // Ids from recordingFormats.ts; a browser without the chosen one uses its first.
+  const [audioFormat, setAudioFormat] = useState('wav');
+  const [videoFormat, setVideoFormat] = useState('webm');
+  const recordingFormats = useMemo(
+    () => recordingMode === 'audio' ? audioFormats() : videoFormats(recordingMode === 'both'), [recordingMode]);
+  const recordingFormat = pickFormat(recordingFormats, recordingMode === 'audio' ? audioFormat : videoFormat);
+  const [recordingProblem, setRecordingProblem] = useState<string | null>(null);
+  const [recordingQuality, setRecordingQuality] = useState<'studio' | 'high' | 'medium' | 'low'>('high');
   const [showRecordingSettings, setShowRecordingSettings] = useState(false);
   const [recordingProgress, setRecordingProgress] = useState(0);
   const [recordingResolution, setRecordingResolution] = useState<'720p' | '1080p' | '1440p' | '4k' | '1080v' | '1440v'>('1080p');
@@ -2647,8 +2656,8 @@ export default function App() {
   const imageRef = useRef<HTMLImageElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const voiceStatesRef = useRef<boolean[]>(new Array(SAMPLE_POINTS).fill(false));
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const recordedChunksRef = useRef<Blob[]>([]);
+  const captureRef = useRef<Capture | null>(null);
+  const startingCaptureRef = useRef(false);
   const audioStreamDestRef = useRef<MediaStreamAudioDestinationNode | null>(null);
   const recordingStartTimeRef = useRef<number>(0);
   const masterBusReverbRef = useRef<ConvolverNode | null>(null);
@@ -4224,13 +4233,24 @@ export default function App() {
     return `${m}:${s.toString().padStart(2, '0')}`;
   };
 
+  const recordingFailed = (problem: string, err?: unknown) => {
+    console.error(problem, err);
+    setRecordingProblem(problem);
+    setShowRecordingSettings(true);
+  };
+
   const startRecording = async () => {
+    if (startingCaptureRef.current) return; // a second tap while the first is loading
     if (!audioStreamDestRef.current) {
       initAudio();
     }
 
-    recordedChunksRef.current = [];
+    setRecordingProblem(null);
     setRecordingElapsed(0);
+    if (!recordingFormat) {
+      recordingFailed("This browser can't record this. Try Audio, or another browser.");
+      return;
+    }
 
     let stream: MediaStream;
     const isVideo = recordingMode === 'video' || recordingMode === 'both';
@@ -4282,8 +4302,8 @@ export default function App() {
     let videoBitrate = 5000000;
 
     switch (recordingQuality) {
-      case 'lossless':
-        audioBitrate = 512000;
+      case 'studio':
+        audioBitrate = 510000; // the most Opus takes
         videoBitrate = 15000000;
         break;
       case 'high':
@@ -4300,48 +4320,6 @@ export default function App() {
         break;
     }
 
-    const format = isVideo ? videoFormat : audioFormat;
-    let mimeType = '';
-
-    if (isVideo) {
-      const mp4Types = [
-        'video/mp4;codecs=avc1,mp4a.40.2',
-        'video/mp4;codecs=h264,aac',
-        'video/mp4;codecs=h264',
-        'video/mp4'
-      ];
-      const webmH264 = 'video/webm;codecs=h264';
-      const webmVP9 = 'video/webm;codecs=vp9';
-
-      if (videoFormat === 'mp4') {
-        mimeType = mp4Types.find(t => MediaRecorder.isTypeSupported(t)) ||
-                   (MediaRecorder.isTypeSupported(webmH264) ? webmH264 : 'video/webm');
-      } else {
-        mimeType = MediaRecorder.isTypeSupported(webmVP9) ? webmVP9 : 'video/webm';
-      }
-    } else {
-      if (audioFormat === 'mp3') {
-        mimeType = 'audio/mpeg';
-      } else if (audioFormat === 'wav') {
-        mimeType = 'audio/wav';
-      } else if (audioFormat === 'flac') {
-        mimeType = 'audio/flac';
-      } else {
-        mimeType = 'audio/webm;codecs=opus';
-      }
-    }
-
-    // Final fallback
-    if (!MediaRecorder.isTypeSupported(mimeType)) {
-      mimeType = isVideo ? 'video/webm' : 'audio/webm';
-    }
-
-    const options = {
-      mimeType,
-      audioBitsPerSecond: audioBitrate,
-      videoBitsPerSecond: videoBitrate,
-    };
-
     const startTimer = () => {
       recordingStartTimeRef.current = Date.now();
       recordingTimerRef.current = setInterval(() => {
@@ -4356,73 +4334,42 @@ export default function App() {
       }
     };
 
-    try {
-      const recorder = new MediaRecorder(stream, options);
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) {
-          recordedChunksRef.current.push(e.data);
-        }
-      };
-      recorder.onstop = () => {
-        stopTimer();
-        const blob = new Blob(recordedChunksRef.current, { type: options.mimeType });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        const ext = isVideo ? videoFormat : audioFormat;
-        a.download = `chromesthesia-export-${new Date().getTime()}.${ext}`;
-        a.click();
-        URL.revokeObjectURL(url);
-        setIsRecording(false);
-        setRecordingElapsed(0);
-        // Stop any display media tracks
-        stream.getTracks().forEach(t => { if (t.readyState === 'live' && t.kind === 'video') t.stop(); });
-      };
+    // Every recording ends here, however it was made.
+    const finish = (file: Blob) => {
+      stopTimer();
+      captureRef.current = null;
+      setIsRecording(false);
+      setRecordingElapsed(0);
+      // Stop any display media tracks
+      stream.getTracks().forEach(t => { if (t.readyState === 'live' && t.kind === 'video') t.stop(); });
+      if (file.size > 0) downloadRecording(file);
+      else recordingFailed('The browser recorded nothing. Try another format.');
+    };
 
-      mediaRecorderRef.current = recorder;
+    startingCaptureRef.current = true;
+    try {
+      captureRef.current = recordingFormat.mimeType === null
+        ? await startWavCapture(audioContextRef.current!, outputStageRef.current!.output, finish)
+        : startMediaCapture(stream, {
+            mimeType: recordingFormat.mimeType,
+            audioBitsPerSecond: audioBitrate,
+            videoBitsPerSecond: videoBitrate,
+          }, finish);
       if (!isPlaying) setIsPlaying(true);
       setIsRecording(true);
       trackRecordingStart(recordingMode, recordingQuality, recordingResolution, recordingCapture);
       startTimer();
-      recorder.start(1000); // 1s timeslice for chunked data collection
     } catch (err) {
-      console.error("Failed to start recording:", err);
-      try {
-        const recorder = new MediaRecorder(stream);
-        recorder.ondataavailable = (e) => {
-          if (e.data.size > 0) {
-            recordedChunksRef.current.push(e.data);
-          }
-        };
-        recorder.onstop = () => {
-          stopTimer();
-          const blob = new Blob(recordedChunksRef.current, { type: recorder.mimeType });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `chromesthesia-export-${new Date().getTime()}.webm`;
-          a.click();
-          URL.revokeObjectURL(url);
-          setIsRecording(false);
-          setRecordingElapsed(0);
-          stream.getTracks().forEach(t => { if (t.readyState === 'live' && t.kind === 'video') t.stop(); });
-        };
-        mediaRecorderRef.current = recorder;
-        if (!isPlaying) setIsPlaying(true);
-        setIsRecording(true);
-        startTimer();
-        recorder.start(1000);
-      } catch (innerErr) {
-        console.error("Absolute failure starting recorder:", innerErr);
-      }
+      stream.getVideoTracks().forEach(t => t.stop());
+      recordingFailed('Recording could not start. Try another format.', err);
+    } finally {
+      startingCaptureRef.current = false;
     }
   };
 
   const stopRecording = () => {
     trackRecordingComplete(recordingElapsed, recordingMode);
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-      mediaRecorderRef.current.stop();
-    }
+    captureRef.current?.stop();
     if (recordingTimerRef.current) {
       clearInterval(recordingTimerRef.current);
       recordingTimerRef.current = null;
@@ -8158,60 +8105,15 @@ export default function App() {
               </div>
 
               {/* Format Selection */}
-              <div className="space-y-2">
-                <label className="text-[10px] font-bold uppercase tracking-widest text-white/40">
-                  {recordingMode === 'audio' ? 'Audio Format' : 'Video Format'}
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {recordingMode === 'audio' ? (
-                    <>
-                      <button
-                        onClick={() => setAudioFormat('flac')}
-                        className={`px-3 py-2 rounded-lg border text-[10px] font-bold uppercase transition-all ${
-                          audioFormat === 'flac' 
-                            ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg' 
-                            : 'border-white/10 text-white/40 hover:border-white/20'
-                        }`}
-                      >
-                        FLAC
-                      </button>
-                      <button
-                        onClick={() => setAudioFormat('mp3')}
-                        className={`px-3 py-2 rounded-lg border text-[10px] font-bold uppercase transition-all ${
-                          audioFormat === 'mp3' 
-                            ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg' 
-                            : 'border-white/10 text-white/40 hover:border-white/20'
-                        }`}
-                      >
-                        MP3
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        onClick={() => setVideoFormat('webm')}
-                        className={`px-3 py-2 rounded-lg border text-[10px] font-bold uppercase transition-all ${
-                          videoFormat === 'webm' 
-                            ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg' 
-                            : 'border-white/10 text-white/40 hover:border-white/20'
-                        }`}
-                      >
-                        WebM (VP9)
-                      </button>
-                      <button
-                        onClick={() => setVideoFormat('mp4')}
-                        className={`px-3 py-2 rounded-lg border text-[10px] font-bold uppercase transition-all ${
-                          videoFormat === 'mp4' 
-                            ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg' 
-                            : 'border-white/10 text-white/40 hover:border-white/20'
-                        }`}
-                      >
-                        MP4 (H.264)
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
+              <RecordingFormatPicker
+                title={recordingMode === 'audio' ? 'Audio Format' : 'Video Format'}
+                formats={recordingFormats}
+                value={recordingMode === 'audio' ? audioFormat : videoFormat}
+                onChange={recordingMode === 'audio' ? setAudioFormat : setVideoFormat}
+              />
+              {recordingProblem && (
+                <p role="alert" className="text-[11px] text-amber-200 leading-relaxed">{recordingProblem}</p>
+              )}
 
               {/* Capture Mode */}
               {(recordingMode === 'video' || recordingMode === 'both') && (
@@ -8288,15 +8190,15 @@ export default function App() {
                 </div>
               )}
 
-              {/* Quality Selection */}
-              <div className="space-y-2">
+              {/* Quality Selection: a WAV has no bit rate to choose */}
+              {recordingFormat?.mimeType !== null && <div className="space-y-2">
                 <label className="text-[10px] font-bold uppercase tracking-widest text-white/40">Quality Profile</label>
                 <div className="space-y-1">
                   {[
-                    { id: 'lossless', label: 'Lossless / Studio', desc: '512kbps Audio | 15Mbps Video' },
-                    { id: 'high', label: 'High (YouTube/TikTok)', desc: '320kbps Audio | 8Mbps Video' },
-                    { id: 'medium', label: 'Medium / Standard', desc: '192kbps Audio | 4Mbps Video' },
-                    { id: 'low', label: 'Low / Mobile', desc: '96kbps Audio | 1.5Mbps Video' }
+                    { id: 'studio', label: 'Studio', audio: '510kbps Audio', video: '15Mbps Video' },
+                    { id: 'high', label: 'High (YouTube/TikTok)', audio: '320kbps Audio', video: '8Mbps Video' },
+                    { id: 'medium', label: 'Medium / Standard', audio: '192kbps Audio', video: '4Mbps Video' },
+                    { id: 'low', label: 'Low / Mobile', audio: '96kbps Audio', video: '1.5Mbps Video' }
                   ].map((q) => (
                     <button
                       key={q.id}
@@ -8313,11 +8215,11 @@ export default function App() {
                         </span>
                         {recordingQuality === q.id && <div className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
                       </div>
-                      <p className="text-[10px] text-white/40 mt-0.5">{q.desc}</p>
+                      <p className="text-[10px] text-white/40 mt-0.5">{{ audio: q.audio, video: q.video, both: `${q.audio} | ${q.video}` }[recordingMode]}</p>
                     </button>
                   ))}
                 </div>
-              </div>
+              </div>}
 
               {/* Social Platform Tips */}
               <div className="p-3 bg-emerald-500/10 rounded-xl border border-emerald-500/20">
@@ -8326,9 +8228,13 @@ export default function App() {
                   <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Compatibility Tip</span>
                 </div>
                 <p className="text-[10px] text-white/60 leading-relaxed">
-                  For <b>QuickTime Player</b>, <b>TikTok</b>, and <b>Instagram</b>, use <b>MP4 (H.264)</b>.
-                  YouTube handles <b>WebM (VP9)</b> perfectly and often processes it faster.
-                  <br /><span className="opacity-60 italic">Note: MP4 support depends on your browser (Chrome/Safari recommended). For audio, <b>MP3</b> is most compatible.</span>
+                  {recordingMode === 'audio' ? (
+                    <><b>WAV</b> opens everywhere and suits editing or a DAW. The smaller formats are for sharing.</>
+                  ) : (
+                    <>For <b>QuickTime Player</b>, <b>TikTok</b>, and <b>Instagram</b>, use <b>MP4 (H.264)</b>.
+                    YouTube handles <b>WebM</b> perfectly.
+                    {!recordingFormats.some(f => f.id === 'mp4') && <><br /><span className="opacity-60 italic">This browser can't make MP4; Chrome, Edge and Safari can.</span></>}</>
+                  )}
                 </p>
               </div>
             </div>
@@ -8339,7 +8245,7 @@ export default function App() {
                   setShowRecordingSettings(false);
                   startRecording();
                 }}
-                className="flex-1 bg-space-gray text-white py-2 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-black transition-colors"
+                className="flex-1 bg-emerald-500 text-white py-2 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-emerald-600 transition-colors"
               >
                 Start Recording
               </button>
