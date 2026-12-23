@@ -22,7 +22,7 @@ export const FIRST_LIGHT = {
     characterParams: { compression: 0.4, warmth: 0.5, bass: 0.5 },
     movementParams: { rate: 0.25, depth: 0.12 },
     diffusionParams: { size: 0.8, decay: 0.8, brightness: 0.6, mix: 0.5, predelay: 0.2 },
-    textureParams: { cutoff: 0.6, resonance: 0.1, mode: 0.0 },
+    textureParams: { cutoff: 0.275, resonance: 0.1, mode: 0.0 },
     adsr: { attack: 0.08, decay: 0.3, sustain: 0.75, release: 0.9 },
   },
 };

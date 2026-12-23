@@ -61,10 +61,11 @@ export class Rack {
 
   private send(m: RackMessage) { this.node?.port.postMessage(m); }
 
-  /** One scan point at time `at`; `flush` sends the whole scan. */
-  voice(i: number, at: number, v: ScanVoice) {
+  /** One scan point at time `at`; `flush` sends the whole scan. Returns what it plays, for MIDI. */
+  voice(i: number, at: number, v: ScanVoice): RackEvent | null {
     const e = this.settings && this.striker.read(i, at, v, this.settings.strum);
     if (e) this.batch.push(e);
+    return e;
   }
   /** A point switched off. */
   off(i: number, at: number) { this.voice(i, at, { hz: 0, level: 0, bright: 0, pan: 0, open: false }); }

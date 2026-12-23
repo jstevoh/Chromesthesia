@@ -42,9 +42,10 @@ export function NoteNames({ pointsRef, width, height }: Props) {
         names[i] = noteName(p.freq);
         return { x: p.x / width * W, y: p.y / height * H, w: Math.ceil(ctx.measureText(names[i]).width) + PAD * 2 };
       });
+      const at = canvas.getBoundingClientRect(); // not the whole screen while recording
       const clear = [...document.querySelectorAll('header, [data-keep-clear]')].map((e): Rect => {
         const r = e.getBoundingClientRect();
-        return { x: r.left - 4, y: r.top - 4, w: r.width + 8, h: r.height + 8 };
+        return { x: r.left - at.left - 4, y: r.top - at.top - 4, w: r.width + 8, h: r.height + 8 };
       });
       placeNames(points, HEIGHT, GAP, { x: 2, y: 2, w: W - 4, h: H - 4 }, clear, sides).forEach((r, i) => {
         if (!r) return;
