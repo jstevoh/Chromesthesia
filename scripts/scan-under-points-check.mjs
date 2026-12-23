@@ -113,7 +113,8 @@ await Promise.all([
   // Everything but the media is hidden, the film grain over the page (body::after) too.
   // Distance between the colour shown and the colour scanned, for points over the screen.
   const measure = async (what, [w, h]) => {
-    const style = await pg.addStyleTag({ content: 'body::after{display:none!important} body *{visibility:hidden!important;transition:none!important} img[alt="Background"],video{visibility:visible!important;opacity:1!important;filter:none!important;transition:none!important}' });
+    // A sheet of the document's own: the content security policy refuses a <style> here too.
+    const style = await pg.evaluateHandle(css => { const s = new CSSStyleSheet(); s.replaceSync(css); document.adoptedStyleSheets.push(s); return s; }, 'body::after{display:none!important} body *{visibility:hidden!important;transition:none!important} img[alt="Background"],video{visibility:visible!important;opacity:1!important;filter:none!important;transition:none!important}');
     await pg.waitForTimeout(200);
     const take = async () => (await pg.screenshot({ scale: 'css', clip: await pg.locator('img[alt="Background"],video').first().boundingBox() })).toString('base64');
     // The map is nowhere black, so a black screenshot is a video not painted yet: take another.
@@ -126,7 +127,7 @@ await Promise.all([
     for (let i = 0; i < 20 && await black(shot); i++) { await pg.waitForTimeout(250); shot = await take(); }
     if (await black(shot)) fails.push(`${name}, ${what}: the media never showed`);
     if (await pg.evaluate(() => window.__scan.data.every(v => v === 0))) fails.push(`${name}, ${what}: the scan read nothing`);
-    await style.evaluate(e => e.remove());
+    await style.evaluate(s => { document.adoptedStyleSheets = document.adoptedStyleSheets.filter(x => x !== s); });
     const m = await pg.evaluate(async ([shot, w, h]) => {
       const i = new Image(); i.src = 'data:image/png;base64,' + shot; await i.decode();
       const c = new OffscreenCanvas(i.width, i.height).getContext('2d'); c.drawImage(i, 0, 0);

@@ -3,9 +3,13 @@
 //   npm run build && npm run check [-- name ...]      (names without "check:")
 // One at a time on purpose: the audio checks time notes against the real clock, and
 // another check running beside them pushes notes off the grid.
+// A check that serves dist/ sends the live site's headers here (scripts/live-headers.mjs), so
+// the content security policy holds in all of them. A new outside host, inline script or
+// style fails here and not under `npm run check:name`: change the policy in firebase.json.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const LIMIT_MS = 15 * 60_000; // a hung browser fails its own check, not the whole job (headroom-app takes over 5 min)
 const root = path.resolve(import.meta.dirname, '..');
@@ -40,7 +44,10 @@ const run = name => new Promise(done => {
   const t0 = Date.now();
   let timedOut = false;
   // Its own process group, so a timeout also ends the browser it started.
-  const p = spawn('npm', ['run', '--silent', name], { cwd: root, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const env = /\bdist\b/.test(scripts[name])
+    ? { ...process.env, LIVE_HEADERS: '1', NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import=${pathToFileURL(path.join(root, 'scripts/live-headers.mjs'))}` }
+    : process.env;
+  const p = spawn('npm', ['run', '--silent', name], { cwd: root, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   for (const s of [p.stdout, p.stderr]) s.on('data', d => process.stdout.write(d));
   const kill = () => { try { process.kill(-p.pid, 'SIGKILL'); } catch { /* already gone */ } };
   const timer = setTimeout(() => { timedOut = true; kill(); }, LIMIT_MS);

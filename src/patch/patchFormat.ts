@@ -12,7 +12,7 @@ import { RACK_MODELS, type RackSettings } from '../rack/settings';
 // Every field has a reader that takes whatever was stored and gives back a value the app can
 // use, or undefined. A field that is missing or makes no sense is left out and the rest
 // still loads, so an old, newer or damaged save can't break the app. Formulas are kept as
-// text: they are code until 1.23, so a patch from anyone else must not be loaded before it.
+// text, which src/lib/formula.ts reads without running it as code.
 
 type Reader<T> = (v: unknown) => T | undefined;
 type Fields = Record<string, Reader<any>>;
@@ -45,7 +45,7 @@ const effectParams: Reader<EffectParams> = v => {
     ? Object.fromEntries(all.map(([k, n]) => [k, unit(n)!])) : undefined;
 };
 
-function readFields<F extends Fields>(fields: F, from: Record<string, unknown>): Partial<Values<F>> {
+export function readFields<F extends Fields>(fields: F, from: Record<string, unknown>): Partial<Values<F>> {
   const out: Partial<Values<F>> = {};
   for (const k of Object.keys(fields) as (keyof F & string)[]) {
     const v = Object.hasOwn(from, k) ? fields[k](from[k]) : undefined;

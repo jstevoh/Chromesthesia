@@ -80,7 +80,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 |---|---|---|
 | 1.26 | First run: a bundled demo picture and patch, one "Tap to play" that starts the sound, and three short hints on a phone and a desktop (shipped 2026-12-22) | 24 |
 | 1.27 | Settings and the last patch remembered on the device (shipped 2026-12-22) | 14a, 25 |
-| 1.28 | Save, load, import and export a patch as a file | 14a |
+| 1.28 | Save, load, import and export a patch as a file (shipped 2026-12-22) | 14a, 30 |
 | 1.29 | A preset browser: every scanner patch, drone scene (the twelve `DRONE_PATCHES` nothing lists today) and sequencer preset, with favourites | 6 (found) |
 | 1.30 | Mapping presets with their sources named, and better defaults (S3) (shipped 2026-12-22) | 14d |
 | 1.31 | A legend on the canvas and each point's note name, so the sound reads (S11) (shipped 2026-12-22) | 14n |
@@ -92,7 +92,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.37 | Speed: no whole-tree re-render on every sequencer step or palette frame | 13 |
 | 1.38 | Page metadata: title, description (still says "AI-powered"), a share image, so links look right (shipped 2026-12-22) | 11 |
 | 1.39 | Analytics only with consent; a short privacy page (the stores ask for one) (shipped 2026-12-22) | 28 |
-| 1.40 | A content security policy (after 1.23 removes `new Function`) | 11 |
+| 1.40 | A content security policy (after 1.23 removes `new Function`) (shipped 2026-12-22) | 11 |
 | 1.41 | Demo pictures and videos the app ships with, each one the owner's or with a licence noted (shipped 2026-12-22) | 24 |
 | 1.42 | An offline bounce to WAV, faster than real time (14e); doubles as the way to make demo clips (shipped 2026-12-22) | 14e |
 | 1.43 | Web MIDI: CCs in, notes out (14b) (shipped 2026-12-22) | 14b |
@@ -816,7 +816,7 @@ offers, recorded through the real buttons at 1440 px and 390 px:
 each offered, from a table of what they support; no real Safari or Firefox was run.
 
 *Found, still open:* the "Video" mode records no sound, and nothing in the panel says so.
-A content security policy (1.40) must allow `blob:` for the worklet, as for the
+The content security policy (1.40, section 11) allows `blob:` for the worklet, as for the
 sequencer's timer.
 
 ## 10. Controls that do nothing
@@ -984,13 +984,43 @@ those needs firebase 13, a breaking release: see *Found* in 13.
   them, but a key in a local `.env` used for a deployed build should be rotated.
 - `src/lib/firebase.ts` holds the Firebase web config. That is public by design; restrict
   the key by HTTP referrer and API in Google Cloud.
-- GA4 started with no consent prompt until 1.39 (28); there is no CSP (and `new Function`
-  would need `'unsafe-eval'` under one); `index.html` stopped zoom until
+- GA4 started with no consent prompt until 1.39 (28); there was no CSP until 1.40,
+  below; `index.html` stopped zoom until
   1.35 (section 23). The page's description said "AI-powered" until
   1.38, below.
 - `npm audit` reports 14 issues (2 critical, 6 high), mostly through firebase and the
   build tools; the direct one is vite 6.4.1's dev-server file read, and the dev server
   listens only on localhost.
+
+**The content security policy (1.40) shipped 2026-12-22.** `firebase.json` sends it with every
+page. The browser now refuses any script or style written into the page, text run as code
+(`eval`, `new Function`), and anything to or from a host that is not listed.
+
+- Allowed from outside: Google Fonts, and for people who said yes to counting the hosts
+  Google lists for Analytics without ads. `blob:` is allowed for scripts, because the WAV
+  recorder's worklet and the sequencer's timer are made that way; making one takes a script
+  already running, so it opens nothing to an injected tag.
+- `public/privacy.html` had its styles in the page; they are now `public/privacy.css`.
+- **Adding something from a new host, an inline script or a `<style>`?** It will work in
+  `npm run dev` and be refused live. Change the policy in `firebase.json`, or ship the file with
+  the app. When 1.34 ships the fonts, take the two Google Fonts hosts out.
+- `npm run check` now gives every check that loads `dist/` the live headers, read from
+  `firebase.json` by `scripts/live-headers.mjs`, so each feature's own check runs under the
+  policy. The reader was compared once with superstatic, the matcher Firebase's own tools use:
+  105 headers on 15 paths, no difference. The deploy also confirms the live site sends the policy.
+
+*Measured* by `npm run check:csp` (built app, the outside hosts answered by stand-ins, about
+20 s; phone and desktop):
+
+| | Before | After |
+|---|---|---|
+| Things an injected script or tag would try, refused | 0 of 10 | 10 of 10 |
+| Uses that work: fonts, first tap, counting after a yes, Rack, picture, video, sequencer timer, WAV and video recording, camera | 10 of 10 | 10 of 10 |
+| Refusals the browser reports during them | none possible | 0 |
+
+*Not tried:* a real Safari or Firefox, and Google's real Analytics script (the check never
+counts a visit). The app has no way to open a picture by its web address; one would need its
+hosts added to `img-src`.
 
 **The page's words and share picture (1.38) shipped 2026-12-22.** A link to the app showed
 only its name and a line about AI, which the app has none of. `index.html` now has a title
@@ -1141,8 +1171,8 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
 
 - **14a. Save and share a patch.** JSON import and export, `localStorage`, and a link
   that carries the patch, with the formulas run through a safe expression parser rather
-  than `new Function` (item 2). `localStorage` shipped as 1.27 (item 25), and files (1.28)
-  and links (1.33) reuse its format.
+  than `new Function` (item 2). `localStorage` shipped as 1.27 (item 25) and files as 1.28
+  (item 30); links (1.33) reuse the format.
 - **14b. Web MIDI.** CCs to the scan's speed, centre and scale and to the effects; a
   keyboard that sets the root and the scale; and the sixteen scan voices sent out as MIDI
   notes to a DAW, which makes the image a MIDI sequencer.
@@ -1714,9 +1744,9 @@ new generated picture. First Light opens on the demo picture it was made for.
 - Not remembered: the picture (1.28 can carry one), playing, mute, and "Perf", which can only
   be switched off by a reload.
 
-**For 1.28 and 1.33.** Formulas are saved as text and still run as code, so a patch from
-someone else must wait for 1.23. A partial patch leaves the other fields as they are, so load
-one over the defaults. Loading while the sound runs must also rebuild the effects, as
+**For 1.28 and 1.33.** Formulas are saved as text and parsed, never run as code (1.23), so a
+patch may come from anyone. A partial patch leaves the other fields as they are, so load one
+over the defaults (`openPatch`, item 30). Loading while the sound runs must also rebuild the effects, as
 `applyPatch` does.
 
 Check: `npm run check:remember` (built app, about 30 s), desktop 1440 px and phone 390 px,
@@ -1727,6 +1757,39 @@ every slider and menu moved and then an immediate reload:
 | Controls that read as they were left | 44 of 384 desktop, 45 of 384 phone (before the Rack) | 389 of 389 desktop, 386 of 386 phone on a Rack patch |
 | Shipped patches and presets unchanged by the format | n/a | 86 of 86 |
 | Damaged, other-version or refused storage | n/a | opens and plays, no page errors, good fields kept |
+
+## 30. Your patches: saved by name, and as files (shipped 2026-12-22)
+
+Roadmap 1.28. A sound could be left and found again (1.27), but not kept beside another or
+sent to anyone. "Your patches", under the shipped patches in the Optical panel, saves the
+whole sound and look by name on the device, opens and deletes them (with Undo), and writes
+and opens a file, with the picture in it if the player ticks the box.
+
+- `src/patch/patchFile.ts` is the file: the format of item 25 with a `name` and an optional
+  `picture`, called `Name.chromesthesia.json`. Opening one is reading a stranger's file:
+  4 MB at most, every field through its reader, the formulas parsed (1.23) and tried the way
+  the scanner tries a typed one, the picture only as JPEG data, never an address. What makes
+  no sense is left out, and the panel says how many settings that was.
+- `src/patch/library.ts` keeps the list (`chromesthesia.patches`, about 9 KB a patch, 200 at
+  most). The crash screen's Start fresh leaves it alone. The list holds no pictures: a
+  browser gives a site about 5 MB.
+- `openPatch` in `App.tsx` loads over the defaults, so a patch that leaves settings out does
+  not keep the last one's, and builds every effect afresh, so it can be opened while playing.
+- The volume, limiter ceiling and recording choices belong to the device, not the patch.
+
+Check: `npm run check:patch-file` (built app, about 40 s), playing, every slider and menu
+moved, saved, moved again, then opened. Main could do none of this, so there is no "before":
+
+| | desktop 1440 px | phone 390 px, a Rack patch |
+|---|---|---|
+| Controls that moved away in between | 338 of 386 | 348 of 384 |
+| Opened from the list: read as they were saved | 386 of 386 | 384 of 384 |
+| The file opened in a browser that never saw the app | 386 of 386 | 384 of 384 |
+| Its picture, at the size the scanner reads, off by at most | 2.8 of 255 | 3.3 of 255 |
+| File size with the picture | 126 KB | 93 KB |
+
+All 154 shipped formulas open. Nine damaged, oversized, other-version or hostile files are
+refused or lose only the bad parts, and call nothing outside. Not tried on a real phone.
 
 ## 26. A crash leaves a message, not a blank page with the sound on (shipped 2026-12-22)
 

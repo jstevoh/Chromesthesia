@@ -92,10 +92,12 @@ if (only === 'notes') { console.table(out.notes); console.log(fails.join('\n'));
 
 // --- app
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.png': 'image/png', '.mp4': 'video/mp4' };
+// With the site's own headers, so a policy that would block a demo video blocks it here.
+const headers = Object.fromEntries(JSON.parse(fs.readFileSync(path.join(root, 'firebase.json'), 'utf8')).hosting.headers.find(h => h.source === '/**').headers.map(h => [h.key, h.value]));
 const srv = http.createServer((q, s) => {
   let p = path.join(dir, decodeURIComponent(q.url.split('?')[0]));
   if (!fs.existsSync(p) || fs.statSync(p).isDirectory()) p = path.join(dir, 'index.html'); // as Hosting does, missing files too
-  s.writeHead(200, { 'content-type': types[path.extname(p)] || 'application/octet-stream' });
+  s.writeHead(200, { ...headers, 'content-type': types[path.extname(p)] || 'application/octet-stream' });
   fs.createReadStream(p).pipe(s);
 }).listen(0);
 const url = `http://localhost:${srv.address().port}/`;
@@ -135,8 +137,11 @@ async function onScreen(name) {
   // A real press at the tile's place. Playwright's own click waits for frames to settle, which
   // takes seconds in a headless browser with the app's background moving.
   const press = async id => {
-    const at = await pg.evaluate(id => { const e = document.querySelector(`[data-demo="${id}"]`); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, id);
-    if (name === 'phone') await pg.touchscreen.tap(...at); else await pg.mouse.click(...at);
+    const spot = () => pg.evaluate(id => { const e = document.querySelector(`[data-demo="${id}"]`); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; return [x, y, e.contains(document.elementFromPoint(x, y))]; }, id);
+    // The panel slides in, slowly here: press once the tile is on top and has stopped moving.
+    let at = await spot();
+    for (let k = 0; k < 20; k++) { await pg.waitForTimeout(250); const now = await spot(), still = now[2] && Math.hypot(now[0] - at[0], now[1] - at[1]) < 1; at = now; if (still) break; }
+    if (name === 'phone') await pg.touchscreen.tap(at[0], at[1]); else await pg.mouse.click(at[0], at[1]);
   };
   const t0 = Date.now();
   await pg.goto(url); await pg.waitForTimeout(1500); await openPanel();
