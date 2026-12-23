@@ -1,0 +1,132 @@
+#include "scanner.hpp"
+
+namespace chroma {
+
+bool ChangeGate::strikes(int i, double at, const Reading &c, double amount) const {
+  if (!heard[i]) return true;
+  const Reading &was = heard[i]->colour;
+  const double r = c.r - was.r, g = c.g - was.g, b = c.b - was.b;
+  return at - heard[i]->at >= 0.12 && std::sqrt(r * r + g * g + b * b) / (255 * std::sqrt(3.0)) > amount;
+}
+void ChangeGate::strike(int i, double at, const Reading &c, double hz, double hold) {
+  heard[i] = Heard{c, at, at + std::max(0.15, hold), hz};
+}
+
+Scanner::Scanner(double r, std::shared_ptr<const Waves> w) : rate(r), waves(std::move(w)), bus(voiceCountGain(1, true)), volume(1) {
+  voices.reserve(MAX_VOICES);
+  for (int i = 0; i < MAX_VOICES; i++) { voices.emplace_back(rate); voices.back().osc.set(&waves->sine); }
+}
+
+int Scanner::sounding() const { int n = 0; for (const Voice &v : voices) n += v.on; return n; }
+void Scanner::renew() { for (Voice &v : voices) { v.hue.reset(); v.offset.reset(); } }
+void Scanner::setVolume(double v, Sample now) { volume.to(v, static_cast<double>(now), 0.05 * rate); }
+void Scanner::stop(Sample now) {
+  for (Voice &v : voices) { v.on = false; v.gate.fade(static_cast<double>(now) + 0.01 * rate, 0.1); }
+}
+
+void Scanner::scan(const std::optional<Reading> readings[], const Settings &s, double now, bool step, std::optional<Note> notes[]) {
+  const int voiceCount = VOICE_COUNTS[s.choice(CHROMA_VOICE_COUNT)];
+  const bool onChange = s.on(CHROMA_PLAY_ON_CHANGE);
+  if (!onChange) changes.forget();
+  if (count != voiceCount) { count = voiceCount; renew(); changes.forget(); } // other registers, other places on the path
+  const double t = step ? now : now + 0.01 * rate, seconds = t / rate;
+  const PitchMode mode = s.choice<PitchMode>(CHROMA_PITCH_MODE);
+  const ColourMode colours = s.choice<ColourMode>(CHROMA_COLOUR_MODE);
+  const double threshold = s.get(CHROMA_TRIGGER_THRESHOLD), ampMod = s.get(CHROMA_AMP_MOD);
+
+  struct Level { double value; bool opening, silent; };
+  std::optional<Level> levels[MAX_VOICES]; // set once every voice's loudness weight is known
+  double weights = 0;
+  int weighed = 0;
+
+  for (int i = 0; i < MAX_VOICES; i++) {
+    notes[i].reset();
+    Voice &v = voices[static_cast<size_t>(i)];
+    if (i >= voiceCount || !s.on(voiceCount == MAX_VOICES ? CHROMA_VOICE_ON : CHROMA_FEW_VOICE_ON, i)) {
+      changes.forget(i);
+      v.gate.fade(t, 0.05);
+      v.on = false;
+      continue;
+    }
+    if (!readings[i]) continue;
+    const Reading &c = *readings[i];
+    const Colour colour = readColour(c.r, c.g, c.b, colours, v.hue);
+    if (colour.hasHue) v.hue = colour.hue;
+    const double traits[TRAITS] = {colour.brightness, colour.hue, colour.saturation, colour.lightness, c.x, c.y, 1 - c.y};
+    const auto mapped = [&](int id) { return traits[s.choice(id, i)]; };
+
+    const Pitch pitch = pitchOf({mode, s.choice<HueWheel>(CHROMA_HUE_WHEEL), colours, i, voiceCount, s.get(CHROMA_BASE_FREQ), s.get(CHROMA_FREQ_RANGE),
+      s.get(CHROMA_FREQ_MOD), s.get(CHROMA_PITCH_MOD_SEMIS), mapped(CHROMA_MAP_FREQUENCY), s.choice(CHROMA_MAP_FREQUENCY, i) == HUE, colour.hasHue,
+      s.choice(CHROMA_ROOT_NOTE), v.offset});
+    v.offset = pitch.offset;
+    double hz = pitch.hz;
+    if (s.on(CHROMA_SCALE_LOCKED) || s.on(CHROMA_SEQUENCER_ENABLED))
+      hz += (quantize(hz, SCALES[s.choice(CHROMA_SCALE)], s.choice(CHROMA_ROOT_NOTE)) - hz) * s.get(CHROMA_QUANTIZE_AMOUNT);
+
+    const double amp = mapped(CHROMA_MAP_AMPLITUDE), weight = loudnessWeight(hz, s.get(CHROMA_LOUDNESS_CONTOUR));
+    weights += weight * weight; weighed++;
+    // It takes more light to open a gate than to keep it open, or it chatters at an edge.
+    const bool bright = amp > (v.on ? std::max(0.02, threshold * 0.6) : threshold);
+    const Adsr times = envelopeTimes({s.get(CHROMA_ATTACK, i), s.get(CHROMA_DECAY, i), s.get(CHROMA_SUSTAIN, i), s.get(CHROMA_RELEASE, i)},
+      {mapped(CHROMA_MAP_ATTACK), mapped(CHROMA_MAP_DECAY), mapped(CHROMA_MAP_SUSTAIN), mapped(CHROMA_MAP_RELEASE)});
+    const bool strikes = onChange && bright && changes.strikes(i, seconds, c, s.get(CHROMA_CHANGE_AMOUNT));
+    if (strikes) changes.strike(i, seconds, c, hz, times.attack + times.decay);
+    if (onChange) hz = changes.pitch(i).value_or(hz);
+    const bool on = bright && (!onChange || changes.holds(i, seconds));
+
+    // A voice's first note is there at once; later ones glide.
+    const auto move = [&](Glide &g, double to, double tau) { if (v.heard) g.to(to, now, tau * rate); else g.jump(to, now); };
+    const double cents = mode == PitchMode::picture ? unisonCents(i, voiceCount) : 0;
+    move(v.hz, hz * std::pow(2, cents / 1200), std::max(0.005, s.get(CHROMA_GLIDE)));
+    move(v.cutoff, (800 + mapped(CHROMA_MAP_CUTOFF) * s.get(CHROMA_CUTOFF_MOD)) * std::pow(2, filterOctaves(i, voiceCount)), 0.05);
+    move(v.q, std::min(12.0, mapped(CHROMA_MAP_Q) * s.get(CHROMA_Q_MOD)), 0.05);
+    move(v.pan, mapped(CHROMA_MAP_PAN) * 2 - 1, 0.05);
+    v.heard = true;
+
+    if (on) {
+      const bool opening = strikes || !v.on;
+      levels[i] = Level{amp * weight * ampMod, opening, v.gate.levelAt(t) < 0.001};
+      if (opening) v.gate.open(t, times); else v.gate.track(t, times.sustain);
+      notes[i] = Note{hz, colour.hue, colour.brightness};
+    } else if (v.on) v.gate.close(t, times.release);
+    v.on = on;
+    v.osc.set(waves->pick(s.choice(CHROMA_VOICE_WAVE, i), i, voiceCount, hslHue(c.r, c.g, c.b)));
+  }
+
+  const double norm = weighed ? std::sqrt(weights / weighed) : 1;
+  for (int i = 0; i < MAX_VOICES; i++) if (const auto &l = levels[i]) {
+    Glide &level = voices[static_cast<size_t>(i)].level;
+    if (l->opening && l->silent) level.jump(l->value / norm, t);
+    else level.to(l->value / norm, t, (l->opening ? 0.015 : 0.08) * rate);
+  }
+  // Falling fast when voices join keeps the sum from overshooting; rising slowly lets releases ring.
+  const bool autoLevel = s.on(CHROMA_AUTO_LEVEL);
+  const double level = voiceCountGain(sounding(), autoLevel) * (autoLevel ? 1 : fixedLevelLift(voiceCount));
+  if (level != busLevel) { bus.to(level, now, (level < busLevel ? 0.015 : 0.25) * rate); busLevel = level; }
+}
+
+void Scanner::render(float *left, float *right, Sample from, int n) {
+  constexpr int STEP = 8; // a moving filter or pan is worked out every so many samples
+  float sound[BLOCK], hz[BLOCK], cutoff[BLOCK], q[BLOCK], level[BLOCK], pan[BLOCK], l[BLOCK]{}, r[BLOCK]{};
+  for (Voice &v : voices) {
+    v.hz.fill(hz, from, n); v.cutoff.fill(cutoff, from, n); v.q.fill(q, from, n); v.pan.fill(pan, from, n); v.level.fill(level, from, n);
+    v.osc.fill(sound, hz, n);
+    v.gate.apply(level, from, n);
+    for (int k = 0; k < n; k++) {
+      if ((from + k) % STEP == 0) {
+        if (cutoff[k] != v.setHz || q[k] != v.setQ) v.filter.set(v.setHz = cutoff[k], v.setQ = q[k], rate);
+        if (pan[k] != v.setPan) {
+          const float x = (std::clamp(v.setPan = pan[k], -1.0f, 1.0f) + 1) * 0.78539816f;
+          v.leftGain = std::cos(x); v.rightGain = std::sin(x);
+        }
+      }
+      const float y = v.filter.next(sound[k]) * level[k];
+      l[k] += y * v.leftGain; r[k] += y * v.rightGain;
+    }
+  }
+  bus.fill(level, from, n);
+  volume.fill(pan, from, n);
+  for (int k = 0; k < n; k++) { const float g = level[k] * pan[k]; left[k] += l[k] * g; right[k] += r[k] * g; }
+}
+
+} // namespace chroma

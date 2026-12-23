@@ -1,0 +1,4 @@
+module ChromaCore {
+  header "chroma_core.h"
+  export *
+}

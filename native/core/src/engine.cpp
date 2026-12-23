@@ -1,0 +1,277 @@
+// The engine behind chroma_core.h: the picture, the scan path and its clock, the scanner's
+// voices and the way out. It scans on the audio thread, by counting samples, so the timing is
+// exact, the same settings always make the same sound, and nothing waits for the screen.
+#include "chroma_core.h"
+#include "formula.hpp"
+#include "output.hpp"
+#include "scanner.hpp"
+#include <algorithm>
+#include <cstring>
+
+namespace chroma {
+namespace {
+
+/// Hands objects from the control thread to the audio thread, and the ones they replace back,
+/// so that nothing is made or freed on the audio thread and neither waits for the other.
+template <class T> class Handoff {
+public:
+  ~Handoff() { delete next.load(); sweep(); }
+  /// Control thread. One the audio thread never got to is freed here.
+  void give(T x) { sweep(); delete next.exchange(new Held{std::move(x), nullptr}, std::memory_order_acq_rel); }
+  /// Audio thread: calls `use` with what was given, which swaps out what it held.
+  template <class F> void take(F use) {
+    if (!next.load(std::memory_order_relaxed)) return;
+    Held *x = next.exchange(nullptr, std::memory_order_acquire);
+    if (!x) return;
+    use(x->value);
+    x->after = spent.load(std::memory_order_relaxed);
+    while (!spent.compare_exchange_weak(x->after, x, std::memory_order_release, std::memory_order_relaxed)) {}
+  }
+private:
+  struct Held { T value; Held *after; };
+  std::atomic<Held *> next{nullptr}, spent{nullptr};
+  void sweep() { for (Held *x = spent.exchange(nullptr, std::memory_order_acquire); x;) { Held *after = x->after; delete x; x = after; } }
+};
+
+struct Picture { std::vector<uint8_t> rgba; int w = 0, h = 0; };
+
+constexpr const char *START_X = "(t * 500) % w", *START_Y = "(i / n) * h";
+constexpr double SCANS_A_SECOND = 60;
+constexpr Sample SCAN_GRID = 128; // scans fall on these, as they do on Web Audio's blocks
+
+} // namespace
+} // namespace chroma
+
+using namespace chroma;
+
+struct ChromaEngine {
+  explicit ChromaEngine(double r) : rate(r), scanner(r, std::make_shared<const Waves>(r)), out(r), master(0.5), playGate(0) {
+    for (int id = 0; id < PARAMS; id++) for (int k = 0; k < INFO[id].count; k++) {
+      shared[FIRST[id] + k].store(INFO[id].usual, std::memory_order_relaxed);
+      now.values[FIRST[id] + k] = INFO[id].usual;
+    }
+  }
+
+  // ---------- Both threads ----------
+  std::atomic<double> shared[VALUES];
+  std::atomic<uint32_t> edition{0}; // odd while a patch is loading
+  std::atomic<uint32_t> renewals{0};
+  std::atomic<bool> playing{false};
+  Handoff<Formula> formulas[2];
+  Handoff<Picture> pictures;
+  struct Shown { std::atomic<float> x{0.5f}, y{0.5f}, hz{0}; std::atomic<bool> shown{false}; } shown[CHROMA_POINTS];
+  std::atomic<int> sounding{0};
+  std::atomic<float> peak{0}, reduction{0};
+
+  // ---------- The audio thread ----------
+  double rate;
+  Settings now;
+  Picture picture;
+  ScanFormula paths[2]{ScanFormula(START_X), ScanFormula(START_Y)};
+  Scanner scanner;
+  OutputStage out;
+  Glide master, playGate;
+  Sample clock = 0;
+  bool wasPlaying = false, wasStepping = false;
+  uint32_t renewed = 0;
+  int64_t scans = 0; Sample scansFrom = 0;
+  double nextStep = 0, heardVolume = 1, heardMaster = 0.5;
+  bool heardPlay = false;
+  double scanTime = 0;
+  float raw[2][CHROMA_POINTS]{};
+  struct { double x = 0, y = 0; } drift[CHROMA_POINTS];
+
+  /// The settings, whole: never half of one patch and half of the next.
+  void refresh() {
+    const uint32_t before = edition.load(std::memory_order_acquire);
+    if (before & 1) return;
+    Settings next;
+    for (int k = 0; k < VALUES; k++) next.values[k] = shared[k].load(std::memory_order_relaxed);
+    std::atomic_thread_fence(std::memory_order_acquire);
+    if (edition.load(std::memory_order_relaxed) != before) return;
+    now = next;
+    for (int axis = 0; axis < 2; axis++) formulas[axis].take([&](Formula &f) { paths[axis].set(f); });
+    pictures.take([&](Picture &p) { std::swap(p, picture); });
+    if (const uint32_t r = renewals.load(std::memory_order_acquire); r != renewed) {
+      renewed = r;
+      scanner.renew();
+    }
+  }
+
+  void levels() {
+    const bool heard = wasPlaying && now.on(CHROMA_SYNTH_ENABLED);
+    if (const double v = heard ? now.get(CHROMA_SYNTH_VOLUME) : 0; v != heardVolume) { scanner.setVolume(v, clock); heardVolume = v; }
+    if (const double v = wasPlaying ? now.get(CHROMA_MASTER_VOLUME) : 0; v != heardMaster) { master.to(v, static_cast<double>(clock), 0.05 * rate); heardMaster = v; }
+    if (wasPlaying != heardPlay) { playGate.to(wasPlaying ? 1 : 0, static_cast<double>(clock), 0.05 * rate); heardPlay = wasPlaying; }
+    out.setCeiling(now.get(CHROMA_LIMITER_CEILING));
+  }
+
+  Reading read(double x, double y) const {
+    const int w = picture.w, h = picture.h, px = static_cast<int>(x), py = static_cast<int>(y), size = static_cast<int>(now.get(CHROMA_SCAN_POINT_SIZE));
+    const auto pixel = [&](int cx, int cy) { return &picture.rgba[(static_cast<size_t>(cy) * static_cast<size_t>(w) + static_cast<size_t>(cx)) * 4]; };
+    double sum[3] = {};
+    int n = 0;
+    const int radius = size / 2, x0 = std::max(0, px - radius), x1 = std::min(w - 1, px + radius), y0 = std::max(0, py - radius), y1 = std::min(h - 1, py + radius);
+    if (size <= 1) { const uint8_t *p = pixel(px, py); for (int c = 0; c < 3; c++) sum[c] = p[c]; n = 1; }
+    else {
+      const int span = std::max({x1 - x0, y1 - y0, 1}), stride = span > 5 ? (span + 4) / 5 : 1; // about 25 pixels at most
+      for (int cy = y0; cy <= y1; cy += stride) for (int cx = x0; cx <= x1; cx += stride) { const uint8_t *p = pixel(cx, cy); for (int c = 0; c < 3; c++) sum[c] += p[c]; n++; }
+    }
+    return {sum[0] / n, sum[1] / n, sum[2] / n, x / w, y / h};
+  }
+
+  /// `seconds` since the scan before, which is how far the path moves.
+  void scan(double seconds, bool step, double when) {
+    const int w = picture.w, h = picture.h;
+    if (w < 1 || h < 1) return;
+    const double speed = now.get(CHROMA_SCAN_SPEED);
+    scanTime += seconds * (now.on(CHROMA_SCAN_SPEED_SYNCED) ? now.get(CHROMA_BPM) / 60 * 0.25 * speed : speed * 0.6);
+    for (int axis = 0; axis < 2; axis++) paths[axis].positions(scanTime, w, h, raw[axis]);
+
+    const int voices = VOICE_COUNTS[now.choice(CHROMA_VOICE_COUNT)], every = MAX_VOICES / voices;
+    const bool evolving = now.on(CHROMA_EVOLVING);
+    const double mutation = now.get(CHROMA_MUTATION_AMOUNT), scale = now.get(CHROMA_SCAN_SCALE);
+    std::optional<Reading> readings[MAX_VOICES];
+    std::optional<Note> notes[MAX_VOICES];
+    double at[MAX_VOICES][2]{};
+    for (int i = 0; i < voices; i++) {
+      // Fewer voices take every fourth or second place on the path.
+      double x = raw[0][i * every], y = raw[1][i * every];
+      if (evolving) { x += drift[i].x * w * mutation; y += drift[i].y * h * mutation; }
+      x = (x - w / 2.0) * scale + w * now.get(CHROMA_SCAN_CENTER_X);
+      y = (y - h / 2.0) * scale + h * now.get(CHROMA_SCAN_CENTER_Y);
+      at[i][0] = x = std::clamp(x, 0.0, w - 1.0);
+      at[i][1] = y = std::clamp(y, 0.0, h - 1.0);
+      if (std::isnan(x) || std::isnan(y)) continue;
+      readings[i] = read(x, y);
+    }
+    scanner.scan(readings, now, when, step, notes);
+
+    const double keep = std::pow(0.95, seconds * 60);
+    for (int i = 0; i < MAX_VOICES; i++) {
+      Shown &s = shown[i];
+      s.shown.store(i < voices, std::memory_order_relaxed);
+      s.hz.store(notes[i] ? static_cast<float>(notes[i]->hz) : 0, std::memory_order_relaxed);
+      if (i < voices) { s.x.store(static_cast<float>(at[i][0] / w), std::memory_order_relaxed); s.y.store(static_cast<float>(at[i][1] / h), std::memory_order_relaxed); }
+      if (evolving && notes[i]) {
+        drift[i].x = drift[i].x * keep + (notes[i]->hue - 0.5) * 2 * (1 - keep);
+        drift[i].y = drift[i].y * keep + (notes[i]->brightness - 0.5) * 2 * (1 - keep);
+      }
+    }
+    sounding.store(scanner.sounding(), std::memory_order_relaxed);
+  }
+
+  Sample nextFrame() const {
+    const double at = static_cast<double>(scansFrom) + static_cast<double>(scans) * rate / SCANS_A_SECOND;
+    return (static_cast<Sample>(std::ceil(at - 1e-6)) + SCAN_GRID - 1) / SCAN_GRID * SCAN_GRID;
+  }
+
+  /// Does what is due at `clock`. Returns the sample something is next due at.
+  Sample due() {
+    const bool play = playing.load(std::memory_order_relaxed);
+    if (play != wasPlaying) {
+      wasPlaying = play;
+      if (play) { scansFrom = clock; scans = 0; wasStepping = false; }
+      else {
+        scanner.stop(clock);
+        sounding.store(0, std::memory_order_relaxed);
+        for (Shown &s : shown) s.hz.store(0, std::memory_order_relaxed);
+      }
+    }
+    const bool stepping = now.on(CHROMA_SEQUENCER_ENABLED), scanning = play && now.on(CHROMA_SYNTH_ENABLED);
+    if (!scanning && scanner.sounding()) scanner.stop(clock);
+    if (stepping != wasStepping) {
+      wasStepping = stepping;
+      if (stepping) nextStep = static_cast<double>(clock) + 0.05 * rate;
+      else { scansFrom = clock; scans = 0; }
+    }
+    if (stepping) {
+      const double length = 60 * rate / (now.get(CHROMA_BPM) * 4.0);
+      if (static_cast<double>(clock) >= nextStep - 1e-6) {
+        if (scanning) scan(length / rate, true, nextStep);
+        nextStep += length;
+      }
+      return std::max(clock + 1, static_cast<Sample>(std::ceil(nextStep - 1e-6)));
+    }
+    if (clock >= nextFrame()) {
+      if (scanning) scan(1 / SCANS_A_SECOND, false, static_cast<double>(clock));
+      while (clock >= nextFrame()) scans++;
+    }
+    return nextFrame();
+  }
+
+  void render(float *left, float *right, int frames) {
+    float gain[BLOCK], gate[BLOCK], most = 0;
+    while (frames > 0) {
+      refresh();
+      const Sample until = due();
+      levels();
+      const Sample block = (clock / BLOCK + 1) * BLOCK; // settings are heard on one grid, whatever the host's buffer
+      const int n = static_cast<int>(std::min<Sample>({static_cast<Sample>(frames), until - clock, block - clock}));
+      std::fill(left, left + n, 0.0f);
+      std::fill(right, right + n, 0.0f);
+      scanner.render(left, right, clock, n);
+      master.fill(gain, clock, n);
+      playGate.fill(gate, clock, n);
+      for (int k = 0; k < n; k++) { const float g = gain[k] * gate[k]; left[k] *= g; right[k] *= g; }
+      out.process(left, right, n);
+      for (int k = 0; k < n; k++) most = std::max({most, std::fabs(left[k]), std::fabs(right[k])});
+      clock += n; left += n; right += n; frames -= n;
+    }
+    if (most > peak.load(std::memory_order_relaxed)) peak.store(most, std::memory_order_relaxed);
+    reduction.store(static_cast<float>(out.reduction()), std::memory_order_relaxed);
+  }
+};
+
+namespace {
+bool known(int id, int index) { return id >= 0 && id < PARAMS && index >= 0 && index < INFO[id].count; }
+}
+
+ChromaEngine *chroma_create(double sample_rate) { return new ChromaEngine(std::clamp(sample_rate, 8000.0, 384000.0)); }
+void chroma_destroy(ChromaEngine *e) { delete e; }
+
+void chroma_set(ChromaEngine *e, int id, int index, double value) {
+  if (!known(id, index) || std::isnan(value)) return;
+  const double held = std::clamp(value, INFO[id].min, INFO[id].max);
+  e->shared[FIRST[id] + index].store(INFO[id].stepped ? std::floor(held + 0.5) : held, std::memory_order_relaxed);
+}
+double chroma_get(const ChromaEngine *e, int id, int index) { return known(id, index) ? e->shared[FIRST[id] + index].load(std::memory_order_relaxed) : 0; }
+
+void chroma_begin(ChromaEngine *e) {
+  e->edition.fetch_add(1, std::memory_order_relaxed);
+  std::atomic_thread_fence(std::memory_order_release);
+}
+void chroma_end(ChromaEngine *e, bool fresh) {
+  if (fresh) e->renewals.fetch_add(1, std::memory_order_release);
+  e->edition.fetch_add(1, std::memory_order_release);
+}
+
+bool chroma_set_formula(ChromaEngine *e, int axis, const char *text, char *why, size_t why_size) {
+  const auto tell = [&](const char *what) { if (why && why_size) { std::strncpy(why, what, why_size - 1); why[why_size - 1] = '\0'; } };
+  tell("");
+  if (axis < 0 || axis > 1) return false;
+  try {
+    e->formulas[axis].give(ScanFormula::tried(text));
+    return true;
+  } catch (const std::exception &x) { tell(x.what()); return false; }
+}
+
+void chroma_set_picture(ChromaEngine *e, const uint8_t *rgba, int w, int h) {
+  if (!rgba || w < 1 || h < 1) return;
+  e->pictures.give({std::vector<uint8_t>(rgba, rgba + static_cast<size_t>(w) * static_cast<size_t>(h) * 4), w, h});
+}
+
+void chroma_set_playing(ChromaEngine *e, bool playing) { e->playing.store(playing, std::memory_order_relaxed); }
+void chroma_render(ChromaEngine *e, float *left, float *right, int frames) { e->render(left, right, frames); }
+
+int chroma_read(const ChromaEngine *e, ChromaPoint points[CHROMA_POINTS]) {
+  for (int i = 0; i < CHROMA_POINTS; i++) {
+    const auto &s = e->shown[i];
+    points[i] = {s.x.load(std::memory_order_relaxed), s.y.load(std::memory_order_relaxed), s.hz.load(std::memory_order_relaxed), s.shown.load(std::memory_order_relaxed)};
+  }
+  return e->sounding.load(std::memory_order_relaxed);
+}
+void chroma_meter(ChromaEngine *e, float *peak, float *reduction_db) {
+  if (peak) *peak = e->peak.exchange(0, std::memory_order_relaxed);
+  if (reduction_db) *reduction_db = e->reduction.load(std::memory_order_relaxed);
+}
