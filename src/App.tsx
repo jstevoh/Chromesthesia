@@ -18,6 +18,7 @@ import { StepScheduler, startTicker, swungStepDuration } from './lib/stepSchedul
 import { GateEnvelope, envelopeTimes, setVoiceLevel, ENVELOPE_LEAD } from './audio/scannerEnvelope';
 import { createAudioContext, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
 import { routeVideoSound } from './audio/videoSound';
+import { drawShownPart, pointsRect } from './lib/shownPart';
 import { useObjectUrlCleanup } from './lib/useObjectUrlCleanup';
 import { audioFormats, videoFormats, pickFormat, downloadRecording } from './audio/recordingFormats';
 import { startWavCapture, type Capture } from './audio/wavCapture';
@@ -4173,8 +4174,9 @@ export default function App() {
       ctx.fillRect(0, 0, cw, ch);
 
       // Draw media source — use object-fit cover style for vertical recordings
-      let source: CanvasImageSource | null = null;
+      let source: HTMLImageElement | HTMLVideoElement | null = null;
       let srcW = 0, srcH = 0;
+      let points = { x: 0, y: 0, w: cw, h: ch };
       if (mediaType === 'image' && imageRef.current) {
         source = imageRef.current;
         srcW = imageRef.current.naturalWidth || imageRef.current.width;
@@ -4197,11 +4199,12 @@ export default function App() {
         const offsetX = (cw - drawW) / 2;
         const offsetY = (ch - drawH) / 2;
         ctx.drawImage(source, offsetX, offsetY, drawW, drawH);
+        points = pointsRect(source, srcW, srcH, { x: offsetX, y: offsetY, w: drawW, h: drawH });
       }
 
       // Overlay scan visuals
       if (visualsCanvasRef.current) {
-        ctx.drawImage(visualsCanvasRef.current, 0, 0, cw, ch);
+        ctx.drawImage(visualsCanvasRef.current, points.x, points.y, points.w, points.h);
       }
     };
     animationFrameId = requestAnimationFrame(draw);
@@ -4835,7 +4838,7 @@ export default function App() {
           requestRef.current = requestAnimationFrame(updateSound);
           return;
         }
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        drawShownPart(ctx, video);
       }
     } else if (mediaType === 'video' && videoRef.current) {
       const video = videoRef.current;
@@ -4847,13 +4850,13 @@ export default function App() {
           requestRef.current = requestAnimationFrame(updateSound);
           return;
         }
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        drawShownPart(ctx, video);
       }
     } else if (mediaType === 'image' && imageRef.current) {
-      // For static images, only redraw when image or resolution changes; cache pixel data
+      // For static images, only redraw when the image, its size on screen or the resolution changes; cache pixel data
       const img = imageRef.current;
       if (img.naturalWidth > 0) {
-        const cacheKey = `${imageLoadsRef.current}|${sampleW}x${sampleH}`;
+        const cacheKey = `${imageLoadsRef.current}|${sampleW}x${sampleH}|${img.clientWidth}x${img.clientHeight}`;
         if (cacheKey !== cachedImageKeyRef.current || !cachedImageDataRef.current) {
           if (canvas.width !== sampleW || canvas.height !== sampleH) {
             canvas.width = sampleW;
@@ -4862,7 +4865,7 @@ export default function App() {
             requestRef.current = requestAnimationFrame(updateSound);
             return;
           }
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          drawShownPart(ctx, img);
           cachedImageDataRef.current = ctx.getImageData(0, 0, sampleW, sampleH).data.slice();
           cachedImageKeyRef.current = cacheKey;
         }

@@ -53,6 +53,7 @@ The numbers stay as they are.
 | 1.12 | Background filters and `playStep`'s tempo (shipped 2026-12-22) | 10 |
 | 1.44 | The scanner's unused noise source taken out: it puts a constant offset in the output, different on every load | 4 (found) |
 | 1.45 | Effect sliders change only their own setting while playing, and the texture filter's cutoff has no jump at 50% | 4 (found) |
+| 1.50 | A scan point plays the colour under it on a picture of any shape, in recordings too (shipped 2026-12-22) | 24 (found) |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
 native core needs one audio boundary to stand behind, and it cannot run `new Function`.
@@ -1201,9 +1202,36 @@ times the first sound). Desktop 1440 px and phone 390 px:
 
 *Found:* the app scans the whole picture but crops it to fill the screen, so on any picture
 of another shape the points are drawn away from the colours they play, worst on a phone
-(54% of a square picture is off the screen). The demo avoids it by its shape; the fix is to
-sample the part that is shown, in `updateSound`. Uploading from the Optical panel still
-stops the player, so the new picture is silent until Play.
+(54% of a square picture is off the screen). The demo avoids it by its shape. Fixed below.
+Uploading from the Optical panel still stops the player, so the new picture is silent until
+Play.
+
+**The colour under each point, shipped 2026-12-22 (roadmap 1.50).** The scan reads only the
+part of the picture that `object-cover` leaves on the screen (`src/lib/shownPart.ts`), for
+pictures, video and camera, and reads a still picture again when the screen turns or
+resizes. Recordings crop the picture to their own shape and used to stretch the points over
+it; the points now go where the screen's part of the picture lands. So a recording shaped
+unlike the screen has its points in part of the frame (a phone's in a middle strip of a
+landscape video), or some of them cut off by its edges.
+
+*Check:* `npm run check:scan-under-points` (built app, about 1 min): pictures whose colours
+say where in the picture they are, so the pixels scanned and a screenshot can be compared.
+Distance on screen from a point to the colour it plays, mean / worst:
+
+| | main, desktop | this, desktop | main, phone | this, phone |
+|---|---|---|---|---|
+| Square picture | 133 / 243 px | 4 / 8 | 113 / 205 px | 2 / 5 |
+| Wide picture | 153 / 274 | 4 / 9 | 384 / 688 | 3 / 3 |
+| Tall picture | 591 / 1071 | 5 / 14 | 11 / 21 | 3 / 4 |
+| Tall picture, screen turned | 151 / 274 | 6 / 9 | 382 / 688 | 1 / 8 |
+| Landscape video | 39 / 100 | 4 / 13 | 275 / 518 | 4 / 12 |
+| Portrait video | 412 / 754 | 5 / 21 | 21 / 43 | 3 / 12 |
+| 4:3 camera | 42 / 81 | 6 / 10 | 182 / 331 | 3 / 6 |
+| Portrait camera | 252 / 459 | 5 / 9 | 59 / 109 | 3 / 4 |
+| Recorded, landscape (px of the video) | 137 / 251 | 4 / 8 | 137 / 251 | 3 / 5 |
+| Recorded, portrait (px of the video) | 209 / 376 | 6 / 12 | 209 / 376 | 5 / 8 |
+
+What is left is the 8-bit colour steps and the scan's 320 x 180 pixels.
 
 ## Beside ChromaGlass
 
