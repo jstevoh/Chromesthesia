@@ -6,6 +6,8 @@
 
 import React, { useState, useRef, useEffect, useCallback, ChangeEvent, useMemo, MutableRefObject, FormEvent } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { asButton, keyIsTaken, pressByKey } from './a11y/keys';
+import { PanelKeys } from './a11y/PanelKeys';
 import FormulaField from './components/FormulaField';
 import { ScanFormula } from './lib/scanFormula';
 import ScanningVisuals from './components/ScanningVisuals';
@@ -21,6 +23,13 @@ import { DroneEnvelope, buildDroneReverb, type DroneReverb } from './audio/drone
 import { generateReverbIR } from './audio/reverbIR';
 import { buildOutputStage, loudnessWeight, voiceCountGain, lfoDepth, tremolo, LFO_RANGES, BUS_BUDGET, CEILING_DB_DEFAULT, LOUDNESS_CONTOUR_DEFAULT, type OutputStage, type LfoTarget } from './audio/headroom';
 import { SCALES, quantizeFrequency, rgbToHsl, readColour, voiceFrequency, voiceSpacingSemis, evolveBaseFreq, evolveFreqRange, type PitchMode, type ColourMode } from './lib/perceptual';
+import {
+  CHARACTER_EFFECTS, MOVEMENT_EFFECTS, DIFFUSION_EFFECTS, TEXTURE_EFFECTS, WAVE_TABLES,
+  type CharacterEffect, type MovementEffect, type DiffusionEffect, type TextureEffect,
+  type EffectParams, type WaveOption, type ImageTrait, type SoundParam,
+} from './lib/choices';
+import { applyFields, readSaved, SETTINGS, PATCH, type Patch, type Settings } from './patch/patchFormat';
+import { PATCH_KEY, SETTINGS_KEY, readStored, useAutosave } from './patch/deviceStore';
 import { scheduleStepEnvelope, fadeOutStep } from './lib/stepEnvelope';
 import { BACKGROUND_FILTERS, backgroundFilterCss, type BackgroundFilterId } from './lib/backgroundFilters';
 import { StepScheduler, startTicker, swungStepDuration } from './lib/stepScheduler';
@@ -36,6 +45,9 @@ import { useReleaseOnUnmount } from './crash/useReleaseOnUnmount';
 import { audioFormats, videoFormats, pickFormat, downloadRecording } from './audio/recordingFormats';
 import { startWavCapture, type Capture } from './audio/wavCapture';
 import { startMediaCapture } from './audio/mediaCapture';
+import { every, isBouncing, FRAME } from './bounce/offlineClock';
+import { useBounce } from './bounce/useBounce';
+import { BouncePanel, BounceProgress } from './bounce/BouncePanel';
 import RecordingFormatPicker from './components/RecordingFormatPicker';
 import { watchHeaderHeight } from './lib/headerHeight';
 import { useMidi } from './midi/useMidi';
@@ -62,6 +74,7 @@ import {
   trackSeqPresetApplied,
   trackRecordingStart,
   trackRecordingComplete,
+  trackBounce,
   trackScanPresetChange,
   trackScaleChange,
   trackWebcamActivated,
@@ -110,65 +123,6 @@ const SCAN_SPEED = 0.02; // Time increment per frame
 const SAMPLE_POINTS = 16;
 const BASE_FREQ = 110;
 
-const CHARACTER_EFFECTS = [
-  { id: 'none', name: 'None', desc: 'Bypass' },
-  { id: 'drive', name: 'Drive', desc: 'Tube-like drive' },
-  { id: 'sweeten', name: 'Sweeten', desc: 'EQ, compression, saturation' },
-  { id: 'fuzz', name: 'Fuzz', desc: 'Vintage fuzz' },
-  { id: 'howl', name: 'Howl', desc: 'Resonant filter fuzz' },
-  { id: 'swell', name: 'Swell', desc: 'Volume swells' },
-  { id: 'crush', name: 'Crush', desc: 'Aggressive bitcrusher' },
-] as const;
-
-const MOVEMENT_EFFECTS = [
-  { id: 'none', name: 'None', desc: 'Bypass' },
-  { id: 'doubler', name: 'Doubler', desc: 'Double tracking' },
-  { id: 'vibrato', name: 'Vibrato', desc: 'Pitch modulation' },
-  { id: 'phaser', name: 'Phaser', desc: 'Hypnotic sweeps' },
-  { id: 'tremolo', name: 'Tremolo', desc: 'Amplitude modulation' },
-  { id: 'pitch', name: 'Pitch', desc: 'Pitch shifting' },
-  { id: 'vortex', name: 'Vortex', desc: 'Flanger/Swirl' },
-] as const;
-
-const DIFFUSION_EFFECTS = [
-  { id: 'none', name: 'None', desc: 'Bypass' },
-  { id: 'cascade', name: 'Cascade', desc: 'Delay with feedback' },
-  { id: 'reels', name: 'Reels', desc: 'Tape-like delay' },
-  { id: 'space', name: 'Space', desc: 'Reverb' },
-  { id: 'collage', name: 'Collage', desc: 'Granular delay' },
-  { id: 'reverse', name: 'Reverse', desc: 'Reverse delay' },
-  { id: 'echo', name: 'Echo', desc: 'Classic tape echo' },
-] as const;
-
-const TEXTURE_EFFECTS = [
-  { id: 'none', name: 'None', desc: 'Bypass' },
-  { id: 'filter', name: 'Filter', desc: 'Multi-mode filter' },
-  { id: 'squash', name: 'Squash', desc: 'Heavy compression' },
-  { id: 'cassette', name: 'Cassette', desc: 'Tape texture' },
-  { id: 'broken', name: 'Broken', desc: 'Bitcrusher/Glitch' },
-  { id: 'interference', name: 'Interference', desc: 'Noise/Static' },
-  { id: 'radio', name: 'Radio', desc: 'Lo-fi AM radio' },
-] as const;
-
-const WAVE_TABLES = {
-  'Organ': {
-    real: [0, 1, 0.5, 0.33, 0.25, 0.2, 0.16, 0.14, 0.12],
-    imag: [0, 0, 0, 0, 0, 0, 0, 0, 0]
-  },
-  'Brass': {
-    real: [0, 1, 0.4, 0.1, 0.05, 0.02, 0.01],
-    imag: [0, 0, 0, 0, 0, 0, 0]
-  },
-  'Strings': {
-    real: [0, 1, 0.8, 0.6, 0.4, 0.2, 0.1],
-    imag: [0, 0, 0, 0, 0, 0, 0]
-  },
-  'Electric Piano': {
-    real: [0, 1, 0.2, 0.05, 0.01],
-    imag: [0, 0, 0, 0, 0]
-  }
-};
-
 const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
 const VISUAL_PALETTES = [
@@ -180,16 +134,7 @@ const VISUAL_PALETTES = [
   { name: 'Monochrome', colors: ['#ffffff', '#888888', '#333333'] },
 ];
 
-type WaveOption = OscillatorType | keyof typeof WAVE_TABLES | 'auto';
 type VoiceType = 'melody' | 'kick' | 'snare' | 'hihat';
-
-type ImageTrait = 'brightness' | 'hue' | 'saturation' | 'lightness' | 'x' | 'y';
-type SoundParam = 'frequency' | 'amplitude' | 'cutoff' | 'q' | 'pan' | 'attack' | 'decay' | 'sustain' | 'release';
-
-type CharacterEffect = typeof CHARACTER_EFFECTS[number]['id'];
-type MovementEffect = typeof MOVEMENT_EFFECTS[number]['id'];
-type DiffusionEffect = typeof DIFFUSION_EFFECTS[number]['id'];
-type TextureEffect = typeof TEXTURE_EFFECTS[number]['id'];
 
 // Per-effect parameter definitions for multi-control UI
 interface EffectParamDef {
@@ -200,8 +145,6 @@ interface EffectParamDef {
   max?: number;
   step?: number;
 }
-
-type EffectParams = Record<string, number>;
 
 const EFFECT_PARAMS: Record<string, EffectParamDef[]> = {
   'none': [],
@@ -2918,6 +2861,7 @@ export default function App() {
   const droneSequencerSchedulerRef = useRef<StepScheduler | null>(null);
   const [scannerClock] = useState(() => new ScannerClock());
   const scanRef = useRef<(step?: ScannerStep) => boolean>(() => true);
+  const frameRef = useRef<(step?: ScannerStep) => void>(() => {});
   const buildAudioGraphRef = useRef<(ctx: AudioContext) => void>(() => {});
   const isPlayingRef = useRef(false);
   isPlayingRef.current = isPlaying;
@@ -2926,7 +2870,7 @@ export default function App() {
   // and kept in a ref, so it reads this render's settings: it used to be a useCallback
   // with no dependencies, which built the graph from the first render's (PLAN 8).
   buildAudioGraphRef.current = (ctx: AudioContext) => {
-    trackSessionConfig(isPerformanceMode, SAMPLE_POINTS);
+    if (!isBouncing()) trackSessionConfig(isPerformanceMode, SAMPLE_POINTS);
 
     const masterGain = ctx.createGain();
     const synthMatrixGain = ctx.createGain();
@@ -3004,7 +2948,8 @@ export default function App() {
     busComp.connect(busReverbDry);
     busReverbDry.connect(finalGain);
     // Reverb send (parallel)
-    busComp.connect(busReverb);
+    // It is most of a bounce's work, and its send can't move during one: left out when off.
+    if (!isBouncing() || masterReverbSend > 0) busComp.connect(busReverb);
     busReverb.connect(busReverbWet);
     busReverbWet.connect(finalGain);
 
@@ -3059,9 +3004,12 @@ export default function App() {
       );
     });
 
-    const dest = ctx.createMediaStreamDestination();
-    outputStage.output.connect(dest);
-    audioStreamDestRef.current = dest;
+    // An offline context has none, and nobody to record it (src/bounce).
+    if (!isBouncing()) {
+      const dest = ctx.createMediaStreamDestination();
+      outputStage.output.connect(dest);
+      audioStreamDestRef.current = dest;
+    }
 
     masterGainRef.current = masterGain;
     synthMatrixGainRef.current = synthMatrixGain;
@@ -3493,10 +3441,10 @@ export default function App() {
                 swellGain.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
               }
             };
-            const interval = setInterval(checkSwell, 100);
+            const stopChecking = every(100, checkSwell);
             input.connect(swellGain);
             swellGain.connect(output);
-            nodes.push(swellGain, Object.assign(swell, { disconnect: () => {}, cleanup: () => clearInterval(interval) }));
+            nodes.push(swellGain, Object.assign(swell, { disconnect: () => {}, cleanup: stopChecking }));
           } else if (effect === 'crush') {
             // Bitcrusher with controlled gain — no double-waveshaper pileup
             const bitVal = params.bitDepth ?? amount;
@@ -4285,6 +4233,56 @@ export default function App() {
   };
 
 
+  // Bouncing to WAV (PLAN 14e). Every ref the graph's builder fills has to be in graphRefs, or
+  // the live app is left holding a finished render's node; check:bounce compares the two.
+  const bounce = useBounce({
+    graphRefs: [
+      audioContextRef, outputStageRef, masterGainRef, synthMatrixGainRef, finalGainRef, analyserRef,
+      masterBusFilterRef, masterBusSatRef, masterBusSatGainRef, masterBusCompRef, masterBusReverbRef,
+      masterBusReverbWetRef, masterBusReverbDryRef, characterNodesRef, movementNodesRef, diffusionNodesRef,
+      textureNodesRef, droneCharacterNodesRef, droneMovementNodesRef, droneDiffusionNodesRef,
+      droneTextureNodesRef, seqCharacterNodesRef, seqMovementNodesRef, seqDiffusionNodesRef,
+      seqTextureNodesRef, audioStreamDestRef, noiseBufferRef, scannerLevelGainRef, rackRef, oscillatorsRef,
+      droneUnitGainRef, droneSeqGainRef, droneOutputRef, droneReverbRef, droneOscillatorsRef,
+      droneSubOscillatorsRef, droneLfoRef, droneLfoGainRef, droneSequencerVoicesRef,
+    ],
+    startRefs: [
+      [periodicWavesRef, () => ({})],
+      [scanTimeRef, () => 0],
+      [scannerLevelRef, () => 0],
+      [voiceStatesRef, () => new Array(SAMPLE_POINTS).fill(false)],
+      [voiceWaveStateRef, () => new Array(SAMPLE_POINTS).fill('')],
+      [hueStateRef, () => new Array(SAMPLE_POINTS).fill(null)],
+      [pitchOffsetRef, () => new Array(SAMPLE_POINTS).fill(null)],
+      [mutationOffsetsRef, () => new Array(SAMPLE_POINTS).fill({ x: 0, y: 0 })],
+      [mousePosRef, () => null],
+      [droneSequencerSchedulerRef, () => null],
+      [droneSequencerLastStepRef, () => -1],
+    ],
+    build: (ctx) => {
+      // The builder and the engine use only what every context has, but for what isBouncing() skips.
+      audioContextRef.current = ctx as unknown as AudioContext;
+      buildAudioGraphRef.current(audioContextRef.current);
+    },
+    frame: (time) => frameRef.current({ time, seconds: FRAME }),
+    isPlaying, setIsPlaying,
+    borrowSettings: () => {
+      scannerClock.reset();
+      setIsMuted(false);
+      return () => {
+        scannerClock.reset();
+        setIsMuted(isMuted);
+        // What the evolutions and the generative sequencer move as they play.
+        setScanSpeed(scanSpeed); setBaseFreq(baseFreq); setFreqRange(freqRange); setCutoffMod(cutoffMod);
+        setScanScale(scanScale); setQuantizeAmount(quantizeAmount); setDroneFilterCutoff(droneFilterCutoff);
+        setDroneSpread(droneSpread); setDroneLfoFreq(droneLfoFreq); setDroneVoices(droneVoices);
+        setDroneSequencerVoices(droneSequencerVoices); setVisualPalette(visualPalette);
+        setVisualBackgroundFilter(visualBackgroundFilter);
+      };
+    },
+    onDone: (wav, seconds) => { downloadRecording(wav); trackBounce(seconds); },
+  });
+
   // Generate hallucinogenic procedural art — no API key or cost required
   const generateProceduralArt = useCallback((size: number = 512): string => {
     const c = document.createElement('canvas');
@@ -4530,9 +4528,116 @@ export default function App() {
   const isScannerHeard = isPlaying && isSynthMatrixEnabled && !isMuted;
   const firstRun = useFirstRun({ image, videoUrl, isPlaying, setIsPlaying });
 
-  // Pre-select random image, patches, and presets on load; a first visit opens on the
-  // demo picture and its patch instead (PLAN 24).
+  // What is remembered on the device between visits (roadmap 1.27). Presets are kept by
+  // name, so one added to a list doesn't rename the ones after it.
+  const patchNow: Patch = {
+    baseFreq, freqRange, freqMod, pitchMode, colourMode, isScaleLocked, glide, pitchModSemis, ampMod,
+    cutoffMod, qMod, scanSpeed, isScanSpeedSynced, voiceWaveShapes, formulaX, formulaY, scanCenterX,
+    scanCenterY, scanScale, scanPointSize, triggerThreshold, adsr, voiceMappings, enabledVoices,
+    isSynthMatrixEnabled, synthMatrixVolume, loudnessContour, autoLevel, mouseInfluence, rack,
+    isSequencerEnabled, bpm, scaleName, rootNoteIndex, quantizeAmount, sequenceLength, mutationAmount,
+    isEvolving,
+    characterEffect, movementEffect, diffusionEffect, textureEffect, characterParams, movementParams,
+    diffusionParams, textureParams,
+    isDroneEnabled, droneMasterVolume, droneFilterCutoff, droneFilterResonance, droneSpread,
+    droneLfoFreq, droneLfoAmount, droneLfoTarget, droneSaturation, droneReverbSend, droneSubAmount,
+    droneVoices, isDroneEvolving, droneEvolutionAmount,
+    droneCharacterEffect, droneMovementEffect, droneDiffusionEffect, droneTextureEffect,
+    droneCharacterParams, droneMovementParams, droneDiffusionParams, droneTextureParams,
+    isDroneSequencerEnabled, droneSequencerBpm, droneSequencerSwing, droneSequencerLinkToMatrix,
+    droneSequencerSyncToGlobal, droneSequencerVoices, droneSequencerMasterVolumes,
+    droneSequencerOverallVolume, isSequencerGenerative, sequencerMutationRate,
+    seqCharacterEffect, seqMovementEffect, seqDiffusionEffect, seqTextureEffect, seqCharacterParams,
+    seqMovementParams, seqDiffusionParams, seqTextureParams,
+    masterReverbSend, masterCompression, masterSaturation, masterFilterCutoff,
+    visualColorMode, visualPalette, visualPaletteName, visualBackgroundFilter, isVisualsEvolving,
+    visualsEvolutionAmount, isEvolutionLinked,
+    scanPreset: SCAN_PRESETS[activePreset]?.name ?? null,
+    patchName: activePatch === null ? null : PATCHES[activePatch]?.name ?? null,
+    dronePatch: activeDronePatch === null ? null : DRONE_PATCHES[activeDronePatch]?.name ?? null,
+    dronePreset: activeDronePreset === null ? null : DRONE_PRESETS[activeDronePreset]?.name ?? null,
+    sequencerPreset: activeSequencerPreset === null ? null : SEQUENCER_PRESETS[activeSequencerPreset]?.name ?? null,
+  };
+  const settingsNow: Settings = {
+    volume, limiterCeiling, isVisualsEnabled, recordingMode, audioFormat, videoFormat,
+    recordingQuality, recordingResolution, recordingCapture,
+  };
+  const byName = (list: readonly { name: string }[], name: string | null) => {
+    const at = list.findIndex(p => p.name === name);
+    return at < 0 ? null : at;
+  };
+  const loadPatch = (saved: Partial<Patch>) => applyFields<Patch>(saved, {
+    baseFreq: setBaseFreq, freqRange: setFreqRange, freqMod: setFreqMod, pitchMode: setPitchMode,
+    colourMode: setColourMode, isScaleLocked: setIsScaleLocked, glide: setGlide,
+    pitchModSemis: setPitchModSemis, ampMod: setAmpMod, cutoffMod: setCutoffMod, qMod: setQMod,
+    scanSpeed: setScanSpeed, isScanSpeedSynced: setIsScanSpeedSynced,
+    voiceWaveShapes: setVoiceWaveShapes, formulaX: setFormulaX, formulaY: setFormulaY,
+    scanCenterX: setScanCenterX, scanCenterY: setScanCenterY, scanScale: setScanScale,
+    scanPointSize: setScanPointSize, triggerThreshold: setTriggerThreshold, adsr: setAdsr,
+    voiceMappings: setVoiceMappings, enabledVoices: setEnabledVoices,
+    isSynthMatrixEnabled: setIsSynthMatrixEnabled, synthMatrixVolume: setSynthMatrixVolume,
+    loudnessContour: setLoudnessContour, autoLevel: setAutoLevel, mouseInfluence: setMouseInfluence,
+    rack: setRack,
+    isSequencerEnabled: setIsSequencerEnabled, bpm: setBpm, scaleName: setScaleName,
+    rootNoteIndex: setRootNoteIndex, quantizeAmount: setQuantizeAmount,
+    sequenceLength: setSequenceLength, mutationAmount: setMutationAmount, isEvolving: setIsEvolving,
+    characterEffect: setCharacterEffect, movementEffect: setMovementEffect,
+    diffusionEffect: setDiffusionEffect, textureEffect: setTextureEffect,
+    characterParams: setCharacterParams, movementParams: setMovementParams,
+    diffusionParams: setDiffusionParams, textureParams: setTextureParams,
+    isDroneEnabled: setIsDroneEnabled, droneMasterVolume: setDroneMasterVolume,
+    droneFilterCutoff: setDroneFilterCutoff, droneFilterResonance: setDroneFilterResonance,
+    droneSpread: setDroneSpread, droneLfoFreq: setDroneLfoFreq, droneLfoAmount: setDroneLfoAmount,
+    droneLfoTarget: setDroneLfoTarget, droneSaturation: setDroneSaturation,
+    droneReverbSend: setDroneReverbSend, droneSubAmount: setDroneSubAmount, droneVoices: setDroneVoices,
+    isDroneEvolving: setIsDroneEvolving, droneEvolutionAmount: setDroneEvolutionAmount,
+    droneCharacterEffect: setDroneCharacterEffect, droneMovementEffect: setDroneMovementEffect,
+    droneDiffusionEffect: setDroneDiffusionEffect, droneTextureEffect: setDroneTextureEffect,
+    droneCharacterParams: setDroneCharacterParams, droneMovementParams: setDroneMovementParams,
+    droneDiffusionParams: setDroneDiffusionParams, droneTextureParams: setDroneTextureParams,
+    isDroneSequencerEnabled: setIsDroneSequencerEnabled, droneSequencerBpm: setDroneSequencerBpm,
+    droneSequencerSwing: setDroneSequencerSwing,
+    droneSequencerLinkToMatrix: setDroneSequencerLinkToMatrix,
+    droneSequencerSyncToGlobal: setDroneSequencerSyncToGlobal,
+    droneSequencerVoices: setDroneSequencerVoices,
+    droneSequencerMasterVolumes: setDroneSequencerMasterVolumes,
+    droneSequencerOverallVolume: setDroneSequencerOverallVolume,
+    isSequencerGenerative: setIsSequencerGenerative, sequencerMutationRate: setSequencerMutationRate,
+    seqCharacterEffect: setSeqCharacterEffect, seqMovementEffect: setSeqMovementEffect,
+    seqDiffusionEffect: setSeqDiffusionEffect, seqTextureEffect: setSeqTextureEffect,
+    seqCharacterParams: setSeqCharacterParams, seqMovementParams: setSeqMovementParams,
+    seqDiffusionParams: setSeqDiffusionParams, seqTextureParams: setSeqTextureParams,
+    masterReverbSend: setMasterReverbSend, masterCompression: setMasterCompression,
+    masterSaturation: setMasterSaturation, masterFilterCutoff: setMasterFilterCutoff,
+    visualColorMode: setVisualColorMode, visualPalette: setVisualPalette,
+    visualPaletteName: setVisualPaletteName,
+    visualBackgroundFilter: setVisualBackgroundFilter,
+    isVisualsEvolving: setIsVisualsEvolving, visualsEvolutionAmount: setVisualsEvolutionAmount,
+    isEvolutionLinked: setIsEvolutionLinked,
+    scanPreset: name => setActivePreset(byName(SCAN_PRESETS, name) ?? 0),
+    patchName: name => setActivePatch(byName(PATCHES, name)),
+    dronePatch: name => setActiveDronePatch(byName(DRONE_PATCHES, name)),
+    dronePreset: name => setActiveDronePreset(byName(DRONE_PRESETS, name)),
+    sequencerPreset: name => setActiveSequencerPreset(byName(SEQUENCER_PRESETS, name)),
+  });
+  const loadSettings = (saved: Partial<Settings>) => applyFields<Settings>(saved, {
+    volume: setVolume, limiterCeiling: setLimiterCeiling, isVisualsEnabled: setIsVisualsEnabled,
+    recordingMode: setRecordingMode, audioFormat: setAudioFormat, videoFormat: setVideoFormat,
+    recordingQuality: setRecordingQuality, recordingResolution: setRecordingResolution,
+    recordingCapture: setRecordingCapture,
+  });
+  // Read once, before anything is written. A first visit keeps nothing until it has played.
+  const [remembered] = useState(() => ({
+    patch: readSaved(PATCH, readStored(PATCH_KEY)), settings: readSaved(SETTINGS, readStored(SETTINGS_KEY)),
+  }));
+  useAutosave(PATCH_KEY, patchNow, !firstRun.isFirstRun);
+  useAutosave(SETTINGS_KEY, settingsNow, !firstRun.isFirstRun);
+
+  // A visit opens on the patch the last one left (1.27), with a new picture. With nothing
+  // saved it opens on a random patch and presets, and a first visit on the demo picture and
+  // its patch (PLAN 24).
   useEffect(() => {
+    if (!firstRun.isFirstRun && remembered.settings) loadSettings(remembered.settings);
     if (!image && firstRun.isFirstRun) {
       applyPatch(PATCHES.indexOf(FIRST_LIGHT));
       setVisualPalette(FIRST_LIGHT_PALETTE);
@@ -4546,6 +4651,12 @@ export default function App() {
       setMediaType('image');
       setIsLoaded(true);
       setIsSynthMatrixEnabled(true);
+    } else if (!image && remembered.patch) {
+      loadPatch(remembered.patch);
+      // First Light is made for the demo picture.
+      setImage(remembered.patch.patchName === FIRST_LIGHT.name ? firstRun.openDemo() : generateProceduralArt(512));
+      setMediaType('image');
+      setIsLoaded(true);
     } else if (!image) {
       // Random optical synth patch
       const randomPatchIdx = Math.floor(Math.random() * PATCHES.length);
@@ -4843,7 +4954,7 @@ export default function App() {
     const rawY = scanYRef.current.positions(t, n, currentW, currentH, setFormulaYError);
 
     // Extract colors for auto palette — only do work on update frames
-    if (visualColorMode === 'auto' && isPlaying && (step || autoPaletteFrameCountRef.current++ % 6 === 0)) {
+    if (visualColorMode === 'auto' && isPlaying && !isBouncing() && (step || autoPaletteFrameCountRef.current++ % 6 === 0)) {
       const newAutoPalette: string[] = [];
       for (let i = 0; i < SAMPLE_POINTS; i++) {
         const x = Math.floor(Math.max(0, Math.min(currentW - 1, rawX[i])));
@@ -5108,15 +5219,21 @@ export default function App() {
     };
     scanRef.current = tryScan;
 
-    const updateSound = () => {
-      if (!alive) return;
-      // Asked for first, so nothing below can end the loop.
-      requestRef.current = requestAnimationFrame(updateSound);
+    // One frame of the scanner. A bounce gives its own step: the time and length of its frame.
+    const frame = (step?: ScannerStep) => {
       const now = audioContextRef.current?.currentTime ?? 0;
       scannerClock.flush(now);
       // The Step Sequencer's steps come from its own timer, below; after it is switched
       // off, its last step plays before the frames take the voices back.
-      if (!synthParamsRef.current.isSequencerEnabled && !scannerClock.pending(now + ENVELOPE_LEAD)) tryScan();
+      if (!synthParamsRef.current.isSequencerEnabled && !scannerClock.pending(now + ENVELOPE_LEAD) && !tryScan(step) && step) tryScan(step);
+    };
+    frameRef.current = frame;
+
+    const updateSound = () => {
+      if (!alive) return;
+      // Asked for first, so nothing below can end the loop.
+      requestRef.current = requestAnimationFrame(updateSound);
+      if (!isBouncing()) frame();
     };
 
     // Start the loop
@@ -5219,7 +5336,7 @@ export default function App() {
       const freq = 200 * Math.pow(100, masterFilterCutoff);
       masterBusFilterRef.current.frequency.setTargetAtTime(Math.min(freq, 20000), now, 0.05);
     }
-  }, [masterReverbSend, masterCompression, masterSaturation, masterFilterCutoff]);
+  }, [masterReverbSend, masterCompression, masterSaturation, masterFilterCutoff, isPlaying]); // isPlaying: a new graph starts without them
 
   // Update Drone Module Parameters
   useEffect(() => {
@@ -5411,7 +5528,7 @@ export default function App() {
       let shown = -1;
       const now = audioContextRef.current?.currentTime ?? 0;
       while (uiQueue.length && uiQueue[0].time <= now) shown = uiQueue.shift()!.step;
-      if (shown >= 0) setCurrentDroneStep(shown);
+      if (shown >= 0 && !isBouncing()) setCurrentDroneStep(shown);
       animationFrameId = requestAnimationFrame(draw);
     };
     animationFrameId = requestAnimationFrame(draw);
@@ -5422,7 +5539,7 @@ export default function App() {
   useEffect(() => {
     if (!isEvolving || !isPlaying) return;
 
-    const interval = setInterval(() => {
+    const stopEvolving = every(2500, () => {
       // Modulate optical synth parameters — round to keep values clean
       setScanSpeed(prev => {
         const delta = (Math.random() - 0.5) * 0.05 * mutationAmount;
@@ -5441,16 +5558,16 @@ export default function App() {
         const delta = (Math.random() - 0.5) * 0.1 * mutationAmount;
         return Math.round(Math.max(0.1, Math.min(5, prev + delta)) * 10) / 10;
       });
-    }, 2500);
+    });
 
-    return () => clearInterval(interval);
+    return stopEvolving;
   }, [isEvolving, isPlaying, mutationAmount]);
 
   // Drone Evolution Effect
   useEffect(() => {
     if (!isDroneEvolving || !isPlaying) return;
 
-    const interval = setInterval(() => {
+    const stopEvolving = every(2000, () => {
       // Modulate drone parameters slightly — round to keep values clean
       setDroneFilterCutoff(prev => {
         const delta = (Math.random() - 0.5) * 100 * droneEvolutionAmount;
@@ -5472,16 +5589,16 @@ export default function App() {
         detune: Math.round(v.detune + (Math.random() - 0.5) * 4 * droneEvolutionAmount),
         pan: Math.round(Math.max(-1, Math.min(1, v.pan + (Math.random() - 0.5) * 0.1 * droneEvolutionAmount)) * 100) / 100
       })));
-    }, 2000);
+    });
 
-    return () => clearInterval(interval);
+    return stopEvolving;
   }, [isDroneEvolving, isPlaying, droneEvolutionAmount]);
 
   // Visuals Evolution Effect
   useEffect(() => {
     if (!isVisualsEvolving || !isPlaying) return;
 
-    const interval = setInterval(() => {
+    const stopEvolving = every(3000, () => {
       // Modulate visual parameters
       if (visualColorMode === 'preset') {
         setVisualPalette(prev => prev.map(color => {
@@ -5510,9 +5627,9 @@ export default function App() {
       if (Math.random() < 0.1 * visualsEvolutionAmount) {
         setVisualBackgroundFilter(BACKGROUND_FILTERS[Math.floor(Math.random() * BACKGROUND_FILTERS.length)].id);
       }
-    }, 3000);
+    });
 
-    return () => clearInterval(interval);
+    return stopEvolving;
   }, [isVisualsEvolving, isPlaying, visualsEvolutionAmount, visualColorMode]);
 
   // Linked Evolution Logic
@@ -5578,13 +5695,13 @@ export default function App() {
   // Keyboard Listeners
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'Space' && !showSettings && document.activeElement?.tagName !== 'INPUT') {
+      if (e.code === 'Space' && !showSettings && !keyIsTaken(e)) {
         e.preventDefault();
         // Start the audio inside the key press, or the UI says playing and nothing sounds.
         initAudio();
         setIsPlaying(prev => !prev);
       }
-      if (e.key.toLowerCase() === 'e' && !showSettings && document.activeElement?.tagName !== 'INPUT') {
+      if (e.key.toLowerCase() === 'e' && !showSettings && !keyIsTaken(e)) {
         setIsEvolving(prev => !prev);
       }
     };
@@ -5891,7 +6008,7 @@ export default function App() {
                   </span>
                 )}
                 <div className="w-px h-3 bg-white/10 mx-0.5" />
-                <button
+                <button aria-expanded={showRecordingSettings}
                   onClick={() => { setShowRecordingSettings(!showRecordingSettings); if (!showRecordingSettings) trackPanelOpen('recording'); }}
                   className={`w-7 h-7 flex items-center justify-center rounded-full transition-all ${
                     showRecordingSettings
@@ -5908,14 +6025,14 @@ export default function App() {
             <div className="w-px h-5 bg-white/10" />
 
             <div className="flex items-center gap-2 px-2">
-              <button 
+              <button aria-label="Mute" aria-pressed={isMuted || volume === 0} 
                 onClick={() => setIsMuted(!isMuted)} 
                 className="text-white/40 hover:text-white transition-colors flex items-center justify-center h-7 w-7"
               >
                 {isMuted || volume === 0 ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
               </button>
               <div className="flex items-center h-7">
-                <input 
+                <input aria-label="Master volume" 
                   type="range" 
                   min="0" 
                   max="1" 
@@ -5953,7 +6070,7 @@ export default function App() {
                 ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20' 
                 : 'bg-transparent text-white/40'
             }`}>
-              <button 
+              <button aria-pressed={isSynthMatrixEnabled} 
                 onClick={async () => {
                   const nextState = !isSynthMatrixEnabled;
                   setIsSynthMatrixEnabled(nextState);
@@ -5967,7 +6084,7 @@ export default function App() {
               >
                 <div className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${isSynthMatrixEnabled ? 'bg-white animate-pulse' : 'bg-white/20'}`} />
               </button>
-              <button 
+              <button aria-expanded={showSettings} 
                 onClick={() => { setShowSettings(!showSettings); if (!showSettings) trackPanelOpen('settings'); }}
                 className="px-2.5 py-2 flex items-center gap-1.5 hover:bg-white/10 transition-colors"
                 title="Optical Settings"
@@ -5983,7 +6100,7 @@ export default function App() {
                 ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20' 
                 : 'bg-transparent text-white/40'
             }`}>
-              <button 
+              <button aria-pressed={isDroneEnabled} 
                 onClick={async () => {
                   const nextState = !isDroneEnabled;
                   setIsDroneEnabled(nextState);
@@ -5999,7 +6116,7 @@ export default function App() {
               >
                 <div className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${isDroneEnabled ? 'bg-white animate-pulse' : 'bg-white/20'}`} />
               </button>
-              <button 
+              <button aria-expanded={showDroneModule} 
                 onClick={() => { setShowDroneModule(!showDroneModule); if (!showDroneModule) trackPanelOpen('drone'); }}
                 className="px-2.5 py-2 flex items-center gap-1.5 hover:bg-white/10 transition-colors"
                 title="Drone Settings"
@@ -6015,7 +6132,7 @@ export default function App() {
                 ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20' 
                 : 'bg-transparent text-white/40'
             }`}>
-              <button 
+              <button aria-pressed={isDroneSequencerEnabled} 
                 onClick={async () => {
                   const nextState = !isDroneSequencerEnabled;
                   setIsDroneSequencerEnabled(nextState);
@@ -6029,7 +6146,7 @@ export default function App() {
               >
                 <div className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${isDroneSequencerEnabled ? 'bg-white animate-pulse' : 'bg-white/20'}`} />
               </button>
-              <button 
+              <button aria-expanded={showSequencerModule} 
                 onClick={() => { setShowSequencerModule(!showSequencerModule); if (!showSequencerModule) trackPanelOpen('sequencer'); }}
                 className="px-2.5 py-2 flex items-center gap-1.5 hover:bg-white/10 transition-colors"
                 title="Sequencer Settings"
@@ -6052,7 +6169,7 @@ export default function App() {
               >
                 <Eye className={`w-3 h-3 transition-all duration-300 ${isVisualsEnabled ? 'opacity-100' : 'opacity-30'}`} />
               </button>
-              <button
+              <button aria-expanded={showVisualsModule}
                 onClick={() => { setShowVisualsModule(!showVisualsModule); if (!showVisualsModule) trackPanelOpen('visuals'); }}
                 className="px-2.5 py-2 flex items-center gap-1.5 hover:bg-white/10 transition-colors"
                 title="Visual Settings"
@@ -6098,7 +6215,7 @@ export default function App() {
             )}
 
             {/* Mixer */}
-            <motion.button 
+            <motion.button aria-expanded={showMixer} 
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
               onClick={() => { setShowMixer(!showMixer); if (!showMixer) trackPanelOpen('mixer'); }}
@@ -6135,13 +6252,13 @@ export default function App() {
                 <motion.div 
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="pointer-events-auto mb-6 w-full max-w-2xl bg-black/5 p-6 rounded-3xl border border-black/5 shadow-inner"
+                  className="pointer-events-auto mb-6 w-full max-w-2xl bg-black/75 p-6 rounded-3xl border border-white/10"
                 >
                   <div className="flex flex-col gap-4">
-                    <div className="flex justify-between items-center text-[10px] text-white/40 uppercase tracking-widest">
+                    <div className="flex justify-between items-center text-[10px] text-white/80 uppercase tracking-widest">
                       <div className="flex items-center gap-4">
                         <span>Video Loop Range</span>
-                        <button 
+                        <button aria-pressed={isVideoAudioRouted} 
                           onClick={() => setIsVideoAudioRouted(!isVideoAudioRouted)}
                           className={`px-2 py-0.5 rounded border transition-colors ${isVideoAudioRouted ? 'bg-synth-accent/20 border-synth-accent text-synth-accent' : 'border-white/10 hover:bg-white/5'}`}
                         >
@@ -6157,7 +6274,7 @@ export default function App() {
                     
                     <div className="relative h-6 flex items-center">
                       {/* Track */}
-                      <div className="absolute inset-0 h-1 bg-black/5 rounded-full my-auto" />
+                      <div className="absolute inset-0 h-1 bg-white/20 rounded-full my-auto" />
                       
                       {/* Active Range */}
                       <div 
@@ -6175,7 +6292,7 @@ export default function App() {
                       />
 
                       {/* Start Handle */}
-                      <input 
+                      <input aria-label="Loop start, percent of the video" 
                         type="range"
                         min="0"
                         max="100"
@@ -6187,11 +6304,11 @@ export default function App() {
                             videoRef.current.currentTime = (val / 100) * videoDuration;
                           }
                         }}
-                        className="absolute inset-0 my-auto w-full h-full opacity-0 cursor-pointer z-20"
+                        className="loop-handle absolute inset-0 my-auto w-full z-20"
                       />
                       
                       {/* End Handle */}
-                      <input 
+                      <input aria-label="Loop end, percent of the video" 
                         type="range"
                         min="0"
                         max="100"
@@ -6200,17 +6317,7 @@ export default function App() {
                           const val = Math.max(parseFloat(e.target.value), videoRange[0] + 1);
                           setVideoRange([videoRange[0], val]);
                         }}
-                        className="absolute inset-0 my-auto w-full h-full opacity-0 cursor-pointer z-20"
-                      />
-                      
-                      {/* Visual Handles */}
-                      <div 
-                        className="absolute w-3 h-3 bg-white rounded-full border-2 border-black pointer-events-none"
-                        style={{ left: `calc(${videoRange[0]}% - 6px)` }}
-                      />
-                      <div 
-                        className="absolute w-3 h-3 bg-white rounded-full border-2 border-black pointer-events-none"
-                        style={{ left: `calc(${videoRange[1]}% - 6px)` }}
+                        className="loop-handle absolute inset-0 my-auto w-full z-20"
                       />
                     </div>
                   </div>
@@ -6256,14 +6363,15 @@ export default function App() {
       <div className="relative z-20">
         <AnimatePresence>
           {showManual && (
-            <motion.div
+            <motion.div role="region" aria-label="Guide" tabIndex={-1}
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: "auto", opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
               className="overflow-hidden w-full glass-dark border-t border-white/10"
             >
+              <PanelKeys onClose={() => setShowManual(false)} />
               <div className="max-w-7xl mx-auto p-8 relative">
-                <button 
+                <button aria-label="Close the guide" 
                   onClick={() => setShowManual(false)}
                   className="absolute top-8 right-8 w-10 h-10 flex items-center justify-center bg-white/5 hover:bg-white/10 rounded-full transition-colors text-white/40 hover:text-white"
                 >
@@ -6343,7 +6451,7 @@ export default function App() {
           className="p-8 flex justify-between items-center text-[10px] text-white/40 uppercase tracking-[0.3em] font-black border-t border-white/10 bg-[#0f172a]/80 backdrop-blur-xl relative"
         >
           <div className="flex items-center gap-8">
-            <button 
+            <button aria-expanded={showManual} 
               onClick={() => setShowManual(!showManual)}
               className="flex items-center gap-2 hover:text-white transition-colors group"
             >
@@ -6381,13 +6489,14 @@ export default function App() {
       {/* Mixer Console Overlay */}
       <AnimatePresence>
         {showMixer && (
-          <motion.div 
+          <motion.div role="dialog" aria-label="Master mixer" tabIndex={-1} 
             initial={isPerformanceMode ? { opacity: 0, x: 100 } : { opacity: 0, y: 100 }}
             animate={isPerformanceMode ? { opacity: 1, x: 0 } : { opacity: 1, y: 0 }}
             exit={isPerformanceMode ? { opacity: 0, x: 100 } : { opacity: 0, y: 100 }}
             className={`menu-panel fixed top-0 right-0 bottom-0 sm:top-[calc(var(--header-h,0px)+8px)] sm:right-4 sm:bottom-4 w-full sm:w-[480px] lg:w-[500px] max-w-full bg-[#0f172a] sm:squircle p-4 sm:p-5 z-50 shadow-2xl flex flex-col border-l sm:border border-white/10 text-white ${isPerformanceMode ? 'sm:w-[260px] lg:w-[260px] !p-4' : ''}`}
             style={getPerfOffset(0)}
           >
+            <PanelKeys onClose={() => setShowMixer(false)} />
             <div className={`flex justify-between items-center gap-2 ${isPerformanceMode ? 'mb-3' : 'mb-4 @sm:mb-5'}`}>
               <div className="flex items-center gap-3 @sm:gap-4 min-w-0">
                 <div className={`${isPerformanceMode ? 'w-8 h-8' : 'w-10 h-10'} bg-emerald-500 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-500/20`}>
@@ -6399,7 +6508,7 @@ export default function App() {
                 </div>
               </div>
               <div className="flex items-center gap-3 shrink-0">
-                <button 
+                <button role="switch" aria-checked={isPlaying} aria-label="Playing" 
                   onClick={async () => {
                     await initAudio();
                     setIsPlaying(!isPlaying);
@@ -6408,13 +6517,13 @@ export default function App() {
                 >
                   <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${isPlaying ? 'left-6' : 'left-1'}`} />
                 </button>
-                <button 
+                <button aria-label="Auto mix" 
                   onClick={autoMix}
                   className={`bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-400 rounded-full font-black uppercase tracking-widest border border-emerald-500/30 transition-all ${isPerformanceMode ? 'px-2 py-1 text-[10px]' : 'px-3 py-1.5 text-[10px]'}`}
                 >
                   Auto
                 </button>
-                <button onClick={() => setShowMixer(false)} className="text-white/40 hover:text-white p-2 transition-colors">✕</button>
+                <button aria-label="Close the mixer" onClick={() => setShowMixer(false)} className="text-white/40 hover:text-white p-2 transition-colors">✕</button>
               </div>
             </div>
 
@@ -6431,7 +6540,7 @@ export default function App() {
                       <span>Master Volume</span>
                       <span className="text-emerald-400">{(volume * 100).toFixed(0)}%</span>
                     </div>
-                    <input 
+                    <input aria-label="Master volume" 
                       type="range" min="0" max="1" step="0.01" value={volume}
                       onChange={(e) => setVolume(parseFloat(e.target.value))}
                       className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-emerald-500"
@@ -6459,7 +6568,7 @@ export default function App() {
                         <span>Reverb</span>
                         <span className="text-purple-400">{(masterReverbSend * 100).toFixed(0)}%</span>
                       </div>
-                      <input
+                      <input aria-label="Master reverb"
                         type="range" min="0" max="1" step="0.01" value={masterReverbSend}
                         onChange={(e) => setMasterReverbSend(parseFloat(e.target.value))}
                         className="w-full accent-purple-500/50"
@@ -6470,7 +6579,7 @@ export default function App() {
                         <span>Glue Compression</span>
                         <span className="text-purple-400">{(masterCompression * 100).toFixed(0)}%</span>
                       </div>
-                      <input
+                      <input aria-label="Glue compression"
                         type="range" min="0" max="1" step="0.01" value={masterCompression}
                         onChange={(e) => setMasterCompression(parseFloat(e.target.value))}
                         className="w-full accent-purple-500/50"
@@ -6481,7 +6590,7 @@ export default function App() {
                         <span>Saturation</span>
                         <span className="text-purple-400">{(masterSaturation * 100).toFixed(0)}%</span>
                       </div>
-                      <input
+                      <input aria-label="Master saturation"
                         type="range" min="0" max="1" step="0.01" value={masterSaturation}
                         onChange={(e) => setMasterSaturation(parseFloat(e.target.value))}
                         className="w-full accent-purple-500/50"
@@ -6494,7 +6603,7 @@ export default function App() {
                           {masterFilterCutoff >= 0.99 ? 'Open' : `${Math.round(200 * Math.pow(100, masterFilterCutoff))}Hz`}
                         </span>
                       </div>
-                      <input
+                      <input aria-label="Master filter cutoff" aria-valuetext={masterFilterCutoff >= 0.99 ? 'Open' : `${Math.round(200 * Math.pow(100, masterFilterCutoff))} hertz`}
                         type="range" min="0" max="1" step="0.01" value={masterFilterCutoff}
                         onChange={(e) => setMasterFilterCutoff(parseFloat(e.target.value))}
                         className="w-full accent-purple-500/50"
@@ -6513,7 +6622,7 @@ export default function App() {
                       <span>Optical Gain</span>
                       <span className="text-emerald-400">{(synthMatrixVolume * 100).toFixed(0)}%</span>
                     </div>
-                    <input 
+                    <input aria-label="Optical gain" 
                       type="range" min="0" max="1" step="0.01" value={synthMatrixVolume}
                       onChange={(e) => setSynthMatrixVolume(parseFloat(e.target.value))}
                       className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-emerald-500"
@@ -6532,7 +6641,7 @@ export default function App() {
                         <span>Drone Gain</span>
                         <span className="text-emerald-400">{(droneMasterVolume * 100).toFixed(0)}%</span>
                       </div>
-                      <input 
+                      <input aria-label="Drone gain" 
                         type="range" min="0" max="1" step="0.01" value={droneMasterVolume}
                         onChange={(e) => setDroneMasterVolume(parseFloat(e.target.value))}
                         className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-emerald-500"
@@ -6545,7 +6654,7 @@ export default function App() {
                           <span>Saturation</span>
                           <span className="text-emerald-400">{(droneSaturation * 100).toFixed(0)}%</span>
                         </div>
-                        <input 
+                        <input aria-label="Drone saturation" 
                           type="range" min="0" max="1" step="0.01" value={droneSaturation}
                           onChange={(e) => setDroneSaturation(parseFloat(e.target.value))}
                           className="w-full accent-emerald-500/50"
@@ -6556,7 +6665,7 @@ export default function App() {
                           <span>Reverb Send</span>
                           <span className="text-emerald-400">{(droneReverbSend * 100).toFixed(0)}%</span>
                         </div>
-                        <input 
+                        <input aria-label="Drone reverb send" 
                           type="range" min="0" max="1" step="0.01" value={droneReverbSend}
                           onChange={(e) => setDroneReverbSend(parseFloat(e.target.value))}
                           className="w-full accent-emerald-500/50"
@@ -6567,7 +6676,7 @@ export default function App() {
                           <span>Sub-Harmonic</span>
                           <span className="text-emerald-400">{(droneSubAmount * 100).toFixed(0)}%</span>
                         </div>
-                        <input 
+                        <input aria-label="Drone sub-harmonic" 
                           type="range" min="0" max="1" step="0.01" value={droneSubAmount}
                           onChange={(e) => setDroneSubAmount(parseFloat(e.target.value))}
                           className="w-full accent-emerald-500/50"
@@ -6587,7 +6696,7 @@ export default function App() {
                       <span>Sequencer Master</span>
                       <span className="text-emerald-400">{(droneSequencerOverallVolume * 100).toFixed(0)}%</span>
                     </div>
-                    <input 
+                    <input aria-label="Sequencer master" 
                       type="range" min="0" max="1" step="0.01" value={droneSequencerOverallVolume}
                       onChange={(e) => setDroneSequencerOverallVolume(parseFloat(e.target.value))}
                       className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-emerald-500"
@@ -6602,7 +6711,7 @@ export default function App() {
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-black uppercase tracking-widest text-white/40">Master Evolution</span>
-                    <button 
+                    <button role="switch" aria-checked={isVisualsEvolving} aria-label="Master evolution" 
                       onClick={() => setIsVisualsEvolving(!isVisualsEvolving)}
                       className={`menu-switch w-11 h-6 shrink-0 rounded-full relative transition-colors ${isVisualsEvolving ? 'bg-emerald-500' : 'bg-white/10'}`}
                     >
@@ -6611,7 +6720,7 @@ export default function App() {
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-black uppercase tracking-widest text-white/40">Link All Evolution</span>
-                    <button 
+                    <button role="switch" aria-checked={isEvolutionLinked} aria-label="Link all evolution" 
                       onClick={() => setIsEvolutionLinked(!isEvolutionLinked)}
                       className={`menu-switch w-11 h-6 shrink-0 rounded-full relative transition-colors ${isEvolutionLinked ? 'bg-emerald-500' : 'bg-white/10'}`}
                     >
@@ -6639,7 +6748,7 @@ export default function App() {
                         <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Voice {i + 1}</span>
                         <span className="text-[10px] font-black text-white/40">{(voice.volume * 100).toFixed(0)}%</span>
                       </div>
-                      <input 
+                      <input aria-label={`Drone voice ${i + 1} volume`} 
                         type="range" min="0" max="1" step="0.01" value={voice.volume}
                         onChange={(e) => {
                           const newVoices = [...droneVoices];
@@ -6670,7 +6779,7 @@ export default function App() {
                         <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">{voice.name}</span>
                         <span className="text-[10px] font-black text-white/40">{(droneSequencerMasterVolumes[i] * 100).toFixed(0)}%</span>
                       </div>
-                      <input 
+                      <input aria-label={`${voice.name} volume`} 
                         type="range" min="0" max="1" step="0.01" value={droneSequencerMasterVolumes[i]}
                         onChange={(e) => {
                           const newVols = [...droneSequencerMasterVolumes];
@@ -6693,13 +6802,14 @@ export default function App() {
       </AnimatePresence>
       <AnimatePresence>
         {showDroneModule && (
-          <motion.div 
+          <motion.div role="dialog" aria-label="Drone unit" tabIndex={-1} 
             initial={{ opacity: 0, x: 400 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 400 }}
             className={`menu-panel fixed top-0 right-0 bottom-0 sm:top-[calc(var(--header-h,0px)+8px)] sm:right-4 sm:bottom-4 w-full sm:w-[480px] lg:w-[500px] max-w-full bg-[#0f172a] sm:squircle p-4 sm:p-5 z-50 shadow-2xl flex flex-col border-l sm:border border-white/10 text-white ${isPerformanceMode ? 'sm:w-[260px] lg:w-[260px] !p-4' : ''}`}
             style={getPerfOffset(2)}
           >
+            <PanelKeys onClose={() => setShowDroneModule(false)} />
             <div className={`flex justify-between items-center gap-2 ${isPerformanceMode ? 'mb-3' : 'mb-4 @sm:mb-5'}`}>
               <div className="flex items-center gap-3 @sm:gap-4 min-w-0">
                 <div className={`${isPerformanceMode ? 'w-8 h-8' : 'w-10 h-10'} bg-emerald-500 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-500/20`}>
@@ -6711,7 +6821,7 @@ export default function App() {
                 </div>
               </div>
               <div className="flex items-center gap-3 shrink-0">
-                <button 
+                <button role="switch" aria-checked={isDroneEnabled} aria-label="Drone" 
                   onClick={() => {
                     const nextState = !isDroneEnabled;
                     setIsDroneEnabled(nextState);
@@ -6721,7 +6831,7 @@ export default function App() {
                 >
                   <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${isDroneEnabled ? 'left-6' : 'left-1'}`} />
                 </button>
-                <button onClick={() => setShowDroneModule(false)} className="text-white/40 hover:text-white p-2 transition-colors">✕</button>
+                <button aria-label="Close the drone panel" onClick={() => setShowDroneModule(false)} className="text-white/40 hover:text-white p-2 transition-colors">✕</button>
               </div>
             </div>
             
@@ -6755,7 +6865,7 @@ export default function App() {
                       <span>Cutoff</span>
                       <span className="text-emerald-400">{Math.round(droneFilterCutoff)}Hz</span>
                     </div>
-                    <input 
+                    <input aria-label="Drone filter cutoff in hertz" 
                       type="range" min="20" max="10000" step="10" value={droneFilterCutoff}
                       onChange={(e) => setDroneFilterCutoff(parseInt(e.target.value))}
                       className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer"
@@ -6766,7 +6876,7 @@ export default function App() {
                       <span>Res</span>
                       <span className="text-emerald-400">{Math.round(droneFilterResonance * 10) / 10}</span>
                     </div>
-                    <input 
+                    <input aria-label="Drone filter resonance" 
                       type="range" min="0.1" max="20" step="0.1" value={droneFilterResonance}
                       onChange={(e) => setDroneFilterResonance(parseFloat(e.target.value))}
                       className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer"
@@ -6780,7 +6890,7 @@ export default function App() {
                       <span>Voice Spread</span>
                       <span className="text-emerald-400">{(droneSpread * 100).toFixed(0)}%</span>
                     </div>
-                    <input 
+                    <input aria-label="Voice spread" 
                       type="range" min="0" max="1" step="0.01" value={droneSpread}
                       onChange={(e) => setDroneSpread(parseFloat(e.target.value))}
                       className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer"
@@ -6791,7 +6901,7 @@ export default function App() {
                       <span>LFO Freq</span>
                       <span className="text-emerald-400">{Math.round(droneLfoFreq * 10) / 10}Hz</span>
                     </div>
-                    <input 
+                    <input aria-label="LFO frequency in hertz" 
                       type="range" min="0.1" max="20" step="0.1" value={droneLfoFreq}
                       onChange={(e) => setDroneLfoFreq(parseFloat(e.target.value))}
                       className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer"
@@ -6816,7 +6926,7 @@ export default function App() {
                       <span>LFO Target</span>
                       <span className="text-emerald-400 uppercase">{droneLfoTarget}</span>
                     </div>
-                    <select 
+                    <select aria-label="LFO target" 
                       value={droneLfoTarget}
                       onChange={(e) => setDroneLfoTarget(e.target.value as LfoTarget)}
                       className="w-full bg-white/5 text-[10px] p-2 rounded-xl border border-white/10 text-white outline-none focus:border-emerald-500/50 font-black uppercase tracking-widest"
@@ -6836,7 +6946,7 @@ export default function App() {
                       <span>Drone Saturation</span>
                       <span className="text-emerald-400">{(droneSaturation * 100).toFixed(0)}%</span>
                     </div>
-                    <input 
+                    <input aria-label="Drone saturation" 
                       type="range" min="0" max="1" step="0.01" value={droneSaturation}
                       onChange={(e) => setDroneSaturation(parseFloat(e.target.value))}
                       className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer"
@@ -6847,7 +6957,7 @@ export default function App() {
                       <span>Reverb Send</span>
                       <span className="text-emerald-400">{(droneReverbSend * 100).toFixed(0)}%</span>
                     </div>
-                    <input 
+                    <input aria-label="Drone reverb send" 
                       type="range" min="0" max="1" step="0.01" value={droneReverbSend}
                       onChange={(e) => setDroneReverbSend(parseFloat(e.target.value))}
                       className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer"
@@ -6861,7 +6971,7 @@ export default function App() {
                       <span>Sub-Harmonic Mix</span>
                       <span className="text-emerald-400">{(droneSubAmount * 100).toFixed(0)}%</span>
                     </div>
-                    <input 
+                    <input aria-label="Sub-harmonic mix" 
                       type="range" min="0" max="1" step="0.01" value={droneSubAmount}
                       onChange={(e) => setDroneSubAmount(parseFloat(e.target.value))}
                       className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer"
@@ -6872,7 +6982,7 @@ export default function App() {
                 <div className="grid grid-cols-1 @sm:grid-cols-2 gap-6 mt-8 pt-8 border-t border-white/5">
                   <div className="space-y-3">
                     <label className="text-[10px] text-white/60 uppercase tracking-widest font-black">Generative Evolution</label>
-                    <button 
+                    <button aria-label={`Drone evolution: ${isDroneEvolving ? 'Evolving' : 'Static'}`} aria-pressed={isDroneEvolving} 
                       onClick={() => setIsDroneEvolving(!isDroneEvolving)}
                       className={`w-full py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border ${isDroneEvolving ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg' : 'bg-white/5 text-white/40 border-white/10'}`}
                     >
@@ -6884,7 +6994,7 @@ export default function App() {
                       <span>Evol. Rate</span>
                       <span className="text-emerald-400">{Math.round(droneEvolutionAmount * 100)}%</span>
                     </div>
-                    <input 
+                    <input aria-label="Drone evolution rate" 
                       type="range" min="0" max="1" step="0.01" value={droneEvolutionAmount}
                       onChange={(e) => setDroneEvolutionAmount(parseFloat(e.target.value))}
                       className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer"
@@ -6898,7 +7008,7 @@ export default function App() {
                 <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] block font-black">Presets</label>
                 <div className="grid grid-cols-2 gap-2">
                   {DRONE_PRESETS.map((preset, idx) => (
-                    <button
+                    <button aria-pressed={activeDronePreset === idx}
                       key={idx}
                       onClick={() => applyDronePreset(idx)}
                       className={`group relative p-3 rounded-2xl border transition-all text-left flex flex-col justify-center ${
@@ -6940,7 +7050,7 @@ export default function App() {
                         <div className={`grid gap-4 ${isPerformanceMode ? 'grid-cols-2' : 'grid-cols-2 @sm:grid-cols-3'}`}>
                           <div className="space-y-2">
                             <span className="text-[10px] uppercase tracking-widest font-black text-white/30">Wave</span>
-                            <select 
+                            <select aria-label={`Voice ${idx + 1} wave`} 
                               value={voice.type}
                               onChange={(e) => {
                                 const newVoices = [...droneVoices];
@@ -6957,7 +7067,7 @@ export default function App() {
                           </div>
                           <div className="space-y-2">
                             <span className="text-[10px] uppercase tracking-widest font-black text-white/30">Freq</span>
-                            <input 
+                            <input aria-label={`Voice ${idx + 1} frequency in hertz`} 
                               type="number" value={voice.freq}
                               onChange={(e) => {
                                 const newVoices = [...droneVoices];
@@ -6969,7 +7079,7 @@ export default function App() {
                           </div>
                           <div className={`space-y-2 ${isPerformanceMode ? 'col-span-2' : 'col-span-2 @sm:col-span-1'}`}>
                             <span className="text-[10px] uppercase tracking-widest font-black text-white/30">Detune</span>
-                            <input 
+                            <input aria-label={`Voice ${idx + 1} detune in cents`} 
                               type="range" min="-50" max="50" value={voice.detune}
                               onChange={(e) => {
                                 const newVoices = [...droneVoices];
@@ -6988,7 +7098,7 @@ export default function App() {
                                 <span>{param}</span>
                                 <span>{Math.round(voice.adsr[param as keyof typeof voice.adsr] * 10) / 10}</span>
                               </div>
-                              <input 
+                              <input aria-label={`Voice ${idx + 1} ${param}`} 
                                 type="range" 
                                 min={param === 'sustain' ? 0 : 0.01} 
                                 max={param === 'sustain' ? 1 : 10} 
@@ -7027,9 +7137,9 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2">
+                    <div role="group" aria-label="Character effect" className="grid grid-cols-3 gap-2">
                       {CHARACTER_EFFECTS.map((eff) => (
-                        <button
+                        <button aria-pressed={droneCharacterEffect === eff.id}
                           key={eff.id}
                           onClick={() => { pickEffect(droneCharacterEffect, eff.id, setDroneCharacterEffect, setDroneCharacterParams); trackEffectChange('drone', 'character', eff.id); }}
                           className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
@@ -7049,7 +7159,7 @@ export default function App() {
                           <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
                           <span className="font-mono text-[10px] font-black text-white">{Math.round((droneCharacterParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
                         </div>
-                        <input
+                        <input aria-label={`Character: ${paramDef.label}`}
                           type="range" min={paramDef.min ?? 0} max={paramDef.max ?? 1} step={paramDef.step ?? 0.01}
                           value={droneCharacterParams[paramDef.id] ?? paramDef.default}
                           onChange={(e) => setDroneCharacterParams(prev => ({ ...prev, [paramDef.id]: parseFloat(e.target.value) }))}
@@ -7071,9 +7181,9 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2">
+                    <div role="group" aria-label="Movement effect" className="grid grid-cols-3 gap-2">
                       {MOVEMENT_EFFECTS.map((eff) => (
-                        <button
+                        <button aria-pressed={droneMovementEffect === eff.id}
                           key={eff.id}
                           onClick={() => { pickEffect(droneMovementEffect, eff.id, setDroneMovementEffect, setDroneMovementParams); trackEffectChange('drone', 'movement', eff.id); }}
                           className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
@@ -7093,7 +7203,7 @@ export default function App() {
                           <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
                           <span className="font-mono text-[10px] font-black text-white">{Math.round((droneMovementParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
                         </div>
-                        <input
+                        <input aria-label={`Movement: ${paramDef.label}`}
                           type="range" min={paramDef.min ?? 0} max={paramDef.max ?? 1} step={paramDef.step ?? 0.01}
                           value={droneMovementParams[paramDef.id] ?? paramDef.default}
                           onChange={(e) => setDroneMovementParams(prev => ({ ...prev, [paramDef.id]: parseFloat(e.target.value) }))}
@@ -7115,9 +7225,9 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2">
+                    <div role="group" aria-label="Diffusion effect" className="grid grid-cols-3 gap-2">
                       {DIFFUSION_EFFECTS.map((eff) => (
-                        <button
+                        <button aria-pressed={droneDiffusionEffect === eff.id}
                           key={eff.id}
                           onClick={() => { pickEffect(droneDiffusionEffect, eff.id, setDroneDiffusionEffect, setDroneDiffusionParams); trackEffectChange('drone', 'diffusion', eff.id); }}
                           className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
@@ -7137,7 +7247,7 @@ export default function App() {
                           <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
                           <span className="font-mono text-[10px] font-black text-white">{Math.round((droneDiffusionParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
                         </div>
-                        <input
+                        <input aria-label={`Diffusion: ${paramDef.label}`}
                           type="range" min={paramDef.min ?? 0} max={paramDef.max ?? 1} step={paramDef.step ?? 0.01}
                           value={droneDiffusionParams[paramDef.id] ?? paramDef.default}
                           onChange={(e) => setDroneDiffusionParams(prev => ({ ...prev, [paramDef.id]: parseFloat(e.target.value) }))}
@@ -7159,9 +7269,9 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2">
+                    <div role="group" aria-label="Texture effect" className="grid grid-cols-3 gap-2">
                       {TEXTURE_EFFECTS.map((eff) => (
-                        <button
+                        <button aria-pressed={droneTextureEffect === eff.id}
                           key={eff.id}
                           onClick={() => { pickEffect(droneTextureEffect, eff.id, setDroneTextureEffect, setDroneTextureParams); trackEffectChange('drone', 'texture', eff.id); }}
                           className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
@@ -7181,7 +7291,7 @@ export default function App() {
                           <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
                           <span className="font-mono text-[10px] font-black text-white">{Math.round((droneTextureParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
                         </div>
-                        <input
+                        <input aria-label={`Texture: ${paramDef.label}`}
                           type="range" min={paramDef.min ?? 0} max={paramDef.max ?? 1} step={paramDef.step ?? 0.01}
                           value={droneTextureParams[paramDef.id] ?? paramDef.default}
                           onChange={(e) => setDroneTextureParams(prev => ({ ...prev, [paramDef.id]: parseFloat(e.target.value) }))}
@@ -7199,13 +7309,14 @@ export default function App() {
 
       <AnimatePresence>
         {showSequencerModule && (
-          <motion.div 
+          <motion.div role="dialog" aria-label="Poly sequencer" tabIndex={-1} 
             initial={{ opacity: 0, x: 400 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 400 }}
             className={`menu-panel fixed top-0 right-0 bottom-0 sm:top-[calc(var(--header-h,0px)+8px)] sm:right-4 sm:bottom-4 w-full sm:w-[480px] lg:w-[500px] max-w-full bg-[#0f172a] sm:squircle p-4 sm:p-5 z-50 shadow-2xl flex flex-col border-l sm:border border-white/10 text-white ${isPerformanceMode ? 'sm:w-[260px] lg:w-[260px] !p-4' : ''}`}
             style={getPerfOffset(3)}
           >
+            <PanelKeys onClose={() => setShowSequencerModule(false)} />
             <div className={`flex justify-between items-center gap-2 ${isPerformanceMode ? 'mb-3' : 'mb-4 @sm:mb-5'}`}>
               <div className="flex items-center gap-3 @sm:gap-4 min-w-0">
                 <div className={`${isPerformanceMode ? 'w-8 h-8' : 'w-10 h-10'} bg-emerald-500 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-500/20`}>
@@ -7217,13 +7328,13 @@ export default function App() {
                 </div>
               </div>
               <div className="flex items-center gap-3 shrink-0">
-                <button 
+                <button role="switch" aria-checked={isDroneSequencerEnabled} aria-label="Sequencer" 
                   onClick={() => setIsDroneSequencerEnabled(!isDroneSequencerEnabled)}
                   className={`menu-switch w-11 h-6 shrink-0 rounded-full relative transition-colors ${isDroneSequencerEnabled ? 'bg-emerald-500' : 'bg-white/10'}`}
                 >
                   <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${isDroneSequencerEnabled ? 'left-6' : 'left-1'}`} />
                 </button>
-                <button onClick={() => setShowSequencerModule(false)} className="text-white/40 hover:text-white p-2 transition-colors">✕</button>
+                <button aria-label="Close the sequencer panel" onClick={() => setShowSequencerModule(false)} className="text-white/40 hover:text-white p-2 transition-colors">✕</button>
               </div>
             </div>
             
@@ -7244,7 +7355,7 @@ export default function App() {
                     {isDroneSequencerEnabled ? <Square className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
                     {isDroneSequencerEnabled ? 'Stop' : 'Start'}
                   </button>
-                  <button 
+                  <button aria-label={`Sync to the global tempo: ${droneSequencerSyncToGlobal ? 'Synced' : 'Free'}`} aria-pressed={droneSequencerSyncToGlobal} 
                     onClick={() => setDroneSequencerSyncToGlobal(!droneSequencerSyncToGlobal)}
                     className={`${isPerformanceMode ? 'px-3 py-2 text-[10px]' : 'px-6 py-3 text-[10px]'} rounded-full font-black uppercase tracking-widest transition-all border ${droneSequencerSyncToGlobal ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg' : 'bg-white/5 text-white/40 border-white/10'}`}
                   >
@@ -7258,7 +7369,7 @@ export default function App() {
                 <label className={`text-[11px] text-white/40 uppercase tracking-[0.3em] block font-black ${isPerformanceMode ? 'mb-4' : 'mb-6'}`}>Presets</label>
                 <div className={`grid gap-4 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2'}`}>
                   {SEQUENCER_PRESETS.map((preset, idx) => (
-                    <button
+                    <button aria-pressed={activeSequencerPreset === idx}
                       key={preset.name}
                       onClick={() => applySequencerPreset(idx)}
                       className={`flex flex-col items-start rounded-2xl border transition-all text-left group relative overflow-hidden ${isPerformanceMode ? 'p-3' : 'p-4'} ${
@@ -7289,7 +7400,7 @@ export default function App() {
               <section className={`border-t border-white/10 ${isPerformanceMode ? 'pt-6' : 'pt-10'}`}>
                 <div className={`flex items-center justify-between ${isPerformanceMode ? 'mb-4' : 'mb-6'}`}>
                   <div className="flex items-center gap-4">
-                    <button 
+                    <button aria-label={`Generative mode: ${isSequencerGenerative ? 'Gen ON' : 'Gen OFF'}`} aria-pressed={isSequencerGenerative} 
                       onClick={() => setIsSequencerGenerative(!isSequencerGenerative)}
                       className={`${isPerformanceMode ? 'px-3 py-1.5 text-[10px]' : 'px-6 py-2 text-[10px]'} rounded-full font-black uppercase tracking-widest transition-all ${isSequencerGenerative ? 'bg-emerald-500 text-white shadow-[0_0_15px_rgba(16,185,129,0.5)]' : 'bg-white/10 text-white/40'}`}
                     >
@@ -7301,7 +7412,7 @@ export default function App() {
                       <span>Evolution</span>
                       <span className="text-emerald-400">{(sequencerMutationRate * 100).toFixed(0)}%</span>
                     </div>
-                    <input 
+                    <input aria-label="Sequencer evolution" 
                       type="range" min="0" max="0.2" step="0.01" value={sequencerMutationRate}
                       onChange={(e) => setSequencerMutationRate(parseFloat(e.target.value))}
                       className="w-full h-1 bg-white/5 rounded-full appearance-none cursor-pointer accent-emerald-500"
@@ -7318,7 +7429,7 @@ export default function App() {
                   <div className={`flex flex-wrap items-center ${isPerformanceMode ? 'gap-2' : 'gap-4 @sm:gap-6'}`}>
                     <div className="flex items-center gap-2">
                       <span className="text-[10px] text-white/40 uppercase tracking-widest font-black">BPM</span>
-                      <input 
+                      <input aria-label="Sequencer BPM" 
                         type="number" value={droneSequencerBpm}
                         onChange={(e) => setDroneSequencerBpm(parseInt(e.target.value))}
                         className="w-14 bg-black/40 text-[12px] p-1 rounded border border-white/10 text-white text-center"
@@ -7326,14 +7437,14 @@ export default function App() {
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-[10px] text-white/40 uppercase tracking-widest font-black">Swing</span>
-                      <input 
+                      <input aria-label="Swing" 
                         type="range" min="0" max="0.5" step="0.01" value={droneSequencerSwing}
                         onChange={(e) => setDroneSequencerSwing(parseFloat(e.target.value))}
                         className={`${isPerformanceMode ? 'w-24' : 'w-28 @sm:w-32'} accent-emerald-500`}
                       />
                     </div>
                     <div className="flex items-center gap-2">
-                      <button 
+                      <button aria-label="Rand: a new random pattern" 
                         onClick={() => {
                           const newVoices = droneSequencerVoices.map(v => ({
                             ...v,
@@ -7352,7 +7463,7 @@ export default function App() {
                       >
                         Rand
                       </button>
-                      <button 
+                      <button aria-pressed={droneSequencerLinkToMatrix} 
                         onClick={() => setDroneSequencerLinkToMatrix(!droneSequencerLinkToMatrix)}
                         className={`flex items-center gap-2 ${isPerformanceMode ? 'px-2 py-1 text-[10px]' : 'px-4 py-1.5 text-[10px]'} rounded-full font-black uppercase tracking-widest transition-all ${droneSequencerLinkToMatrix ? 'bg-emerald-500 text-white' : 'bg-white/5 text-white/30 border border-white/10'}`}
                       >
@@ -7366,7 +7477,7 @@ export default function App() {
                     <div key={vIdx} className={isPerformanceMode ? 'space-y-2' : 'space-y-4'}>
                       <div className={`seq-row flex ${isPerformanceMode ? 'flex-col items-start gap-1' : 'flex-col items-start gap-1 @sm:flex-row @sm:items-center @sm:gap-4'} min-w-0`}>
                         <div className={`flex-shrink-0 relative ${isPerformanceMode ? '' : '@sm:w-24'}`}>
-                          <button 
+                          <button aria-pressed={selectedDroneSequencerVoice === vIdx} 
                             onClick={() => setSelectedDroneSequencerVoice(vIdx)}
                             className={`text-[10px] font-black uppercase tracking-widest transition-all ${selectedDroneSequencerVoice === vIdx ? 'text-emerald-400' : 'text-white/40 hover:text-white/60'}`}
                           >
@@ -7381,7 +7492,7 @@ export default function App() {
                         </div>
                         <div className={`seq-grid w-full grid grid-cols-8 gap-1 @sm:gap-2 min-w-0 py-1 @sm:py-3`}>
                           {v.steps.map((active, sIdx) => (
-                            <button
+                            <button aria-label={`${v.name} step ${sIdx + 1}`} aria-pressed={active} onClick={pressByKey}
                               key={sIdx}
                               onMouseDown={(e) => {
                                 const isCurrentlySelected = selectedDroneSequencerVoice === vIdx && selectedDroneSequencerStep === sIdx;
@@ -7454,7 +7565,7 @@ export default function App() {
                           >
                             <Play className="w-4 h-4 fill-current" />
                           </button>
-                          <button 
+                          <button aria-pressed={droneSequencerVoices[selectedDroneSequencerVoice].steps[selectedDroneSequencerStep]} 
                             onClick={() => {
                               const wasActive = droneSequencerVoices[selectedDroneSequencerVoice].steps[selectedDroneSequencerStep];
                               setDroneSequencerVoices(prev => prev.map((voice, i) => 
@@ -7479,7 +7590,7 @@ export default function App() {
                             </div>
                             <span className="text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded text-xs">{NOTES[droneSequencerVoices[selectedDroneSequencerVoice].pitch[selectedDroneSequencerStep] % 12]}{Math.floor(droneSequencerVoices[selectedDroneSequencerVoice].pitch[selectedDroneSequencerStep] / 12) - 1}</span>
                           </div>
-                          <input 
+                          <input aria-label="Step pitch, MIDI note" 
                             type="range" min="24" max="96" step="1" 
                             value={droneSequencerVoices[selectedDroneSequencerVoice].pitch[selectedDroneSequencerStep]}
                             onChange={(e) => {
@@ -7500,7 +7611,7 @@ export default function App() {
                             </div>
                             <span className="text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded text-xs">{Math.round(droneSequencerVoices[selectedDroneSequencerVoice].volume[selectedDroneSequencerStep] * 100)}%</span>
                           </div>
-                          <input 
+                          <input aria-label="Step velocity" 
                             type="range" min="0" max="1" step="0.01" 
                             value={droneSequencerVoices[selectedDroneSequencerVoice].volume[selectedDroneSequencerStep]}
                             onChange={(e) => {
@@ -7521,7 +7632,7 @@ export default function App() {
                             </div>
                             <span className="text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded text-xs">{Math.round(droneSequencerVoices[selectedDroneSequencerVoice].probability[selectedDroneSequencerStep] * 100)}%</span>
                           </div>
-                          <input 
+                          <input aria-label="Step probability" 
                             type="range" min="0" max="1" step="0.01" 
                             value={droneSequencerVoices[selectedDroneSequencerVoice].probability[selectedDroneSequencerStep]}
                             onChange={(e) => {
@@ -7542,7 +7653,7 @@ export default function App() {
                             </div>
                             <span className="text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded text-xs">{Math.round(droneSequencerVoices[selectedDroneSequencerVoice].duration[selectedDroneSequencerStep] * 100)}%</span>
                           </div>
-                          <input 
+                          <input aria-label="Step duration" 
                             type="range" min="0" max="1" step="0.01" 
                             value={droneSequencerVoices[selectedDroneSequencerVoice].duration[selectedDroneSequencerStep]}
                             onChange={(e) => {
@@ -7570,7 +7681,7 @@ export default function App() {
                         </div>
                         <div className="flex items-center gap-3">
                           <span className="text-[10px] text-white/30 uppercase tracking-widest font-black">Waveform</span>
-                          <select 
+                          <select aria-label="Track waveform" 
                             value={droneSequencerVoices[selectedDroneSequencerVoice].type}
                             onChange={(e) => {
                               const val = e.target.value as WaveOption;
@@ -7595,7 +7706,7 @@ export default function App() {
                             <span>Attack</span>
                             <span className="text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded text-xs">{Math.round(droneSequencerVoices[selectedDroneSequencerVoice].adsr.attack * 100) / 100}s</span>
                           </div>
-                          <input 
+                          <input aria-label="Track attack in seconds" 
                             type="range" min="0.01" max="1" step="0.01"
                             value={droneSequencerVoices[selectedDroneSequencerVoice].adsr.attack}
                             onChange={(e) => {
@@ -7613,7 +7724,7 @@ export default function App() {
                             <span>Decay</span>
                             <span className="text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded text-xs">{Math.round(droneSequencerVoices[selectedDroneSequencerVoice].adsr.decay * 100) / 100}s</span>
                           </div>
-                          <input 
+                          <input aria-label="Track decay in seconds" 
                             type="range" min="0.01" max="1" step="0.01"
                             value={droneSequencerVoices[selectedDroneSequencerVoice].adsr.decay}
                             onChange={(e) => {
@@ -7631,7 +7742,7 @@ export default function App() {
                             <span>Sustain</span>
                             <span className="text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded text-xs">{Math.round(droneSequencerVoices[selectedDroneSequencerVoice].adsr.sustain * 100)}%</span>
                           </div>
-                          <input 
+                          <input aria-label="Track sustain" 
                             type="range" min="0" max="1" step="0.01" 
                             value={droneSequencerVoices[selectedDroneSequencerVoice].adsr.sustain}
                             onChange={(e) => {
@@ -7649,7 +7760,7 @@ export default function App() {
                             <span>Release</span>
                             <span className="text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded text-xs">{Math.round(droneSequencerVoices[selectedDroneSequencerVoice].adsr.release * 100) / 100}s</span>
                           </div>
-                          <input 
+                          <input aria-label="Track release in seconds" 
                             type="range" min="0.01" max="2" step="0.01"
                             value={droneSequencerVoices[selectedDroneSequencerVoice].adsr.release}
                             onChange={(e) => {
@@ -7683,9 +7794,9 @@ export default function App() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-3 gap-2">
+                      <div role="group" aria-label="Character effect" className="grid grid-cols-3 gap-2">
                         {CHARACTER_EFFECTS.map((eff) => (
-                          <button
+                          <button aria-pressed={seqCharacterEffect === eff.id}
                             key={eff.id}
                             onClick={() => { pickEffect(seqCharacterEffect, eff.id, setSeqCharacterEffect, setSeqCharacterParams); trackEffectChange('sequencer', 'character', eff.id); }}
                             className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
@@ -7705,7 +7816,7 @@ export default function App() {
                             <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
                             <span className="font-mono text-[10px] font-black text-emerald-400">{Math.round((seqCharacterParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
                           </div>
-                          <input
+                          <input aria-label={`Character: ${paramDef.label}`}
                             type="range" min={paramDef.min ?? 0} max={paramDef.max ?? 1} step={paramDef.step ?? 0.01}
                             value={seqCharacterParams[paramDef.id] ?? paramDef.default}
                             onChange={(e) => setSeqCharacterParams(prev => ({ ...prev, [paramDef.id]: parseFloat(e.target.value) }))}
@@ -7727,9 +7838,9 @@ export default function App() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-3 gap-2">
+                      <div role="group" aria-label="Movement effect" className="grid grid-cols-3 gap-2">
                         {MOVEMENT_EFFECTS.map((eff) => (
-                          <button
+                          <button aria-pressed={seqMovementEffect === eff.id}
                             key={eff.id}
                             onClick={() => { pickEffect(seqMovementEffect, eff.id, setSeqMovementEffect, setSeqMovementParams); trackEffectChange('sequencer', 'movement', eff.id); }}
                             className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
@@ -7749,7 +7860,7 @@ export default function App() {
                             <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
                             <span className="font-mono text-[10px] font-black text-emerald-400">{Math.round((seqMovementParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
                           </div>
-                          <input
+                          <input aria-label={`Movement: ${paramDef.label}`}
                             type="range" min={paramDef.min ?? 0} max={paramDef.max ?? 1} step={paramDef.step ?? 0.01}
                             value={seqMovementParams[paramDef.id] ?? paramDef.default}
                             onChange={(e) => setSeqMovementParams(prev => ({ ...prev, [paramDef.id]: parseFloat(e.target.value) }))}
@@ -7771,9 +7882,9 @@ export default function App() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-3 gap-2">
+                      <div role="group" aria-label="Diffusion effect" className="grid grid-cols-3 gap-2">
                         {DIFFUSION_EFFECTS.map((eff) => (
-                          <button
+                          <button aria-pressed={seqDiffusionEffect === eff.id}
                             key={eff.id}
                             onClick={() => { pickEffect(seqDiffusionEffect, eff.id, setSeqDiffusionEffect, setSeqDiffusionParams); trackEffectChange('sequencer', 'diffusion', eff.id); }}
                             className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
@@ -7793,7 +7904,7 @@ export default function App() {
                             <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
                             <span className="font-mono text-[10px] font-black text-emerald-400">{Math.round((seqDiffusionParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
                           </div>
-                          <input
+                          <input aria-label={`Diffusion: ${paramDef.label}`}
                             type="range" min={paramDef.min ?? 0} max={paramDef.max ?? 1} step={paramDef.step ?? 0.01}
                             value={seqDiffusionParams[paramDef.id] ?? paramDef.default}
                             onChange={(e) => setSeqDiffusionParams(prev => ({ ...prev, [paramDef.id]: parseFloat(e.target.value) }))}
@@ -7815,9 +7926,9 @@ export default function App() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-3 gap-2">
+                      <div role="group" aria-label="Texture effect" className="grid grid-cols-3 gap-2">
                         {TEXTURE_EFFECTS.map((eff) => (
-                          <button
+                          <button aria-pressed={seqTextureEffect === eff.id}
                             key={eff.id}
                             onClick={() => { pickEffect(seqTextureEffect, eff.id, setSeqTextureEffect, setSeqTextureParams); trackEffectChange('sequencer', 'texture', eff.id); }}
                             className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
@@ -7837,7 +7948,7 @@ export default function App() {
                             <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
                             <span className="font-mono text-[10px] font-black text-white">{Math.round((seqTextureParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
                           </div>
-                          <input
+                          <input aria-label={`Texture: ${paramDef.label}`}
                             type="range" min={paramDef.min ?? 0} max={paramDef.max ?? 1} step={paramDef.step ?? 0.01}
                             value={seqTextureParams[paramDef.id] ?? paramDef.default}
                             onChange={(e) => setSeqTextureParams(prev => ({ ...prev, [paramDef.id]: parseFloat(e.target.value) }))}
@@ -7859,13 +7970,14 @@ export default function App() {
       {/* Visuals Settings Panel */}
       <AnimatePresence>
         {showVisualsModule && (
-          <motion.div
+          <motion.div role="dialog" aria-label="Visual engine" tabIndex={-1}
             initial={{ opacity: 0, x: 400 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 400 }}
             className={`menu-panel fixed top-0 right-0 bottom-0 sm:top-[calc(var(--header-h,0px)+8px)] sm:right-4 sm:bottom-4 w-full sm:w-[480px] lg:w-[500px] max-w-full bg-[#0f172a] sm:squircle p-4 sm:p-5 z-50 shadow-2xl flex flex-col border-l sm:border border-white/10 text-white ${isPerformanceMode ? 'sm:w-[260px] lg:w-[260px] !p-4' : ''}`}
             style={getPerfOffset(4)}
           >
+            <PanelKeys onClose={() => setShowVisualsModule(false)} />
             <div className={`flex justify-between items-center gap-2 ${isPerformanceMode ? 'mb-3' : 'mb-4 @sm:mb-5'}`}>
               <div className="flex items-center gap-3 @sm:gap-4 min-w-0">
                 <div className={`${isPerformanceMode ? 'w-8 h-8' : 'w-10 h-10'} bg-emerald-500 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-500/20`}>
@@ -7877,13 +7989,13 @@ export default function App() {
                 </div>
               </div>
               <div className="flex items-center gap-3 shrink-0">
-                <button 
+                <button role="switch" aria-checked={isVisualsEnabled} aria-label="Scan overlay" 
                   onClick={() => setIsVisualsEnabled(!isVisualsEnabled)}
                   className={`menu-switch w-11 h-6 shrink-0 rounded-full relative transition-colors ${isVisualsEnabled ? 'bg-emerald-500' : 'bg-white/10'}`}
                 >
                   <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${isVisualsEnabled ? 'left-6' : 'left-1'}`} />
                 </button>
-                <button onClick={() => setShowVisualsModule(false)} className="text-white/40 hover:text-white p-2 transition-colors">✕</button>
+                <button aria-label="Close the visuals panel" onClick={() => setShowVisualsModule(false)} className="text-white/40 hover:text-white p-2 transition-colors">✕</button>
               </div>
             </div>
             
@@ -7903,7 +8015,7 @@ export default function App() {
                     { id: 'preset', label: 'Preset' },
                     { id: 'auto', label: 'Auto' }
                   ] as const).map((mode) => (
-                    <button
+                    <button aria-pressed={visualColorMode === mode.id}
                       key={mode.id}
                       onClick={() => setVisualColorMode(mode.id)}
                       className={`py-2 rounded-xl transition-all text-[10px] font-black uppercase tracking-widest ${
@@ -7927,7 +8039,7 @@ export default function App() {
                   </div>
                   <div className={`grid gap-4 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2'}`}>
                     {VISUAL_PALETTES.map((p) => (
-                      <button
+                      <button aria-pressed={visualPaletteName === p.name}
                         key={p.name}
                         onClick={() => {
                           setVisualPalette(p.colors);
@@ -7981,7 +8093,7 @@ export default function App() {
                     <Sparkles className="w-3 h-3 text-emerald-400" />
                     <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] font-black">Visual Evolution</label>
                   </div>
-                  <button 
+                  <button aria-label={`Visual evolution: ${isVisualsEvolving ? 'Active' : 'Static'}`} aria-pressed={isVisualsEvolving} 
                     onClick={() => setIsVisualsEvolving(!isVisualsEvolving)}
                     className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest transition-all ${isVisualsEvolving ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20' : 'bg-white/10 text-white/40 border border-white/10'}`}
                   >
@@ -7995,7 +8107,7 @@ export default function App() {
                       <span>Evolution Rate</span>
                       <span className="text-emerald-400">{(visualsEvolutionAmount * 100).toFixed(0)}%</span>
                     </div>
-                    <input 
+                    <input aria-label="Visual evolution rate" 
                       type="range" min="0" max="1" step="0.01" value={visualsEvolutionAmount}
                       onChange={(e) => setVisualsEvolutionAmount(parseFloat(e.target.value))}
                       className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-emerald-500"
@@ -8007,7 +8119,7 @@ export default function App() {
                       <Link2 className="w-3 h-3 text-white/40" />
                       <span className="text-[10px] font-black uppercase tracking-widest text-white/40">Link All Modules</span>
                     </div>
-                    <button 
+                    <button role="switch" aria-checked={isEvolutionLinked} aria-label="Link all evolution" 
                       onClick={() => setIsEvolutionLinked(!isEvolutionLinked)}
                       className={`menu-switch w-11 h-6 shrink-0 rounded-full relative transition-colors ${isEvolutionLinked ? 'bg-emerald-500' : 'bg-white/10'}`}
                     >
@@ -8025,7 +8137,7 @@ export default function App() {
                 </div>
                 <div className={`grid gap-3 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2'}`}>
                   {BACKGROUND_FILTERS.map((filter) => (
-                    <button
+                    <button aria-pressed={visualBackgroundFilter === filter.id}
                       key={filter.id}
                       onClick={() => setVisualBackgroundFilter(filter.id)}
                       className={`py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border ${
@@ -8047,18 +8159,19 @@ export default function App() {
       {/* Recording Settings Panel */}
       <AnimatePresence>
         {showRecordingSettings && (
-          <motion.div
+          <motion.div role="dialog" aria-label="Recording settings" tabIndex={-1}
             initial={{ opacity: 0, scale: 0.95, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 10 }}
             className="menu-panel fixed top-[calc(var(--header-h,72px)+8px)] right-4 left-4 sm:left-auto sm:w-80 max-h-[calc(100dvh-var(--header-h,72px)-24px)] bg-[#0f172a]/95 backdrop-blur-xl rounded-2xl shadow-2xl border border-white/10 z-50 overflow-hidden flex flex-col"
           >
+            <PanelKeys onClose={() => setShowRecordingSettings(false)} />
             <div className="p-4 border-b border-white/10 bg-white/5 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Video className="w-4 h-4 text-emerald-400" />
-                <h3 className="text-xs font-black uppercase tracking-widest text-white">Recording Settings</h3>
+                <h2 className="text-xs font-black uppercase tracking-widest text-white">Recording Settings</h2>
               </div>
-              <button 
+              <button aria-label="Close recording settings" 
                 onClick={() => setShowRecordingSettings(false)}
                 className="p-1 hover:bg-white/10 rounded-full transition-colors"
               >
@@ -8076,7 +8189,7 @@ export default function App() {
                     { id: 'video', label: 'Video', icon: Video },
                     { id: 'both', label: 'Both', icon: Layers }
                   ] as const).map((mode) => (
-                    <button
+                    <button aria-pressed={recordingMode === mode.id}
                       key={mode.id}
                       onClick={() => setRecordingMode(mode.id)}
                       className={`flex flex-col items-center gap-1 py-2 rounded-md transition-all ${
@@ -8112,7 +8225,7 @@ export default function App() {
                       { id: 'visualization', label: 'Visuals Only' },
                       { id: 'full', label: 'Full Interface' }
                     ] as const).map((mode) => (
-                      <button
+                      <button aria-pressed={recordingCapture === mode.id}
                         key={mode.id}
                         onClick={() => setRecordingCapture(mode.id)}
                         className={`flex flex-col items-center gap-1 py-2 rounded-md transition-all ${
@@ -8142,7 +8255,7 @@ export default function App() {
                       { id: '1440p', label: '1440p' },
                       { id: '4k', label: '4K' }
                     ] as const).map((res) => (
-                      <button
+                      <button aria-pressed={recordingResolution === res.id}
                         key={res.id}
                         onClick={() => setRecordingResolution(res.id)}
                         className={`py-2 rounded-md transition-all text-[10px] font-bold uppercase ${
@@ -8161,7 +8274,7 @@ export default function App() {
                       { id: '1080v', label: '1080×1920', desc: 'TikTok / Shorts' },
                       { id: '1440v', label: '1440×2560', desc: 'High-Res Vertical' }
                     ] as const).map((res) => (
-                      <button
+                      <button aria-pressed={recordingResolution === res.id}
                         key={res.id}
                         onClick={() => setRecordingResolution(res.id)}
                         className={`py-2 rounded-md transition-all ${
@@ -8188,7 +8301,7 @@ export default function App() {
                     { id: 'medium', label: 'Medium / Standard', audio: '192kbps Audio', video: '4Mbps Video' },
                     { id: 'low', label: 'Low / Mobile', audio: '96kbps Audio', video: '1.5Mbps Video' }
                   ] as const).map((q) => (
-                    <button
+                    <button aria-pressed={recordingQuality === q.id}
                       key={q.id}
                       onClick={() => setRecordingQuality(q.id)}
                       className={`w-full text-left p-2 rounded-lg border transition-all ${
@@ -8208,6 +8321,13 @@ export default function App() {
                   ))}
                 </div>
               </div>}
+
+              <BouncePanel
+                state={bounce.state}
+                onBounce={bounce.bounce}
+                isVideo={mediaType === 'video'}
+                isRecording={isRecording}
+              />
 
               {/* Social Platform Tips */}
               <div className="p-3 bg-emerald-500/10 rounded-xl border border-emerald-500/20">
@@ -8242,16 +8362,19 @@ export default function App() {
         )}
       </AnimatePresence>
 
+      <BounceProgress state={bounce.state} progress={bounce.progress} onCancel={bounce.cancel} />
+
       {/* Settings Overlay */}
       <AnimatePresence>
         {showSettings && (
-          <motion.div 
+          <motion.div role="dialog" aria-label="Optical scanning synth" tabIndex={-1} 
             initial={{ opacity: 0, x: 400 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 400 }}
             className={`menu-panel fixed top-0 right-0 bottom-0 sm:top-[calc(var(--header-h,0px)+8px)] sm:right-4 sm:bottom-4 w-full sm:w-[480px] lg:w-[500px] max-w-full bg-[#0f172a] sm:squircle p-4 sm:p-5 z-50 shadow-2xl flex flex-col border-l sm:border border-white/10 text-white ${isPerformanceMode ? 'sm:w-[260px] lg:w-[260px] !p-4' : ''}`}
             style={getPerfOffset(1)}
           >
+            <PanelKeys onClose={() => setShowSettings(false)} />
             <div className={`flex justify-between items-center gap-2 ${isPerformanceMode ? 'mb-3' : 'mb-4 @sm:mb-5'}`}>
               <div className="flex items-center gap-3 @sm:gap-4 min-w-0">
                 <div className={`${isPerformanceMode ? 'w-8 h-8' : 'w-10 h-10'} bg-emerald-500 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-500/20`}>
@@ -8263,13 +8386,13 @@ export default function App() {
                 </div>
               </div>
               <div className="flex items-center gap-3 shrink-0">
-                <button 
+                <button role="switch" aria-checked={isSynthMatrixEnabled} aria-label="Optical synth" 
                   onClick={() => setIsSynthMatrixEnabled(!isSynthMatrixEnabled)}
                   className={`menu-switch w-11 h-6 shrink-0 rounded-full relative transition-colors ${isSynthMatrixEnabled ? 'bg-emerald-500' : 'bg-white/10'}`}
                 >
                   <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${isSynthMatrixEnabled ? 'left-6' : 'left-1'}`} />
                 </button>
-                <button onClick={() => setShowSettings(false)} className="text-white/40 hover:text-white p-2 transition-colors">✕</button>
+                <button aria-label="Close the optical panel" onClick={() => setShowSettings(false)} className="text-white/40 hover:text-white p-2 transition-colors">✕</button>
               </div>
             </div>
             
@@ -8281,7 +8404,7 @@ export default function App() {
                   <span className="text-[10px] text-white/20 uppercase tracking-widest font-black">Presets</span>
                 </div>
                 <div className="relative">
-                  <select
+                  <select aria-label="Patch"
                     value={activePatch ?? ''}
                     onChange={(e) => applyPatch(Number(e.target.value))}
                     className="w-full bg-white/5 border border-white/10 rounded-2xl pl-4 pr-10 py-4 text-[12px] text-white outline-none focus:border-emerald-500/50 font-mono appearance-none cursor-pointer hover:bg-white/10 transition-all"
@@ -8315,7 +8438,7 @@ export default function App() {
                   <motion.div
                     whileHover={{ scale: 1.01 }}
                     whileTap={{ scale: 0.99 }}
-                    onClick={() => document.getElementById('image-input-settings')?.click()}
+                    {...asButton(() => document.getElementById('image-input-settings')?.click())}
                     className={`bg-white/5 border border-white/10 rounded-2xl flex items-center gap-4 cursor-pointer hover:bg-emerald-500/5 hover:border-emerald-500/30 transition-all group ${isPerformanceMode ? 'p-3' : 'p-4'}`}
                   >
                     <div className={`${isPerformanceMode ? 'w-8 h-8' : 'w-10 h-10'} rounded-xl bg-white/10 flex items-center justify-center group-hover:bg-emerald-500 group-hover:text-white transition-all`}>
@@ -8332,7 +8455,7 @@ export default function App() {
                   <motion.div
                     whileHover={{ scale: 1.01 }}
                     whileTap={{ scale: 0.99 }}
-                    onClick={toggleWebcam}
+                    {...asButton(() => void toggleWebcam())} aria-pressed={isWebcamActive}
                     className={`bg-white/5 border border-white/10 rounded-2xl p-4 flex items-center gap-4 cursor-pointer hover:bg-emerald-500/5 hover:border-emerald-500/30 transition-all group ${isWebcamActive ? 'border-emerald-500/50 bg-emerald-500/5' : ''}`}
                   >
                     <div className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all ${isWebcamActive ? 'bg-emerald-500 text-white' : 'bg-white/10 group-hover:bg-emerald-500 group-hover:text-white'}`}>
@@ -8352,7 +8475,7 @@ export default function App() {
               <section>
                 <label className={`text-[11px] text-white/40 uppercase tracking-[0.3em] block font-black ${isPerformanceMode ? 'mb-4' : 'mb-6'}`}>Scanning Presets</label>
                 <div className="space-y-4">
-                  <select
+                  <select aria-label="Scanning preset"
                     value={activePreset}
                     onChange={(e) => {
                       const idx = parseInt(e.target.value);
@@ -8392,7 +8515,7 @@ export default function App() {
                         <span className="text-[10px] text-white/80 uppercase font-black tracking-widest">Base Freq</span>
                         <span className="font-mono text-[10px] font-black text-emerald-400">{Math.round(baseFreq)}Hz</span>
                       </div>
-                      <input 
+                      <input aria-label="Base frequency in hertz" 
                         type="range" 
                         min="20" 
                         max="1000" 
@@ -8406,7 +8529,7 @@ export default function App() {
                         <span className="text-[10px] text-white/80 uppercase font-black tracking-widest">Freq Spread</span>
                         <span className="font-mono text-[10px] font-black text-emerald-400">{Math.round(freqRange)}Hz{pitchMode === 'octaves' ? ` · ${Math.round(voiceSpacingSemis(SAMPLE_POINTS, baseFreq, freqRange) * (SAMPLE_POINTS - 1))} st` : ''}</span>
                       </div>
-                      <input 
+                      <input aria-label="Frequency spread in hertz" 
                         type="range" 
                         min="0" 
                         max="2000" 
@@ -8437,7 +8560,7 @@ export default function App() {
                         <span className="text-[10px] text-white/80 uppercase font-black tracking-widest">Freq Mod</span>
                         <span className="font-mono text-[10px] font-black text-emerald-400">{Math.round(freqMod)}Hz</span>
                       </div>
-                      <input 
+                      <input aria-label="Frequency mod in hertz" 
                         type="range" 
                         min="0" 
                         max="1000" 
@@ -8453,7 +8576,7 @@ export default function App() {
                         <span className="text-[10px] text-white/80 uppercase font-black tracking-widest">Amp Mod</span>
                         <span className="font-mono text-[11px] font-black text-emerald-400">{Math.round(ampMod * 10) / 10}x</span>
                       </div>
-                      <input 
+                      <input aria-label="Amp mod" 
                         type="range" 
                         min="0" 
                         max="5" 
@@ -8468,7 +8591,7 @@ export default function App() {
                         <span className="text-[10px] text-white/60 uppercase font-black tracking-widest">Cutoff Mod</span>
                         <span className="font-mono text-[11px] font-black text-white">{Math.round(cutoffMod)}Hz</span>
                       </div>
-                      <input 
+                      <input aria-label="Cutoff mod in hertz" 
                         type="range" 
                         min="0" 
                         max="10000" 
@@ -8483,7 +8606,7 @@ export default function App() {
                         <span className="text-[10px] text-white/60 uppercase font-black tracking-widest">Q Mod</span>
                         <span className="font-mono text-[11px] font-black text-white">{Math.round(qMod)}</span>
                       </div>
-                      <input 
+                      <input aria-label="Q mod" 
                         type="range" 
                         min="0" 
                         max="50"
@@ -8500,7 +8623,7 @@ export default function App() {
                       <div className="flex justify-between items-baseline">
                         <div className="flex items-center gap-2">
                           <span className="text-[10px] text-white/60 uppercase font-black tracking-widest">Temporal Speed</span>
-                          <button 
+                          <button aria-label={`Sync scan speed to the tempo: ${isScanSpeedSynced ? 'Synced' : 'Free'}`} aria-pressed={isScanSpeedSynced} 
                             onClick={() => setIsScanSpeedSynced(!isScanSpeedSynced)}
                             className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-tighter transition-all ${isScanSpeedSynced ? 'bg-emerald-500 text-white' : 'bg-white/10 text-white/30'}`}
                           >
@@ -8509,7 +8632,7 @@ export default function App() {
                         </div>
                         <span className="font-mono text-[11px] font-black text-white">{isScanSpeedSynced ? `${Math.round(scanSpeed * 4) / 4} Bar` : `${Math.round(scanSpeed * 10) / 10}x`}</span>
                       </div>
-                      <input 
+                      <input aria-label="Scan speed" 
                         type="range" 
                         min={isScanSpeedSynced ? "0.25" : "0.1"} 
                         max={isScanSpeedSynced ? "8" : "5"} 
@@ -8524,7 +8647,7 @@ export default function App() {
                         <span className="text-[10px] text-white/60 uppercase font-black tracking-widest">Scanner Scale</span>
                         <span className="font-mono text-[11px] font-black text-white">{Math.round(scanScale * 10) / 10}x</span>
                       </div>
-                      <input
+                      <input aria-label="Scanner scale"
                         type="range"
                         min="0.1"
                         max="3"
@@ -8542,7 +8665,7 @@ export default function App() {
                         <span className="text-[10px] text-white/60 uppercase font-black tracking-widest">Point Size</span>
                         <span className="font-mono text-[11px] font-black text-white">{scanPointSize}px</span>
                       </div>
-                      <input
+                      <input aria-label="Point size in pixels"
                         type="range"
                         min="1"
                         max="30"
@@ -8561,7 +8684,7 @@ export default function App() {
                         <span className="text-[10px] text-white/60 uppercase font-black tracking-widest">Center X</span>
                         <span className="font-mono text-[11px] font-black text-white">{Math.round(scanCenterX * 100)}%</span>
                       </div>
-                      <input 
+                      <input aria-label="Center X" 
                         type="range" 
                         min="0" 
                         max="1" 
@@ -8576,7 +8699,7 @@ export default function App() {
                         <span className="text-[10px] text-white/60 uppercase font-black tracking-widest">Center Y</span>
                         <span className="font-mono text-[11px] font-black text-white">{Math.round(scanCenterY * 100)}%</span>
                       </div>
-                      <input 
+                      <input aria-label="Center Y" 
                         type="range" 
                         min="0" 
                         max="1" 
@@ -8609,13 +8732,13 @@ export default function App() {
                 <div className="flex items-center justify-between mb-6">
                   <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] font-black">Active Voices</label>
                   <div className="flex gap-3">
-                    <button 
+                    <button aria-label="All voices on" 
                       onClick={() => setEnabledVoices(new Array(SAMPLE_POINTS).fill(true))}
                       className="text-[10px] text-white/40 hover:text-white uppercase tracking-widest font-black transition-colors"
                     >
                       All On
                     </button>
-                    <button 
+                    <button aria-label="All voices off" 
                       onClick={() => setEnabledVoices(new Array(SAMPLE_POINTS).fill(false))}
                       className="text-[10px] text-white/40 hover:text-white uppercase tracking-widest font-black transition-colors"
                     >
@@ -8623,9 +8746,9 @@ export default function App() {
                     </button>
                   </div>
                 </div>
-                <div className="grid grid-cols-4 @sm:grid-cols-8 gap-2">
+                <div role="group" aria-label="Active voices" className="grid grid-cols-4 @sm:grid-cols-8 gap-2">
                   {enabledVoices.map((isEnabled, idx) => (
-                    <button
+                    <button aria-label={`Voice ${idx + 1}`} aria-pressed={isEnabled}
                       key={idx}
                       onClick={() => {
                         const newVoices = [...enabledVoices];
@@ -8652,7 +8775,7 @@ export default function App() {
               <section className="border-t border-white/10 pt-10">
                 <div className="flex items-center justify-between mb-6">
                   <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] font-black">Step Sequencer</label>
-                  <button 
+                  <button aria-label={`Step sequencer: ${isSequencerEnabled ? 'Enabled' : 'Disabled'}`} aria-pressed={isSequencerEnabled} 
                     onClick={async () => {
                       const nextState = !isSequencerEnabled;
                       setIsSequencerEnabled(nextState);
@@ -8678,7 +8801,7 @@ export default function App() {
                         <span>Tempo (BPM)</span>
                         <span className="font-mono text-white bg-white/10 px-2 py-0.5 rounded">{bpm}</span>
                       </div>
-                      <input 
+                      <input aria-label="Tempo in BPM" 
                         type="range" 
                         min="40" 
                         max="240" 
@@ -8691,7 +8814,7 @@ export default function App() {
                     <div className="grid grid-cols-2 gap-6">
                       <div className="space-y-3">
                         <label className="text-[10px] text-white/40 uppercase tracking-widest font-black">Sequence Length</label>
-                        <select 
+                        <select aria-label="Sequence length" 
                           value={sequenceLength}
                           onChange={(e) => setSequenceLength(parseInt(e.target.value))}
                           className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-[11px] text-white outline-none focus:border-emerald-500/50 font-mono font-black uppercase"
@@ -8703,7 +8826,7 @@ export default function App() {
                       </div>
                       <div className="space-y-3">
                         <label className="text-[10px] text-white/40 uppercase tracking-widest font-black">Evolution</label>
-                        <button 
+                        <button aria-label={`Mutation: ${isEvolving ? 'Active' : 'Static'}`} aria-pressed={isEvolving} 
                           onClick={() => setIsEvolving(!isEvolving)}
                           className={`w-full py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border ${isEvolving ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg' : 'bg-white/5 text-white/40 border-white/10'}`}
                         >
@@ -8718,7 +8841,7 @@ export default function App() {
                           <span>Mutation Rate</span>
                           <span className="font-mono text-white bg-white/5 px-2 py-0.5 rounded">{(mutationAmount * 100).toFixed(0)}%</span>
                         </div>
-                        <input 
+                        <input aria-label="Mutation rate" 
                           type="range" 
                           min="0" 
                           max="1" 
@@ -8735,7 +8858,7 @@ export default function App() {
                         <span>Mouse Influence</span>
                         <span className="font-mono text-white bg-white/5 px-2 py-0.5 rounded">{(mouseInfluence * 100).toFixed(0)}%</span>
                       </div>
-                      <input 
+                      <input aria-label="Mouse influence" 
                         type="range" 
                         min="0" 
                         max="1" 
@@ -8763,7 +8886,7 @@ export default function App() {
                 <label className="text-[11px] text-white/60 uppercase tracking-[0.3em] block mb-6 font-black">Voice Activity</label>
                 <div className="grid grid-cols-4 @sm:grid-cols-8 gap-3 bg-white/5 p-6 rounded-2xl border border-white/10">
                   {new Array(SAMPLE_POINTS).fill(0).map((_, i) => (
-                    <div 
+                    <div aria-hidden="true" 
                       key={i}
                       onClick={() => setSelectedVoice(i)}
                       className={`h-3 rounded-full transition-all duration-300 cursor-pointer relative ${selectedVoice === i ? 'ring-2 ring-white ring-offset-2 ring-offset-[#0f172a] shadow-[0_0_15px_rgba(255,255,255,0.3)]' : ''} ${voiceStatesRef.current[i] ? 'bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.4)]' : 'bg-white/10'}`}
@@ -8781,9 +8904,9 @@ export default function App() {
 
               <section className="border-t border-white/10 pt-10">
                 <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] block mb-6 font-black">Voice Selection</label>
-                <div className="grid grid-cols-4 @sm:grid-cols-8 gap-2 @sm:gap-1 bg-white/5 p-4 rounded-3xl border border-white/10">
+                <div role="group" aria-label="Voice to edit" className="grid grid-cols-4 @sm:grid-cols-8 gap-2 @sm:gap-1 bg-white/5 p-4 rounded-3xl border border-white/10">
                   {new Array(SAMPLE_POINTS).fill(0).map((_, i) => (
-                    <button
+                    <button aria-label={`Voice ${i + 1}`} aria-pressed={selectedVoice === i}
                       key={i}
                       onClick={() => setSelectedVoice(i)}
                       className={`h-10 rounded-xl font-mono text-[10px] transition-all border font-black relative flex items-center justify-center ${selectedVoice === i ? 'bg-emerald-500 text-white border-white ring-2 ring-white/50 scale-105 z-10 shadow-[0_0_20px_rgba(255,255,255,0.3)]' : 'bg-white/5 text-white/40 border-white/10 hover:bg-white/10'}`}
@@ -8805,7 +8928,7 @@ export default function App() {
                 <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
                   <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] font-black">Voice {selectedVoice + 1} Configuration</label>
                   <div className="flex gap-2">
-                    <button 
+                    <button aria-label={`Apply voice ${selectedVoice + 1} to all`} 
                       onClick={() => {
                         const newShapes = new Array(SAMPLE_POINTS).fill(voiceWaveShapes[selectedVoice]);
                         const newAdsr = adsr.map(() => ({ ...adsr[selectedVoice] }));
@@ -8818,7 +8941,7 @@ export default function App() {
                     >
                       Apply to All
                     </button>
-                    <button 
+                    <button aria-label={`Reset voice ${selectedVoice + 1}`} 
                       onClick={() => {
                         const newMappings = [...voiceMappings];
                         newMappings[selectedVoice] = { ...initialMapping };
@@ -8844,7 +8967,7 @@ export default function App() {
                     <div className="bg-white/5 p-5 rounded-3xl border border-white/10 space-y-5 flex flex-col justify-between">
                       <div className="space-y-4">
                         <span className="text-[10px] text-white/40 uppercase font-black tracking-wider block">Wave Shape</span>
-                        <select 
+                        <select aria-label="Wave shape" 
                           value={voiceWaveShapes[selectedVoice]}
                           onChange={(e) => {
                             const newShapes = [...voiceWaveShapes];
@@ -8873,7 +8996,7 @@ export default function App() {
                           <span className="text-[10px] text-white/40 uppercase tracking-[0.2em] font-black">Trigger Threshold</span>
                           <span className="font-mono text-[10px] font-black text-white bg-white/5 px-2 py-0.5 rounded">{Math.round(triggerThreshold * 100)}%</span>
                         </div>
-                        <input 
+                        <input aria-label="Trigger threshold" 
                           type="range" 
                           min="0" 
                           max="0.5" 
@@ -8909,7 +9032,7 @@ export default function App() {
                               <span className="text-[10px] @sm:text-[10px] text-white/40 uppercase font-mono font-black tracking-[0.2em]">{param}</span>
                               <span className="text-[10px] @sm:text-[10px] font-mono font-black text-white bg-white/5 px-2 py-0.5 rounded">{Math.round(adsr[selectedVoice][param] * 10) / 10}</span>
                             </div>
-                            <input 
+                            <input aria-label={`Voice ${param}`} 
                               type="range" 
                               min="0" 
                               max="1" 
@@ -8935,7 +9058,7 @@ export default function App() {
                       {(['frequency', 'amplitude', 'cutoff', 'q', 'pan', 'attack', 'decay', 'sustain', 'release'] as SoundParam[]).map((param) => (
                         <div key={param} className="flex flex-col gap-3">
                           <span className="text-[10px] text-white/40 uppercase font-black tracking-wider">{param}</span>
-                          <select 
+                          <select aria-label={`What sets ${param}`} 
                             value={voiceMappings[selectedVoice][param]}
                             onChange={(e) => {
                               const newMappings = [...voiceMappings];
@@ -8977,9 +9100,9 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2">
+                    <div role="group" aria-label="Character effect" className="grid grid-cols-3 gap-2">
                       {CHARACTER_EFFECTS.map((eff) => (
-                        <button
+                        <button aria-pressed={characterEffect === eff.id}
                           key={eff.id}
                           onClick={() => { pickEffect(characterEffect, eff.id, setCharacterEffect, setCharacterParams); trackEffectChange('main', 'character', eff.id); }}
                           className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
@@ -8999,7 +9122,7 @@ export default function App() {
                           <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
                           <span className="font-mono text-[10px] font-black text-white">{Math.round((characterParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
                         </div>
-                        <input
+                        <input aria-label={`Character: ${paramDef.label}`}
                           type="range" min={paramDef.min ?? 0} max={paramDef.max ?? 1} step={paramDef.step ?? 0.01}
                           value={characterParams[paramDef.id] ?? paramDef.default}
                           onChange={(e) => setCharacterParams(prev => ({ ...prev, [paramDef.id]: parseFloat(e.target.value) }))}
@@ -9021,9 +9144,9 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2">
+                    <div role="group" aria-label="Movement effect" className="grid grid-cols-3 gap-2">
                       {MOVEMENT_EFFECTS.map((eff) => (
-                        <button
+                        <button aria-pressed={movementEffect === eff.id}
                           key={eff.id}
                           onClick={() => { pickEffect(movementEffect, eff.id, setMovementEffect, setMovementParams); trackEffectChange('main', 'movement', eff.id); }}
                           className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
@@ -9043,7 +9166,7 @@ export default function App() {
                           <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
                           <span className="font-mono text-[10px] font-black text-white">{Math.round((movementParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
                         </div>
-                        <input
+                        <input aria-label={`Movement: ${paramDef.label}`}
                           type="range" min={paramDef.min ?? 0} max={paramDef.max ?? 1} step={paramDef.step ?? 0.01}
                           value={movementParams[paramDef.id] ?? paramDef.default}
                           onChange={(e) => setMovementParams(prev => ({ ...prev, [paramDef.id]: parseFloat(e.target.value) }))}
@@ -9065,9 +9188,9 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2">
+                    <div role="group" aria-label="Diffusion effect" className="grid grid-cols-3 gap-2">
                       {DIFFUSION_EFFECTS.map((eff) => (
-                        <button
+                        <button aria-pressed={diffusionEffect === eff.id}
                           key={eff.id}
                           onClick={() => { pickEffect(diffusionEffect, eff.id, setDiffusionEffect, setDiffusionParams); trackEffectChange('main', 'diffusion', eff.id); }}
                           className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
@@ -9087,7 +9210,7 @@ export default function App() {
                           <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
                           <span className="font-mono text-[10px] font-black text-white">{Math.round((diffusionParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
                         </div>
-                        <input
+                        <input aria-label={`Diffusion: ${paramDef.label}`}
                           type="range" min={paramDef.min ?? 0} max={paramDef.max ?? 1} step={paramDef.step ?? 0.01}
                           value={diffusionParams[paramDef.id] ?? paramDef.default}
                           onChange={(e) => setDiffusionParams(prev => ({ ...prev, [paramDef.id]: parseFloat(e.target.value) }))}
@@ -9109,9 +9232,9 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2">
+                    <div role="group" aria-label="Texture effect" className="grid grid-cols-3 gap-2">
                       {TEXTURE_EFFECTS.map((eff) => (
-                        <button
+                        <button aria-pressed={textureEffect === eff.id}
                           key={eff.id}
                           onClick={() => { pickEffect(textureEffect, eff.id, setTextureEffect, setTextureParams); trackEffectChange('main', 'texture', eff.id); }}
                           className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
@@ -9131,7 +9254,7 @@ export default function App() {
                           <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
                           <span className="font-mono text-[10px] font-black text-white">{Math.round((textureParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
                         </div>
-                        <input
+                        <input aria-label={`Texture: ${paramDef.label}`}
                           type="range" min={paramDef.min ?? 0} max={paramDef.max ?? 1} step={paramDef.step ?? 0.01}
                           value={textureParams[paramDef.id] ?? paramDef.default}
                           onChange={(e) => setTextureParams(prev => ({ ...prev, [paramDef.id]: parseFloat(e.target.value) }))}

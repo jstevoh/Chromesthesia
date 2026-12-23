@@ -1,4 +1,4 @@
-import { startTicker } from '../lib/stepScheduler';
+import { startWallTicker } from '../lib/stepScheduler';
 
 /**
  * Animation frames stop when the page is hidden, which is what happens as soon as a DAW is
@@ -7,7 +7,7 @@ import { startTicker } from '../lib/stepScheduler';
 export function whileHidden(wanted: () => boolean, tick: () => void): () => void {
   let stop: (() => void) | null = null;
   const change = () => {
-    if (document.visibilityState === 'hidden') stop ??= startTicker(() => { if (wanted()) tick(); });
+    if (document.visibilityState === 'hidden') stop ??= startWallTicker(() => { if (wanted()) tick(); });
     else { stop?.(); stop = null; }
   };
   document.addEventListener('visibilitychange', change);
