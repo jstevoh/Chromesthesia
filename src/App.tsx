@@ -70,6 +70,7 @@ import { liveValue } from './live/liveValue';
 import { StepButton, SampledColours, Playhead, RecordingClock } from './live/LiveParts';
 import { BouncePanel, BounceProgress } from './bounce/BouncePanel';
 import RecordingFormatPicker from './components/RecordingFormatPicker';
+import { useMedia } from './lib/useMedia';
 import { watchHeaderHeight } from './lib/headerHeight';
 import { useMidi } from './midi/useMidi';
 import { whileHidden } from './midi/whileHidden';
@@ -142,6 +143,8 @@ import {
 
 const SCAN_SPEED = 0.02; // Time increment per frame
 const SAMPLE_POINTS = 16;
+// Perf's five slots of 270 px and a margin; its button shows from the same width.
+const PERF_LAYOUT_FITS = '(min-width: 1366px)';
 const BASE_FREQ = 110;
 
 const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -366,8 +369,8 @@ export default function App() {
   const [masterSaturation, setMasterSaturation] = useState(0);
   const [masterFilterCutoff, setMasterFilterCutoff] = useState(1); // 0-1 normalized, 1 = fully open
   const [showVisualsModule, setShowVisualsModule] = useState(false);
-  const [isPerformanceMode, setIsPerformanceMode] = useState(() => {
-    // Auto-detect weak devices on mount
+  // A phone or a small computer scans and draws less (coarser samples, half the frames).
+  const [isWeakDevice] = useState(() => {
     if (typeof navigator !== 'undefined') {
       const cores = navigator.hardwareConcurrency || 2;
       const memory = (navigator as any).deviceMemory || 4;
@@ -376,10 +379,18 @@ export default function App() {
     }
     return false;
   });
+  // Perf lays five panels side by side, each in its own slot, so it is only for a screen with
+  // room for all five. It used to be on for every weak device: on an iPhone each panel opened
+  // in its desktop slot, mostly or wholly off the screen (PLAN 23).
+  const [isPerfLayoutChosen, setIsPerfLayoutChosen] = useState(false);
+  const hasRoomForPerf = useMedia(PERF_LAYOUT_FITS);
+  const isPerformanceMode = isPerfLayoutChosen && hasRoomForPerf;
+  const isLightMode = isWeakDevice || isPerformanceMode;
   const [isVisualsEnabled, setIsVisualsEnabled] = useState(true);
   const perfFrameCountRef = useRef(0);
   
   const closeAllPanels = () => {
+    setIsPerfLayoutChosen(false); // the next panel opens at its full size again
     setShowMixer(false);
     setShowSettings(false);
     setShowDroneModule(false);
@@ -970,7 +981,7 @@ export default function App() {
   // and kept in a ref, so it reads this render's settings: it used to be a useCallback
   // with no dependencies, which built the graph from the first render's (PLAN 8).
   buildAudioGraphRef.current = (ctx: AudioContext) => {
-    if (!isBouncing()) trackSessionConfig(isPerformanceMode, SAMPLE_POINTS);
+    if (!isBouncing()) trackSessionConfig(isLightMode, SAMPLE_POINTS);
 
     // An export can't move the reverb's send, so it goes without the reverb when that is off.
     const masterBus = buildMasterBus(ctx, {
@@ -2190,7 +2201,7 @@ export default function App() {
     scanCenterX, scanCenterY, scanScale, scanPointSize, triggerThreshold, adsr,
     isWebcamActive, mediaType, isSequencerEnabled, bpm, adjustedScale,
     quantizeAmount, mutationAmount, isEvolving, mouseInfluence, voiceCount, voicesOn, playOnChange, changeAmount,
-    isScanSpeedSynced, isPerformanceMode, visualColorMode,
+    isScanSpeedSynced, isLightMode, visualColorMode,
     pitchMode, hueWheel, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex,
     loudnessContour, autoLevel, droneSequencerSyncToGlobal
   });
@@ -2200,7 +2211,7 @@ export default function App() {
     scanCenterX, scanCenterY, scanScale, scanPointSize, triggerThreshold, adsr,
     isWebcamActive, mediaType, isSequencerEnabled, bpm, adjustedScale,
     quantizeAmount, mutationAmount, isEvolving, mouseInfluence, voiceCount, voicesOn, playOnChange, changeAmount,
-    isScanSpeedSynced, isPerformanceMode, visualColorMode,
+    isScanSpeedSynced, isLightMode, visualColorMode,
     pitchMode, hueWheel, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex,
     loudnessContour, autoLevel, droneSequencerSyncToGlobal
   };
@@ -2230,7 +2241,7 @@ export default function App() {
       setIsScaleLocked(true);
     },
     playing: isPlaying && isSynthMatrixEnabled,
-    perf: isPerformanceMode,
+    perf: isLightMode,
   });
 
   // Sound Synthesis Loop — mount-only effect, reads all params from refs
@@ -2247,7 +2258,7 @@ export default function App() {
       scanCenterX, scanCenterY, scanScale, scanPointSize, triggerThreshold, adsr,
       isWebcamActive, mediaType, isSequencerEnabled, bpm, adjustedScale,
       quantizeAmount, mutationAmount, isEvolving, mouseInfluence, voiceCount, voicesOn, playOnChange, changeAmount,
-      isScanSpeedSynced, isPerformanceMode, visualColorMode,
+      isScanSpeedSynced, isLightMode, visualColorMode,
       pitchMode, hueWheel, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex,
       loudnessContour, autoLevel
     } = synthParamsRef.current;
@@ -2257,7 +2268,7 @@ export default function App() {
     }
 
     // Performance mode: throttle to ~30fps by skipping every other frame
-    if (!step && isPerformanceMode && perfFrameCountRef.current++ % 2 !== 0) {
+    if (!step && isLightMode && perfFrameCountRef.current++ % 2 !== 0) {
       return true;
     }
 
@@ -2273,8 +2284,8 @@ export default function App() {
     }
 
     // Optimization: Limit sampling resolution for performance
-    const sampleW = isPerformanceMode ? 160 : 320;
-    const sampleH = isPerformanceMode ? 90 : 180;
+    const sampleW = isLightMode ? 160 : 320;
+    const sampleH = isLightMode ? 90 : 180;
 
     // If video or webcam, draw current frame to canvas every frame (content changes)
     if (isWebcamActive && webcamVideoRef.current) {
@@ -2374,8 +2385,8 @@ export default function App() {
     const mousePos = HAS_HOVER ? mousePosRef.current : null;
     const mouseRadius = currentW * 0.3;
     const mouseRadiusSq = mouseRadius * mouseRadius;
-    const vizW = isPerformanceMode ? 320 : 640;
-    const vizH = isPerformanceMode ? 180 : 360;
+    const vizW = isLightMode ? 320 : 640;
+    const vizH = isLightMode ? 180 : 360;
     const vizScaleX = vizW / currentW;
     const vizScaleY = vizH / currentH;
 
@@ -2386,7 +2397,7 @@ export default function App() {
     // Evolution drifts by the frame; a step makes up the 60ths of a second it covers.
     const evolveKeep = step ? Math.pow(0.95, step.seconds * 60) : 0.95;
     const rackVoices = rackRef.current?.playing ? rackRef.current : null;
-    const voiceStep = isPerformanceMode && !rackVoices && voiceCount === 16 ? 2 : 1; // Skip alternate voices in perf mode
+    const voiceStep = isLightMode && !rackVoices && voiceCount === 16 ? 2 : 1; // Skip alternate voices in perf mode
     const changes = changeGateRef.current;
     if (!playOnChange) changes.forget();
     if (scannedCountRef.current !== voiceCount) { // other registers, other places on the path
@@ -3298,19 +3309,19 @@ export default function App() {
               <ScanningVisuals
                 pointsRef={scanPointsRef}
                 canvasRef={visualsCanvasRef}
-                width={isPerformanceMode ? 320 : 640}
-                height={isPerformanceMode ? 180 : 360}
+                width={isLightMode ? 320 : 640}
+                height={isLightMode ? 180 : 360}
                 isPlaying={isPlaying}
                 transparency={0.6}
                 palette={visualColorMode === 'auto' ? autoPalette : (visualColorMode === 'preset' ? visualPalette : [])}
                 trippy={0}
                 subtle={0}
-                performanceMode={isPerformanceMode}
+                performanceMode={isLightMode}
                 pointSize={scanPointSize}
               />
             )}
             {isVisualsEnabled && isScannerHeard && legend.names && (
-              <NoteNames pointsRef={scanPointsRef} width={isPerformanceMode ? 320 : 640} height={isPerformanceMode ? 180 : 360} />
+              <NoteNames pointsRef={scanPointsRef} width={isLightMode ? 320 : 640} height={isLightMode ? 180 : 360} />
             )}
         </div>
 
@@ -3562,14 +3573,14 @@ export default function App() {
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
               onClick={() => {
-                setIsPerformanceMode(true);
+                setIsPerfLayoutChosen(true);
                 setShowSettings(true);
                 setShowDroneModule(true);
                 setShowSequencerModule(true);
                 setShowVisualsModule(true);
                 setShowMixer(true);
               }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all duration-300 bg-white/5 text-white/40 hover:bg-white/10"
+              className="hidden min-[1366px]:flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all duration-300 bg-white/5 text-white/40 hover:bg-white/10"
             >
               <Activity className="w-3 h-3" />
               <span className="text-[10px] font-black uppercase tracking-widest">Perf</span>
