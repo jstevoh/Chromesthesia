@@ -55,4 +55,17 @@ export const RACK_PATCHES = [
   patch('Music Box Weather', 'Small harmonic bells rolled across the sky, a held pad below.', Music,
     { baseFreq: 130.81, freqRange: 1046.5, scale: 'Pentatonic Major', root: 0, voices: only(0, 2, 3, 5, 7, 9, 14), x: ROW, y: 'h*0.42 + Math.sin(t*0.45 + i*2.4) * h*0.38', speed: 0.45 },
     { model: 'bell', bed: 'ladder', timbre: 0.12, tone: 0.65, attack: 0, decay: 0.55, hold: 0, body: 0.6, drift: 0.2, level: 1, strum: 0.8, space: 0.5, size: 0.75, shimmer: 0.35, echo: 0.3, echoTime: 0.45, echoFeedback: 0.45 }),
+  // Patched with cables: these play themselves, and no bar comes round twice.
+  patch('Krell Garden', 'Random voltages choose how far each note folds and how long it rings.', Cable,
+    { baseFreq: 82.41, freqRange: 659.26, scale: 'Pentatonic Minor', root: 4, voices: only(1, 4, 6, 9, 11, 14), x: 'w/2 + Math.sin(t*0.37 + i*2.1) * w*0.42', y: 'h/2 + Math.cos(t*0.29 + i*1.4) * h*0.4', speed: 0.45 },
+    { model: 'fold', bed: 'none', timbre: 0.45, tone: 0.5, attack: 0, decay: 0.5, hold: 0, body: 0.4, drift: 0.5, level: 0.7, strum: 0.8, space: 0.45, size: 0.8, shimmer: 0.1, echo: 0.25, echoTime: 0.52, echoFeedback: 0.5,
+      cables: [{ from: 'steps', to: 'timbre', amount: 0.45 }, { from: 'steps', to: 'decay', amount: 0.4 }, { from: 'light', to: 'tone', amount: 0.3 }, { from: 'slow', to: 'echo', amount: 0.25 }], rate: 0.55 }),
+  patch('Weather Machine', 'A ladder pad whose filter follows a slow random wind; the light brings in the low octave.', Waves,
+    { baseFreq: 65.41, freqRange: 392, scale: 'Dorian', root: 2, voices: only(2, 5, 8, 11, 14), x: ROW, y: 'h*0.5 + Math.sin(t*0.27 + i*1.1) * h*0.36', speed: 0.3, threshold: 0.18 },
+    { model: 'ladder', bed: 'none', timbre: 0.45, tone: 0.34, attack: 0.6, decay: 0.75, hold: 0.8, body: 0.5, drift: 0.8, level: 0.55, strum: 0.8, space: 0.45, size: 0.8, shimmer: 0.1, echo: 0.15, echoTime: 0.7, echoFeedback: 0.45,
+      cables: [{ from: 'slow', to: 'tone', amount: 0.3 }, { from: 'slow', to: 'timbre', amount: 0.4 }, { from: 'light', to: 'body', amount: 0.3 }, { from: 'slow', to: 'shimmer', amount: 0.3 }], rate: 0.7 }),
+  patch('Wind Harp', 'Strings picked by the light: bright places ring long, dark ones stop short.', Guitar,
+    { baseFreq: 110, freqRange: 783.99, scale: 'Lydian', root: 7, voices: only(0, 2, 4, 6, 8, 10, 13), x: ROW, y: 'h*0.5 + Math.sin(t*0.5 + i*1.7) * h*0.38', speed: 0.42 },
+    { model: 'string', bed: 'none', timbre: 0.35, tone: 0.45, attack: 0, decay: 0.55, hold: 0, body: 0.6, drift: 0.3, level: 0.95, strum: 1, space: 0.5, size: 0.8, shimmer: 0.2, echo: 0.2, echoTime: 0.6, echoFeedback: 0.45,
+      cables: [{ from: 'light', to: 'decay', amount: 0.4 }, { from: 'steps', to: 'timbre', amount: 0.35 }, { from: 'note', to: 'tone', amount: -0.25 }, { from: 'slow', to: 'space', amount: 0.25 }], rate: 0.6 }),
 ];

@@ -31,6 +31,8 @@ export class Space {
   private elpL = 0; private elpR = 0; private ehpL = 0; private ehpR = 0; private echoLen: number; private wow = 0;
   private shim: Float32Array; private sw = 0; private sp = 0; private shimLp = 0; private shimHp = 0;
   private size = 0.6;
+  // Glided every sample: a cable or a dragged dial would click otherwise.
+  private wet = 0; private send = 0; private shimmer = 0;
   /** Seconds since anything was last heard going in or coming out. */
   private quiet = Infinity;
 
@@ -57,6 +59,7 @@ export class Space {
     // Silent, and past the longest echo: nothing is left to ring, so it costs nothing.
     let heard = false;
     for (let i = 0; i < n && !heard; i++) heard = Math.abs(L[i]) + Math.abs(R[i]) > 1e-6;
+    const woke = this.quiet > 2.5;
     if (heard) this.quiet = 0;
     else if (this.quiet > 2.5) return;
     const k = sr / 48000;
@@ -70,10 +73,15 @@ export class Space {
     const echoTarget = Math.min(1.9, Math.max(0.03, s.echoTime)) * sr;
     const echoFb = Math.min(0.92, s.echoFeedback);
     const echoDamp = 1 - Math.exp((-TAU * 3200) / sr), echoLow = 1 - Math.exp((-TAU * 160) / sr);
-    const wet = s.space * 0.9, dry = 1 - 0.35 * s.space;
+    if (woke) { this.wet = s.space; this.send = s.echo; this.shimmer = s.shimmer; }
+    const glide = 1 - Math.exp(-1 / (0.02 * sr));
 
     for (let i = 0; i < n; i++) {
       let l = L[i], r = R[i];
+      const space = this.wet += (s.space - this.wet) * glide;
+      const send = this.send += (s.echo - this.send) * glide;
+      const shimmer = this.shimmer += (s.shimmer - this.shimmer) * glide;
+      const wet = space * 0.9, dry = 1 - 0.35 * space;
 
       // Echo
       this.echoLen += (echoTarget - this.echoLen) * 0.00006;
@@ -85,7 +93,7 @@ export class Space {
       this.elpL += (el - this.elpL) * echoDamp; this.ehpL += (this.elpL - this.ehpL) * echoLow;
       this.elpR += (er - this.elpR) * echoDamp; this.ehpR += (this.elpR - this.ehpR) * echoLow;
       const tl = this.elpL - this.ehpL, tr = this.elpR - this.ehpR;
-      this.echoL[this.ew & em] = soft((0.7 * l + 0.3 * r) * s.echo + tr * echoFb);
+      this.echoL[this.ew & em] = soft((0.7 * l + 0.3 * r) * send + tr * echoFb);
       this.echoR[this.ew & em] = soft(tl * echoFb);
       this.ew = (this.ew + 1) & em;
       l += tl; r += tr;
@@ -108,7 +116,7 @@ export class Space {
       const outR = v[1] - v[3] + v[5] - v[7] + 0.6 * (v[4] - v[0]);
 
       let up = 0;
-      if (s.shimmer > 0) {
+      if (shimmer > 1e-5) {
         // Two read heads crossfading at twice the speed: an octave up.
         const m = 8191, W = 4096;
         this.shimHp += (this.shimLp - this.shimHp) * low * 3;
@@ -119,7 +127,7 @@ export class Space {
         const w1 = Math.sin((Math.PI * this.sp) / W) ** 2;
         up = this.shim[(this.sw - o1) & m] * w1 + this.shim[(this.sw - o2) & m] * (1 - w1);
         this.sw = (this.sw + 1) & m;
-        up *= s.shimmer * 0.55;
+        up *= shimmer * 0.55;
       }
       const spread = sum * 0.25; // Householder: every line feeds every other, losing nothing
       for (let q = 0; q < 8; q++) lines[q][this.w & mask] = ((q & 1 ? b : a) * 0.35 + up * (q < 4 ? 1 : -1)) + (v[q] - spread) * fb;

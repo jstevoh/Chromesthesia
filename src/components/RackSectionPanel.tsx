@@ -3,6 +3,7 @@
 import { type RackDials } from '../rack/bank';
 import { isRackModel } from '../rack/section';
 import { RACK_MODELS, type RackModel } from '../rack/settings';
+import RackCables from './RackCables';
 import { NAMES, TIMBRE, RackDial, ms } from './RackPanel';
 
 /** The Rack's instruments, for a voice's wave menu. */
@@ -17,8 +18,9 @@ type Props = {
 
 export default function RackSectionPanel({ of, waves, setWave, dials, setDials, compact }: Props) {
   const models = waves.filter(isRackModel), all = waves.every(w => w === waves[0]) ? waves[0] : null;
-  const dial = (k: keyof RackDials, name: string, min?: number, max?: number, show?: (v: number) => string) =>
+  const dial = (k: Exclude<keyof RackDials, 'cables' | 'rate'>, name: string, min?: number, max?: number, show?: (v: number) => string) =>
     <RackDial prefix={`${of} rack`} name={name} value={dials[k]} onChange={v => setDials({ ...dials, [k]: v })} min={min} max={max} show={show} />;
+  const timbre = models.length && models.every(m => m === models[0]) ? TIMBRE[models[0]] : 'Timbre';
   return (
     <section data-testid={`rack-${of.toLowerCase()}`} className="space-y-4">
       <span className="text-[11px] text-white/40 uppercase tracking-[0.3em] block font-black">Rack voices</span>
@@ -37,16 +39,17 @@ export default function RackSectionPanel({ of, waves, setWave, dials, setDials, 
         <p className="text-[11px] text-white/55 leading-relaxed">
           {models.length ? 'These dials shape every voice that plays a Rack instrument.' : 'Give all four voices an instrument from the Rack, or pick one voice by voice in its wave menu.'}
         </p>
-        {models.length > 0 && (
+        {models.length > 0 && <>
           <div className="grid gap-5 grid-cols-2">
-            {dial('timbre', models.every(m => m === models[0]) ? TIMBRE[models[0]] : 'Timbre')}{dial('tone', 'Tone')}
+            {dial('timbre', timbre)}{dial('tone', 'Tone')}
             {dial('decay', 'Decay')}{of === 'Sequencer' && dial('hold', 'Hold')}
             {dial('body', 'Body')}{dial('drift', 'Drift')}
             {dial('space', 'Space')}{dial('size', 'Size')}
             {dial('shimmer', 'Shimmer')}{dial('echo', 'Echo')}
             {dial('echoTime', 'Echo time', 0.05, 1.5, ms)}{dial('echoFeedback', 'Repeats', 0, 0.9)}
           </div>
-        )}
+          <RackCables of={`${of} rack`} noteToSpace={false} light={of === 'Sequencer' ? 'Step level' : null} timbre={timbre} cables={dials.cables} rate={dials.rate} onChange={c => setDials({ ...dials, ...c })} />
+        </>}
       </div>
     </section>
   );

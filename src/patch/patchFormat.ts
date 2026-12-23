@@ -3,6 +3,7 @@ import { BACKGROUND_FILTERS } from '../lib/backgroundFilters';
 import { SCALES, type ColourMode, type PitchMode } from '../lib/perceptual';
 import { CHARACTER_EFFECTS, DIFFUSION_EFFECTS, MOVEMENT_EFFECTS, TEXTURE_EFFECTS, WAVE_TABLES, type EffectParams, type ImageTrait, type SoundParam, type WaveOption } from '../lib/choices';
 import type { RackDials } from '../rack/bank';
+import { CABLE_FROM, CABLE_TO, MAX_CABLES, type Cable } from '../rack/cables';
 import { CHANGE_RANGE } from '../voices/onChange';
 import { FEW_MAX, VOICE_COUNTS, type VoiceCount } from '../voices/voices';
 import { RACK_MODELS, type RackModel, type RackSettings } from '../rack/settings';
@@ -57,6 +58,7 @@ export function readFields<F extends Fields>(fields: F, from: Record<string, unk
   return out;
 }
 
+type Cabled = Pick<RackSettings, 'cables' | 'rate'>;
 const VOICES = 16, STEPS = 16;
 const wave = oneOf<WaveOption>(['sine', 'triangle', 'square', 'sawtooth', 'auto', ...Object.keys(WAVE_TABLES) as (keyof typeof WAVE_TABLES)[]]);
 /** The drone's and the sequencer's voices can play a Rack instrument instead. */
@@ -68,15 +70,24 @@ const character = oneOf(CHARACTER_EFFECTS.map(e => e.id));
 const movement = oneOf(MOVEMENT_EFFECTS.map(e => e.id));
 const diffusion = oneOf(DIFFUSION_EFFECTS.map(e => e.id));
 const texture = oneOf(TEXTURE_EFFECTS.map(e => e.id));
-const rack: Reader<RackSettings | null> = v => v === null ? null : group({
+/** The cables are read apart from the dials: older saves have none, and a bad one is left out alone. */
+const cable = group({ from: oneOf(CABLE_FROM), to: oneOf(CABLE_TO), amount: num(-1, 1) } satisfies Record<keyof Cable, Reader<unknown>>);
+const withCables = <T extends object>(dials: Reader<T>): Reader<T & Cabled> => v => {
+  const out = dials(v), from = v as Record<string, unknown>;
+  if (!out) return undefined;
+  const cables = Array.isArray(from.cables) ? from.cables.slice(0, MAX_CABLES).map(cable).filter(c => c !== undefined) : [];
+  const rate = unit(from.rate);
+  return { ...out, ...(cables.length && { cables }), ...(rate !== undefined && { rate }) };
+};
+const rack: Reader<RackSettings | null> = v => v === null ? null : withCables(group({
   model: oneOf(RACK_MODELS), bed: oneOf<RackSettings['bed']>([...RACK_MODELS, 'none']),
   timbre: unit, tone: unit, attack: unit, decay: unit, hold: unit, body: unit, drift: unit, level: unit, strum: unit,
   space: unit, size: unit, shimmer: unit, echo: unit, echoTime: num(0.03, 1.9), echoFeedback: unit,
-} satisfies Record<keyof RackSettings, Reader<unknown>>)(v);
-const rackDials = group({
+} satisfies Record<Exclude<keyof RackSettings, keyof Cabled>, Reader<unknown>>))(v);
+const rackDials: Reader<RackDials> = withCables(group({
   timbre: unit, tone: unit, decay: unit, hold: unit, body: unit, drift: unit,
   space: unit, size: unit, shimmer: unit, echo: unit, echoTime: num(0.03, 1.9), echoFeedback: unit,
-} satisfies Record<keyof RackDials, Reader<number>>);
+} satisfies Record<Exclude<keyof RackDials, keyof Cabled>, Reader<number>>));
 const colour: Reader<string> = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : undefined;
 
 /** The sound and the look. The ranges hold every slider and every shipped patch. */

@@ -45,7 +45,7 @@ export const DRONE_TRIM: Record<string, number> = {
   'Dark Matter': 1, 'Machine Room': 0,
   [AFTER_RESET]: 0,
   // The Rack's (src/rack/sections.ts), checked by check:rack-sections-app
-  'Slow Tide': 7, 'Bowed Cathedral': 7, 'Warm Voltage': 7, 'Singing Bowls': 7, 'Whole System': 7,
+  'Slow Tide': 7, 'Bowed Cathedral': 7, 'Warm Voltage': 7, 'Singing Bowls': 7, 'Whole System': 7, 'Wandering Voltage': 7,
 };
 
 const gain = (db = 0) => Math.pow(10, db / 20);

@@ -10,11 +10,11 @@ import { readPatchObject, cleanName, type Opened } from './patchFile';
 // goes away keeps its place. The z at the end shows the link arrived whole.
 
 const ADSR = ['attack', 'decay', 'sustain', 'release'];
-const DIALS = ['timbre', 'tone', 'decay', 'hold', 'body', 'drift', 'space', 'size', 'shimmer', 'echo', 'echoTime', 'echoFeedback'];
+const DIALS = ['timbre', 'tone', 'decay', 'hold', 'body', 'drift', 'space', 'size', 'shimmer', 'echo', 'echoTime', 'echoFeedback', 'cables', 'rate'];
 const NESTED: Partial<Record<keyof Patch, readonly string[]>> = {
   adsr: ADSR,
   voiceMappings: ['frequency', 'amplitude', 'cutoff', 'q', 'pan', ...ADSR],
-  rack: ['model', 'bed', 'timbre', 'tone', 'attack', 'decay', 'hold', 'body', 'drift', 'level', 'strum', 'space', 'size', 'shimmer', 'echo', 'echoTime', 'echoFeedback'],
+  rack: ['model', 'bed', 'timbre', 'tone', 'attack', 'decay', 'hold', 'body', 'drift', 'level', 'strum', 'space', 'size', 'shimmer', 'echo', 'echoTime', 'echoFeedback', 'cables', 'rate'],
   droneRack: DIALS, seqRack: DIALS,
   droneVoices: ['type', 'freq', 'volume', 'detune', 'pan', 'adsr'],
   droneSequencerVoices: ['name', 'type', 'steps', 'probability', 'duration', 'pitch', 'volume', 'adsr'],

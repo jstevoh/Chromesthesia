@@ -1,6 +1,6 @@
 // The Rack in the audio thread (PLAN 27): takes notes and settings as messages, plays them
 // at their times on the audio clock.
-import { RackEngine } from './engine';
+import { RackEngine, patchbay } from './engine';
 import { VoiceBank, BANK, type BankMessage } from './bank';
 import { Space } from './space';
 import { RACK_DEFAULT, type RackEvent, type RackSettings } from './settings';
@@ -49,6 +49,7 @@ registerProcessor('rack-bank', BankProcessor);
 /** The Rack's echo and reverb on their own, after the drone's or the sequencer's effects. */
 class SpaceProcessor extends AudioWorkletProcessor {
   private space = new Space(sampleRate);
+  private bay = patchbay(sampleRate, 0, 307);
   private settings: RackSettings;
   // Its first settings come with it: a bounce doesn't wait for messages.
   constructor({ processorOptions }: { processorOptions?: RackSettings }) {
@@ -58,7 +59,8 @@ class SpaceProcessor extends AudioWorkletProcessor {
   }
   process([input]: Float32Array[][], [out]: Float32Array[][]) {
     if (input.length) { out[0].set(input[0]); out[1].set(input[1] ?? input[0]); }
-    this.space.process(out[0], out[1], out[0].length, this.settings);
+    this.bay.step(out[0].length, this.settings);
+    this.space.process(out[0], out[1], out[0].length, this.bay.read(this.settings));
     return true;
   }
 }
