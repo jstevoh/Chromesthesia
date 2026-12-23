@@ -27,18 +27,18 @@ const url = `http://localhost:${srv.address().port}/`;
 const measure = () => {
   const vis = e => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
   const scrollsX = e => { for (let a = e.parentElement; a; a = a.parentElement) { const o = getComputedStyle(a).overflowX; if ((o === 'auto' || o === 'scroll') && a.scrollWidth > a.clientWidth) return true; } return false; };
-  const chrome = [...document.querySelectorAll('header button, header input, footer button')].filter(vis);
+  const chrome = [...document.querySelectorAll('header button, header input, footer button, footer a')].filter(vis);
   const unreachable = chrome.filter(e => { const r = e.getBoundingClientRect(); return (r.left < -1 || r.right > innerWidth + 1) && !scrollsX(e); }).length;
   const headerButtons = [...document.querySelectorAll('header button')].filter(vis);
   const under44 = headerButtons.filter(e => { const r = e.getBoundingClientRect(); return Math.min(r.width, r.height) < 44; }).length;
   // Everything a finger can hit outside the panels; a slider counts its height.
-  const small = [...document.querySelectorAll('header button, header input, footer button, main button, main label, button.fixed')].filter(vis)
+  const small = [...document.querySelectorAll('header button, header input, footer button, footer a, main button, main label, button.fixed')].filter(vis)
     .filter(e => { const r = e.getBoundingClientRect(); return (e.matches('input') ? r.height : Math.min(r.width, r.height)) < 44; })
     .map(e => `${(e.title || e.textContent || e.type).trim().slice(0, 24)} ${Math.round(e.getBoundingClientRect().height)}px`);
   // Lines each footer label is set on, from its text's own boxes.
-  const footerLines = Math.max(0, ...[...document.querySelectorAll('footer span, footer button')].filter(vis).filter(e => !e.children.length && e.textContent.trim())
+  const footerLines = Math.max(0, ...[...document.querySelectorAll('footer span, footer button, footer a')].filter(vis).filter(e => !e.children.length && e.textContent.trim())
     .map(e => { const g = document.createRange(); g.selectNodeContents(e); return new Set([...g.getClientRects()].map(r => Math.round(r.top))).size; }));
-  const footerBoxes = [...document.querySelectorAll('footer button > span:last-child, footer > div:last-child > *')].filter(vis).map(e => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); });
+  const footerBoxes = [...document.querySelectorAll('footer button > span:last-child, footer a, footer > div:last-child > *')].filter(vis).map(e => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect(); });
   const footerOverlaps = footerBoxes.filter((a, i) => footerBoxes.some((c, j) => j > i && Math.min(a.right, c.right) - Math.max(a.left, c.left) > 1 && Math.min(a.bottom, c.bottom) - Math.max(a.top, c.top) > 1)).length;
   const green = /rgba?\((16, 185, 129|52, 211, 153|0, 255, 65|34, 197, 94)/;
   // Tailwind 4's emerald is oklch, hue about 150-175; count those too.

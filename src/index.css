@@ -100,7 +100,7 @@ input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border-radius
 
 /* At least 44 px under a finger for the header's and footer's controls. */
 @media (pointer: coarse) {
-  header button, footer button { min-width: 45px; min-height: 45px; }
+  header button, footer button, footer a { min-width: 45px; min-height: 45px; }
 }
 /* The page can be pinched to zoom; two quick taps (a step, a voice) are two taps, not a zoom. */
 html { touch-action: manipulation; }
@@ -301,4 +301,12 @@ footer > div:first-child > div > button { white-space: nowrap; }
   footer { padding: 12px 16px; }
   footer > div:last-child { display: none; }
   footer > div:first-child { gap: 12px; width: 100%; justify-content: space-between; }
+}
+/* The phone's row also holds the privacy link, down to 360 px. */
+@media (max-width: 639px) {
+  footer > div:first-child { gap: 8px; }
+  footer > div > button, footer a { letter-spacing: 0.02em; }
+  footer > div > button { gap: 6px; }
+  footer > div > button > svg { flex-shrink: 0; }
+  footer > div > div > button { padding-inline: 12px; }
 }
