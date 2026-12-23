@@ -13,6 +13,7 @@ import { buildDroneOutput, DRONE_DRIVE, type DroneOutput } from './audio/droneSa
 import { buildOutputStage, loudnessWeight, voiceCountGain, lfoDepth, tremolo, LFO_RANGES, BUS_BUDGET, CEILING_DB_DEFAULT, LOUDNESS_CONTOUR_DEFAULT, type OutputStage, type LfoTarget } from './audio/headroom';
 import { SCALES, quantizeFrequency, rgbToHsl, readColour, voiceFrequency, voiceSpacingSemis, evolveBaseFreq, evolveFreqRange, type PitchMode, type ColourMode } from './lib/perceptual';
 import { scheduleStepEnvelope, fadeOutStep } from './lib/stepEnvelope';
+import { BACKGROUND_FILTERS, backgroundFilterCss, type BackgroundFilterId } from './lib/backgroundFilters';
 import { StepScheduler, startTicker, swungStepDuration } from './lib/stepScheduler';
 import { GateEnvelope, envelopeTimes, setVoiceLevel, ENVELOPE_LEAD } from './audio/scannerEnvelope';
 import { createAudioContext, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
@@ -2378,27 +2379,9 @@ export default function App() {
   const [visualColorMode, setVisualColorMode] = useState<'preset' | 'auto'>('preset');
   const [visualPalette, setVisualPalette] = useState<string[]>(['#ff3b30', '#ffffff', '#007aff']);
   const [visualPaletteName, setVisualPaletteName] = useState<string>('');
-  const [visualBackgroundFilter, setVisualBackgroundFilter] = useState<'none' | 'lens-flare' | 'trippy' | 'subtle'>('none');
+  const [visualBackgroundFilter, setVisualBackgroundFilter] = useState<BackgroundFilterId>('none');
   const [autoPalette, setAutoPalette] = useState<string[]>([]);
   const autoPaletteFrameCountRef = useRef(0);
-
-  // Helper for background filters
-  const getBackgroundFilter = () => {
-    switch (visualBackgroundFilter) {
-      case 'lens-flare':
-        return 'brightness(0.9) contrast(1.1) saturate(1.2)';
-      case 'trippy':
-        return 'hue-rotate(45deg) saturate(2) brightness(0.8)';
-      case 'subtle-blur':
-        return 'blur(2px) brightness(0.7)';
-      case 'high-contrast':
-        return 'contrast(1.5) brightness(0.6) saturate(0.5)';
-      case 'dreamy':
-        return 'brightness(0.8) saturate(1.2) sepia(0.2) blur(1px)';
-      default:
-        return 'brightness(0.7) grayscale(0)';
-    }
-  };
 
   const [enabledVoices, setEnabledVoices] = useState<boolean[]>(new Array(SAMPLE_POINTS).fill(true));
   const [error, setError] = useState<string | null>(null);
@@ -2532,6 +2515,8 @@ export default function App() {
   // Sequencer State
   const [isSequencerEnabled, setIsSequencerEnabled] = useState(false);
   const [bpm, setBpm] = useState(120);
+  // The tempo the drone sequencer runs at, for its loop and for the step preview.
+  const effectiveBpm = droneSequencerSyncToGlobal ? bpm : droneSequencerBpm;
   const [scaleName, setScaleName] = useState<keyof typeof SCALES>('Pentatonic Major');
   const [rootNoteIndex, setRootNoteIndex] = useState(0); // 0 = C
   const adjustedScale = useMemo(
@@ -4752,7 +4737,7 @@ export default function App() {
     const stepVol = vSettings.volume[sIdx] * droneSequencerMasterVolumesRef.current[vIdx];
     const adsr = vSettings.adsr;
     const duration = vSettings.duration[sIdx] ?? 0.5;
-    const baseStepDuration = 60 / (bpm * 4); // 16th notes
+    const baseStepDuration = 60 / (effectiveBpm * 4); // 16th notes
     const noteDuration = baseStepDuration * duration;
     
     voice.osc.type = vSettings.type === 'auto' ? (vIdx === 3 ? 'square' : 'sine') : vSettings.type as OscillatorType;
@@ -4760,7 +4745,7 @@ export default function App() {
     
     // Trigger ADSR (src/lib/stepEnvelope.ts, PLAN item 3)
     scheduleStepEnvelope(voice.gain.gain, audioNow, stepVol, noteDuration, adsr);
-  }, [droneSequencerVoices, droneSequencerMasterVolumes, droneSequencerLinkToMatrix, scaleName, rootNoteIndex, adjustedScale, bpm]);
+  }, [droneSequencerVoices, droneSequencerMasterVolumes, droneSequencerLinkToMatrix, scaleName, rootNoteIndex, adjustedScale, effectiveBpm]);
 
   const formulaXRef = useRef<Function | null>(null);
   const formulaYRef = useRef<Function | null>(null);
@@ -5358,7 +5343,6 @@ export default function App() {
     // Steps run on the audio clock with a lookahead (src/lib/stepScheduler.ts, PLAN
     // item 7): a Worker timer schedules each step about 100 ms ahead at its grid time,
     // and the step grid's highlight follows from a queue in the animation frame.
-    const effectiveBpm = droneSequencerSyncToGlobal ? bpm : droneSequencerBpm;
     const stepLength = (step: number) => swungStepDuration(effectiveBpm, droneSequencerSwing, step);
     const baseStepDuration = 60 / (effectiveBpm * 4); // 16th notes
     const uiQueue: { step: number; time: number }[] = [];
@@ -5560,8 +5544,7 @@ export default function App() {
 
       // Occasionally cycle background filter
       if (Math.random() < 0.1 * visualsEvolutionAmount) {
-        const filters: ('none' | 'lens-flare' | 'trippy' | 'subtle')[] = ['none', 'lens-flare', 'trippy', 'subtle'];
-        setVisualBackgroundFilter(filters[Math.floor(Math.random() * filters.length)]);
+        setVisualBackgroundFilter(BACKGROUND_FILTERS[Math.floor(Math.random() * BACKGROUND_FILTERS.length)].id);
       }
     }, 3000);
 
@@ -5727,8 +5710,8 @@ export default function App() {
                 autoPlay
                 playsInline
                 muted
-                className={`absolute inset-0 w-full h-full object-cover opacity-90 grayscale-0 brightness-[0.9] cursor-crosshair transition-opacity duration-300 ${isWebcamReady ? 'opacity-90' : 'opacity-0'}`}
-                style={{ zIndex: 2 }}
+                className={`absolute inset-0 w-full h-full object-cover opacity-90 cursor-crosshair transition-opacity duration-300 ${isWebcamReady ? 'opacity-90' : 'opacity-0'}`}
+                style={{ filter: backgroundFilterCss(visualBackgroundFilter, 'webcam'), zIndex: 2 }}
                 onPlaying={() => {
                   // Webcam is producing frames — now safe to show it and clear old media
                   setIsWebcamReady(true);
@@ -5762,7 +5745,7 @@ export default function App() {
                 alt="Background"
                 referrerPolicy="no-referrer"
                 className="absolute inset-0 w-full h-full object-cover opacity-80 cursor-crosshair"
-                style={{ filter: getBackgroundFilter(), zIndex: 1 }}
+                style={{ filter: backgroundFilterCss(visualBackgroundFilter), zIndex: 1 }}
                 onMouseMove={(e) => {
                   if (isWebcamReady) return; // Don't handle mouse when webcam is covering
                   const rect = e.currentTarget.getBoundingClientRect();
@@ -5805,7 +5788,7 @@ export default function App() {
                 autoPlay
                 crossOrigin="anonymous"
                 className="absolute inset-0 w-full h-full object-cover opacity-80 cursor-crosshair"
-                style={{ filter: getBackgroundFilter(), zIndex: 1 }}
+                style={{ filter: backgroundFilterCss(visualBackgroundFilter), zIndex: 1 }}
                 onMouseMove={(e) => {
                   const rect = e.currentTarget.getBoundingClientRect();
                   mousePosRef.current = {
@@ -8077,17 +8060,10 @@ export default function App() {
                   <span className="text-[10px] text-white/20 uppercase tracking-widest font-black">Post-Process</span>
                 </div>
                 <div className={`grid gap-3 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2'}`}>
-                  {[
-                    { id: 'none', label: 'Clean' },
-                    { id: 'lens-flare', label: 'Lens Flare' },
-                    { id: 'trippy', label: 'Psychedelic' },
-                    { id: 'subtle-blur', label: 'Soft Focus' },
-                    { id: 'high-contrast', label: 'Noir' },
-                    { id: 'dreamy', label: 'Dreamy' }
-                  ].map((filter) => (
+                  {BACKGROUND_FILTERS.map((filter) => (
                     <button
                       key={filter.id}
-                      onClick={() => setVisualBackgroundFilter(filter.id as any)}
+                      onClick={() => setVisualBackgroundFilter(filter.id)}
                       className={`py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border ${
                         visualBackgroundFilter === filter.id 
                           ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg' 

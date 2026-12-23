@@ -98,9 +98,10 @@ input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border-radius
   input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; }
 }
 
-/* A thumb's 48 px (44 minimum) on a phone, for the header's controls. */
+/* A thumb's 48 px (44 minimum) on a phone, for the header's controls. 45, not 44:
+   the header drifts by a fraction of a pixel, and mid-drift 44 measures 43.999996. */
 @media (pointer: coarse) {
-  header button { min-width: 44px; min-height: 44px; }
+  header button { min-width: 45px; min-height: 45px; }
 }
 /* On a phone the header's two bars were wider than the screen and, centred,
    lost both ends with no way to reach them (the Optical and Mixer tabs). Each
