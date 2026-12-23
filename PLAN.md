@@ -1277,6 +1277,8 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
   | Visits until a new deploy shows | 1 | 1 |
   | Other sites asked on a first visit | 2 | 0 |
 
+  Pictures: https://claude.ai/artifact/VC2ahsdm4dqcHBYwkzM15f
+
   Videos and sound files are kept once picked, never up front (`ON_DEMAND` in
   `precache.ts`). *For 2.01:* the bundle to wrap is `dist/`; a web view without service
   workers skips this one. *Not covered:* a real iPhone or Android device, and a picture or
