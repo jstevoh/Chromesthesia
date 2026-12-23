@@ -1999,8 +1999,8 @@ In an export (1.42) the bank runs between the render's frames, and the echo and 
 same worklet with its settings given up front. A saved patch (1.27) keeps the two
 panels' dials and the new waves. The Rack's drones have their level in 1.55's list.
 
-*Overlaps:* 1.29 (the preset browser, item 32) groups patches by Rack instrument; the menu
-in the Optical panel keeps its two groups, Rack and Classic. 1.32 (fewer, clearer voices): the Rack patches
+*Overlaps:* 1.29 (the preset browser) should group patches by Rack instrument; the menu has
+the two groups Rack and Classic until then. 1.32 (fewer, clearer voices): the Rack patches
 already use 2 to 7 of the 16 points, so that line is now about the Classic patches and the
 control itself. 2C's native core has the Rack's DSP free of Web Audio to start from.
 

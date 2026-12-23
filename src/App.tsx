@@ -22,6 +22,8 @@ import { RACK_VOICE_LEVEL, type RackModel, type RackSettings } from './rack/sett
 import { DRONE_DIALS, SEQ_DIALS, type RackDials } from './rack/bank';
 import { RackSection, oscillatorWave, prepareRack } from './rack/section';
 import { SCAN_PRESETS, PATCHES, DRONE_PATCHES, DRONES, SEQUENCER_PRESETS, SEQUENCES, type DroneVoice, type SeqVoice, type VoiceWave } from './presets';
+import PresetBrowser, { BrowseButton } from './browser/PresetBrowser';
+import { idOf, type Entry, type Tab } from './browser/catalogue';
 import RackSectionPanel, { RackWaves } from './components/RackSectionPanel';
 import HeadroomPanel from './components/HeadroomPanel';
 import { buildDroneOutput, DRONE_DRIVE, type DroneOutput } from './audio/droneSaturation';
@@ -36,8 +38,6 @@ import {
 } from './lib/choices';
 import { applyFields, readSaved, SETTINGS, PATCH, type Patch, type Settings } from './patch/patchFormat';
 import YourPatches from './patch/YourPatches';
-import PresetBrowser, { BrowseButton } from './browser/PresetBrowser';
-import { idOf, type Entry, type Tab } from './browser/catalogue';
 import { pictureData, type OpenedPatch } from './patch/patchFile';
 import { PATCH_KEY, SETTINGS_KEY, readStored, useAutosave } from './patch/deviceStore';
 import { scheduleStepEnvelope, fadeOutStep } from './lib/stepEnvelope';
