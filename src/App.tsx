@@ -37,6 +37,8 @@ import {
 } from './lib/choices';
 import { applyFields, readSaved, SETTINGS, PATCH, type Patch, type Settings } from './patch/patchFormat';
 import YourPatches from './patch/YourPatches';
+import { useLinkedPatch } from './patch/useLinkedPatch';
+import { LinkNote } from './patch/LinkNote';
 import { pictureData, type OpenedPatch } from './patch/patchFile';
 import { PATCH_KEY, SETTINGS_KEY, readStored, useAutosave } from './patch/deviceStore';
 import { scheduleStepEnvelope, fadeOutStep } from './lib/stepEnvelope';
@@ -4751,6 +4753,17 @@ export default function App() {
     }
   }, [generateProceduralArt]);
 
+  // A patch in the address (1.33). It opens on the demo picture, so everyone hears the same.
+  const patchNowRef = useRef(patchNow);
+  patchNowRef.current = patchNow;
+  const linked = useLinkedPatch({
+    // A first visit has no sound of its own yet, and neither has one that opened on a random patch.
+    current: (arriving) => firstRun.isFirstRun ? null
+      : !arriving ? patchNowRef.current : remembered.patch && { ...defaultPatch, ...remembered.patch },
+    onOpen: (opened, arriving) => openPatch({ ...opened, picture: arriving ? firstRun.openDemo() : null }),
+    isPlaying, remembering: !firstRun.isFirstRun,
+  });
+
   const handleFeelingLucky = useCallback(async () => {
     if (isGeneratingArt) return;
     trackFeelingLucky();
@@ -6407,7 +6420,7 @@ export default function App() {
             </div>
           )}
         </AnimatePresence>
-        {firstRun.showStart && (
+        {(firstRun.showStart || linked.waiting) && (
           <TapToPlay
             onPlay={async () => {
               await initAudio();
@@ -6416,6 +6429,7 @@ export default function App() {
             }}
           />
         )}
+        {linked.news && <LinkNote news={linked.news} onClose={linked.dismiss} />}
         {firstRun.showHints && (
           <FirstHints
             onClose={() => firstRun.closeHints('closed')}
