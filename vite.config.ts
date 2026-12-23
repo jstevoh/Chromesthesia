@@ -29,6 +29,8 @@ export default defineConfig({
           'vendor-firebase': ['firebase/app', 'firebase/analytics'],
           // The demo pictures' drawing code (roadmap 1.41), which seldom changes: out of the app's own chunk, near its 500 kB limit.
           demos: ['./src/demos/demos.ts'],
+          // The Rack's sounds and panels (PLAN 27), for the same reason.
+          rack: ['./src/rack/patches.ts', './src/rack/sections.ts', './src/components/RackPanel.tsx', './src/components/RackSectionPanel.tsx'],
         },
       },
     },
