@@ -23,7 +23,9 @@
     "check:audio-start": "node scripts/audio-start-check.mjs dist",
     "check:reset": "node scripts/reset-check.mjs dist",
     "check:recording": "node scripts/recording-check.mjs",
-    "check:recording-app": "node scripts/recording-app-check.mjs dist"
+    "check:recording-app": "node scripts/recording-app-check.mjs dist",
+    "check:scanner": "node scripts/scanner-envelope-check.mjs",
+    "check:scanner-app": "node scripts/scanner-app-check.mjs dist"
   },
   "dependencies": {
     "@distube/ytdl-core": "^4.16.12",
