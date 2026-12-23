@@ -42,7 +42,7 @@ The numbers stay as they are.
 | 1.01 | Sequencer on the audio clock with a lookahead (shipped 2026-11-29, PR #29) | 7 |
 | 1.02 | One `ensureAudio()` in every gesture; resume iOS's `'interrupted'` context; audio state shown (shipped 2026-11-29) | 8 |
 | 1.03 | Reset no longer leaves the app silent (shipped 2026-12-22) | 1 |
-| 1.04 | A bad formula can't stop the scanner: try before swapping, keep the last good one, show the error | 2 |
+| 1.04 | A bad formula can't stop the scanner: try before swapping, keep the last good one, show the error (shipped 2026-12-22) | 2 |
 | 1.05 | Patches keep their effects' settings | 4 |
 | 1.06 | Drone saturation as a gentle shaper with a mix, bypassed at 0; the drone's trim set again | 5, 6 |
 | 1.07 | The scanner's step quantisation on the audio clock, so "sync to global" holds | 7 |
@@ -201,7 +201,7 @@ above.
 | | Item | State |
 |---|---|---|
 | 1 | Reset leaves the app silent | Shipped 2026-12-22 |
-| 2 | One bad formula stops the scanner | Open |
+| 2 | One bad formula stops the scanner | Shipped 2026-12-22 (the parser is 1.23) |
 | 3 | The sequencer's envelopes throw, and notes never release | Shipped 2026-11-29 |
 | 4 | Patches play their effects' defaults, not their settings | Open |
 | 5 | The drone's saturation is silent at 0 and a square wave above | Open |
@@ -262,6 +262,25 @@ between starts are where the scan path has got to: a plain Stop and Play moves i
 4 dB too.
 
 ## 2. One bad formula stops the scanner
+
+**Shipped 2026-12-22 (roadmap 1.04).** `src/lib/scanFormula.ts` tries a formula at five
+scan times before it plays, and turns it down if it doesn't parse, throws, gives
+something other than a number, or gives no point a finite position. The last good one
+keeps playing. One that passes and fails later is dropped for the one before it. A
+single point without a number holds its place. The reason shows under the box
+(`src/components/FormulaField.tsx`), which hands a formula on once typing has paused for
+400 ms: without that, `w` on the way to `width` is a good formula and parks the scan at
+the right edge. Any other error in a scan frame is reported and the loop carries on.
+
+*Measured* by `npm run check:formula` (scan frames in two seconds of headless
+Chromium, on a desktop and a phone): with `wi`, a half-typed formula, one giving no
+number, one giving a function, one failing after its try, and a frame that throws, 0
+before in all eight runs, 4 to 8 after. With `wi` put right again, 0 before, 6 to 14
+after. All 139 formulas that ship are taken, and none moves by a pixel.
+
+*Still to do:* the parser (1.23) replaces `compile()` in scanFormula.ts and nothing
+else. A formula that never returns (an endless loop inside a function) still hangs the
+page until then.
 
 **Read in the code.** The scan path is the text of two textareas compiled with ``new
 Function(…, `return ${formulaX}`)`` (about line 4694) and called in the animation loop
