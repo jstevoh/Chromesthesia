@@ -731,7 +731,8 @@ the patches their own settings, the later video on desktop read âˆ’5.8 dB, and â
 
 Found on the way, still open: an uploaded video starts moving at once (`autoPlay`) though
 the synth is stopped, now without sound until Play; and the header's mute button has no
-name for a screen reader. `check:pitch-app` fails on main too ("Colour Wheel did not play"), and `check:scanner-app` can read silent when another check runs beside it.
+name for a screen reader. `check:pitch-app` and `check:scanner-app` can read silent when
+another check runs beside them; both pass alone.
 
 ## 11. The server, the keys and the hosting
 
