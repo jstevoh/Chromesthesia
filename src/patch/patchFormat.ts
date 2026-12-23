@@ -2,6 +2,7 @@ import { CEILING_RANGE, type LfoTarget } from '../audio/headroom';
 import { BACKGROUND_FILTERS } from '../lib/backgroundFilters';
 import { SCALES, type ColourMode, type PitchMode } from '../lib/perceptual';
 import { CHARACTER_EFFECTS, DIFFUSION_EFFECTS, MOVEMENT_EFFECTS, TEXTURE_EFFECTS, WAVE_TABLES, type EffectParams, type ImageTrait, type SoundParam, type WaveOption } from '../lib/choices';
+import { HUE_WHEELS } from '../mapping/wheels';
 import { RACK_MODELS, type RackSettings } from '../rack/settings';
 
 // The saved format (roadmap 1.27): a patch, which is the whole sound and look, and the
@@ -11,7 +12,7 @@ import { RACK_MODELS, type RackSettings } from '../rack/settings';
 // Every field has a reader that takes whatever was stored and gives back a value the app can
 // use, or undefined. A field that is missing or makes no sense is left out and the rest
 // still loads, so an old, newer or damaged save can't break the app. Formulas are kept as
-// text: they are code until 1.23, so a patch from anyone else must not be loaded before it.
+// text, which src/lib/formula.ts reads without running it as code.
 
 type Reader<T> = (v: unknown) => T | undefined;
 type Fields = Record<string, Reader<any>>;
@@ -44,7 +45,7 @@ const effectParams: Reader<EffectParams> = v => {
     ? Object.fromEntries(all.map(([k, n]) => [k, unit(n)!])) : undefined;
 };
 
-function readFields<F extends Fields>(fields: F, from: Record<string, unknown>): Partial<Values<F>> {
+export function readFields<F extends Fields>(fields: F, from: Record<string, unknown>): Partial<Values<F>> {
   const out: Partial<Values<F>> = {};
   for (const k of Object.keys(fields) as (keyof F & string)[]) {
     const v = Object.hasOwn(from, k) ? fields[k](from[k]) : undefined;
@@ -56,7 +57,7 @@ function readFields<F extends Fields>(fields: F, from: Record<string, unknown>):
 const VOICES = 16, STEPS = 16;
 const wave = oneOf<WaveOption>(['sine', 'triangle', 'square', 'sawtooth', 'auto', ...Object.keys(WAVE_TABLES) as (keyof typeof WAVE_TABLES)[]]);
 const adsr = group({ attack: num(0, 60), decay: num(0, 60), sustain: unit, release: num(0, 60) });
-const trait = oneOf<ImageTrait>(['brightness', 'hue', 'saturation', 'lightness', 'x', 'y']);
+const trait = oneOf<ImageTrait>(['brightness', 'hue', 'saturation', 'lightness', 'x', 'y', 'height']);
 const mapping = group({ frequency: trait, amplitude: trait, cutoff: trait, q: trait, pan: trait, attack: trait, decay: trait, sustain: trait, release: trait } satisfies Record<SoundParam, Reader<ImageTrait>>);
 const character = oneOf(CHARACTER_EFFECTS.map(e => e.id));
 const movement = oneOf(MOVEMENT_EFFECTS.map(e => e.id));
@@ -73,7 +74,7 @@ const colour: Reader<string> = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.t
 export const PATCH = {
   // Scanner
   baseFreq: num(1, 20000), freqRange: num(0, 20000), freqMod: num(0, 20000),
-  pitchMode: oneOf<PitchMode>(['octaves', 'linear']), colourMode: oneOf<ColourMode>(['oklab', 'hsl']),
+  pitchMode: oneOf<PitchMode>(['octaves', 'linear', 'picture']), hueWheel: oneOf(HUE_WHEELS), colourMode: oneOf<ColourMode>(['oklab', 'hsl']),
   isScaleLocked: flag, glide: num(0.001, 10), pitchModSemis: num(0, 60),
   ampMod: num(0, 5), cutoffMod: num(0, 20000), qMod: num(0, 50),
   scanSpeed: num(0, 10), isScanSpeedSynced: flag,

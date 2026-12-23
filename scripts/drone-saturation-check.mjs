@@ -22,7 +22,7 @@ const esbuild = require('esbuild');
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const bundle = esbuild.buildSync({
-  stdin: { contents: "export * from './droneSaturation'; export { BUS_BUDGET } from './headroom';", resolveDir: path.join(root, 'src/audio'), loader: 'ts' },
+  stdin: { contents: "export * from './droneSaturation'; export { BUS_BUDGET } from './headroom'; export { droneTrim } from './levels';", resolveDir: path.join(root, 'src/audio'), loader: 'ts' },
   bundle: true, write: false, format: 'iife', globalName: 'D', target: 'es2020',
 }).outputFiles[0].text;
 const app = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
@@ -103,7 +103,7 @@ const res = await pg.evaluate(async () => {
   async function measure(d, law) {
     const [q0, q2, q10, l0, l2, l10, half, top0, top5, top10, own] = await Promise.all([
       [0.1, 0], [0.1, 0.2], [0.1, 1], [0.6, 0], [0.6, 0.2], [0.6, 1], [0.6, 0.5], [1, 0], [1, 0.5], [1, 1], [d.own.vol, d.own.sat],
-    ].map(([vol, sat]) => render(d, law, vol, sat)));
+    ].map(([vol, sat]) => render(d, law, law === 'new' ? vol * D.droneTrim(d.name) : vol, sat))); // with the preset's level, as in the app
     return { at0: l0.rms, vol0: q0.rms - l0.rms, vol2: q2.rms - l2.rms, vol10: q10.rms - l10.rms,
       sat: [l0, l2, half, l10].map(r => r.lufs - l0.lufs), peakAt1: Math.max(top0.peak, top5.peak, top10.peak), ownLufs: own.lufs };
   }

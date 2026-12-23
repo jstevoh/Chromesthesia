@@ -56,6 +56,7 @@ The numbers stay as they are.
 | 1.45 | Effect sliders change only their own setting while playing, and the texture filter's cutoff has no jump at 50% (shipped 2026-12-22) | 4 (found) |
 | 1.49 | Doubler's Detune, Cassette's Wow, Broken's Mix and Collage's Density work; they did nothing before (shipped 2026-12-22) | 1.45 (found) |
 | 1.54 | Drive, Fuzz and Crush with Mix under 100% hollow out some notes: the dry sound meets a late copy of itself. Fuzz and Crush start at 80% | 1.49 (found) |
+| 1.55 | Every scanner patch at one loudness, and the drones raised to sit a little under them (shipped 2026-12-22) | 6 |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
 native core needs one audio boundary to stand behind, and it cannot run `new Function`.
@@ -79,9 +80,9 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 |---|---|---|
 | 1.26 | First run: a bundled demo picture and patch, one "Tap to play" that starts the sound, and three short hints on a phone and a desktop (shipped 2026-12-22) | 24 |
 | 1.27 | Settings and the last patch remembered on the device (shipped 2026-12-22) | 14a, 25 |
-| 1.28 | Save, load, import and export a patch as a file | 14a |
+| 1.28 | Save, load, import and export a patch as a file (shipped 2026-12-22) | 14a, 30 |
 | 1.29 | A preset browser: every scanner patch, drone scene (the twelve `DRONE_PATCHES` nothing lists today) and sequencer preset, with favourites | 6 (found) |
-| 1.30 | Mapping presets with their sources named, and better defaults (S3) | 14d |
+| 1.30 | Mapping presets with their sources named, and better defaults (S3) (shipped 2026-12-22) | 14d |
 | 1.31 | A legend on the canvas and each point's note name, so the sound reads (S11) (shipped 2026-12-22) | 14n |
 | 1.32 | Fewer, clearer voices: 4, 8 or 16 (S10) | 14m |
 | 1.33 | Share a patch by link (after 1.23) | 14a |
@@ -91,7 +92,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.37 | Speed: no whole-tree re-render on every sequencer step or palette frame (shipped 2026-12-22) | 13 |
 | 1.38 | Page metadata: title, description (still says "AI-powered"), a share image, so links look right (shipped 2026-12-22) | 11 |
 | 1.39 | Analytics only with consent; a short privacy page (the stores ask for one) (shipped 2026-12-22) | 28 |
-| 1.40 | A content security policy (after 1.23 removes `new Function`) | 11 |
+| 1.40 | A content security policy (after 1.23 removes `new Function`) (shipped 2026-12-22) | 11 |
 | 1.41 | Demo pictures and videos the app ships with, each one the owner's or with a licence noted | new |
 | 1.42 | An offline bounce to WAV, faster than real time (14e); doubles as the way to make demo clips (shipped 2026-12-22) | 14e |
 | 1.43 | Web MIDI: CCs in, notes out (14b) (shipped 2026-12-22) | 14b |
@@ -229,7 +230,7 @@ above.
 | 15 | The look: ChromaGlass's styles and an icon | Shipped 2026-11-29 |
 | 16 | Pitch in equal hertz, and the scale only with the sequencer (S1) | Shipped 2026-11-29 |
 | 17 | Greys get a hue, hue jumps at red, brightness is the RGB mean (S2) | Shipped 2026-11-29 |
-| 18 | Sound research S3 to S11 (see 14 and 18) | S4 shipped 2026-11-29; S3 and S11 next |
+| 18 | Sound research S3 to S11 (see 14 and 18) | S4 shipped 2026-11-29; S3 and S11 2026-12-22 |
 | 19 | Illusion and synaesthesia research S12 to S30 | Proposed, on hold |
 | 20 | Hugging Face (on hold) | Proposed, on hold |
 | 21 | Native apps (on hold) | Proposed, on hold |
@@ -615,6 +616,37 @@ The drone's trim was set for item 5's full-scale square; it was set again, to 0.
 item 5 shipped (2026-12-22). *Still to do:* neither check is in CI yet (item 12). Found on the way: the twelve `DRONE_PATCHES` (whole drone and
 sequencer scenes) can only be reached through "I'm Feeling Lucky"; nothing lists them.
 
+**The balance set again, shipped 2026-12-22 (roadmap 1.55).** Taking out the constant offset
+(1.44) made scanner patches up to 13 dB louder, and the gentle saturation (1.06) and the
+sustain (1.08) made the drones quieter, so the drones had fallen well under the scanner.
+`src/audio/levels.ts` holds a trim in dB for each preset:
+
+- *Scanner patches* come to -22 LUFS at the default volumes, the middle of the Rack's eight
+  patches (section 27), which were within 4 LU of it already and have no trim. The trim is after the
+  patch's effects, so its tone doesn't change. It is held to +18 dB. Two of the quietest,
+  Stardust Memory and Prism Shard, stop there, 4 to 5 LU under the rest.
+- *Drones* aim at -25 LUFS. A drone with deep notes stops short, because `check:drone`
+  allows no peak over 0.75 with Drone Gain at 100 %; that check now plays them with their
+  trims. The trim multiplies Drone Gain, whose slider keeps its 0 to 100 %.
+- "Reset Optical Synth to Defaults" also clears the patch's name and trim. A video routed
+  through the scanner's effects has the patch's trim taken back out of it.
+
+*Measured* over three pictures with the app's own Export WAV, which runs the scan loop at 60
+frames a second (the live headless browser gives it about 4):
+
+| LUFS | Before | After |
+|---|---|---|
+| 45 scanner patches, middle | -22.0 | -21.9 |
+| quietest to loudest | -44.8 to -14.5 (30 LU) | -26.8 to -20.0 (7 LU) |
+| 27 drones, middle | -33.7 | -27.4 |
+| quietest to loudest | -38.2 to -25.4 | -31.2 to -25.2 |
+| Middle drone under the middle patch | 11.7 LU | 5.5 LU |
+
+`npm run check:levels` (about a minute) renders every drone, plays the twelve patches most
+likely to stand out, and fails for a preset with no trim. `node scripts/levels-check.mjs dist
+--all` plays every patch and prints the trim it needs: run it after changing a patch.
+The picture still matters: one patch can be up to 8 LU from its own mean on a dark or a grey picture.
+
 ## 7. Timing on animation frames, with no lookahead
 
 **Read in the code.** The sequencer (about lines 5257–5361) adds up `performance.now()`
@@ -784,7 +816,7 @@ offers, recorded through the real buttons at 1440 px and 390 px:
 each offered, from a table of what they support; no real Safari or Firefox was run.
 
 *Found, still open:* the "Video" mode records no sound, and nothing in the panel says so.
-A content security policy (1.40) must allow `blob:` for the worklet, as for the
+The content security policy (1.40, section 11) allows `blob:` for the worklet, as for the
 sequencer's timer.
 
 ## 10. Controls that do nothing
@@ -952,13 +984,43 @@ those needs firebase 13, a breaking release: see *Found* in 13.
   them, but a key in a local `.env` used for a deployed build should be rotated.
 - `src/lib/firebase.ts` holds the Firebase web config. That is public by design; restrict
   the key by HTTP referrer and API in Google Cloud.
-- GA4 started with no consent prompt until 1.39 (28); there is no CSP (and `new Function`
-  would need `'unsafe-eval'` under one); `index.html` stopped zoom until
+- GA4 started with no consent prompt until 1.39 (28); there was no CSP until 1.40,
+  below; `index.html` stopped zoom until
   1.35 (section 23). The page's description said "AI-powered" until
   1.38, below.
 - `npm audit` reports 14 issues (2 critical, 6 high), mostly through firebase and the
   build tools; the direct one is vite 6.4.1's dev-server file read, and the dev server
   listens only on localhost.
+
+**The content security policy (1.40) shipped 2026-12-22.** `firebase.json` sends it with every
+page. The browser now refuses any script or style written into the page, text run as code
+(`eval`, `new Function`), and anything to or from a host that is not listed.
+
+- Allowed from outside: Google Fonts, and for people who said yes to counting the hosts
+  Google lists for Analytics without ads. `blob:` is allowed for scripts, because the WAV
+  recorder's worklet and the sequencer's timer are made that way; making one takes a script
+  already running, so it opens nothing to an injected tag.
+- `public/privacy.html` had its styles in the page; they are now `public/privacy.css`.
+- **Adding something from a new host, an inline script or a `<style>`?** It will work in
+  `npm run dev` and be refused live. Change the policy in `firebase.json`, or ship the file with
+  the app. When 1.34 ships the fonts, take the two Google Fonts hosts out.
+- `npm run check` now gives every check that loads `dist/` the live headers, read from
+  `firebase.json` by `scripts/live-headers.mjs`, so each feature's own check runs under the
+  policy. The reader was compared once with superstatic, the matcher Firebase's own tools use:
+  105 headers on 15 paths, no difference. The deploy also confirms the live site sends the policy.
+
+*Measured* by `npm run check:csp` (built app, the outside hosts answered by stand-ins, about
+20 s; phone and desktop):
+
+| | Before | After |
+|---|---|---|
+| Things an injected script or tag would try, refused | 0 of 10 | 10 of 10 |
+| Uses that work: fonts, first tap, counting after a yes, Rack, picture, video, sequencer timer, WAV and video recording, camera | 10 of 10 | 10 of 10 |
+| Refusals the browser reports during them | none possible | 0 |
+
+*Not tried:* a real Safari or Firefox, and Google's real Analytics script (the check never
+counts a visit). The app has no way to open a picture by its web address; one would need its
+hosts added to `img-src`.
 
 **The page's words and share picture (1.38) shipped 2026-12-22.** A link to the app showed
 only its name and a line about AI, which the app has none of. `index.html` now has a title
@@ -1137,8 +1199,8 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
 
 - **14a. Save and share a patch.** JSON import and export, `localStorage`, and a link
   that carries the patch, with the formulas run through a safe expression parser rather
-  than `new Function` (item 2). `localStorage` shipped as 1.27 (item 25), and files (1.28)
-  and links (1.33) reuse its format.
+  than `new Function` (item 2). `localStorage` shipped as 1.27 (item 25) and files as 1.28
+  (item 30); links (1.33) reuse the format.
 - **14b. Web MIDI.** CCs to the scan's speed, centre and scale and to the effects; a
   keyboard that sets the root and the scale; and the sixteen scan voices sent out as MIDI
   notes to a DAW, which makes the image a MIDI sequencer.
@@ -1236,6 +1298,33 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   with its own timbre and register, and wavetables cut from rows of the image.
   *Check:* a vertical gradient rises in pitch under Score and Default; a two-colour card
   gives two spectral centroids at least an octave apart.
+  **S3 shipped 2026-12-22 (roadmap 1.30); colour as instrument (S7) is 2.11.** "Picture to
+  Sound" in the Optical panel has six one-tap presets (`src/mapping/`), each with a line on
+  what it does and a link to its source, and Undo. The legend and the note names follow.
+
+  | Preset | What it plays | Source |
+  |---|---|---|
+  | Natural (Reset's) | height is pitch over the whole register, brighter is louder, x is pan, snapped to the scale | Spence 2011 |
+  | Score | the same over four octaves, a column of points sweeping left to right in about 4 s | The vOICe, Meijer 1992 |
+  | Newton | red D, orange E, yellow F, green G, blue A, indigo B, violet C | Opticks 1704, I.II prop. VI |
+  | Scriabin | the keys of Prometheus in fifths, C red to F deep red | Prometheus 1910; Gawboy and Townsend, MTO 18.2 |
+  | Harbisson | 360 degrees to the octave from red on F, microtones left in | Sonochromatic scale |
+  | Classic | hue as an even octave from the root: what a patch plays unless it says otherwise | |
+
+  New underneath: a `height` trait (up is more; `y` still grows downwards), a `picture` voice
+  spacing (every voice covers the whole register, a few cents apart so level points add up
+  instead of cancelling), and `hueWheel`. The wheels are written on the red, yellow, green,
+  blue circle and OKLab's hue is looked up on it (`namedHue`). Every shipped patch keeps its
+  mapping. Not as planned: saturation to loudness would leave black and white pictures
+  silent, so brightness is loudness; local contrast to filter waits for 14l's edge trait;
+  Scriabin's E flat and B flat were the colour of steel, no hue, so no colour plays them.
+  *Check:* `npm run check:mapping`. A light-to-dark picture, bottom to top, rendered and read
+  back by FFT: 0 semitones under the old default, 36 under Natural, 46 under Score, no step
+  down. Sixteen level points, loudness over 40 sets of starting phases: 39 dB apart without
+  the cents, 3.7 dB with. 42 named paints play their author's note. All 45 patches send the
+  oscillators the same notes on a flat picture as before.
+  *Found:* after Reset the scanner is about 15 LU quieter than a patch on the same picture
+  (-34 against -19 LUFS, before and after this): its bare settings have no trim.
 - **14i. Terrain mode (S5).** Wave-terrain synthesis in an AudioWorklet: the image's
   luminance is the terrain, each scan formula is run at audio rate as an orbit, and the
   pixels it crosses are its waveform. Needs item 2's safe expression parser (14a).
@@ -1266,8 +1355,7 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   both are remembered. On screens under 750 px tall it waits for the first-visit hints to
   close; under 560 px it starts as the button. The recorder's video leaves both out.
   "Up is higher" is not what the app does: `y` grows downwards, so with height mapped to
-  pitch the legend says "Lower down is higher" (1.30 can turn it round, and must change
-  `HIGHER`, `LOUDER` and the ramp with it). *Check:* `npm run check:legend`: 60,480 hues
+  pitch the legend says "Lower down is higher" (1.30 added a `height` trait that goes up). *Check:* `npm run check:legend`: 60,480 hues
   over every scale and root, 0 shown with a note they don't play; at 1440x900, 390x844,
   390x664 and 844x390 the names drawn are all notes an oscillator was sent to, none
   overlap, none sit on silent points. *Found:* the scan reads the whole picture but the
@@ -1642,9 +1730,9 @@ new generated picture. First Light opens on the demo picture it was made for.
 - Not remembered: the picture (1.28 can carry one), playing, mute, and "Perf", which can only
   be switched off by a reload.
 
-**For 1.28 and 1.33.** Formulas are saved as text and still run as code, so a patch from
-someone else must wait for 1.23. A partial patch leaves the other fields as they are, so load
-one over the defaults. Loading while the sound runs must also rebuild the effects, as
+**For 1.28 and 1.33.** Formulas are saved as text and parsed, never run as code (1.23), so a
+patch may come from anyone. A partial patch leaves the other fields as they are, so load one
+over the defaults (`openPatch`, item 30). Loading while the sound runs must also rebuild the effects, as
 `applyPatch` does.
 
 Check: `npm run check:remember` (built app, about 30 s), desktop 1440 px and phone 390 px,
@@ -1655,6 +1743,39 @@ every slider and menu moved and then an immediate reload:
 | Controls that read as they were left | 44 of 384 desktop, 45 of 384 phone (before the Rack) | 389 of 389 desktop, 386 of 386 phone on a Rack patch |
 | Shipped patches and presets unchanged by the format | n/a | 86 of 86 |
 | Damaged, other-version or refused storage | n/a | opens and plays, no page errors, good fields kept |
+
+## 30. Your patches: saved by name, and as files (shipped 2026-12-22)
+
+Roadmap 1.28. A sound could be left and found again (1.27), but not kept beside another or
+sent to anyone. "Your patches", under the shipped patches in the Optical panel, saves the
+whole sound and look by name on the device, opens and deletes them (with Undo), and writes
+and opens a file, with the picture in it if the player ticks the box.
+
+- `src/patch/patchFile.ts` is the file: the format of item 25 with a `name` and an optional
+  `picture`, called `Name.chromesthesia.json`. Opening one is reading a stranger's file:
+  4 MB at most, every field through its reader, the formulas parsed (1.23) and tried the way
+  the scanner tries a typed one, the picture only as JPEG data, never an address. What makes
+  no sense is left out, and the panel says how many settings that was.
+- `src/patch/library.ts` keeps the list (`chromesthesia.patches`, about 9 KB a patch, 200 at
+  most). The crash screen's Start fresh leaves it alone. The list holds no pictures: a
+  browser gives a site about 5 MB.
+- `openPatch` in `App.tsx` loads over the defaults, so a patch that leaves settings out does
+  not keep the last one's, and builds every effect afresh, so it can be opened while playing.
+- The volume, limiter ceiling and recording choices belong to the device, not the patch.
+
+Check: `npm run check:patch-file` (built app, about 40 s), playing, every slider and menu
+moved, saved, moved again, then opened. Main could do none of this, so there is no "before":
+
+| | desktop 1440 px | phone 390 px, a Rack patch |
+|---|---|---|
+| Controls that moved away in between | 338 of 386 | 348 of 384 |
+| Opened from the list: read as they were saved | 386 of 386 | 384 of 384 |
+| The file opened in a browser that never saw the app | 386 of 386 | 384 of 384 |
+| Its picture, at the size the scanner reads, off by at most | 2.8 of 255 | 3.3 of 255 |
+| File size with the picture | 126 KB | 93 KB |
+
+All 154 shipped formulas open. Nine damaged, oversized, other-version or hostile files are
+refused or lose only the bad parts, and call nothing outside. Not tried on a real phone.
 
 ## 26. A crash leaves a message, not a blank page with the sound on (shipped 2026-12-22)
 
