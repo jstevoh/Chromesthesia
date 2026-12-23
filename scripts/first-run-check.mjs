@@ -8,6 +8,8 @@
 //   again  - the next visit on the same device has no first-run screen
 // The same script runs on a build of main for the "before" numbers.
 // With --webkit the same runs in WebKit, Safari's engine (check:safari-first-run, PLAN 35).
+// It draws there without a graphics card, a few frames a second, and notes start on frames: so
+// the desktop is a small window, and the tap has 20 s to be heard instead of 1.5 s.
 //   node scripts/first-run-check.mjs [distDir] [--webkit] [--json out.json] [--shots dir]
 import { createRequire } from 'node:module';
 const playwright = createRequire(import.meta.url)('playwright');
@@ -68,7 +70,8 @@ const pointsAt = (pg) => pg.evaluate(async () => {
 });
 
 const b = webkit ? await playwright.webkit.launch() : await playwright.chromium.launch({ args: ['--autoplay-policy=user-gesture-required'] });
-const screens = { desktop: { viewport: { width: 1440, height: 900 } }, phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } };
+const SOON_MS = webkit ? 20_000 : 1500;
+const screens = { desktop: { viewport: webkit ? { width: 1024, height: 640 } : { width: 1440, height: 900 } }, phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } };
 const out = {}, fails = [];
 for (const [name, o] of Object.entries(screens)) {
   const ctx = await b.newContext({ ...o, deviceScaleFactor: shots ? 2 : 1 }); await ctx.addInitScript(hook);
@@ -92,9 +95,10 @@ for (const [name, o] of Object.entries(screens)) {
   const bars = await pg.evaluate(() => ({ top: document.querySelector('header').getBoundingClientRect().bottom, bottom: document.querySelector('footer').getBoundingClientRect().top }));
   const midY = (bars.top + bars.bottom) / 2;
   await at(W / 2, midY);
+  if (webkit) await pg.waitForFunction(() => window.__meter.first !== null, null, { timeout: SOON_MS }).catch(() => {}); // reported below
   r.tap = await listen(pg, 4000); await shot('2-hints');
   if (r.tap.state !== 'running' || r.tap.rmsDb < -40) fail(`one tap on the picture: context ${r.tap.state}, ${r.tap.rmsDb.toFixed(1)} dB`);
-  else if (r.tap.msToSound === null || r.tap.msToSound > 1500) fail(`first sound ${r.tap.msToSound} ms after the tap`);
+  else if (r.tap.msToSound === null || r.tap.msToSound > SOON_MS) fail(`first sound ${r.tap.msToSound} ms after the tap`);
   if (r.tap.peak > 1) fail(`peak ${r.tap.peak.toFixed(2)}`);
 
   const card = (await boxes(pg, '[data-testid="first-hints"]'))[0];

@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: safari-probe
+  group: safari-probe-3
   cancel-in-progress: true
 jobs:
   build:
@@ -28,11 +28,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        what: [engine, engine2, seq-app main, seq-app new, phone new, phone old, first-run new, patch-link new, legend new]
-        include:
-          - { os: macos-latest, what: engine }
-          - { os: macos-latest, what: phone new }
+        what: [blob main, blob new, seq-app main, seq-app new, seq-app  new, first-run new, first-run old, remember new]
     runs-on: ${{ matrix.os }}
+    container: mcr.microsoft.com/playwright:v1.63.0-noble
     timeout-minutes: 12
     continue-on-error: true
     steps:
@@ -41,18 +39,17 @@ jobs:
         with: { node-version: 22, cache: npm }
       - uses: actions/download-artifact@v8
         with: { name: dists, path: . }
-      - run: npm ci && npm install --no-save playwright@1.63.0
-      - run: time npx playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} webkit
+      - run: npm ci && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --no-save playwright@1.63.0; ls /ms-playwright; env | grep PLAYWR
       - name: run
         shell: bash
         env:
           WHAT: ${{ matrix.what }}
           LIVE_HEADERS: "1"
         run: |
-          for h in www.googletagmanager.com www.google-analytics.com region1.google-analytics.com firebase.googleapis.com firebaseinstallations.googleapis.com; do echo "127.0.0.1 $h" | sudo tee -a /etc/hosts >/dev/null; done
+          for h in www.googletagmanager.com www.google-analytics.com region1.google-analytics.com firebase.googleapis.com firebaseinstallations.googleapis.com; do echo "127.0.0.1 $h" | tee -a /etc/hosts >/dev/null; done
           set -- $WHAT
           export NODE_OPTIONS="--import=file://$PWD/scripts/live-headers.mjs"
-          case $1 in engine*) NODE_OPTIONS= node probe/engine.mjs; exit;; esac
+          case $1 in blob) node probe/blob.mjs dist-$2; exit;; esac
           case $1 in
             phone|first-run|seq-app) x=--webkit;; *) x=; export NODE_OPTIONS="$NODE_OPTIONS --require=$PWD/probe/webkit.cjs";;
           esac
