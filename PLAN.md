@@ -1054,6 +1054,23 @@ swing (5 of 10 runs), because it measures a straight grid; it now sets swing to 
 still allows 1 ms, and passes 8 of 8. `npm-publish.yml` is deleted. Left for the owner: delete the
 unused `npm_token` secret, if it exists.
 
+**Split over several machines, 2026-12-22.** With 50 checks one job took 37 minutes. Now
+`build` typechecks and builds once, `share 1` to `share N` each run some of the checks on a
+machine of their own, still one at a time so the timing checks are undisturbed, and
+`checks` is green only if every `check:*` line passed exactly once. A new check still needs
+only its line: `scripts/check-shards.mjs` deals them out by the times in
+`scripts/check-times.json` (a check it doesn't know counts as 60 s, and the `checks` job's
+summary prints fresh times to paste there), adding a machine for every 4.5 minutes of work,
+up to 10. `check:headroom-app`, over 6 minutes, is three checks now (`headroom-app`, `-max`,
+`-drone`) that do what it did. The browser no longer brings apt's fonts, which took 2 of the
+37 minutes. `check:shards` and `check:deploy` hold these rules.
+
+*When the repo is private:* these are GitHub's free machines, unlimited only while the repo
+is public. A private one gets a monthly allowance (2,000 minutes on GitHub Free), counted per
+machine and rounded up, and a run uses about 45: some 45 runs a month, pull requests and
+deploys together. Before that day, run fewer checks on each push, or
+everything only before a merge.
+
 **The deploy waits for the checks, shipped 2026-12-22 (roadmap 1.14).** A merge to main now
 runs the whole `checks.yml` job on main itself, then deploys the very build it checked, then
 `scripts/confirm-live.mjs` asks chromesthesia.web.app for every file until the bytes match,
