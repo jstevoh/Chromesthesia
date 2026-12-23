@@ -217,8 +217,6 @@ Not scheduled. Each is still one PR when it comes up.
   it until a later major version of `firebase-tools`.
 - Rotate any Gemini key that was in a local `.env` used for a deployed build, and
   restrict the Firebase web key by referrer and API (11).
-- A contact address for the privacy page: the stores and European law both ask for one, and
-  none is on it yet (28).
 - Store accounts: banking, tax and agreements in App Store Connect and Play Console,
   and the 2FA prompts when the apps are first signed.
 
@@ -2327,6 +2325,10 @@ and not comparable.
 
 *Found, since fixed (1.34):* the fonts came from Google Fonts, which saw every visitor's
 internet address. They ship with the app now.
+
+*Contact, 2026-12-23:* the owner chose ChromaGlass's details, so the page names Plum Tree Art
+LLC and support@chromaglass.art, and `check:consent` fails without them or with any other
+address (main: none on the page).
 
 ## 29. Labels, keyboard and contrast (shipped 2026-12-22)
 
