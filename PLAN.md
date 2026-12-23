@@ -53,7 +53,8 @@ The numbers stay as they are.
 | 1.12 | Background filters and `playStep`'s tempo (shipped 2026-12-22) | 10 |
 | 1.44 | The scanner's unused noise source taken out: it put a constant offset in the output, different on every load (shipped 2026-12-22) | 4 (found) |
 | 1.45 | Effect sliders change only their own setting while playing, and the texture filter's cutoff has no jump at 50% (shipped 2026-12-22) | 4 (found) |
-| 1.49 | Four effect sliders do nothing, playing or stopped: Doubler's Detune, Cassette's Wow, Broken's Mix, Collage's Density. Wire them or take them out | 1.45 (found) |
+| 1.49 | Doubler's Detune, Cassette's Wow, Broken's Mix and Collage's Density work; they did nothing before (shipped 2026-12-22) | 1.45 (found) |
+| 1.54 | Drive, Fuzz and Crush with Mix under 100% hollow out some notes: the dry sound meets a late copy of itself. Fuzz and Crush start at 80% | 1.49 (found) |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
 native core needs one audio boundary to stand behind, and it cannot run `new Function`.
@@ -425,8 +426,37 @@ playing and compares the nodes with the same settings built afresh:
 Drive at its defaults, a 220 Hz tone at 0.2 through those gains: touching Tone made it
 7.3 dB louder (−9.8 to −2.5 dB). Now it changes only the tone.
 
-*Found on the way, open (roadmap 1.49):* four sliders reach no node at all, playing or
-stopped: Doubler's Detune, Cassette's Wow, Broken's Mix and Collage's Density.
+*Found on the way:* four sliders reached no node at all, playing or stopped: Doubler's
+Detune, Cassette's Wow, Broken's Mix and Collage's Density.
+
+**Shipped 2026-12-22 (roadmap 1.49).** The builder read those four settings and never used
+them. `src/audio/effectNodes.ts` now builds the four effects, with the values in
+`effectSettings.ts`:
+
+- *Detune:* the second take drifts in pitch, slowly, by up to 25 cents at 100%.
+- *Wow:* the tape's speed wavers, 30 cents slowly and 5 quickly at 100%.
+- *Mix:* clean at 0. At 100% it is the old sound; the slider starts at 80%.
+- *Density:* one echo at 0, five at 50% (the old sound), ten at 100%, equally loud together.
+
+*Measured* (`npm run check:dead-sliders`, 4 s), at 0 / the default / 100%:
+
+| | main | this fix |
+|---|---|---|
+| Detune, pitch bend in cents | 0 / 0 / 0 | 0 / 7.5 / 25.2 |
+| Wow, pitch bend in cents | 0 / 0 / 0 | 0 / 10.5 / 35.1 |
+| Mix, distortion of a 220 Hz sine, dB | −16.3 / −16.3 / −16.3 | −64.7 / −18.2 / −16.3 |
+| Density, echoes | 5 / 5 / 5 | 1 / 5 / 10 |
+| Settings no node uses (`check:effect-sliders`) | 4 | 0 |
+
+Twelve patches use one of these effects. A chord through them moved by −0.7 to +0.8 dB. The
+pitch bends by 17 cents at most (Midnight Synthwave, which has both Detune and Wow); Prism
+Shard is unchanged. `check:effect-sliders` now fails on a slider that does nothing.
+
+*Found on the way, open (roadmap 1.54):* Drive, Fuzz and Crush mix the clean sound with
+the distorted one beside it, and an oversampled shaper is late, so the two cancel at some
+pitches. With a straight-line shaper at an even mix, a sine lost up to 11 dB at 220 Hz (2×)
+and 24 dB at 880 Hz (4×). The fix is the one Broken and the drone have: the mix inside the
+curve.
 
 ## 5. The drone's saturation is silent at 0 and a square wave above
 
