@@ -30,6 +30,7 @@ import { FIRST_LIGHT, FIRST_LIGHT_COMPANIONS, FIRST_LIGHT_PALETTE } from './firs
 import { useFirstRun } from './firstRun/useFirstRun';
 import { TapToPlay, FirstHints } from './firstRun/FirstRun';
 import { NoteNames, type ScanPoint } from './legend/NoteNames';
+import { ConsentCard } from './consent/ConsentCard';
 import { SoundLegend, useLegend } from './legend/SoundLegend';
 import {
   trackMediaLoaded,
@@ -6357,6 +6358,7 @@ export default function App() {
             }}
           />
         )}
+        {!firstRun.isFirstRun && !firstRun.showHints && <ConsentCard />}
       </motion.main>
       {isVisualsEnabled && isScannerHeard && (
         <SoundLegend
@@ -6480,6 +6482,7 @@ export default function App() {
                 </span>
               </button>
             </div>
+            <a href="/privacy.html" target="_blank" rel="noopener" className="min-h-11 -my-2 flex items-center hover:text-white transition-colors">Privacy</a>
           </div>
           <div className="flex items-center gap-8">
             <button

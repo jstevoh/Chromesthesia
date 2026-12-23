@@ -1,45 +1,57 @@
 /**
  * Chromesthesia Analytics Module
  *
- * Wraps Firebase Analytics (GA4) with typed event functions.
- * All calls are no-ops when analytics is not initialized.
- * No PII is ever collected — only feature usage and engagement metrics.
+ * Typed event functions for Google Analytics (GA4), through src/lib/firebase.ts.
+ * Nothing is loaded or sent unless the visitor said yes (src/consent/); until then,
+ * and after a later no, every call here does nothing.
+ * What is sent is listed for visitors in public/privacy.html: keep the two in step.
  */
 
-import { logEvent, setUserProperties, type Analytics } from 'firebase/analytics';
+import type { Answer } from '../consent/consent';
 
-let analytics: Analytics | null = null;
+type Params = Record<string, string | number | boolean>;
+export type Sender = {
+  event: (name: string, params?: Params) => void;
+  user: (properties: Record<string, string>) => void;
+  collect: (on: boolean) => void;
+};
+
+let sender: Sender | null = null;
+let opening: Promise<Sender | null> | null = null;
+let allowed = false;
 let sessionStartTime: number = 0;
 let playbackStartTime: number = 0;
-let hasTrackedSession = false;
+let session: { performanceMode: boolean; voiceCount: number } | null = null;
 
-// ─── Initialization ──────────────────────────────────────────────
+// ─── Starting and stopping ───────────────────────────────────────
 
-export function initAnalytics(instance: Analytics) {
-  analytics = instance;
-  sessionStartTime = Date.now();
-
-  // Track page view / session start (GA4 does this automatically,
-  // but we add a custom event for the app context)
-  track('app_loaded', {
-    timestamp: new Date().toISOString(),
-  });
-
-  // Track session end on page unload
-  if (typeof window !== 'undefined') {
-    window.addEventListener('beforeunload', () => {
-      const durationSec = Math.round((Date.now() - sessionStartTime) / 1000);
-      track('session_end', { duration_seconds: durationSec });
-    });
+export async function setAnalyticsAnswer(answer: Answer) {
+  allowed = answer === 'yes';
+  if (!allowed && !opening) return;
+  const first = !opening;
+  try {
+    opening ??= import('./firebase').then(m => m.openAnalytics());
+    sender = await opening;
+    // The answer may have changed while it loaded.
+    sender?.collect(allowed);
+  } catch {
+    return; // Blocked or offline: the visit goes uncounted.
   }
+  if (!first || !allowed) return;
+  sessionStartTime = Date.now();
+  track('app_loaded');
+  sendSessionConfig();
+  window.addEventListener('beforeunload', () => {
+    track('session_end', { duration_seconds: Math.round((Date.now() - sessionStartTime) / 1000) });
+  });
 }
 
 // ─── Core Track Function ──────────────────────────────────────────
 
-function track(eventName: string, params?: Record<string, string | number | boolean>) {
-  if (!analytics) return;
+function track(eventName: string, params?: Params) {
+  if (!allowed || !sender) return;
   try {
-    logEvent(analytics, eventName, params);
+    sender.event(eventName, params);
   } catch (e) {
     // Never let analytics break the app
   }
@@ -47,19 +59,20 @@ function track(eventName: string, params?: Record<string, string | number | bool
 
 // ─── Session & Device ─────────────────────────────────────────────
 
+/** Kept when the audio starts, which can be before the visitor says yes. */
 export function trackSessionConfig(performanceMode: boolean, voiceCount: number) {
-  if (hasTrackedSession) return;
-  hasTrackedSession = true;
+  if (session) return;
+  session = { performanceMode, voiceCount };
+  sendSessionConfig();
+}
 
+function sendSessionConfig() {
+  if (!allowed || !sender || !session) return;
+  const { performanceMode, voiceCount } = session;
   const tier = voiceCount <= 8 ? 'low' : voiceCount <= 12 ? 'mid' : 'high';
-
-  if (analytics) {
-    setUserProperties(analytics, {
-      device_tier: tier,
-      performance_mode: String(performanceMode),
-    });
-  }
-
+  try {
+    sender.user({ device_tier: tier, performance_mode: String(performanceMode) });
+  } catch (e) { /* as above */ }
   track('session_config', {
     performance_mode: performanceMode,
     device_tier: tier,
