@@ -32,8 +32,11 @@ const formulaWorks = (text: string) => new ScanFormula(() => 0).set(text) === nu
 
 export function readPatch(text: string): Opened {
   if (text.length > MAX_FILE_BYTES) return { problem: 'That file is too big to be a patch.' };
-  let file: any;
-  try { file = JSON.parse(text); } catch { file = null; }
+  try { return readPatchObject(JSON.parse(text)); } catch { return readPatchObject(null); }
+}
+
+/** The same for one already parsed, from the player's list or a link. */
+export function readPatchObject(file: any): Opened {
   if (file?.app !== 'chromesthesia' || typeof file.data !== 'object' || file.data === null) return { problem: "That isn't a Chromesthesia patch." };
   if (file.version !== FORMAT_VERSION) return { problem: 'That patch was made by a different version of Chromesthesia. Reload the page to get the newest one, then try again.' };
   const patch = readFields(PATCH, file.data);
