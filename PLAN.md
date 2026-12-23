@@ -65,6 +65,7 @@ The numbers stay as they are.
 | 1.62 | An iPhone in silent mode plays the app, and a "No sound?" card says why it is silent (shipped 2026-12-23) | 8, 33 |
 | 1.63 | A phone's own layout: menus as tabs under the thumb, one slim top bar, round points, trails that fade (shipped 2026-12-23) | 23 |
 | 1.64 | A picture uploaded while playing is heard at once, and the Scanning Presets menu says when a patch has a path of its own (shipped 2026-12-23) | 24 (found), 31 |
+| 1.65 | Switching Optical Synth off while something plays silences it: its held notes sound on | 13 (found) |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
 native core needs one audio boundary to stand behind, and it cannot run `new Function`.
@@ -77,7 +78,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.15 | Delete `server.ts` and its packages; `dev` is plain `vite`; tidy dependencies and the React chunk; keep `console.error` in production (shipped 2026-12-22) | 11, 13 |
 | 1.16 | Install the React type packages and fix what they find (shipped 2026-12-22) | 13 |
 | 1.17 | Preset data out of `App.tsx` into `src/presets/`, in a chunk of its own (shipped 2026-12-22) | 13 |
-| 1.18 to 1.22 | The audio graph into `src/audio/`, one module a PR: master bus (1.18, shipped 2026-12-22), effects (1.19, shipped 2026-12-22), drone (1.20, shipped 2026-12-22), sequencer (1.21, shipped 2026-12-22), scanner, each with an offline check | 13 |
+| 1.18 to 1.22 | The audio graph into `src/audio/`, one module a PR: master bus (1.18, shipped 2026-12-22), effects (1.19, shipped 2026-12-22), drone (1.20, shipped 2026-12-22), sequencer (1.21, shipped 2026-12-22), scanner (1.22, shipped 2026-12-23), each with an offline check | 13 |
 | 1.23 | A safe expression parser for the formulas, replacing `new Function`, with a grammar written down so the native core can implement the same one (shipped 2026-12-22: `docs/formula-grammar.md`) | 2, 14a |
 | 1.24 | An error boundary and a small crash log, so a render error shows a message instead of a blank page (shipped 2026-12-22) | 26 |
 | 1.25 | `strict`, for the whole app at once (shipped 2026-12-22) | 13 |
@@ -257,7 +258,7 @@ above.
 | 10 | Controls that do nothing | Shipped 2026-12-22 |
 | 11 | The server, the keys and the hosting | Shipped 2026-12-22, but for the keys (Needs the owner) |
 | 12 | The workflows | Shipped 2026-12-22, but for the service account (Needs the owner) |
-| 13 | One file, and almost no type checking | Open: 1.21 and 1.22, the rest of the audio out of `App.tsx` |
+| 13 | One file, and almost no type checking | Shipped 2026-12-23: strict types, and the audio out of `App.tsx` (1.17 to 1.22, 1.25) |
 | 14 | Features | 14a, b, d (S3), e, h, m and n shipped 2026-12-22; the rest proposed |
 | 15 | The look: ChromaGlass's styles and an icon | Shipped 2026-11-29 |
 | 16 | Pitch in equal hertz, and the scale only with the sequencer (S1) | Shipped 2026-11-29 |
@@ -1242,6 +1243,29 @@ the same:
 - An effect gets its values before the sound goes through it, as before; Doubler, Collage,
   Cassette, Broken, Drive, Fuzz and Crush, which got them just after, now do too.
 - To change how an effect sounds on purpose, change it in that check's fixture as well.
+
+**The scanner in a module of its own, shipped 2026-12-23 (roadmap 1.22).** `buildScanner` in
+`src/audio/scanner.ts` builds the sixteen voices, their level, the Rack and the volume, for the
+live app and for Export WAV. `App.tsx` still moves the scan points and reads the colour under
+each; it hands those to `scan`, which works out pitch, gate, level, filter and pan and schedules
+them. One ref replaces fourteen: the nodes, and what each voice remembers from one scan to the
+next, which a new graph now starts afresh by itself. When scans fall is still
+`scannerClock.ts`'s, which didn't change. The sound and the timing are the same:
+
+- `check:scanner-voices` (26 s) plays a drawn picture through it and through the code as it was
+  (`scripts/fixtures/scanner-before.mjs`, cut out of `App.tsx` by script): all 50 patches, the
+  Rack's included, then 4 and 8 voices, Play on change, light mode, steps, pitch modes,
+  waves, Mute, a new patch, Stop and Play. In 75 cases no sample differs by more than 2e-7, a
+  float's last bits, and the notes for MIDI and the picture are the same to the last digit. A
+  level 0.1 dB out differs by 0.0017 and scans one sample late by 0.0005.
+- Ten-second exports of six patches from the whole app, before and after: Ladder Steps is
+  identical, and the others are as far apart (-91 to -120 dB) as two exports from the build
+  before are (-93 to -120 dB).
+- A cancelled export now takes the voices and the Rack apart too; they used to be left running.
+- *Found on the way (1.65):* with Optical Synth switched off while playing, the scan loop stops
+  and nobody closes its gates, so the held notes sound on: Deep Sea Echo alone plays at -26 dB,
+  and at -30 dB ten seconds after the switch. It was so before the move. `scanner.stop()` is
+  what the switch should call.
 
 **The drone in a module of its own, shipped 2026-12-22 (roadmap 1.20).** `buildDrone` in
 `src/audio/drone.ts` builds the four voices with their subs, the LFO, the Rack's voices, the

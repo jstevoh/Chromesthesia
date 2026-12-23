@@ -11,14 +11,12 @@ import { PanelKeys } from './a11y/PanelKeys';
 import FormulaField from './components/FormulaField';
 import { ScanFormula } from './lib/scanFormula';
 import ScanningVisuals from './components/ScanningVisuals';
-import { errorOnce } from './lib/errorOnce';
 import MappingPicker from './components/MappingPicker';
 import { CLASSIC_MAPPING, DEFAULT_MAPPING, activeMapping, applyMapping, ownControls, type Borrowed, type MappingControls } from './mapping/presets';
-import { namedHue, wheelPitchClass, type HueWheel } from './mapping/wheels';
+import { type HueWheel } from './mapping/wheels';
 import PitchColourPanel from './components/PitchColourPanel';
 import RackPanel from './components/RackPanel';
-import { Rack } from './rack/rack';
-import { RACK_VOICE_LEVEL, type RackModel, type RackSettings } from './rack/settings';
+import { type RackSettings } from './rack/settings';
 import { DRONE_DIALS, SEQ_DIALS, type RackDials } from './rack/bank';
 import { prepareRack } from './rack/section';
 import { SCAN_PRESETS, PATCHES, DRONE_PATCHES, DRONES, SEQUENCER_PRESETS, SEQUENCES, type DroneVoice, type SeqVoice, type VoiceWave } from './presets';
@@ -27,13 +25,13 @@ import { idOf, type Entry, type Tab } from './browser/catalogue';
 import RackSectionPanel, { RackWaves } from './components/RackSectionPanel';
 import HeadroomPanel from './components/HeadroomPanel';
 import VoicesPanel from './components/VoicesPanel';
-import { FEW_MAX, bandSemis, filterOctaves, fixedLevelLift, pathPlace, pitchOf, rackVoiceOf, toneName, toneWaves, type VoiceCount } from './voices/voices';
-import { CHANGE_RANGE, ChangeGate } from './voices/onChange';
+import { FEW_MAX, bandSemis, pathPlace, type VoiceCount } from './voices/voices';
+import { CHANGE_RANGE } from './voices/onChange';
 import { buildDrone, type Drone, type DroneSettings } from './audio/drone';
 import { DRONE_DEFAULTS, defaultDroneVoices } from './audio/droneDefaults';
 import { buildMasterBus, type MasterBus } from './audio/masterBus';
-import { loudnessWeight, voiceCountGain, lfoDepth, LFO_RANGES, CEILING_DB_DEFAULT, LOUDNESS_CONTOUR_DEFAULT, type LfoTarget } from './audio/headroom';
-import { SCALES, quantizeFrequency, rgbToHsl, readColour, voiceFrequency, voiceSpacingSemis, unisonCents, evolveBaseFreq, evolveFreqRange, type PitchMode, type ColourMode } from './lib/perceptual';
+import { lfoDepth, LFO_RANGES, CEILING_DB_DEFAULT, LOUDNESS_CONTOUR_DEFAULT, type LfoTarget } from './audio/headroom';
+import { SCALES, voiceSpacingSemis, evolveBaseFreq, evolveFreqRange, type PitchMode, type ColourMode } from './lib/perceptual';
 import {
   CHARACTER_EFFECTS, MOVEMENT_EFFECTS, DIFFUSION_EFFECTS, TEXTURE_EFFECTS, WAVE_TABLES,
   type CharacterEffect, type MovementEffect, type DiffusionEffect, type TextureEffect,
@@ -48,7 +46,8 @@ import { PATCH_KEY, SETTINGS_KEY, readStored, useAutosave } from './patch/device
 import { BACKGROUND_FILTERS, backgroundFilterCss, type BackgroundFilterId } from './lib/backgroundFilters';
 import { buildSequencer, mutateStep, type Sequencer } from './audio/sequencer';
 import { StepScheduler, startTicker, swungStepDuration } from './lib/stepScheduler';
-import { GateEnvelope, envelopeTimes, setVoiceLevel, glideTo, startAt, ENVELOPE_LEAD } from './audio/scannerEnvelope';
+import { ENVELOPE_LEAD } from './audio/scannerEnvelope';
+import { buildScanner, type Scanner, type ScanReading } from './audio/scanner';
 import { buildEffects, type Effects } from './audio/effectChain';
 import { ScannerClock, type ScannerStep } from './audio/scannerClock';
 import { createAudioContext, openCamera, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
@@ -563,10 +562,6 @@ export default function App() {
   const [isScaleLocked, setIsScaleLocked] = useState(false);
   const [glide, setGlide] = useState(0.05);
   const [pitchModSemis, setPitchModSemis] = useState(12);
-  const hueStateRef = useRef<(number | null)[]>(new Array(SAMPLE_POINTS).fill(null));
-  const pitchOffsetRef = useRef<(number | null)[]>(new Array(SAMPLE_POINTS).fill(null));
-  const changeGateRef = useRef(new ChangeGate());
-  const scannedCountRef = useRef<VoiceCount>(16);
   const [sequenceLength, setSequenceLength] = useState(32);
   const [mutationAmount, setMutationAmount] = useState(0.2);
   const [isEvolving, setIsEvolving] = useState(false);
@@ -618,8 +613,7 @@ export default function App() {
     if (c.formulaX !== formulaX || c.formulaY !== formulaY) {
       setActivePreset(SCAN_PRESETS.findIndex(p => p.formulaX === c.formulaX && p.formulaY === c.formulaY));
     }
-    hueStateRef.current.fill(null);
-    pitchOffsetRef.current.fill(null);
+    scannerRef.current?.renew();
   };
   // The scan preset the formulas really are, or -1: every patch brings a path of its own.
   const shownScan = SCAN_PRESETS.findIndex(p => p.formulaX === formulaX && p.formulaY === formulaY);
@@ -740,20 +734,19 @@ export default function App() {
   // Refs
   const audioContextRef = useRef<AudioContext | null>(null);
   const masterBusRef = useRef<MasterBus | null>(null);
-  const oscillatorsRef = useRef<{ osc: OscillatorNode; gain: GainNode; envelope: GateEnvelope; filter: BiquadFilterNode; panner: StereoPannerNode; heard: boolean }[]>([]);
+  /** The scan points' voices, the oscillators and the Rack. */
+  const scannerRef = useRef<Scanner | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const samplingCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const samplingCtxRef = useRef<CanvasRenderingContext2D | null>(null);
   const cachedImageDataRef = useRef<Uint8ClampedArray | null>(null);
   const cachedImageKeyRef = useRef<string | null>(null);
   const imageLoadsRef = useRef(0); // counts <img> loads: the cache key, in place of its address
-  const voiceWaveStateRef = useRef<string[]>(new Array(SAMPLE_POINTS).fill(''));
   const visualsCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const requestRef = useRef<number | null>(null);
   const imageRef = useRef<HTMLImageElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const voiceStatesRef = useRef<boolean[]>(new Array(SAMPLE_POINTS).fill(false));
   const captureRef = useRef<Capture | null>(null);
   const startingCaptureRef = useRef(false);
   const audioStreamDestRef = useRef<MediaStreamAudioDestinationNode | null>(null);
@@ -761,10 +754,7 @@ export default function App() {
   const recordingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const appContainerRef = useRef<HTMLDivElement | null>(null);
   const fullCaptureCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const synthMatrixGainRef = useRef<GainNode | null>(null);
   // Headroom and loudness (PLAN 6, research S4)
-  const scannerLevelGainRef = useRef<GainNode | null>(null);
-  const scannerLevelRef = useRef(0);
   const [loudnessContour, setLoudnessContour] = useState(LOUDNESS_CONTOUR_DEFAULT);
   const [autoLevel, setAutoLevel] = useState(true);
   // The Rack (PLAN 27): the scan points' second set of voices; null plays the oscillators.
@@ -772,14 +762,9 @@ export default function App() {
   // The Rack's dials for the drone's and the sequencer's voices that play its instruments.
   const [droneRack, setDroneRack] = useState<RackDials>(DRONE_DIALS);
   const [seqRack, setSeqRack] = useState<RackDials>(SEQ_DIALS);
-  const rackRef = useRef<Rack | null>(null);
-  const rackSettingsRef = useRef(rack);
+  useEffect(() => { scannerRef.current?.setRack(rack); }, [rack]);
   useEffect(() => {
-    rackSettingsRef.current = rack;
-    rackRef.current?.set(rack);
-  }, [rack]);
-  useEffect(() => {
-    if (!isPlaying || !isSynthMatrixEnabled) rackRef.current?.release();
+    if (!isPlaying || !isSynthMatrixEnabled) scannerRef.current?.releaseRack();
   }, [isPlaying, isSynthMatrixEnabled]);
   const [limiterCeiling, setLimiterCeiling] = useState(CEILING_DB_DEFAULT);
   const limiterCeilingRef = useRef(limiterCeiling);
@@ -787,7 +772,6 @@ export default function App() {
     limiterCeilingRef.current = limiterCeiling;
     masterBusRef.current?.setCeiling(limiterCeiling);
   }, [limiterCeiling]);
-  const periodicWavesRef = useRef<Record<string, PeriodicWave>>({});
   const webcamVideoRef = useRef<HTMLVideoElement | null>(null);
   const webcamStreamRef = useRef<MediaStream | null>(null);
   useReleaseOnUnmount(audioContextRef, webcamStreamRef, captureRef);
@@ -839,8 +823,7 @@ export default function App() {
     setAutoLevel(hs.autoLevel ?? true);
     setTriggerThreshold(hs.triggerThreshold ?? 0.1);
     setRack((s as { rack?: RackSettings }).rack ?? null);
-    hueStateRef.current.fill(null);
-    pitchOffsetRef.current.fill(null);
+    scannerRef.current?.renew();
     // Build the scanner's effects afresh. Two patches can share an effect type, and the
     // in-place update below only reaches some of an effect's settings.
     effectsRef.current?.scanner.renew();
@@ -994,22 +977,16 @@ export default function App() {
     });
     masterBus.output.connect(ctx.destination);
     masterBusRef.current = masterBus;
-    const synthMatrixGain = ctx.createGain();
-    
-    // The scanner's trim is its patch's, after its effects.
-    const effects = buildEffects(ctx, { scannerTrim: patchTrim, sounding: () => voiceStatesRef.current.some(Boolean) });
-    effectsRef.current = effects;
-    synthMatrixGain.connect(effects.scanner.input);
-    effects.scanner.output.connect(masterBus.input);
 
-    // Initialize periodic waves
-    Object.entries(WAVE_TABLES).forEach(([name, data]) => {
-      periodicWavesRef.current[name] = ctx.createPeriodicWave(
-        new Float32Array(data.real),
-        new Float32Array(data.imag)
-      );
+    // The scanner's trim is its patch's, after its effects.
+    const effects = buildEffects(ctx, { scannerTrim: patchTrim, sounding: () => scanner.sounding() > 0 });
+    effectsRef.current = effects;
+    effects.scanner.output.connect(masterBus.input);
+    const scanner = buildScanner(ctx, {
+      rack, to: effects.scanner.input,
+      onNote: (...note) => midi.voice(ctx, ...note),
     });
-    Object.assign(periodicWavesRef.current, toneWaves(ctx));
+    scannerRef.current = scanner;
 
     // An offline context has none, and nobody to record it (src/bounce).
     if (!isBouncing()) {
@@ -1017,43 +994,6 @@ export default function App() {
       masterBus.output.connect(dest);
       audioStreamDestRef.current = dest;
     }
-
-    synthMatrixGainRef.current = synthMatrixGain;
-
-    // The scanner's level (S4): SCANNER_LEVEL / sqrt(voices sounding), set by the scan loop.
-    const scannerLevelGain = ctx.createGain();
-    scannerLevelGain.gain.value = voiceCountGain(1, true);
-    const rack = new Rack(ctx, synthMatrixGain);
-    rack.set(rackSettingsRef.current);
-    rackRef.current = rack;
-    scannerLevelGain.connect(rack.oscillators);
-    scannerLevelGainRef.current = scannerLevelGain;
-
-    // Create a bank of oscillators
-    const newOscillators = [];
-    for (let i = 0; i < SAMPLE_POINTS; i++) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      const envGain = ctx.createGain();
-      const envelope = new GateEnvelope(envGain.gain);
-      const filter = ctx.createBiquadFilter();
-      const panner = ctx.createStereoPanner();
-
-      osc.type = 'sine';
-      gain.gain.value = 0;
-      filter.type = 'lowpass';
-      panner.pan.value = 0;
-
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(envGain);
-      envGain.connect(panner);
-      panner.connect(scannerLevelGain);
-
-      osc.start();
-      newOscillators.push({ osc, gain, envelope, filter, panner, heard: false });
-    }
-    oscillatorsRef.current = newOscillators;
 
     // The drone
     droneRef.current = buildDrone(ctx, { settings: droneSettings, effects: effects.drone, to: masterBus.input });
@@ -1488,20 +1428,11 @@ export default function App() {
   // the live app is left holding a finished render's node; check:bounce compares the two.
   const bounce = useBounce({
     graphRefs: [
-      audioContextRef, masterBusRef, synthMatrixGainRef, effectsRef, audioStreamDestRef,
-      scannerLevelGainRef, rackRef, oscillatorsRef,
+      audioContextRef, masterBusRef, effectsRef, scannerRef, audioStreamDestRef,
       droneRef, sequencerRef,
     ],
     startRefs: [
-      [periodicWavesRef, () => ({})],
       [scanTimeRef, () => 0],
-      [scannerLevelRef, () => 0],
-      [voiceStatesRef, () => new Array(SAMPLE_POINTS).fill(false)],
-      [voiceWaveStateRef, () => new Array(SAMPLE_POINTS).fill('')],
-      [hueStateRef, () => new Array(SAMPLE_POINTS).fill(null)],
-      [pitchOffsetRef, () => new Array(SAMPLE_POINTS).fill(null)],
-      [changeGateRef, () => new ChangeGate()],
-      [scannedCountRef, () => 16 as VoiceCount],
       [mutationOffsetsRef, () => new Array(SAMPLE_POINTS).fill({ x: 0, y: 0 })],
       [mousePosRef, () => null],
       [droneSequencerSchedulerRef, () => null],
@@ -1878,8 +1809,7 @@ export default function App() {
   const openPatch = ({ patch, picture }: Pick<OpenedPatch, 'patch' | 'picture'>) => {
     // As in applyPatch: build every effect afresh, and let no colour or pitch carry over.
     for (const chain of ['scanner', 'drone', 'sequencer'] as const) effectsRef.current?.[chain].renew();
-    hueStateRef.current.fill(null);
-    pitchOffsetRef.current.fill(null);
+    scannerRef.current?.renew();
     loadPatch({ ...structuredClone(defaultPatch), ...patch });
     setScanTime(0);
     scanTimeRef.current = 0;
@@ -2122,18 +2052,15 @@ export default function App() {
     // Sequencer on once per `step`, at the step's time. False: not ready, call again.
     const scan = (step?: ScannerStep): boolean => {
 
+    const settings = synthParamsRef.current;
     const {
-      isPlaying, isSynthMatrixEnabled, isMuted, scanSpeed, baseFreq, freqRange,
-      freqMod, ampMod, cutoffMod, qMod, voiceMappings, voiceWaveShapes,
-      scanCenterX, scanCenterY, scanScale, scanPointSize, triggerThreshold, adsr,
-      isWebcamActive, mediaType, isSequencerEnabled, bpm, adjustedScale,
-      quantizeAmount, mutationAmount, isEvolving, mouseInfluence, voiceCount, voicesOn, playOnChange, changeAmount,
+      isPlaying, isSynthMatrixEnabled, scanSpeed, scanCenterX, scanCenterY, scanScale, scanPointSize,
+      isWebcamActive, mediaType, bpm, mutationAmount, isEvolving, mouseInfluence, voiceCount, voicesOn,
       isScanSpeedSynced, isLightMode, visualColorMode,
-      pitchMode, hueWheel, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex,
-      loudnessContour, autoLevel
-    } = synthParamsRef.current;
+    } = settings;
+    const scanner = scannerRef.current;
 
-    if (!isPlaying || !isSynthMatrixEnabled || !samplingCanvasRef.current || !audioContextRef.current || oscillatorsRef.current.length === 0) {
+    if (!isPlaying || !isSynthMatrixEnabled || !samplingCanvasRef.current || !scanner) {
       return true;
     }
 
@@ -2261,248 +2188,100 @@ export default function App() {
     const vizScaleY = vizH / currentH;
 
     // Evaluate formulas and sample
-    const clockNow = audioContextRef.current.currentTime;
-    const envAt = Math.max(step ? step.time : 0, clockNow + ENVELOPE_LEAD);
-    const audioNow = step ? envAt : clockNow;
+    // Light mode leaves out every other voice.
+    const voiceStep = isLightMode && !scanner.rackPlaying() && voiceCount === 16 ? 2 : 1;
+    const readings: (ScanReading | null)[] = new Array(SAMPLE_POINTS).fill(null);
+    const pointOf: ScanPoint[] = []; // each voice's place on the picture
+    for (let i = 0; i < SAMPLE_POINTS; i += voiceStep) {
+      let x = rawX[pathPlace(Math.min(i, voiceCount - 1), voiceCount)];
+      let y = rawY[pathPlace(Math.min(i, voiceCount - 1), voiceCount)];
+
+      // Apply Mutation Offsets
+      if (isEvolving) {
+        x += mutationOffsetsRef.current[i].x * currentW * mutationAmount;
+        y += mutationOffsetsRef.current[i].y * currentH * mutationAmount;
+      }
+
+      // Apply Scanner Transform (Center and Scale)
+      x = (x - currentW/2) * scanScale + currentW * scanCenterX;
+      y = (y - currentH/2) * scanScale + currentH * scanCenterY;
+
+      // Apply Mouse Influence — use squared-distance check to avoid sqrt when out of range
+      if (mousePos) {
+        const dx = mousePos.x * currentW - x;
+        const dy = mousePos.y * currentH - y;
+        const distSq = dx * dx + dy * dy;
+        if (distSq < mouseRadiusSq) {
+          const force = (1 - Math.sqrt(distSq) / mouseRadius) * mouseInfluence;
+          x += dx * force;
+          y += dy * force;
+        }
+      }
+
+      // Clamp to canvas bounds
+      x = Math.max(0, Math.min(currentW - 1, x));
+      y = Math.max(0, Math.min(currentH - 1, y));
+
+      // Map to visual canvas coordinates (matching ScanningVisuals dimensions)
+      if (i < voiceCount) newPoints.push(pointOf[i] = { x: x * vizScaleX, y: y * vizScaleY });
+      if (!voicesOn[i]) continue;
+
+      // Spatial averaging: sample area around scan point based on scanPointSize
+      const sampleX = Math.floor(x);
+      const sampleY = Math.floor(y);
+
+      if (sampleX >= 0 && sampleX < currentW && sampleY >= 0 && sampleY < currentH) {
+        let r: number, g: number, b: number;
+        if (scanPointSize <= 1) {
+          // Single pixel sampling (original behavior)
+          const index = (sampleY * currentW + sampleX) * 4;
+          r = imageData[index];
+          g = imageData[index + 1];
+          b = imageData[index + 2];
+        } else {
+          // Spatial averaging with stride — cap samples to ~25 max for performance
+          const radius = Math.floor(scanPointSize / 2);
+          const x0 = Math.max(0, sampleX - radius);
+          const x1 = Math.min(currentW - 1, sampleX + radius);
+          const y0 = Math.max(0, sampleY - radius);
+          const y1 = Math.min(currentH - 1, sampleY + radius);
+          const span = Math.max(x1 - x0, y1 - y0, 1);
+          const stride = span > 5 ? Math.ceil(span / 5) : 1;
+          let totalR = 0, totalG = 0, totalB = 0, count = 0;
+          for (let py = y0; py <= y1; py += stride) {
+            const rowBase = py * currentW;
+            for (let px = x0; px <= x1; px += stride) {
+              const idx = (rowBase + px) * 4;
+              totalR += imageData[idx];
+              totalG += imageData[idx + 1];
+              totalB += imageData[idx + 2];
+              count++;
+            }
+          }
+          r = totalR / count;
+          g = totalG / count;
+          b = totalB / count;
+        }
+        readings[i] = { r, g, b, x: x / currentW, y: y / currentH };
+      }
+    }
+
+    // The sound (src/audio/scanner.ts).
+    const notes = scanner.scan(readings, settings, { at: step?.time, whenHeard, every: voiceStep });
+
     // Evolution drifts by the frame; a step makes up the 60ths of a second it covers.
     const evolveKeep = step ? Math.pow(0.95, step.seconds * 60) : 0.95;
-    const rackVoices = rackRef.current?.playing ? rackRef.current : null;
-    const voiceStep = isLightMode && !rackVoices && voiceCount === 16 ? 2 : 1; // Skip alternate voices in perf mode
-    const changes = changeGateRef.current;
-    if (!playOnChange) changes.forget();
-    if (scannedCountRef.current !== voiceCount) { // other registers, other places on the path
-      scannedCountRef.current = voiceCount;
-      pitchOffsetRef.current.fill(null);
-      hueStateRef.current.fill(null);
-      changes.forget();
-    }
-    let weightSum = 0, weightCount = 0;
-    const setLevels: ((norm: number) => void)[] = []; // once every voice's weight is known
-    for (let i = 0; i < SAMPLE_POINTS; i++) {
-      try {
-        const voice = oscillatorsRef.current[i], { osc, gain, envelope, filter, panner } = voice;
-
-        const skipped = i % voiceStep !== 0;
-        if (skipped && !voiceStatesRef.current[i]) continue;
-        const rackVoice = rackVoiceOf(i, voiceCount);
-
-        let x = rawX[pathPlace(Math.min(i, voiceCount - 1), voiceCount)];
-        let y = rawY[pathPlace(Math.min(i, voiceCount - 1), voiceCount)];
-
-        // Apply Mutation Offsets
-        if (isEvolving) {
-          x += mutationOffsetsRef.current[i].x * currentW * mutationAmount;
-          y += mutationOffsetsRef.current[i].y * currentH * mutationAmount;
-        }
-
-        // Apply Scanner Transform (Center and Scale)
-        x = (x - currentW/2) * scanScale + currentW * scanCenterX;
-        y = (y - currentH/2) * scanScale + currentH * scanCenterY;
-
-        // Apply Mouse Influence — use squared-distance check to avoid sqrt when out of range
-        if (mousePos) {
-          const dx = mousePos.x * currentW - x;
-          const dy = mousePos.y * currentH - y;
-          const distSq = dx * dx + dy * dy;
-          if (distSq < mouseRadiusSq) {
-            const force = (1 - Math.sqrt(distSq) / mouseRadius) * mouseInfluence;
-            x += dx * force;
-            y += dy * force;
-          }
-        }
-
-        // Clamp to canvas bounds
-        x = Math.max(0, Math.min(currentW - 1, x));
-        y = Math.max(0, Math.min(currentH - 1, y));
-
-        // Map to visual canvas coordinates (matching ScanningVisuals dimensions)
-        if (i < voiceCount && !skipped) newPoints.push({ x: x * vizScaleX, y: y * vizScaleY });
-
-        if (!voicesOn[i] || skipped) {
-          changes.forget(i);
-          envelope.fade(envAt, 0.05);
-          rackVoices?.off(rackVoice, audioNow);
-          voiceStatesRef.current[i] = false;
-          midi.voice(audioContextRef.current, audioNow, i, false);
-          continue;
-        }
-
-        // Spatial averaging: sample area around scan point based on scanPointSize
-        const sampleX = Math.floor(x);
-        const sampleY = Math.floor(y);
-
-        if (sampleX >= 0 && sampleX < currentW && sampleY >= 0 && sampleY < currentH) {
-          let r: number, g: number, b: number;
-          if (scanPointSize <= 1) {
-            // Single pixel sampling (original behavior)
-            const index = (sampleY * currentW + sampleX) * 4;
-            r = imageData[index];
-            g = imageData[index + 1];
-            b = imageData[index + 2];
-          } else {
-            // Spatial averaging with stride — cap samples to ~25 max for performance
-            const radius = Math.floor(scanPointSize / 2);
-            const x0 = Math.max(0, sampleX - radius);
-            const x1 = Math.min(currentW - 1, sampleX + radius);
-            const y0 = Math.max(0, sampleY - radius);
-            const y1 = Math.min(currentH - 1, sampleY + radius);
-            const span = Math.max(x1 - x0, y1 - y0, 1);
-            const stride = span > 5 ? Math.ceil(span / 5) : 1;
-            let totalR = 0, totalG = 0, totalB = 0, count = 0;
-            for (let py = y0; py <= y1; py += stride) {
-              const rowBase = py * currentW;
-              for (let px = x0; px <= x1; px += stride) {
-                const idx = (rowBase + px) * 4;
-                totalR += imageData[idx];
-                totalG += imageData[idx + 1];
-                totalB += imageData[idx + 2];
-                count++;
-              }
-            }
-            r = totalR / count;
-            g = totalG / count;
-            b = totalB / count;
-          }
-
-          const hsl = rgbToHsl(r, g, b);
-          const colour = readColour(r, g, b, colourMode, hueStateRef.current[i]);
-          if (colour.hasHue) hueStateRef.current[i] = colour.hue;
-          const traits: Record<ImageTrait, number> = {
-            brightness: colour.brightness,
-            hue: colour.hue,
-            saturation: colour.saturation,
-            lightness: colour.lightness,
-            x: x / currentW,
-            y: y / currentH,
-            height: 1 - y / currentH
-          };
-
-          const voiceMapping = voiceMappings[i];
-          const voiceAdsr = adsr[i];
-
-          // Apply Mappings
-          const freqTrait = traits[voiceMapping.frequency];
-          const pitch = pitchOf(voiceCount, {
-            mode: pitchMode, i, baseFreq, freqRange, freqMod, pitchModSemis,
-            trait: freqTrait, traitIsHue: voiceMapping.frequency === 'hue', hasHue: colour.hasHue,
-            rootPc: rootNoteIndex, prevOffset: pitchOffsetRef.current[i],
-            huePc: hueWheel === 'even' ? undefined : wheelPitchClass(hueWheel, namedHue(colour.hue, colourMode)),
-          });
-          pitchOffsetRef.current[i] = pitch.offset;
-          let freq = pitch.freq;
-
-          if (isScaleLocked || isSequencerEnabled) {
-            const quantizedFreq = quantizeFrequency(freq, adjustedScale);
-            freq = freq + (quantizedFreq - freq) * quantizeAmount;
-          }
-
-          const ampTrait = traits[voiceMapping.amplitude];
-          // Equal-loudness weight (S4), over the power mean of all the voices' (set below).
-          const rawWeight = loudnessWeight(freq, loudnessContour);
-          weightSum += rawWeight * rawWeight; weightCount++;
-          // Hysteresis: require higher brightness to trigger ON, lower to trigger OFF
-          // This prevents rapid chattering at light/dark boundaries
-          const onThreshold = triggerThreshold;
-          const offThreshold = Math.max(0.02, triggerThreshold * 0.6);
-          const isBright = voiceStatesRef.current[i]
-            ? ampTrait > offThreshold   // already on: stay on until well below threshold
-            : ampTrait > onThreshold;   // currently off: need to exceed threshold to turn on
-
-          // Standard scanning synthesis for all voices
-          // The gate shapes the note (scannerEnvelope.ts); the picture sets its level. The
-          // bus carries the overall level (voiceCountGain); each voice carries its trait and
-          // its equal-loudness weight (S4). A closed gate rings out at its last level.
-          const times = envelopeTimes(voiceAdsr, {
-            attack: traits[voiceMapping.attack], decay: traits[voiceMapping.decay],
-            sustain: traits[voiceMapping.sustain], release: traits[voiceMapping.release],
-          });
-          // Play on change: a note starts when the colour has changed enough, is held for its
-          // attack and decay, and keeps its pitch until the next one.
-          const strikes = playOnChange && isBright && changes.strikes(i, envAt, r, g, b, changeAmount);
-          if (strikes) changes.strike(i, envAt, r, g, b, freq, times.attack + times.decay);
-          if (playOnChange) freq = changes.pitch(i) ?? freq;
-          const isTriggered = isBright && (!playOnChange || changes.holds(i, envAt));
-          const cents = pitchMode === 'picture' ? unisonCents(i, voiceCount) : 0;
-          const move = voice.heard ? glideTo : startAt; // a new voice has nowhere to glide from
-          voice.heard = true;
-          move(osc.frequency, freq * Math.pow(2, cents / 1200), audioNow, Math.max(0.005, glide));
-          if (isTriggered) {
-            const opening = strikes || !voiceStatesRef.current[i];
-            const level = ampTrait * rawWeight * ampMod * (isMuted ? 0 : 1), envelopeNow = envelope.levelAt(envAt);
-            setLevels.push(norm => setVoiceLevel(gain.gain, envAt, level / norm, opening, envelopeNow));
-            if (opening) envelope.open(envAt, times);
-            else envelope.track(envAt, times.sustain);
-          } else if (voiceStatesRef.current[i]) {
-            envelope.close(envAt, times.release);
-          }
-          voiceStatesRef.current[i] = isTriggered;
-          const struck = rackVoices?.voice(rackVoice, audioNow, {
-            hz: freq, level: Math.min(1, ampTrait * rawWeight * ampMod * RACK_VOICE_LEVEL) * (isMuted ? 0 : 1),
-            bright: Math.max(0, Math.min(1, traits[voiceMapping.cutoff] + filterOctaves(i, voiceCount) / 5)),
-            pan: traits[voiceMapping.pan] * 2 - 1, open: isTriggered, strike: playOnChange ? strikes : undefined,
-          });
-          midi.voice(audioContextRef.current, struck?.at ?? envAt, i, isTriggered, struck?.hz ?? freq, ampTrait, rackVoices ? !!struck?.strike : playOnChange ? strikes : undefined);
-          if (isTriggered) newPoints[newPoints.length - 1].freq = freq; // its name on the picture
-
-          const cutoffTrait = traits[voiceMapping.cutoff];
-          // Raise minimum cutoff to 800Hz so fundamentals aren't buried
-          move(filter.frequency, (800 + cutoffTrait * cutoffMod) * Math.pow(2, filterOctaves(i, voiceCount)), audioNow, 0.05);
-
-          const qTrait = traits[voiceMapping.q];
-          // Cap Q at 12 to prevent extreme resonance that creates noise
-          move(filter.Q, Math.min(12, qTrait * qMod), audioNow, 0.05);
-
-          // filter.type is 'lowpass' by default and never changes — no need to set it each frame
-
-          const panTrait = traits[voiceMapping.pan];
-          const targetPan = (panTrait * 2) - 1; // Map 0..1 to -1..1
-          move(panner.pan, targetPan, audioNow, 0.05);
-
-          // Update Mutation Offsets based on current traits
-          if (isEvolving && isTriggered) {
-            mutationOffsetsRef.current[i] = {
-              x: (mutationOffsetsRef.current[i].x * evolveKeep) + (traits.hue - 0.5) * 2 * (1 - evolveKeep),
-              y: (mutationOffsetsRef.current[i].y * evolveKeep) + (traits.brightness - 0.5) * 2 * (1 - evolveKeep)
-            };
-          }
-
-          // Only update oscillator wave type when it has actually changed
-          whenHeard(() => {
-          const chosen = voiceWaveShapes[i];
-          const wave = chosen !== 'auto' ? chosen
-            : voiceCount !== 16 ? toneName(i)
-            : hsl.h >= 0.33 && hsl.h < 0.66 ? 'triangle' : 'sine';
-          if (voiceWaveStateRef.current[i] !== wave) {
-            const table = periodicWavesRef.current[wave];
-            if (table) osc.setPeriodicWave(table); else osc.type = wave as OscillatorType;
-            voiceWaveStateRef.current[i] = wave;
-          }
-          });
-        }
-      } catch (e) {
-        errorOnce("Scanning error at point", i, e);
-      }
-    }
+    notes.forEach((note, i) => {
+      if (!note) return;
+      pointOf[i].freq = note.hz; // its name on the picture
+      if (!isEvolving) return;
+      const { x, y } = mutationOffsetsRef.current[i];
+      mutationOffsetsRef.current[i] = {
+        x: (x * evolveKeep) + (note.hue - 0.5) * 2 * (1 - evolveKeep),
+        y: (y * evolveKeep) + (note.brightness - 0.5) * 2 * (1 - evolveKeep),
+      };
+    });
     whenHeard(() => { scanPointsRef.current = newPoints; });
-
-    rackVoices?.flush();
-
-    if (weightCount) {
-      const norm = Math.sqrt(weightSum / weightCount);
-      setLevels.forEach(set => set(norm));
-    }
-
-    // Scanner level (S4): divide by the root of the voices sounding. Falling fast when
-    // voices join keeps the sum from overshooting; rising slowly lets releases ring out.
-    if (scannerLevelGainRef.current) {
-      let sounding = 0;
-      for (let i = 0; i < SAMPLE_POINTS; i += voiceStep) if (voiceStatesRef.current[i]) sounding++;
-      const level = voiceCountGain(sounding * voiceStep, autoLevel) * (autoLevel ? 1 : fixedLevelLift(voiceCount));
-      if (level !== scannerLevelRef.current) {
-        scannerLevelGainRef.current.gain.setTargetAtTime(level, audioNow, level < scannerLevelRef.current ? 0.015 : 0.25);
-        scannerLevelRef.current = level;
-      }
-    }
 
     return true;
     };
@@ -2589,13 +2368,9 @@ export default function App() {
       if (videoRef.current) {
         videoRef.current.pause();
       }
-      voiceStatesRef.current.fill(false);
       scannerClock.clear();
       // Fade out all oscillators
-      if (audioContextRef.current) {
-        const now = audioContextRef.current.currentTime;
-        oscillatorsRef.current.forEach(({ envelope }) => envelope.fade(now + ENVELOPE_LEAD, 0.1));
-      }
+      if (audioContextRef.current) scannerRef.current?.stop(audioContextRef.current.currentTime);
     }
   }, [isPlaying]);
 
@@ -2604,11 +2379,11 @@ export default function App() {
 
   // Handle Master Volume
   useEffect(() => {
-    if (masterBusRef.current && synthMatrixGainRef.current && audioContextRef.current) {
+    if (masterBusRef.current && scannerRef.current && audioContextRef.current) {
       const audible = isPlaying && !isMuted;
       const now = audioContextRef.current.currentTime;
       masterBusRef.current.setLevel(volume, audible, now);
-      synthMatrixGainRef.current.gain.setTargetAtTime(audible ? synthMatrixVolume : 0, now, 0.05);
+      scannerRef.current.setVolume(synthMatrixVolume, audible, now);
     }
   }, [volume, synthMatrixVolume, isMuted, isPlaying]);
 
@@ -3671,7 +3446,7 @@ export default function App() {
                   autoLevel={autoLevel} setAutoLevel={setAutoLevel}
                   ceiling={limiterCeiling} setCeiling={setLimiterCeiling}
                   readReduction={() => masterBusRef.current && audioContextRef.current?.state === 'running' ? masterBusRef.current.reduction() : null}
-                  readSounding={() => voiceStatesRef.current.filter(Boolean).length}
+                  readSounding={() => scannerRef.current?.sounding() ?? 0}
                   compact={isPerformanceMode}
                 />
 
@@ -5860,7 +5635,7 @@ export default function App() {
 
               <PitchColourPanel
                 pitchMode={pitchMode} setPitchMode={setPitchMode}
-                colourMode={colourMode} setColourMode={(m) => { hueStateRef.current.fill(null); setColourMode(m); }}
+                colourMode={colourMode} setColourMode={(m) => { scannerRef.current?.forgetHues(); setColourMode(m); }}
                 isScaleLocked={isScaleLocked} setIsScaleLocked={setIsScaleLocked}
                 isSequencerEnabled={isSequencerEnabled}
                 rootNoteIndex={rootNoteIndex} setRootNoteIndex={setRootNoteIndex}
@@ -5996,7 +5771,7 @@ export default function App() {
                     <div aria-hidden="true" 
                       key={i}
                       onClick={() => setSelectedVoice(i)}
-                      className={`h-3 rounded-full transition-all duration-300 cursor-pointer relative ${selectedVoice === i ? 'ring-2 ring-white ring-offset-2 ring-offset-[#0f172a] shadow-[0_0_15px_rgba(255,255,255,0.3)]' : ''} ${voiceStatesRef.current[i] ? 'bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.4)]' : 'bg-white/10'}`}
+                      className={`h-3 rounded-full transition-all duration-300 cursor-pointer relative ${selectedVoice === i ? 'ring-2 ring-white ring-offset-2 ring-offset-[#0f172a] shadow-[0_0_15px_rgba(255,255,255,0.3)]' : ''} ${scannerRef.current?.isOn(i) ? 'bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.4)]' : 'bg-white/10'}`}
                     >
                       {selectedVoice === i && (
                         <motion.div 
