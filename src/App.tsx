@@ -24,6 +24,9 @@ import { startWavCapture, type Capture } from './audio/wavCapture';
 import { startMediaCapture } from './audio/mediaCapture';
 import RecordingFormatPicker from './components/RecordingFormatPicker';
 import { watchHeaderHeight } from './lib/headerHeight';
+import { useMidi } from './midi/useMidi';
+import { whileHidden } from './midi/whileHidden';
+import MidiPanel from './components/MidiPanel';
 import { FIRST_LIGHT, FIRST_LIGHT_COMPANIONS, FIRST_LIGHT_PALETTE } from './firstRun/firstLight';
 import { useFirstRun } from './firstRun/useFirstRun';
 import { TapToPlay, FirstHints } from './firstRun/FirstRun';
@@ -4779,6 +4782,34 @@ export default function App() {
     loudnessContour, autoLevel
   };
 
+  // MIDI (src/midi, PLAN 14b): knobs move these controls, a keyboard picks the key, and the
+  // scan below sends its voices out as notes. Mute is left out: the notes go on without it.
+  const midi = useMidi({
+    controls: {
+      scanSpeed: [scanSpeed, setScanSpeed], scanCenterX: [scanCenterX, setScanCenterX], scanCenterY: [scanCenterY, setScanCenterY],
+      scanScale: [scanScale, setScanScale], triggerThreshold: [triggerThreshold, setTriggerThreshold], bpm: [bpm, setBpm],
+      volume: [volume, setVolume], synthVolume: [synthMatrixVolume, setSynthMatrixVolume],
+      droneVolume: [droneMasterVolume, setDroneMasterVolume], seqVolume: [droneSequencerOverallVolume, setDroneSequencerOverallVolume],
+      reverb: [masterReverbSend, setMasterReverbSend], compression: [masterCompression, setMasterCompression],
+      saturation: [masterSaturation, setMasterSaturation], filter: [masterFilterCutoff, setMasterFilterCutoff],
+    },
+    steps: isScanSpeedSynced ? { scanSpeed: 0.25 } : {},
+    slots: [
+      { slot: 'character', defs: EFFECT_PARAMS[characterEffect], params: characterParams, set: setCharacterParams },
+      { slot: 'movement', defs: EFFECT_PARAMS[movementEffect], params: movementParams, set: setMovementParams },
+      { slot: 'diffusion', defs: EFFECT_PARAMS[diffusionEffect], params: diffusionParams, set: setDiffusionParams },
+      { slot: 'texture', defs: EFFECT_PARAMS[textureEffect], params: textureParams, set: setTextureParams },
+    ],
+    onKey: ({ root, scale, freq }) => {
+      setRootNoteIndex(root);
+      if (scale) setScaleName(scale);
+      setBaseFreq(freq);
+      setIsScaleLocked(true);
+    },
+    playing: isPlaying && isSynthMatrixEnabled,
+    perf: isPerformanceMode,
+  });
+
   // Sound Synthesis Loop — mount-only effect, reads all params from refs
   useEffect(() => {
     let alive = true;
@@ -4993,6 +5024,7 @@ export default function App() {
         if (!enabledVoices[i]) {
           envelope.fade(audioNow + ENVELOPE_LEAD, 0.05);
           voiceStatesRef.current[i] = false;
+          midi.voice(audioContextRef.current, audioNow, i, false);
           continue;
         }
 
@@ -5097,6 +5129,7 @@ export default function App() {
             envelope.close(envAt, times.release);
           }
           voiceStatesRef.current[i] = isTriggered;
+          midi.voice(audioContextRef.current, envAt, i, isTriggered, freq, ampTrait);
 
           const cutoffTrait = traits[voiceMapping.cutoff];
           // Raise minimum cutoff to 800Hz so fundamentals aren't buried
@@ -5163,8 +5196,14 @@ export default function App() {
 
     // Start the loop
     requestRef.current = requestAnimationFrame(updateSound);
+    // With a DAW in front of the page there are no frames, and the notes go on.
+    const stopHidden = whileHidden(() => midi.sending, () => {
+      if (requestRef.current) cancelAnimationFrame(requestRef.current);
+      updateSound();
+    });
     return () => {
       alive = false;
+      stopHidden();
       if (requestRef.current) cancelAnimationFrame(requestRef.current);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -6358,6 +6397,10 @@ export default function App() {
                         <p className="text-[10px] text-white/50 leading-tight">Use "I'm Feeling Lucky" to generate a random hallucinogenic image and patch — no AI needed.</p>
                       </li>
                       <li className="flex flex-col gap-1">
+                        <span className="text-[10px] text-synth-accent font-black uppercase tracking-widest">MIDI</span>
+                        <p className="text-[10px] text-white/50 leading-tight">Connect it in the Mixer: the picture plays your DAW, and your knobs and keys play the picture.</p>
+                      </li>
+                      <li className="flex flex-col gap-1">
                         <span className="text-[10px] text-synth-accent font-black uppercase tracking-widest">Spectral Sculpting</span>
                         <p className="text-[10px] text-white/50 leading-tight">Adjust Scan Speed and Scale to find the "sweet spot" for each visual.</p>
                       </li>
@@ -6659,6 +6702,8 @@ export default function App() {
                   </p>
                 </div>
               </section>
+
+              <MidiPanel midi={midi} compact={isPerformanceMode} />
 
               {/* Drone Voices Mixer */}
               <section className={isPerformanceMode ? 'space-y-4' : 'space-y-6'}>

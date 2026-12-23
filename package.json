@@ -17,6 +17,8 @@
     "check:filters-step": "node scripts/filters-step-check.mjs dist",
     "check:menus": "node scripts/menu-check.mjs dist",
     "check:video": "node scripts/video-check.mjs dist",
+    "check:midi": "node scripts/midi-check.mjs",
+    "check:midi-app": "node scripts/midi-app-check.mjs dist",
     "check:pitch": "node scripts/perceptual-check.mjs",
     "check:pitch-app": "node scripts/pitch-app-check.mjs dist",
     "check:seq": "node scripts/seq-envelope-check.mjs",

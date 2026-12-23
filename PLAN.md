@@ -91,7 +91,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.40 | A content security policy (after 1.23 removes `new Function`) | 11 |
 | 1.41 | Demo pictures and videos the app ships with, each one the owner's or with a licence noted | new |
 | 1.42 | An offline bounce to WAV, faster than real time (14e); doubles as the way to make demo clips | 14e |
-| 1.43 | Web MIDI: CCs in, notes out (14b) | 14b |
+| 1.43 | Web MIDI: CCs in, notes out (14b) (shipped 2026-12-22) | 14b |
 
 **Exit bar for phase 1:** no open item in sections 1 to 13 that touches sound, every
 check in CI and green, `check:ui` clean at 390, 768 and 1440 px, and a first-time
@@ -867,6 +867,42 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
 - **14b. Web MIDI.** CCs to the scan's speed, centre and scale and to the effects; a
   keyboard that sets the root and the scale; and the sixteen scan voices sent out as MIDI
   notes to a DAW, which makes the image a MIDI sequencer.
+
+  *Shipped 2026-12-22 (roadmap 1.43).* `src/midi/`, with its card in the Mixer
+  (`src/components/MidiPanel.tsx`). The browser is asked only when Connect MIDI is
+  pressed; after that the next visit connects by itself, to the same output. Its settings
+  are in `localStorage` under `chromesthesia.midi`, apart from the patch, because they
+  belong to the device.
+  - **Notes out** (`noteOut.ts`). A voice's gate is its note, the picture's level its
+    velocity, and a pitch that moves a semitone while the gate is open is a new note. All
+    on one channel, or a channel per point with pitch bend for what lies between the
+    notes. Each is dated for when the app's own sound is heard. Mute silences the app
+    and leaves the notes going, so a DAW can play alone.
+  - **Behind a DAW** (`whileHidden.ts`). A covered page gets no animation frames, so the
+    scan froze as soon as the DAW was in front of it. While notes are being sent, a Worker
+    timer drives the scan instead. Without MIDI the scan still freezes in the background.
+  - **Knobs in** (`targets.ts`, `controlIn.ts`). 22 controls: the scan's speed, centre and
+    scale, tempo, threshold, the volumes, the master effects, and the first two settings
+    of each scanner effect. MIDI's own meanings are the defaults (1 scale, 7 volume, 16 to
+    18 speed and centre, 74 filter, 91 reverb); the rest are learned by moving a knob. A
+    knob waits until it reaches the control's value, so nothing jumps.
+  - **Keyboard in** (`keys.ts`). One key sets the root and the base frequency, and locks the
+    scale. Three or more held set the scale too: the smallest that has all their notes.
+  - **Not on an iPhone or iPad.** Safari has no Web MIDI (checked 2026-12-22, up to 27.4),
+    and the card says so. The iOS app (2.02) would need a native bridge. Not tried with a
+    real device or DAW yet: the checks use a made-up interface.
+
+  Checks: `npm run check:midi` (the logic, 1 s) and `npm run check:midi-app` (built app,
+  about 50 s). Main had no MIDI, so there is no "before":
+
+  | | desktop | phone |
+  |---|---|---|
+  | Notes against the voices' pitch, a channel per point | 0.0 cents | 0.0 cents |
+  | Notes held after Stop | 0 | 0 |
+  | Messages in 2 s with the page hidden | 86 | 111 |
+  | 600 knob messages in 0.6 s from 127 to 27: volume ends at (want 0.21) | 0.21 | 0.21 |
+  | Sixteen wandering voices for 60 s: hanging or doubled notes; bytes/s (a cable carries 3125) | 0; 114 on one channel, 724 on sixteen | same code |
+
 - **14c. Drawn scan paths.** Draw the path with a pointer or a finger (a spline made into
   a formula), several scan heads, and multi-touch on a phone.
 - **14d. Colour to pitch.** Hue mapped to a pitch class on a chosen colour wheel
