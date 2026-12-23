@@ -2,6 +2,9 @@
 // is a note-on, with the picture's level as its velocity; its gate closing is a note-off;
 // and a pitch that moves to another semitone while the gate is open is a new note.
 //
+// The Rack (src/rack) strikes its voices by rules of its own and spreads a chord out in
+// time, so with it playing a strike is the note, at the strike's own time and pitch.
+//
 // 'one' puts every voice on one channel, each pitch rounded to its nearest note. 'each'
 // gives every point a channel of its own, with pitch bend for what is between the notes.
 
@@ -22,6 +25,7 @@ export class NoteOut {
   channel = 0;
   private readonly voices = new Map<number, Voice>();
   private readonly holding = new Map<number, number>(); // voices on each channel's note
+  private readonly freed = new Map<number, number>(); // when each key was last let go of
   private last = 0; // the latest time sent for: an off must not overtake it
 
   constructor(private readonly send: Send) {}
@@ -30,8 +34,9 @@ export class NoteOut {
 
   private emit(bytes: number[], ms: number) { this.last = Math.max(this.last, ms); this.send(bytes, ms); }
 
-  private start(i: number, midi: number, level: number, ms: number) {
+  private start(i: number, midi: number, level: number, at: number) {
     const note = Math.round(midi), ch = this.mode === 'each' ? i % 16 : this.channel;
+    const ms = Math.max(at, this.freed.get(ch * 128 + note) ?? 0);
     const v: Voice = { note, ch, since: ms, bend: 0, bent: ms };
     if (this.mode === 'each') { v.bend = midi - note; this.emit(this.bendBytes(ch, v.bend), ms); }
     const key = ch * 128 + note, n = this.holding.get(key) ?? 0;
@@ -41,13 +46,15 @@ export class NoteOut {
     this.voices.set(i, v);
   }
 
-  private end(i: number, ms: number) {
+  private end(i: number, at: number) {
     const v = this.voices.get(i);
     if (!v) return;
+    const ms = Math.max(at, v.since); // a strummed note may not have begun yet
     this.voices.delete(i);
     const key = v.ch * 128 + v.note, n = (this.holding.get(key) ?? 1) - 1;
     if (n > 0) { this.holding.set(key, n); return; }
     this.holding.delete(key);
+    this.freed.set(key, ms);
     this.emit([0x80 | v.ch, v.note, 0], ms);
   }
 
@@ -56,13 +63,18 @@ export class NoteOut {
     return [0xe0 | ch, x & 127, x >> 7];
   }
 
-  /** Voice `i` as the scan leaves it, for time `ms` on the page's clock. */
-  voice(i: number, ms: number, on: boolean, freq: number, level: number) {
+  /**
+   * Voice `i` as the scan leaves it, for time `ms` on the page's clock. `strike` says
+   * whether a new note begins, for a voice that decides that itself (the Rack's).
+   */
+  voice(i: number, ms: number, on: boolean, freq: number, level: number, strike?: boolean) {
     const midi = freq > 0 ? 69 + 12 * Math.log2(freq / 440) : NaN;
     if (!on || !(midi > -0.5 && midi < 127.5)) { this.end(i, ms); return; }
     const v = this.voices.get(i);
-    if (!v) { this.start(i, midi, level, ms); return; }
+    if (strike) { this.end(i, ms); this.start(i, midi, level, ms); return; }
+    if (!v) { if (strike === undefined) this.start(i, midi, level, ms); return; }
     if (Math.abs(midi - v.note) > MOVED) {
+      if (strike === false) return;
       if (ms - v.since < SHORTEST) return;
       this.end(i, ms);
       this.start(i, midi, level, ms);
@@ -79,5 +91,5 @@ export class NoteOut {
   }
 
   /** The port is gone: nothing to let go of. */
-  forget() { this.voices.clear(); this.holding.clear(); this.last = 0; }
+  forget() { this.voices.clear(); this.holding.clear(); this.freed.clear(); this.last = 0; }
 }

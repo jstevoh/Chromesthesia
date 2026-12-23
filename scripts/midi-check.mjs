@@ -18,6 +18,7 @@ const load = f => {
   return mod.exports;
 };
 const { NoteOut } = load('src/midi/noteOut.ts');
+const { Striker } = load('src/rack/striker.ts');
 const { ControlIn } = load('src/midi/controlIn.ts');
 const { TARGET_IDS, toKnob, fromKnob } = load('src/midi/targets.ts');
 const { keyFromNotes } = load('src/midi/keys.ts');
@@ -71,6 +72,30 @@ for (const mode of ['one', 'each']) {
   const sent = []; const out = new NoteOut((b, ms) => sent.push([b[0] & 0xf0, ms]));
   out.voice(0, 1100, true, 440, 1); out.allOff(1010);
   want(sent.length === 2 && sent[1][0] === 0x80 && sent[1][1] >= 1100, `Stop during the lookahead: ${JSON.stringify(sent)}`);
+}
+
+// ---- The Rack's strikes, strummed up to 0.7 s ahead ----
+for (const mode of ['one', 'each']) {
+  const sent = [], out = new NoteOut((bytes, ms) => sent.push({ bytes, ms })), striker = new Striker();
+  out.mode = mode;
+  const v = Array.from({ length: 16 }, (_, i) => ({ midi: 48 + i * 2, on: false }));
+  let strikes = 0;
+  for (let f = 0; f < 3600; f++) for (let i = 0; i < 16; i++) {
+    const at = f / 60, x = v[i];
+    if (rnd() < 0.05) x.midi = 40 + Math.floor(rnd() * 40);
+    if (rnd() < 0.03) x.on = !x.on;
+    const hz = 440 * 2 ** ((x.midi - 69) / 12), e = striker.read(i, at, { hz, level: 0.5, bright: 0.5, pan: 0, open: x.on }, 1);
+    if (e?.strike) strikes++;
+    out.voice(i, 1000 * (e?.at ?? at), x.on, e?.hz ?? hz, 0.5, !!e?.strike);
+  }
+  out.allOff(60000);
+  // As the synth hears them: by date, and by order sent where the dates are equal.
+  const heard = sent.map((m, k) => ({ ...m, k })).sort((a, b) => a.ms - b.ms || a.k - b.k), on = new Set();
+  let doubled = 0, stray = 0, ons = 0;
+  for (const { bytes: [s, a] } of heard) { const k = `${s & 15}|${a}`; if ((s & 0xf0) === 0x90) { ons++; if (on.has(k)) doubled++; on.add(k); } else if ((s & 0xf0) === 0x80 && !on.delete(k)) stray++; }
+  console.log(`rack, ${mode}: ${strikes} strikes, ${ons} notes, ${on.size} left hanging, ${doubled} doubled, ${stray} stray offs`);
+  want(on.size === 0 && doubled === 0 && stray === 0, `rack, ${mode}: hanging ${on.size}, doubled ${doubled}, stray ${stray}`);
+  if (mode === 'each') want(ons === strikes, `rack: ${ons} notes for ${strikes} strikes`);
 }
 
 // ---- Knobs ----

@@ -14,7 +14,7 @@ interface Saved { on: boolean; output: string; mode: OutMode; channel: number; k
 const KEY = 'chromesthesia.midi';
 const FRAME = 16; // ms: a knob sends faster than the page can draw, so only its latest value is set
 const CHORD = 30; // ms for a chord's keys to land
-const AHEAD = 250; // ms: the furthest ahead a note is ever dated
+const AHEAD = 1000; // ms: the furthest ahead a note is ever dated (the Rack's widest strum is 0.7 s)
 
 const whole = (x: unknown, max: number): x is number => Number.isInteger(x) && (x as number) >= 0 && (x as number) <= max;
 
@@ -187,9 +187,9 @@ export class MidiEngine {
   get sending(): boolean { return this.port !== null; }
 
   /** Scanner voice `i`, for time `at` on the audio clock: when its sound is heard. */
-  voice(ctx: AudioContext, at: number, i: number, on: boolean, freq = 0, level = 0) {
+  voice(ctx: AudioContext, at: number, i: number, on: boolean, freq = 0, level = 0, strike?: boolean) {
     if (!this.port) return;
-    this.notes.voice(i, pageTime(ctx, at), on, freq, level);
+    this.notes.voice(i, pageTime(ctx, at), on, freq, level, strike);
   }
 
   silence() { this.notes.allOff(performance.now()); }

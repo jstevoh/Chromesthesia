@@ -6,6 +6,8 @@
 //   - knobs: 600 messages in a burst, how many values the app set, and where it
 //     ended; a knob that hasn't reached the control's value; learning a knob;
 //   - keys: a chord on the keyboard against the app's root and scale;
+//   - the Rack: a strummed Rack patch, its strikes against the notes sent (how many, cents,
+//     and how evenly the notes keep the strikes' own timing);
 //   - hidden: notes sent in 2 s with the page hidden (no animation frames);
 //   - the next visit: connected again, the same synth, without a click;
 //   - a browser that refuses, and one that has no MIDI;
@@ -71,6 +73,9 @@ const hook = (kind) => {
     if (i !== undefined) { judge(i); M.freq[i] = v; M.scanned[i] = performance.now(); }
     return target.call(this, v, t, c);
   };
+  const post = MessagePort.prototype.postMessage; // what the Rack's worklet is told to play
+  M.strikes = [];
+  MessagePort.prototype.postMessage = function (m, ...r) { if (m?.play) for (const e of m.play) if (e.strike) M.strikes.push({ ...e }); return post.call(this, m, ...r); };
   const pan = BaseAudioContext.prototype.createStereoPanner;
   BaseAudioContext.prototype.createStereoPanner = function () { // the voice's panner follows its oscillator
     M.scan ??= new Map();
@@ -78,11 +83,14 @@ const hook = (kind) => {
     return pan.call(this);
   };
   const raf = window.requestAnimationFrame.bind(window);
-  window.requestAnimationFrame = (f) => M.hidden ? 0 : raf(f);
+  const caf = window.cancelAnimationFrame.bind(window), kept = new Map(); let id = -1;
+  window.requestAnimationFrame = (f) => { if (!M.hidden) return raf(f); kept.set(--id, f); return id; };
+  window.cancelAnimationFrame = (i) => { if (!kept.delete(i)) caf(i); };
   M.hide = (h) => {
     M.hidden = h;
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => h ? 'hidden' : 'visible' });
     document.dispatchEvent(new Event('visibilitychange'));
+    if (!h) { kept.forEach(f => raf(f)); kept.clear(); } // a browser runs them when the page is back
   };
   M.held = () => { const on = new Map(); for (const { b: [s, n, v] } of M.sent) { const k = `${s & 15}|${n}`; if ((s & 0xf0) === 0x90 && v) on.set(k, 1); else if ((s & 0xf0) === 0x80) on.delete(k); } return [...on.keys()]; };
 };
@@ -185,6 +193,28 @@ await Promise.all(DEVICES.map(async ([name, o, min]) => {
   const base = await slider(pg, 'Base Freq');
   say('keys', `C#4 E4 G#4: ${root.join(' ')}, base ${base} Hz (want 277)`);
   want(root.some(t => t === 'C#') && root.some(t => /pentatonic minor/i.test(t)) && Math.abs(base - 277) <= 1, `the chord set ${root} and ${base} Hz`);
+  await panel(pg, 'optical');
+
+  // ---- The Rack ----
+  await panel(pg, 'optical');
+  await pg.locator('.menu-panel select').filter({ has: pg.locator('option', { hasText: 'Glass Strings' }) }).first().selectOption({ label: 'Glass Strings' });
+  await pg.waitForTimeout(500); await header(pg, 'Play'); await pg.waitForTimeout(1500);
+  const rk = await pg.evaluate(async () => {
+    const M = window.__midi, s0 = M.strikes.length, n0 = M.sent.length;
+    for (let k = 0; k < 150 && M.strikes.length - s0 < 12; k++) await new Promise(r => setTimeout(r, 100));
+    const bend = new Array(16).fill(0), notes = [];
+    M.sent.forEach(({ b: [s, a, v], ms }, k) => { const c = s & 15; if ((s & 0xf0) === 0xe0) bend[c] = (v * 128 + a - 8192) / 4096; if ((s & 0xf0) === 0x90 && k >= n0) notes.push({ c, midi: a + bend[c], ms }); });
+    const strikes = M.strikes.slice(s0), n = Math.min(strikes.length, notes.length), off = [];
+    let worst = 0, other = 0;
+    for (let k = 0; k < n; k++) { const e = strikes[k], m = notes[k]; if (e.voice !== m.c) other++; worst = Math.max(worst, 100 * Math.abs(m.midi - 69 - 12 * Math.log2(e.hz / 440))); off.push(m.ms - e.at * 1000); }
+    off.sort((a, b) => a - b);
+    return { strikes: strikes.length, notes: notes.length, other, worst, spread: off[Math.ceil(off.length * 0.9) - 1] - off[Math.floor(off.length * 0.1)] };
+  });
+  await header(pg, 'Stop'); await pg.waitForTimeout(1200);
+  const rackHeld = await pg.evaluate(() => window.__midi.held().length);
+  say('rack', `${rk.strikes} strikes, ${rk.notes} notes, ${rk.other} on another point, within ${rk.worst.toFixed(1)} cents, timing kept to ${rk.spread.toFixed(0)} ms (middle 80%), ${rackHeld} held after Stop`);
+  want(rk.strikes >= 12 && rk.notes === rk.strikes && rk.other === 0 && rk.worst < 10, `rack: ${rk.notes} notes for ${rk.strikes} strikes, ${rk.other} on another point, ${rk.worst.toFixed(1)} cents`);
+  want(rk.spread < 40 && rackHeld === 0, `rack: timing spread ${rk.spread.toFixed(0)} ms, ${rackHeld} held after Stop`);
   await panel(pg, 'optical');
 
   // ---- Next visit ----
