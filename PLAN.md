@@ -72,7 +72,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.18 to 1.22 | The audio graph into `src/audio/`, one module a PR: master bus, effects, drone, sequencer, scanner, each with an offline check | 13 |
 | 1.23 | A safe expression parser for the formulas, replacing `new Function`, with a grammar written down so the native core can implement the same one (shipped 2026-12-22: `docs/formula-grammar.md`) | 2, 14a |
 | 1.24 | An error boundary and a small crash log, so a render error shows a message instead of a blank page (shipped 2026-12-22) | 26 |
-| 1.25 | `strict`, one directory at a time (can run alongside the rest) | 13 |
+| 1.25 | `strict`, for the whole app at once (shipped 2026-12-22) | 13 |
 
 **1C. What makes it worth paying for.** In this order; S numbers are the sound research.
 
@@ -1141,6 +1141,20 @@ the `@` alias, `metadata.json`) are deleted.
 *Found:* firebase 13 is out and clears the last 4 audit reports; it needs its own look at
 analytics before moving (no roadmap line yet).
 
+**Strict type checking, shipped 2026-12-22 (roadmap 1.25).** `strict` is on in
+`tsconfig.json` for every file, so `npm run lint` and the CI job stop a part used before it
+exists, a value that may be missing, and a parameter with no type.
+
+- By the day it was turned on, 11 errors were left, all in `src/audio/effectSettings.ts`:
+  the table of what each effect slider sets was typed as "any name, any value". Each setting
+  now has its own name and kind. None was a fault in the app, and the built files are the
+  same byte for byte.
+- `check:types` plants five more mistakes, 14 in all: 9 of 14 caught before, 14 of 14 now.
+  It fails if `strict` is ever taken out.
+- *Left:* `any` written by hand still hides mistakes, mostly the effects' node lists in
+  `App.tsx` and `effectSettings.ts`; 1.18 to 1.22 can type those as they move.
+  `noUncheckedIndexedAccess`, which is not part of `strict`, gives 491 errors.
+
 **The presets in files of their own, shipped 2026-12-22 (roadmap 1.17).** The scan patterns,
 scanner patches, drone scenes, drone presets and sequencer presets are in `src/presets/`, one
 file a list, with their types; `App.tsx` and the checks import them from its `index.ts`. They
@@ -1216,6 +1230,7 @@ app still redraws when they do (every 2 to 3 s, and on the steps that mutate).
   installed (they are since 1.16), so React and JSX are untyped: a file with `useState<number>(0); setN('x');`
   and `<div bogusProp/>` passes `tsc`. `--strict` gives 2,113 errors, 1,857 of them
   "JSX element implicitly has type any" (TS7026), which the two type packages remove.
+  (`strict` is on since 1.25, with 0 errors.)
 - Leftovers from the template: `experimentalDecorators`, `useDefineForClassFields:
   false`, `allowJs`, an unused `@` alias to the root, `metadata.json`.
 - No tests and no ESLint (though the code has `eslint-disable` comments); `lint` is
@@ -1229,7 +1244,7 @@ app still redraws when they do (every 2 to 3 s, and on the steps that mutate).
 *Do, in this order:* install the two type packages and fix what they find; move the
 preset data into `src/presets/`; move the audio graph into `src/audio/` (the scanner, the
 drone, the sequencer, the effects and the master bus, each building its own nodes and
-exposing a small API); `strict` one directory at a time; a first test per audio module
+exposing a small API); `strict` (done, 1.25); a first test per audio module
 through `OfflineAudioContext`, beginning with items 1, 3 and 5.
 
 ## 14. Features
