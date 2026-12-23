@@ -964,14 +964,14 @@ those needs firebase 13, a breaking release: see *Found* in 13.
 page. The browser now refuses any script or style written into the page, text run as code
 (`eval`, `new Function`), and anything to or from a host that is not listed.
 
-- Allowed from outside: Google Fonts, and for people who said yes to counting the hosts
-  Google lists for Analytics without ads. `blob:` is allowed for scripts, because the WAV
+- Allowed from outside: only, for people who said yes to counting, the hosts Google lists
+  for Analytics without ads. `blob:` is allowed for scripts, because the WAV
   recorder's worklet and the sequencer's timer are made that way; making one takes a script
   already running, so it opens nothing to an injected tag.
 - `public/privacy.html` had its styles in the page; they are now `public/privacy.css`.
 - **Adding something from a new host, an inline script or a `<style>`?** It will work in
   `npm run dev` and be refused live. Change the policy in `firebase.json`, or ship the file with
-  the app. When 1.34 ships the fonts, take the two Google Fonts hosts out.
+  the app.
 - `npm run check` now gives every check that loads `dist/` the live headers, read from
   `firebase.json` by `scripts/live-headers.mjs`, so each feature's own check runs under the
   policy. The reader was compared once with superstatic, the matcher Firebase's own tools use:
@@ -1240,7 +1240,7 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
   |---|---:|---:|
   | Opens with no network | no | yes, 0.2 s |
   | A tap gives sound with no network (peak) | - | 0.36 |
-  | Files that answer with their own bytes offline | 0 of 21 | 21 of 21 |
+  | Files that answer with their own bytes offline | 0 of 22 | 22 of 22 |
   | Opens when the server never answers | no | after 4.2 s |
   | Visits until a new deploy shows | 1 | 1 |
   | Other sites asked on a first visit | 2 | 0 |
