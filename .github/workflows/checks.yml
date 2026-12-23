@@ -40,6 +40,7 @@ jobs:
     needs: build
     name: share ${{ matrix.share.n }}
     runs-on: ubuntu-latest
+    container: ${{ matrix.share.container }} # none, but for the shares in Safari's engine
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -62,12 +63,14 @@ jobs:
       - name: Install Playwright and Chromium
         run: |
           npm install --no-save playwright@1.63.0
-          npx playwright install --only-shell chromium
+          if [ -z "$CONTAINER" ]; then npx playwright install --only-shell chromium; fi
+        env:
+          CONTAINER: ${{ matrix.share.container }}
       # The checks load the real app hundreds of times; keep them out of its visitor numbers.
       - name: Block analytics
         run: |
           for h in www.googletagmanager.com www.google-analytics.com region1.google-analytics.com firebase.googleapis.com firebaseinstallations.googleapis.com; do
-            echo "127.0.0.1 $h" | sudo tee -a /etc/hosts
+            echo "127.0.0.1 $h" | $(command -v sudo) tee -a /etc/hosts
           done
       - run: npm run check -- $NAMES
         env:

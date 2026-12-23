@@ -7,14 +7,17 @@
 //   own    - a file picked from the hint replaces the picture and keeps playing
 //   again  - the next visit on the same device has no first-run screen
 // The same script runs on a build of main for the "before" numbers.
-//   node scripts/first-run-check.mjs [distDir] [--json out.json] [--shots dir]
+// With --webkit the same runs in WebKit, Safari's engine (check:safari-first-run, PLAN 35).
+// It draws there without a graphics card, a few frames a second, and notes start on frames: so
+// the desktop is a small window, and the tap has 20 s to be heard instead of 1.5 s.
+//   node scripts/first-run-check.mjs [distDir] [--webkit] [--json out.json] [--shots dir]
 import { createRequire } from 'node:module';
-const { chromium } = createRequire(import.meta.url)('playwright');
+const playwright = createRequire(import.meta.url)('playwright');
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const args = process.argv.slice(2);
+const args = process.argv.slice(2), webkit = args.includes('--webkit');
 const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
 const jsonOut = opt('--json'), shots = opt('--shots');
 const dir = path.resolve(args.find((a, i) => !a.startsWith('--') && !['--json', '--shots'].includes(args[i - 1])) || 'dist');
@@ -61,13 +64,15 @@ const boxes = (pg, sel) => pg.evaluate((sel) => [...document.querySelectorAll(se
 // Where the scan points are, as fractions of the picture: the mean of the last circles drawn
 // on the points' canvas (three a point). Its pixels won't do, they hold a long trail.
 const pointsAt = (pg) => pg.evaluate(async () => {
-  window.__arcs = []; await new Promise(r => setTimeout(r, 1200));
+  // 1.2 s of frames, or on a machine that draws very slowly the first whole frame after that.
+  window.__arcs = []; for (let t = 0; t < 1200 || (window.__arcs.length < 48 && t < 20000); t += 200) await new Promise(r => setTimeout(r, 200));
   const a = window.__arcs.slice(-48), mean = (k) => a.reduce((s, p) => s + p[k], 0) / a.length;
   return a.length ? { x: mean(0), y: mean(1) } : null;
 });
 
-const b = await chromium.launch({ args: ['--autoplay-policy=user-gesture-required'] });
-const screens = { desktop: { viewport: { width: 1440, height: 900 } }, phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } };
+const b = webkit ? await playwright.webkit.launch() : await playwright.chromium.launch({ args: ['--autoplay-policy=user-gesture-required'] });
+const SOON_MS = webkit ? 20_000 : 1500;
+const screens = { desktop: { viewport: webkit ? { width: 1024, height: 640 } : { width: 1440, height: 900 } }, phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } };
 const out = {}, fails = [];
 for (const [name, o] of Object.entries(screens)) {
   const ctx = await b.newContext({ ...o, deviceScaleFactor: shots ? 2 : 1 }); await ctx.addInitScript(hook);
@@ -91,9 +96,10 @@ for (const [name, o] of Object.entries(screens)) {
   const bars = await pg.evaluate(() => ({ top: document.querySelector('header').getBoundingClientRect().bottom, bottom: document.querySelector('footer').getBoundingClientRect().top }));
   const midY = (bars.top + bars.bottom) / 2;
   await at(W / 2, midY);
+  if (webkit) await pg.waitForFunction(() => window.__meter.first !== null, null, { timeout: SOON_MS }).catch(() => {}); // reported below
   r.tap = await listen(pg, 4000); await shot('2-hints');
   if (r.tap.state !== 'running' || r.tap.rmsDb < -40) fail(`one tap on the picture: context ${r.tap.state}, ${r.tap.rmsDb.toFixed(1)} dB`);
-  else if (r.tap.msToSound === null || r.tap.msToSound > 1500) fail(`first sound ${r.tap.msToSound} ms after the tap`);
+  else if (r.tap.msToSound === null || r.tap.msToSound > SOON_MS) fail(`first sound ${r.tap.msToSound} ms after the tap`);
   if (r.tap.peak > 1) fail(`peak ${r.tap.peak.toFixed(2)}`);
 
   const card = (await boxes(pg, '[data-testid="first-hints"]'))[0];
@@ -115,7 +121,10 @@ for (const [name, o] of Object.entries(screens)) {
   }
 
   // Next visit.
-  await pg.reload(); await pg.waitForTimeout(2000);
+  // WebKit reports whatever the page being left was still loading as an error of the page.
+  const known = errs.length; await pg.reload();
+  if (webkit) errs.push(...errs.splice(known).filter(e => !/due to access control checks\.$/.test(e)));
+  await pg.waitForTimeout(2000);
   r.again = (await boxes(pg, '[data-testid="tap-to-play"], [data-testid="first-hints"]')).length;
   if (r.again) fail('the first-run screen is back on the next visit');
 

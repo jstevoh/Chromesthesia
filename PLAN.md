@@ -67,6 +67,7 @@ The numbers stay as they are.
 | 1.64 | A picture uploaded while playing is heard at once, and the Scanning Presets menu says when a patch has a path of its own (shipped 2026-12-23) | 24 (found), 31 |
 | 1.65 | Switching Optical Synth off while something plays silences it: its held notes sounded on (shipped 2026-12-23) | 13 (found) |
 | 1.66 | On a phone the app's name is clear of the Stop button and the video loop bar's words fit on one line; phase 1 tested again with the audio out of `App.tsx` (shipped 2026-12-23) | 23, 31 |
+| 1.67 | The checks run in Safari's engine too: the phone's menus, and sound after one tap (shipped 2026-12-23) | 35 |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
 native core needs one audio boundary to stand behind, and it cannot run `new Function`.
@@ -118,16 +119,17 @@ visitor hears sound after one tap.
 no sound and its menus could not be used, while every check was green. Both have a fix now (1.62,
 and 1.63 with section 23), and neither fix has been confirmed on that phone yet. All the checks run in
 headless Chromium on Linux, and "phone" in them is Chromium in a 390 px window with touch
-turned on. That is not Safari and not a phone.
+turned on. That is not Safari and not a phone. Since 1.67 two of them also run in WebKit, Safari's
+engine (section 35), which is still not a phone.
 
 | Exit bar | In emulated Chromium | On a real phone |
 |---|---|---|
 | No open sound item in sections 1 to 13 | met: each is shipped, or looked at and left (tape hiss, 10) | failed: no sound on the owner's iPhone; fixed in 1.62, **to confirm** |
-| Every check in CI and green | met: every `check:*` line runs on each pull request and again on main, and nothing goes live unless all pass | not covered: no check runs WebKit or a device |
+| Every check in CI and green | met: every `check:*` line runs on each pull request and again on main, and nothing goes live unless all pass | not covered: no check runs on a device; two run in Safari's engine (35) |
 | `check:ui` clean at 390, 768 and 1440 px | met | failed: panels opened off the screen; fixed (23), **to confirm** |
 | Sound after one tap on a first visit | met (`check:first-run`) | failed on the owner's iPhone; fixed in 1.62, **to confirm** |
 
-*Only ever tried in Chromium,* so not proven in Safari or on any phone: starting the audio and
+*Only ever tried in Chromium,* apart from what section 35 lists, so not proven in Safari or on any phone: starting the audio and
 resuming it after a call or a lock (8); layout, touch targets and pinch zoom (23); recording
 formats and WAV (9); Export WAV (14e); install, updates and offline (14h); patch links and patch
 files (30, 34); the camera, uploaded videos and their first frame (10, 31); MIDI (14b); the
@@ -281,6 +283,7 @@ above.
 | 32 | The preset browser | Shipped 2026-12-22 |
 | 33 | Silent on an iPhone | Shipped 2026-12-23, not yet confirmed on the phone |
 | 34 | A patch in a link | Shipped 2026-12-22 |
+| 35 | The checks in Safari's engine | Shipped 2026-12-23 |
 
 Items 1 to 5 are what someone playing it hears first. Item 13 makes every later fix
 safer, so it can be taken in small steps alongside them rather than all at once.
@@ -1941,7 +1944,8 @@ tapped, scrolled, closed. Before is the app of 2026-12-22:
 
 Pictures: https://claude.ai/artifact/MTGbe5gAy7PGhVTJQHYceU
 
-*Not covered:* a real iPhone. The check runs in Chromium that says it is Safari.
+*Not covered:* a real iPhone. The check runs in Chromium that says it is Safari, and since 1.67
+in Safari's engine as well (`check:safari-phone`, section 35).
 
 *Fixed 2026-12-23:* `check:phone` failed twice on main. It tapped 500 ms after its own swipe, and on
 a slow machine the menu was still gliding, so the tap only stopped it. It now waits until menus stand
@@ -2521,6 +2525,40 @@ silent mode, so the check plays WebKit's rule: sound is heard only in a `'playba
 | Camera refused under `'playback'` | not applicable | opens on the second ask, session back to `'playback'` |
 
 Not covered: a real iPhone, and Safari before 16.4, which silent mode still mutes.
+
+## 35. The checks in Safari's engine (shipped 2026-12-23)
+
+Every check ran in Chromium, and the first real iPhone had no sound and unusable menus while all
+were green. Two now also run in WebKit, the engine under Safari, in Playwright's build of it for
+Linux (roadmap 1.67). **It is not an iPhone:** it has no silent mode, no iOS audio session, no
+Safari toolbars or notch, no finger drags, and no graphics card.
+
+- `check:safari-phone` is `check:phone --webkit`: the seven menus at three iPhone sizes, by real taps.
+  Playwright can't drag a finger in WebKit, so there it scrolls the menus from inside the page.
+- `check:safari-first-run` is `check:first-run --webkit`: one tap, then sound. WebKit holds the audio
+  until a real tap, as Safari does and headless Chromium doesn't.
+- Both start their machine from Playwright's container, which has the browser and its libraries.
+  Installing those with apt hung for over 5 minutes in one of about 20 tries, and a hung check holds up
+  a deploy. A `check:safari-*` line in `package.json` gets such a machine by its name; the container's
+  version and the Playwright version in `checks.yml` move together (`check:shards` compares them).
+- WebKit draws the app at 1 to 13 frames a second there, so the first sound gets 20 s, not 1.5 s, and
+  the phone sizes run one after another. Don't measure speed or the timing of notes in it.
+- *Measured:* on six machines at once the phone check passed 6 of 6 times (about 80 s) and the first
+  visit 11 of 11 (about 60 s).
+
+| In WebKit | the build of 2026-12-22, 11 PM PT | now |
+|---|---:|---:|
+| Menus that pass, of 21 | 0 | 21 |
+| Screen under the bars, upright / small / sideways | 39 / 46 / 67 % | 18 / 21 / 15 % |
+| Sound after one tap, phone and desktop | yes | yes |
+
+So this would have caught the menus, and not the silence: silent mode (33) doesn't exist there.
+
+*Looked at and not a bug:* the sequencer played 2 notes in 5 s in WebKit. Its Worker timer runs (235
+ticks in 6 s); the page was too busy drawing to place the notes. *Also run once in WebKit, by hand:*
+`check:video` passed, and `check:patch-link` passed one of two times. The others can't run there as they
+are (they use Chromium's own tools or permissions) or failed at least partly on the slow drawing, so
+they say nothing yet about recording, offline use, the camera or the preset browser in Safari.
 
 ## Beside ChromaGlass
 

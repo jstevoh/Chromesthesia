@@ -25,6 +25,8 @@
     "check:consent": "node scripts/consent-check.mjs dist",
     "check:filters-step": "node scripts/filters-step-check.mjs dist",
     "check:phone": "node scripts/phone-check.mjs dist",
+    "check:safari-phone": "node scripts/phone-check.mjs dist --webkit",
+    "check:safari-first-run": "node scripts/first-run-check.mjs dist --webkit",
     "check:menus": "node scripts/menu-check.mjs dist",
     "check:a11y": "node scripts/a11y-check.mjs dist",
     "check:build": "node scripts/build-check.mjs dist",
