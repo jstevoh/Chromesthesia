@@ -1,0 +1,72 @@
+// Does the typecheck see mistakes in React code (PLAN 13, roadmap 1.16)?
+// Without @types/react and @types/react-dom every hook, setter and JSX prop is `any` and
+// `npm run lint` passes whatever they are given. This plants one mistake at a time, in
+// memory, in a small component or in App.tsx itself, and each must be an error on its line.
+//   node scripts/types-check.mjs
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { config } = ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile);
+const { options } = ts.parseJsonConfigFileContent(config, ts.sys, root);
+const APP = path.join(root, 'src/App.tsx'), PROBE = path.join(root, 'src/__probe.tsx');
+
+// Errors in `file` when it holds `text`. Library and other source files are parsed once.
+const parsed = new Map();
+const errors = (file, text) => {
+  const host = ts.createCompilerHost(options);
+  const read = host.getSourceFile, exists = host.fileExists;
+  host.fileExists = f => path.resolve(f) === file || exists(f);
+  host.getSourceFile = (f, ...rest) => {
+    if (path.resolve(f) === file) return ts.createSourceFile(f, text, rest[0], true);
+    if (!parsed.has(f)) parsed.set(f, read(f, ...rest));
+    return parsed.get(f);
+  };
+  const program = ts.createProgram([file], options, host), source = program.getSourceFile(file);
+  return [...program.getSyntacticDiagnostics(source), ...program.getSemanticDiagnostics(source)]
+    .map(d => ({ line: source.getLineAndCharacterOfPosition(d.start).line, text: `TS${d.code} ${ts.flattenDiagnosticMessageText(d.messageText, ' ').slice(0, 110)}` }));
+};
+
+const component = (body, jsx) => `import { useState, useRef } from 'react';
+import { createRoot } from 'react-dom/client';
+export const Probe = () => { const [n, setN] = useState<number>(0); const r = useRef<HTMLDivElement>(null);
+${body}
+return ${jsx}; };
+createRoot(document.body).render(<Probe />);`;
+const good = component('setN(n + 1);', '<div ref={r} onClick={e => setN(e.clientX)}>{n}</div>');
+const app = ts.sys.readFile(APP);
+// The first `from` after `after` in App.tsx, changed to `to`.
+const inApp = (after, from, to) => {
+  const at = app.search(after), i = at < 0 ? -1 : app.indexOf(from, at);
+  if (i < 0) throw new Error(`${from} not found after ${after} in src/App.tsx`);
+  return app.slice(0, i) + to + app.slice(i + from.length);
+};
+
+const clean = [['a correct component', PROBE, good], ['App.tsx as it ships', APP, app]];
+const planted = [
+  ['a string given to a number setter', PROBE, component("setN('x');", '<div ref={r} />')],
+  ['a prop that does not exist', PROBE, component('', '<div bogusProp />')],
+  ['a handler given a number', PROBE, component('', '<button onClick={5} />')],
+  ['a misspelt event field', PROBE, component('', '<div onClick={e => setN(e.clientZ)} />')],
+  ['a wrong wave in a drone patch', APP, inApp(/^const DRONE_PATCHES\b/m, "type: 'sine'", "type: 'sinus'")],
+  ['a wrong LFO target in a drone patch', APP, inApp(/^const DRONE_PATCHES\b/m, "droneLfoTarget: 'cutoff'", "droneLfoTarget: 'cutof'")],
+  ['a wrong wave in a drone preset', APP, inApp(/^const DRONE_PRESETS\b/m, "type: 'sine'", "type: 'sinus'")],
+  ['a wrong wave in a sequencer preset', APP, inApp(/^const SEQUENCER_PRESETS\b/m, "type: 'sine'", "type: 'sinus'")],
+  ['a recording quality that does not exist', APP, inApp(/\{ id: 'studio'/, "'studio'", "'studoi'")],
+];
+
+let failed = 0;
+const say = (ok, what, detail) => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}: ${detail}`); };
+for (const [what, file, text] of clean) {
+  const e = errors(file, text);
+  say(!e.length, what, e.length ? `${e.length} errors, first line ${e[0].line + 1} ${e[0].text}` : 'no errors');
+}
+let caught = 0;
+for (const [what, file, text] of planted) {
+  const e = errors(file, text);
+  if (e.length) caught++;
+  say(e.length > 0, what, e.length ? e[0].text : 'not caught');
+}
+console.log(`${caught} of ${planted.length} planted mistakes caught`);
+process.exit(failed ? 1 : 0);

@@ -16,9 +16,11 @@ import { scheduleStepEnvelope, fadeOutStep } from './lib/stepEnvelope';
 import { BACKGROUND_FILTERS, backgroundFilterCss, type BackgroundFilterId } from './lib/backgroundFilters';
 import { StepScheduler, startTicker, swungStepDuration } from './lib/stepScheduler';
 import { GateEnvelope, envelopeTimes, setVoiceLevel, ENVELOPE_LEAD } from './audio/scannerEnvelope';
+import { ScannerClock, type ScannerStep } from './audio/scannerClock';
 import { createAudioContext, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
 import { routeVideoSound } from './audio/videoSound';
 import { useObjectUrlCleanup } from './lib/useObjectUrlCleanup';
+import { useReleaseOnUnmount } from './crash/useReleaseOnUnmount';
 import { audioFormats, videoFormats, pickFormat, downloadRecording } from './audio/recordingFormats';
 import { startWavCapture, type Capture } from './audio/wavCapture';
 import { startMediaCapture } from './audio/mediaCapture';
@@ -1503,7 +1505,53 @@ const PATCHES = [
 // reports its last tap as a mouse that never leaves.
 const HAS_HOVER = typeof matchMedia !== 'function' || matchMedia('(hover: hover)').matches;
 
-const DRONE_PATCHES = [
+// The preset lists below are checked against these, so a misspelt wave or LFO target fails
+// the typecheck instead of reaching the player.
+type Adsr = { attack: number, decay: number, sustain: number, release: number };
+type DroneVoice = { type: WaveOption, freq: number, volume: number, detune: number, pan: number, adsr: Adsr };
+type SeqVoice = { name: string, type: WaveOption, steps: boolean[], probability: number[], duration: number[], pitch: number[], volume: number[], adsr: Adsr };
+type SeqPresetVoice = Omit<SeqVoice, 'probability' | 'duration'> & Partial<Pick<SeqVoice, 'probability' | 'duration'>>;
+interface DronePatch {
+  name: string;
+  description: string;
+  settings: {
+    isDroneEnabled: boolean;
+    isDroneSequencerEnabled: boolean;
+    droneMasterVolume: number;
+    droneFilterCutoff: number;
+    droneFilterResonance: number;
+    droneSpread?: number;
+    droneLfoFreq?: number;
+    droneLfoAmount?: number;
+    droneLfoTarget?: LfoTarget;
+    droneSaturation?: number;
+    droneReverbSend?: number;
+    droneSubAmount?: number;
+    droneVoices: DroneVoice[];
+    droneSequencerBpm: number;
+    droneSequencerSwing?: number;
+    droneSequencerLinkToMatrix: boolean;
+    droneSequencerVoices: SeqPresetVoice[];
+  };
+}
+interface DronePreset {
+  name: string;
+  description: string;
+  cutoff: number;
+  resonance: number;
+  spread: number;
+  lfo?: { freq: number, amount: number, target: LfoTarget };
+  saturation?: number;
+  voices: DroneVoice[];
+}
+interface SequencerPreset {
+  name: string;
+  description: string;
+  bpm: number;
+  voices: SeqPresetVoice[];
+}
+
+const DRONE_PATCHES: DronePatch[] = [
   {
     name: "Deep Space Drone",
     description: "Low frequency sine waves with slow evolving filters and wide spread.",
@@ -1928,7 +1976,7 @@ const DRONE_PATCHES = [
   }
 ];
 
-const DRONE_PRESETS = [
+const DRONE_PRESETS: DronePreset[] = [
   {
     name: "Deep Space",
     description: "Low-frequency rumbles and ethereal high-frequency sparkles.",
@@ -2105,7 +2153,7 @@ const DRONE_PRESETS = [
   }
 ];
 
-const SEQUENCER_PRESETS = [
+const SEQUENCER_PRESETS: SequencerPreset[] = [
   {
     name: "Minimal Pulse",
     description: "A clean, driving 4/4 rhythm with a simple bassline.",
@@ -2448,7 +2496,7 @@ export default function App() {
   const [droneSaturation, setDroneSaturation] = useState(0);
   const [droneReverbSend, setDroneReverbSend] = useState(0);
   const [droneSubAmount, setDroneSubAmount] = useState(0);
-  const [droneVoices, setDroneVoices] = useState<{ type: WaveOption, freq: number, volume: number, detune: number, pan: number, adsr: { attack: number, decay: number, sustain: number, release: number } }[]>(
+  const [droneVoices, setDroneVoices] = useState<DroneVoice[]>(
     new Array(4).fill(null).map((_, i) => ({
       type: 'sine',
       freq: 55 * (i + 1),
@@ -2463,7 +2511,7 @@ export default function App() {
   const [droneSequencerBpm, setDroneSequencerBpm] = useState(120);
   const [droneSequencerSwing, setDroneSequencerSwing] = useState(0);
   const [droneSequencerLinkToMatrix, setDroneSequencerLinkToMatrix] = useState(false);
-  const [droneSequencerVoices, setDroneSequencerVoices] = useState<{ name: string, type: WaveOption | 'auto', steps: boolean[], probability: number[], duration: number[], pitch: number[], volume: number[], adsr: { attack: number, decay: number, sustain: number, release: number } }[]>(
+  const [droneSequencerVoices, setDroneSequencerVoices] = useState<SeqVoice[]>(
     ['Lead', 'Bass', 'Pad', 'Perc'].map((name, i) => ({
       name,
       type: i === 3 ? 'auto' : 'sine',
@@ -2674,7 +2722,6 @@ export default function App() {
   const outputStageRef = useRef<OutputStage | null>(null);
   const scannerLevelGainRef = useRef<GainNode | null>(null);
   const scannerLevelRef = useRef(0);
-  const contourNormRef = useRef(1);
   const [loudnessContour, setLoudnessContour] = useState(LOUDNESS_CONTOUR_DEFAULT);
   const [autoLevel, setAutoLevel] = useState(true);
   const [limiterCeiling, setLimiterCeiling] = useState(CEILING_DB_DEFAULT);
@@ -2686,6 +2733,7 @@ export default function App() {
   const periodicWavesRef = useRef<Record<string, PeriodicWave>>({});
   const webcamVideoRef = useRef<HTMLVideoElement | null>(null);
   const webcamStreamRef = useRef<MediaStream | null>(null);
+  useReleaseOnUnmount(audioContextRef, webcamStreamRef);
   const mousePosRef = useRef<{x: number, y: number} | null>(null);
   const mutationOffsetsRef = useRef<{x: number, y: number}[]>(new Array(SAMPLE_POINTS).fill({x: 0, y: 0}));
   const lastFrameTimeRef = useRef<number>(performance.now());
@@ -2772,7 +2820,7 @@ export default function App() {
     if (s.droneSpread !== undefined) setDroneSpread(s.droneSpread);
     if (s.droneLfoFreq !== undefined) setDroneLfoFreq(s.droneLfoFreq);
     if (s.droneLfoAmount !== undefined) setDroneLfoAmount(s.droneLfoAmount);
-    if (s.droneLfoTarget !== undefined) setDroneLfoTarget(s.droneLfoTarget as any);
+    if (s.droneLfoTarget !== undefined) setDroneLfoTarget(s.droneLfoTarget);
     if (s.droneSequencerSwing !== undefined) setDroneSequencerSwing(s.droneSequencerSwing);
     if (s.droneSaturation !== undefined) setDroneSaturation(s.droneSaturation);
     if (s.droneReverbSend !== undefined) setDroneReverbSend(s.droneReverbSend);
@@ -2802,9 +2850,8 @@ export default function App() {
       ...v,
       adsr: { ...v.adsr }
     })));
-    const ext = preset as { lfo?: { freq: number; amount: number; target: LfoTarget }; saturation?: number };
-    if (ext.lfo) { setDroneLfoFreq(ext.lfo.freq); setDroneLfoAmount(ext.lfo.amount); setDroneLfoTarget(ext.lfo.target); }
-    if (ext.saturation !== undefined) setDroneSaturation(ext.saturation);
+    if (preset.lfo) { setDroneLfoFreq(preset.lfo.freq); setDroneLfoAmount(preset.lfo.amount); setDroneLfoTarget(preset.lfo.target); }
+    if (preset.saturation !== undefined) setDroneSaturation(preset.saturation);
     setIsDroneEnabled(true);
     setActiveDronePreset(presetIdx);
   };
@@ -2862,6 +2909,8 @@ export default function App() {
   const droneSequencerClockRef = useRef<number>(0);
   const droneSequencerLastStepRef = useRef<number>(-1);
   const droneSequencerSchedulerRef = useRef<StepScheduler | null>(null);
+  const [scannerClock] = useState(() => new ScannerClock());
+  const scanRef = useRef<(step?: ScannerStep) => boolean>(() => true);
   const buildAudioGraphRef = useRef<(ctx: AudioContext) => void>(() => {});
   const isPlayingRef = useRef(false);
   isPlayingRef.current = isPlaying;
@@ -4766,7 +4815,7 @@ export default function App() {
     quantizeAmount, mutationAmount, isEvolving, mouseInfluence, enabledVoices,
     isScanSpeedSynced, isPerformanceMode, visualColorMode,
     pitchMode, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex,
-    loudnessContour, autoLevel
+    loudnessContour, autoLevel, droneSequencerSyncToGlobal
   });
   synthParamsRef.current = {
     isPlaying, isSynthMatrixEnabled, isMuted, scanSpeed, baseFreq, freqRange,
@@ -4776,7 +4825,7 @@ export default function App() {
     quantizeAmount, mutationAmount, isEvolving, mouseInfluence, enabledVoices,
     isScanSpeedSynced, isPerformanceMode, visualColorMode,
     pitchMode, colourMode, isScaleLocked, glide, pitchModSemis, rootNoteIndex,
-    loudnessContour, autoLevel
+    loudnessContour, autoLevel, droneSequencerSyncToGlobal
   };
 
   // MIDI (src/midi, PLAN 14b): knobs move these controls, a keyboard picks the key, and the
@@ -4811,8 +4860,9 @@ export default function App() {
   useEffect(() => {
     let alive = true;
 
-    const updateSound = () => {
-    if (!alive) return;
+    // Sample the picture and set the voices: every animation frame, or with the Step
+    // Sequencer on once per `step`, at the step's time. False: not ready, call again.
+    const scan = (step?: ScannerStep): boolean => {
 
     const {
       isPlaying, isSynthMatrixEnabled, isMuted, scanSpeed, baseFreq, freqRange,
@@ -4826,14 +4876,12 @@ export default function App() {
     } = synthParamsRef.current;
 
     if (!isPlaying || !isSynthMatrixEnabled || !samplingCanvasRef.current || !audioContextRef.current || oscillatorsRef.current.length === 0) {
-      requestRef.current = requestAnimationFrame(updateSound);
-      return;
+      return true;
     }
 
     // Performance mode: throttle to ~30fps by skipping every other frame
-    if (isPerformanceMode && perfFrameCountRef.current++ % 2 !== 0) {
-      requestRef.current = requestAnimationFrame(updateSound);
-      return;
+    if (!step && isPerformanceMode && perfFrameCountRef.current++ % 2 !== 0) {
+      return true;
     }
 
     const canvas = samplingCanvasRef.current;
@@ -4844,8 +4892,7 @@ export default function App() {
     }
     const ctx = samplingCtxRef.current;
     if (!ctx) {
-      requestRef.current = requestAnimationFrame(updateSound);
-      return;
+      return true;
     }
 
     // Optimization: Limit sampling resolution for performance
@@ -4860,8 +4907,7 @@ export default function App() {
           canvas.width = sampleW;
           canvas.height = sampleH;
           samplingCtxRef.current = null;
-          requestRef.current = requestAnimationFrame(updateSound);
-          return;
+          return false;
         }
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       }
@@ -4872,8 +4918,7 @@ export default function App() {
           canvas.width = sampleW;
           canvas.height = sampleH;
           samplingCtxRef.current = null;
-          requestRef.current = requestAnimationFrame(updateSound);
-          return;
+          return false;
         }
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       }
@@ -4887,8 +4932,7 @@ export default function App() {
             canvas.width = sampleW;
             canvas.height = sampleH;
             samplingCtxRef.current = null;
-            requestRef.current = requestAnimationFrame(updateSound);
-            return;
+            return false;
           }
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
           cachedImageDataRef.current = ctx.getImageData(0, 0, sampleW, sampleH).data.slice();
@@ -4916,20 +4960,12 @@ export default function App() {
       effectiveScanSpeed = scanSpeed * 0.6;
     }
 
-    scanTimeRef.current += (deltaTime * effectiveScanSpeed);
-    let t = scanTimeRef.current;
+    scanTimeRef.current += ((step ? step.seconds : deltaTime) * effectiveScanSpeed);
+    const t = scanTimeRef.current;
 
-    if (isSequencerEnabled) {
-      const stepDuration = 60 / (bpm * 4); // 16th notes
-      const currentStep = Math.floor(t / stepDuration);
-
-      // Quantize time to steps
-      t = currentStep * stepDuration;
-    }
-
-    if (phaseRef.current) {
-      phaseRef.current.textContent = String(Math.floor(t));
-    }
+    // What can't be scheduled on the audio clock waits for the step to be heard.
+    const whenHeard = (run: () => void) => { if (step) scannerClock.at(step.time, run); else run(); };
+    whenHeard(() => { if (phaseRef.current) phaseRef.current.textContent = String(Math.floor(t)); });
 
     const newPoints: ScanPoint[] = [];
 
@@ -4937,8 +4973,7 @@ export default function App() {
     const evalY = formulaYRef.current;
 
     if (!evalX || !evalY) {
-      requestRef.current = requestAnimationFrame(updateSound);
-      return;
+      return true;
     }
 
     // Use cached pixel data for static images; otherwise read from canvas
@@ -4955,7 +4990,7 @@ export default function App() {
     }
 
     // Extract colors for auto palette — only do work on update frames
-    if (visualColorMode === 'auto' && isPlaying && autoPaletteFrameCountRef.current++ % 6 === 0) {
+    if (visualColorMode === 'auto' && isPlaying && (step || autoPaletteFrameCountRef.current++ % 6 === 0)) {
       const newAutoPalette: string[] = [];
       for (let i = 0; i < SAMPLE_POINTS; i++) {
         const x = Math.floor(Math.max(0, Math.min(currentW - 1, rawX[i])));
@@ -4979,9 +5014,14 @@ export default function App() {
     const vizScaleY = vizH / currentH;
 
     // Evaluate formulas and sample
-    const audioNow = audioContextRef.current.currentTime;
+    const clockNow = audioContextRef.current.currentTime;
+    const envAt = Math.max(step ? step.time : 0, clockNow + ENVELOPE_LEAD);
+    const audioNow = step ? envAt : clockNow;
+    // Evolution drifts by the frame; a step makes up the 60ths of a second it covers.
+    const evolveKeep = step ? Math.pow(0.95, step.seconds * 60) : 0.95;
     const voiceStep = isPerformanceMode ? 2 : 1; // Skip alternate voices in perf mode
     let weightSum = 0, weightCount = 0;
+    const setLevels: ((norm: number) => void)[] = []; // once every voice's weight is known
     for (let i = 0; i < SAMPLE_POINTS; i += voiceStep) {
       try {
         const { osc, gain, envelope, filter, panner } = oscillatorsRef.current[i];
@@ -5019,7 +5059,7 @@ export default function App() {
         newPoints.push({ x: x * vizScaleX, y: y * vizScaleY });
 
         if (!enabledVoices[i]) {
-          envelope.fade(audioNow + ENVELOPE_LEAD, 0.05);
+          envelope.fade(envAt, 0.05);
           voiceStatesRef.current[i] = false;
           midi.voice(audioContextRef.current, audioNow, i, false);
           continue;
@@ -5093,10 +5133,9 @@ export default function App() {
           }
 
           const ampTrait = traits[voiceMapping.amplitude];
-          // Equal-loudness weight (S4), over the power mean of last frame's weights.
+          // Equal-loudness weight (S4), over the power mean of all the voices' (set below).
           const rawWeight = loudnessWeight(freq, loudnessContour);
           weightSum += rawWeight * rawWeight; weightCount++;
-          const voiceWeight = rawWeight / contourNormRef.current;
           // Hysteresis: require higher brightness to trigger ON, lower to trigger OFF
           // This prevents rapid chattering at light/dark boundaries
           const onThreshold = triggerThreshold;
@@ -5111,14 +5150,14 @@ export default function App() {
           // The gate shapes the note (scannerEnvelope.ts); the picture sets its level. The
           // bus carries the overall level (voiceCountGain); each voice carries its trait and
           // its equal-loudness weight (S4). A closed gate rings out at its last level.
-          const envAt = audioNow + ENVELOPE_LEAD;
           const times = envelopeTimes(voiceAdsr, {
             attack: traits[voiceMapping.attack], decay: traits[voiceMapping.decay],
             sustain: traits[voiceMapping.sustain], release: traits[voiceMapping.release],
           });
           if (isTriggered) {
             const opening = !voiceStatesRef.current[i];
-            setVoiceLevel(gain.gain, envAt, ampTrait * voiceWeight * ampMod * (isMuted ? 0 : 1), opening, envelope.levelAt(envAt));
+            const level = ampTrait * rawWeight * ampMod * (isMuted ? 0 : 1), envelopeNow = envelope.levelAt(envAt);
+            setLevels.push(norm => setVoiceLevel(gain.gain, envAt, level / norm, opening, envelopeNow));
             if (opening) envelope.open(envAt, times);
             else envelope.track(envAt, times.sustain);
           } else if (voiceStatesRef.current[i]) {
@@ -5145,12 +5184,13 @@ export default function App() {
           // Update Mutation Offsets based on current traits
           if (isEvolving && isTriggered) {
             mutationOffsetsRef.current[i] = {
-              x: (mutationOffsetsRef.current[i].x * 0.95) + (traits.hue - 0.5) * 0.1,
-              y: (mutationOffsetsRef.current[i].y * 0.95) + (traits.brightness - 0.5) * 0.1
+              x: (mutationOffsetsRef.current[i].x * evolveKeep) + (traits.hue - 0.5) * 2 * (1 - evolveKeep),
+              y: (mutationOffsetsRef.current[i].y * evolveKeep) + (traits.brightness - 0.5) * 2 * (1 - evolveKeep)
             };
           }
 
           // Only update oscillator wave type when it has actually changed
+          whenHeard(() => {
           const voiceWave = voiceWaveShapes[i];
           if (voiceWave === 'auto') {
             const newType: OscillatorType = hsl.h < 0.66 ? (hsl.h < 0.33 ? 'sine' : 'triangle') : 'sine';
@@ -5167,14 +5207,18 @@ export default function App() {
             const wt = voiceWave as OscillatorType;
             if (osc.type !== wt) osc.type = wt;
           }
+          });
         }
       } catch (e) {
         console.error("Scanning error at point", i, e);
       }
     }
-    scanPointsRef.current = newPoints;
+    whenHeard(() => { scanPointsRef.current = newPoints; });
 
-    if (weightCount) contourNormRef.current = Math.sqrt(weightSum / weightCount);
+    if (weightCount) {
+      const norm = Math.sqrt(weightSum / weightCount);
+      setLevels.forEach(set => set(norm));
+    }
 
     // Scanner level (S4): divide by the root of the voices sounding. Falling fast when
     // voices join keeps the sum from overshooting; rising slowly lets releases ring out.
@@ -5188,7 +5232,18 @@ export default function App() {
       }
     }
 
-    requestRef.current = requestAnimationFrame(updateSound);
+    return true;
+    };
+    scanRef.current = scan;
+
+    const updateSound = () => {
+      if (!alive) return;
+      const now = audioContextRef.current?.currentTime ?? 0;
+      scannerClock.flush(now);
+      // The Step Sequencer's steps come from its own timer, below; after it is switched
+      // off, its last step plays before the frames take the voices back.
+      if (!synthParamsRef.current.isSequencerEnabled && !scannerClock.pending(now + ENVELOPE_LEAD)) scan();
+      requestRef.current = requestAnimationFrame(updateSound);
     };
 
     // Start the loop
@@ -5206,6 +5261,24 @@ export default function App() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Mount-only: all params read from synthParamsRef
 
+  // The Step Sequencer's clock (src/audio/scannerClock.ts, PLAN item 7): a Worker timer
+  // places each 16th on the audio clock, on the drone sequencer's grid when it is synced.
+  useEffect(() => {
+    if (!isPlaying || !isSynthMatrixEnabled || !isSequencerEnabled) return;
+    const poll = () => {
+      const c = audioContextRef.current;
+      if (!c) return;
+      const { bpm, droneSequencerSyncToGlobal } = synthParamsRef.current;
+      scannerClock.flush(c.currentTime);
+      scannerClock.poll(c.currentTime, c, bpm, droneSequencerSyncToGlobal ? droneSequencerSchedulerRef.current : null, (step) => {
+        // A picture of a new size takes a second try, once the sampling canvas fits it.
+        if (!scanRef.current(step)) scanRef.current(step);
+      });
+    };
+    const stopTicker = startTicker(poll);
+    return () => { stopTicker(); scannerClock.stop(); };
+  }, [isPlaying, isSynthMatrixEnabled, isSequencerEnabled, scannerClock]);
+
   // Play/pause side effects (video play/pause, oscillator fade-out)
   useEffect(() => {
     if (isPlaying) {
@@ -5217,6 +5290,7 @@ export default function App() {
         videoRef.current.pause();
       }
       voiceStatesRef.current.fill(false);
+      scannerClock.clear();
       // Fade out all oscillators
       if (audioContextRef.current) {
         const now = audioContextRef.current.currentTime;
@@ -5469,7 +5543,9 @@ export default function App() {
       if (!c) return;
       if (!sched!.running || sched!.clock !== c) {
         sched!.clock = c;
-        sched!.start(c.currentTime, (droneSequencerLastStepRef.current + 1) % 16);
+        // Synced, it joins the scanner's steps if they are already running.
+        const join = droneSequencerSyncToGlobal ? scannerClock.nextOn(c) : null;
+        sched!.start(c.currentTime, (droneSequencerLastStepRef.current + 1) % 16, join === null ? undefined : Math.max(0, join - c.currentTime));
       }
       try { sched!.poll(c.currentTime); } catch (err) { console.warn('Sequencer step', err); }
     };
@@ -5885,8 +5961,6 @@ export default function App() {
                 height={isPerformanceMode ? 180 : 360}
                 isPlaying={isPlaying}
                 transparency={0.6}
-                colorMode={visualColorMode}
-                manualColor="#ffffff"
                 palette={visualColorMode === 'auto' ? autoPalette : (visualColorMode === 'preset' ? visualPalette : [])}
                 trippy={0}
                 subtle={0}
@@ -7985,13 +8059,13 @@ export default function App() {
                 </div>
                 
                 <div className="grid grid-cols-2 gap-2 p-1 bg-white/5 rounded-2xl border border-white/10">
-                  {[
+                  {([
                     { id: 'preset', label: 'Preset' },
                     { id: 'auto', label: 'Auto' }
-                  ].map((mode) => (
+                  ] as const).map((mode) => (
                     <button
                       key={mode.id}
-                      onClick={() => setVisualColorMode(mode.id as any)}
+                      onClick={() => setVisualColorMode(mode.id)}
                       className={`py-2 rounded-xl transition-all text-[10px] font-black uppercase tracking-widest ${
                         visualColorMode === mode.id 
                           ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20' 
@@ -8157,14 +8231,14 @@ export default function App() {
               <div className="space-y-2">
                 <label className="text-[10px] font-bold uppercase tracking-widest text-white/40">Output Mode</label>
                 <div className="grid grid-cols-3 gap-1 p-1 bg-white/5 rounded-lg border border-white/10">
-                  {[
+                  {([
                     { id: 'audio', label: 'Audio', icon: Music },
                     { id: 'video', label: 'Video', icon: Video },
                     { id: 'both', label: 'Both', icon: Layers }
-                  ].map((mode) => (
+                  ] as const).map((mode) => (
                     <button
                       key={mode.id}
-                      onClick={() => setRecordingMode(mode.id as any)}
+                      onClick={() => setRecordingMode(mode.id)}
                       className={`flex flex-col items-center gap-1 py-2 rounded-md transition-all ${
                         recordingMode === mode.id 
                           ? 'bg-emerald-500 text-white shadow-lg' 
@@ -8194,13 +8268,13 @@ export default function App() {
                 <div className="space-y-2">
                   <label className="text-[10px] font-bold uppercase tracking-widest text-white/40">Capture</label>
                   <div className="grid grid-cols-2 gap-1 p-1 bg-white/5 rounded-lg border border-white/10">
-                    {[
+                    {([
                       { id: 'visualization', label: 'Visuals Only' },
                       { id: 'full', label: 'Full Interface' }
-                    ].map((mode) => (
+                    ] as const).map((mode) => (
                       <button
                         key={mode.id}
-                        onClick={() => setRecordingCapture(mode.id as any)}
+                        onClick={() => setRecordingCapture(mode.id)}
                         className={`flex flex-col items-center gap-1 py-2 rounded-md transition-all ${
                           recordingCapture === mode.id
                             ? 'bg-emerald-500 text-white shadow-lg'
@@ -8222,15 +8296,15 @@ export default function App() {
                 <div className="space-y-2">
                   <label className="text-[10px] font-bold uppercase tracking-widest text-white/40">Resolution — Landscape</label>
                   <div className="grid grid-cols-4 gap-1 p-1 bg-white/5 rounded-lg border border-white/10">
-                    {[
+                    {([
                       { id: '720p', label: '720p' },
                       { id: '1080p', label: '1080p' },
                       { id: '1440p', label: '1440p' },
                       { id: '4k', label: '4K' }
-                    ].map((res) => (
+                    ] as const).map((res) => (
                       <button
                         key={res.id}
-                        onClick={() => setRecordingResolution(res.id as any)}
+                        onClick={() => setRecordingResolution(res.id)}
                         className={`py-2 rounded-md transition-all text-[10px] font-bold uppercase ${
                           recordingResolution === res.id
                             ? 'bg-emerald-500 text-white shadow-lg'
@@ -8243,13 +8317,13 @@ export default function App() {
                   </div>
                   <label className="text-[10px] font-bold uppercase tracking-widest text-white/40">Resolution — Vertical (9:16)</label>
                   <div className="grid grid-cols-2 gap-1 p-1 bg-white/5 rounded-lg border border-white/10">
-                    {[
+                    {([
                       { id: '1080v', label: '1080×1920', desc: 'TikTok / Shorts' },
                       { id: '1440v', label: '1440×2560', desc: 'High-Res Vertical' }
-                    ].map((res) => (
+                    ] as const).map((res) => (
                       <button
                         key={res.id}
-                        onClick={() => setRecordingResolution(res.id as any)}
+                        onClick={() => setRecordingResolution(res.id)}
                         className={`py-2 rounded-md transition-all ${
                           recordingResolution === res.id
                             ? 'bg-emerald-500 text-white shadow-lg'
@@ -8268,15 +8342,15 @@ export default function App() {
               {recordingFormat?.mimeType !== null && <div className="space-y-2">
                 <label className="text-[10px] font-bold uppercase tracking-widest text-white/40">Quality Profile</label>
                 <div className="space-y-1">
-                  {[
+                  {([
                     { id: 'studio', label: 'Studio', audio: '510kbps Audio', video: '15Mbps Video' },
                     { id: 'high', label: 'High (YouTube/TikTok)', audio: '320kbps Audio', video: '8Mbps Video' },
                     { id: 'medium', label: 'Medium / Standard', audio: '192kbps Audio', video: '4Mbps Video' },
                     { id: 'low', label: 'Low / Mobile', audio: '96kbps Audio', video: '1.5Mbps Video' }
-                  ].map((q) => (
+                  ] as const).map((q) => (
                     <button
                       key={q.id}
-                      onClick={() => setRecordingQuality(q.id as any)}
+                      onClick={() => setRecordingQuality(q.id)}
                       className={`w-full text-left p-2 rounded-lg border transition-all ${
                         recordingQuality === q.id
                           ? 'bg-emerald-500 border-emerald-500 text-white shadow-lg shadow-emerald-500/20'
