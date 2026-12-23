@@ -23,11 +23,12 @@ struct PatchList: View {
                 Text(patch.about).font(.caption).foregroundStyle(.secondary)
               }
               Spacer()
-              if patch.id == synth.patch.id { Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("Playing") }
+              if patch.id == synth.patch.id { Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityHidden(true) }
             }
             .contentShape(Rectangle())
           }
           .buttonStyle(.plain)
+          .accessibilityAddTraits(patch.id == synth.patch.id ? .isSelected : [])
           .listRowBackground(Color.row)
         }
         .scrollContentBackground(.hidden).background(Color.panel)

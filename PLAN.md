@@ -2594,7 +2594,9 @@ Swift is compiled and tried only on GitHub's Macs (`.github/workflows/apple.yml`
 tests, the Mac app opened, and the app used on an iPhone and an iPad simulator, with pictures.
 Macs are few: on 2026-12-23 four of six arm64 jobs waited 20 to 38 minutes and never got
 one, so one job does it all, once on each kind of Mac until one proves steady. At 707099b Intel
-passed all 6 UI tests; arm64 5, and choosing a patch on the iPad did nothing once (open).
+passed all 6 UI tests; arm64 5: choosing a patch on the iPad did nothing once. It passed 16 times
+in 16 on a MacBook Air, so the likely cause is the test, which swiped while the list still
+opened; it now waits for the list, and asks that the row is marked as chosen before going on.
 `scripts/native/pictures.mjs` fetches the pictures.
 
 Seen in the first pictures, and fixed: SwiftUI's inspector lay over 31 to 41 % of the iPad's
