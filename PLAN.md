@@ -996,14 +996,14 @@ those needs firebase 13, a breaking release: see *Found* in 13.
 page. The browser now refuses any script or style written into the page, text run as code
 (`eval`, `new Function`), and anything to or from a host that is not listed.
 
-- Allowed from outside: Google Fonts, and for people who said yes to counting the hosts
-  Google lists for Analytics without ads. `blob:` is allowed for scripts, because the WAV
+- Allowed from outside: only, for people who said yes to counting, the hosts Google lists
+  for Analytics without ads. `blob:` is allowed for scripts, because the WAV
   recorder's worklet and the sequencer's timer are made that way; making one takes a script
   already running, so it opens nothing to an injected tag.
 - `public/privacy.html` had its styles in the page; they are now `public/privacy.css`.
 - **Adding something from a new host, an inline script or a `<style>`?** It will work in
   `npm run dev` and be refused live. Change the policy in `firebase.json`, or ship the file with
-  the app. When 1.34 ships the fonts, take the two Google Fonts hosts out.
+  the app.
 - `npm run check` now gives every check that loads `dist/` the live headers, read from
   `firebase.json` by `scripts/live-headers.mjs`, so each feature's own check runs under the
   policy. The reader was compared once with superstatic, the matcher Firebase's own tools use:
@@ -1322,8 +1322,34 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
   bars, on item 7's scheduler.
 - **14g. A mixer per module.** Meters, solo and mute for the scanner, the drone and the
   sequencer, and stems recorded apart.
-- **14h. Installable and offline.** It needs no server, so a PWA with its build
-  precached plays anywhere.
+- **14h. Installable and offline (shipped 2026-12-22, roadmap 1.34).** It needs no server,
+  so a PWA with its build precached plays anywhere.
+  *Shipped:* `src/pwa/`. A service worker keeps the whole build (`sw.js`, written after each
+  build by `precache.ts` with every file's hash), `public/manifest.webmanifest` and an icon
+  Android can crop make it installable, and Geist ships with the app. The guide says how to
+  install: a button where the browser offers it, the steps on an iPhone, iPad or Mac Safari.
+  *Updates:* online, the page always comes from the network, so opening the app gives the
+  newest build the first time; the kept copy answers only when the network fails or takes
+  over 4 s. A tab or app left open looks again when it comes back into view, once an hour at
+  most, and offers the new version while nothing plays. A deploy that arrives in part is
+  refused whole, and the build before is kept for tabs still running it.
+  *Measured* by `npm run check:offline` (about 40 s), desktop and phone:
+
+  | | main | this |
+  |---|---:|---:|
+  | Opens with no network | no | yes, 0.2 s |
+  | A tap gives sound with no network (peak) | - | 0.36 |
+  | Files that answer with their own bytes offline | 0 of 22 | 22 of 22 |
+  | Opens when the server never answers | no | after 4.2 s |
+  | Visits until a new deploy shows | 1 | 1 |
+  | Other sites asked on a first visit | 2 | 0 |
+
+  Pictures: https://claude.ai/artifact/VC2ahsdm4dqcHBYwkzM15f
+
+  Videos and sound files are kept once picked, never up front (`ON_DEMAND` in
+  `precache.ts`). *For 2.01:* the bundle to wrap is `dist/`; a web view without service
+  workers skips this one. *Not covered:* a real iPhone or Android device, and a picture or
+  video of your own is not kept between visits.
 
 *Added 2026-11-29 from the sound research* (`research/image-to-sound-ideas.html` in the
 project files; suggestions S1 to S11). The owner asked for all of them, each with its
@@ -1996,9 +2022,8 @@ at 1440, 768, 390 and 360 px:
 Visitor numbers from this date count only people who said yes, so they are lower than before
 and not comparable.
 
-*Found, open:* the fonts come from Google Fonts, which sees every visitor's internet address;
-the privacy page says so. Shipping the font files with the app would end that, and offline
-use (1.34) needs it anyway.
+*Found, since fixed (1.34):* the fonts came from Google Fonts, which saw every visitor's
+internet address. They ship with the app now.
 
 ## 29. Labels, keyboard and contrast (shipped 2026-12-22)
 

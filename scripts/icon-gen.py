@@ -25,4 +25,5 @@ base='<circle cx="16" cy="16" r="14" fill="url(#D)"/><circle cx="16" cy="16" r="
 clip='<clipPath id="K"><circle cx="16" cy="16" r="14"/></clipPath>'
 def line(y): return f'<g clip-path="url(#K)"><rect x="0" y="{y-0.45}" width="32" height=".9" fill="#fff" opacity=".85"/></g>'
 open('public/icon.svg','w').write(svg(clip+base+line(16)+disc_dots(16,True)))
+# icon-maskable-512.png (Android crops it to its own shape) is this at 448 px on a 512 px #0A0A0B square.
 # The other version shown: line(12.2) + disc_dots(12.2, False), the line higher with no ring.
