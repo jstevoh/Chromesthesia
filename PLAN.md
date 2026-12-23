@@ -2593,14 +2593,17 @@ notes (Neon Pulse was -6 dB from the web). The interface takes doubles.
 Swift is compiled and tried only on GitHub's Macs (`.github/workflows/apple.yml`): the kit's
 tests, the Mac app opened, and the app used on an iPhone and an iPad simulator, with pictures.
 Macs are few: on 2026-12-23 four of six arm64 jobs waited 20 to 38 minutes and never got
-one, so one job does it all, on an Intel Mac. `scripts/native/pictures.mjs` fetches its pictures.
+one, so one job does it all, once on each kind of Mac until one proves steady. At 707099b Intel
+passed all 6 UI tests; arm64 5, and choosing a patch on the iPad did nothing once (open).
+`scripts/native/pictures.mjs` fetches the pictures.
 
 Seen in the first pictures, and fixed: SwiftUI's inspector lay over 31 to 41 % of the iPad's
 picture and hid points that were playing, so the controls now stand beside the picture, and
 the UI test measures that they do. Small words on glass had a contrast of 1.7 to 3.3; the
 panels are now solid (5.8). On an iPhone the sound sheet hid Stop, so it has its own.
 
-The app decoded all ten demo pictures (56 MB) before it opened; now each is read when shown.
+The app read all ten demo pictures before it opened; now each is read when shown. That is worth
+about 0.1 s on a Mac (fastest of 8 launches 0.67 to 0.57 s) and no memory worth naming.
 
 Not there yet, and said so in the roadmap: effects, drone, sequencer, Rack, master bus sliders,
 camera, video, saving, recording. The Rack's eleven patches are hidden until 2.44, and the

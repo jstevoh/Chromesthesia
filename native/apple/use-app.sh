@@ -23,9 +23,15 @@ jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @t
   while IFS=$'\t' read -r file name; do
     case $file in *.png) cp "$kind-pictures/$file" "shots/$kind-${name%%_*}.png" ;; esac
   done
-# What was on the screen when something was looked for in vain, the last time.
+# When a test failed: each of its steps with the time it began, and what was on the screen at the end.
 if [ "$failed" != 0 ]; then
-  last=$(jq -r '[.[].attachments[] | select(.suggestedHumanReadableName | startswith("Debug description"))] | sort_by(.timestamp) | last | .exportedFileName // empty' "$kind-pictures/manifest.json")
-  if [ -n "$last" ]; then head -c 6000 "$kind-pictures/$last"; fi
+  xcrun xcresulttool get test-results tests --path "$kind.xcresult" | jq -r '.. | objects | select(.nodeType? == "Test Case" and .result == "Failed") | .nodeIdentifier' |
+    while read -r test; do
+      echo "steps of $test"
+      xcrun xcresulttool get test-results activities --test-id "$test" --path "$kind.xcresult" |
+        jq -r '.. | objects | select(.title? and .startTime?) | "\(.startTime | todate) \(.title)"' | head -200 || true
+    done
+  last=$(jq -r '[.[].attachments[] | select(.suggestedHumanReadableName | startswith("App UI hierarchy"))] | sort_by(.timestamp) | last | .exportedFileName // empty' "$kind-pictures/manifest.json")
+  if [ -n "$last" ]; then head -c 30000 "$kind-pictures/$last"; fi
 fi
 exit "$failed"

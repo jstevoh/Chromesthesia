@@ -43,7 +43,7 @@ struct Picture: Identifiable, Equatable {
     source = .demo(file)
   }
 
-  /// Read when it is first shown: all ten are 56 MB, and at first the app opened only after them.
+  /// Read when it is first shown: reading all ten first cost the app about 0.1 s of opening on a Mac.
   @MainActor private static func demo(_ file: String) -> CGImage {
     if let kept, kept.file == file { return kept.image }
     guard let url = Bundle.main.url(forResource: file, withExtension: "jpg"), let source = CGImageSourceCreateWithURL(url as CFURL, nil), let image = read(source)
