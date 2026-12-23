@@ -87,13 +87,13 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.33 | Share a patch by link (after 1.23) | 14a |
 | 1.34 | Installable and offline (PWA, the build precached, the fonts shipped with it (28)); also the bundle the apps will wrap | 14h |
 | 1.35 | Phone pass: zoom allowed, 44 px targets everywhere, iPad width (768 px) added to `check:ui`. *Menus part shipped 2026-12-06 (section 23): every panel at 768 px and 390 px in `check:menus`, 40 px targets under a finger. The rest shipped 2026-12-22 (section 23, "The rest of the phone pass").* | 11, 15, 23 |
-| 1.36 | Accessibility pass: labels (2 of 83 buttons have one today), keyboard focus, contrast. *Panel text contrast and the 10 px floor shipped with section 23.* | new, 23 |
+| 1.36 | Accessibility pass: labels, keyboard focus, contrast (shipped 2026-12-22). *Panel text contrast and the 10 px floor shipped with section 23.* | 29, 23 |
 | 1.37 | Speed: no whole-tree re-render on every sequencer step or palette frame | 13 |
 | 1.38 | Page metadata: title, description (still says "AI-powered"), a share image, so links look right (shipped 2026-12-22) | 11 |
 | 1.39 | Analytics only with consent; a short privacy page (the stores ask for one) (shipped 2026-12-22) | 28 |
 | 1.40 | A content security policy (after 1.23 removes `new Function`) | 11 |
 | 1.41 | Demo pictures and videos the app ships with, each one the owner's or with a licence noted | new |
-| 1.42 | An offline bounce to WAV, faster than real time (14e); doubles as the way to make demo clips | 14e |
+| 1.42 | An offline bounce to WAV, faster than real time (14e); doubles as the way to make demo clips (shipped 2026-12-22) | 14e |
 | 1.43 | Web MIDI: CCs in, notes out (14b) (shipped 2026-12-22) | 14b |
 | 1.51 | The Rack: a second set of voices for the scan points, built like modular ones (wavefolder and low pass gate, ladder filter, strings, bells, tape echo, moving reverb), with eight showcase patches (shipped 2026-12-22) | 27 |
 | 1.52 | The drone and the sequencer can play the Rack's voices too, and share its space; showcase drone and sequencer presets for them | 27 |
@@ -239,6 +239,7 @@ above.
 | 25 | The app opens as it was left | Shipped 2026-12-22 |
 | 26 | A crash leaves a message, not a blank page with the sound on | Shipped 2026-12-22 |
 | 28 | Nothing is counted without a yes, and a privacy page | Shipped 2026-12-22 |
+| 29 | Labels, keyboard and contrast | Shipped 2026-12-22 |
 
 Items 1 to 5 are what someone playing it hears first. Item 13 makes every later fix
 safer, so it can be taken in small steps alongside them rather than all at once.
@@ -1165,6 +1166,29 @@ through `OfflineAudioContext`, beginning with items 1, 3 and 5.
 - **14e. An offline bounce.** An image or a loop rendered through `OfflineAudioContext`
   to WAV faster than real time and the same every time, beside honest WebM and MP4
   capture (item 9).
+  *Shipped 2026-12-22 (roadmap 1.42)*: Export WAV in Recording Settings, 10 seconds to 5
+  minutes, 24-bit 48 kHz. `src/bounce/` plays the app's own engine, not a copy: it puts the
+  live nodes aside, runs the same graph builder on an `OfflineAudioContext`, presses Play,
+  and gives the scan loop, the sequencers and the evolutions their frames on the render's
+  clock with seeded dice. Then it puts the nodes and settings back and playing goes on. So
+  a sound change needs nothing here, with two rules: a timer that changes the sound uses
+  `every()`, not `setInterval`, and a ref the graph's builder fills goes in `useBounce`'s
+  list (the check compares them). *Measured* by `npm run check:bounce` in headless Chromium
+  on four shared cores: before, 10 s of sound took 10 s to record; now it takes 1.6 to
+  5.4 s (1.8 to 6 times real time). The export is within 0.8 dB of a live recording of the
+  same patch and within 1.6 dB in every octave from 125 Hz to 4 kHz. Two exports with the
+  drone, the sequencer, the step scanner and an evolving patch all on differ by -88 dB at most
+  (Chromium adds voices up in no fixed order, so the last bits vary); with the settings not
+  put back in between they differ by -22 dB, which the check fails. *Found and fixed:* the
+  master bus effects set before the first Play reached no node until moved again.
+  The Rack (item 27) plays in it too: its engine runs between the render's frames, because an
+  offline render doesn't wait for a worklet's messages; its Ladder Steps is within 0.1 dB of
+  live in every octave. An export sends no MIDI (14b): without the guard in
+  `src/midi/engine.ts` a DAW got 491 messages and 8 stuck notes while it rendered, now none
+  (`check:midi-app`).
+  *Left:* videos and the camera (each frame would have to be sought), an export that loops
+  without a seam, the video of a bounce, and Firefox, which can't pause an offline render
+  (Mozilla bug 1265406; the panel says so).
 - **14f. Tempo.** Tap tempo, MIDI clock in and out, and the scan's loop locked to N
   bars, on item 7's scheduler.
 - **14g. A mixer per module.** Meters, solo and mute for the scanner, the drone and the
@@ -1497,7 +1521,7 @@ Pictures: https://claude.ai/artifact/6gLJrF6kWh6uS1SF59T1j3
 Not covered: a real iPhone or iPad. *Found, not fixed here:* `<main>` breathes by half a
 percent and three blurred background layers turn behind the picture, for ever, even when a
 picture hides them; stopping them would save a phone's battery. In a video's loop range the
-end slider lies over the start one, so the start can't be dragged. Optical's Voice Activity
+end slider lay over the start one, so the start couldn't be dragged (fixed in section 29). Optical's Voice Activity
 bars can be tapped but are 12 px tall; Voice Selection below them does the same at 44 px.
 ## 24. The first visit: one tap to sound (shipped 2026-12-22)
 
@@ -1750,6 +1774,49 @@ and not comparable.
 *Found, open:* the fonts come from Google Fonts, which sees every visitor's internet address;
 the privacy page says so. Shipping the font files with the app would end that, and offline
 use (1.34) needs it anyway.
+
+## 29. Labels, keyboard and contrast (shipped 2026-12-22)
+
+Roadmap 1.36. `npm run check:a11y` (`scripts/a11y-check.mjs`, after a build, about 40 s)
+opens the first visit, a video of one's own, the guide, every panel, the Mixer with MIDI
+connected, and Perf, on a 1440 px desktop and a 390 px phone, each by keyboard. Names come
+from the browser's own accessibility tree; see-through grounds are judged against the worst
+picture that could be behind them.
+
+| Summed over 21 screens | main | this |
+|---|---:|---:|
+| Controls a screen reader announces with no words | 644 | 0 |
+| Controls with the same name as another in their group | 129 | 0 |
+| Lit buttons and switches that don't say they are on | 176 | 0 |
+| Things only a mouse can work | 246 | 0 |
+| Focus that shows nothing, or a cut-off ring | 464 | 0 |
+| Tab stops hidden behind a full-screen panel | 108 | 0 |
+| Text under 4.5:1, icons under 3:1 | 85 | 0 |
+| Panels that don't take the focus, close on Escape or give it back | 31 | 0 |
+
+- **Names.** Every button, slider, menu and field in `App.tsx` has an `aria-label` that
+  contains the words on it, and says whether it is on (`aria-pressed`, `role="switch"`,
+  `aria-expanded`). Effects and voices are in named groups. A new control needs the same,
+  or the check fails.
+- **Panels** (`src/a11y/PanelKeys.tsx`, the first child of each): focus moves in on
+  opening, Escape closes, focus goes back to the button. On a phone, where a panel covers
+  the page, Tab stays inside it.
+- **Keys** (`src/a11y/keys.ts`): Space played or stopped the app whatever was in focus, so
+  no button outside a panel could be pressed with it. A button reached by Tab keeps its own
+  Space; after a mouse click Space is still play and stop. Sequencer steps take Enter and
+  Space, and so do Upload and Live Camera, which were plain boxes.
+- **Focus ring** (`src/a11y/a11y.css`): white with a dark line inside it, drawn within the
+  control, because bars and panels cut off what sticks out.
+- **Contrast:** the header's and footer's greys, the Stop icon, the guide's small type and
+  the video's loop bar.
+- **Loop range:** each end is caught by its own handle. Dragging the start to 30% used to
+  move the end to 29%.
+
+Pictures: https://claude.ai/artifact/6AEgcA3cbYiFQapw1SBSjX
+
+Not covered: a real screen reader (VoiceOver, NVDA) on a real device. Sliders that run from
+0 to 1 are read as "0.35", not "35%". *Found, not fixed here:* nothing answers to the
+system's "reduce motion" setting, and the background keeps turning (section 23).
 
 ## Beside ChromaGlass
 

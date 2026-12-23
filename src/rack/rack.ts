@@ -3,6 +3,8 @@
 import workletUrl from './rack.worklet.ts?worker&url';
 import type { RackMessage } from './rack.worklet';
 import type { RackEvent, RackSettings } from './settings';
+import { isBouncing } from '../bounce/offlineClock';
+import { OfflineRack } from './offlineRack';
 import { Striker, type ScanVoice } from './striker';
 
 /** Brings the Rack's patches level with the oscillators' at the bus. */
@@ -14,6 +16,7 @@ export class Rack {
   /** Whether the Rack, not the oscillators, is the scanner's voice right now. */
   playing = false;
   private node: AudioWorkletNode | null = null;
+  private offline: OfflineRack | null = null;
   private loading = false;
   private settings: RackSettings | null = null;
   private striker = new Striker();
@@ -31,7 +34,8 @@ export class Rack {
   /** null gives the scanner its oscillators back. */
   set(settings: RackSettings | null) {
     this.settings = settings;
-    if (settings && !this.node && !this.loading) { void this.load(); return; }
+    if (settings && isBouncing()) this.offline ??= new OfflineRack(this.ctx, this.level);
+    else if (settings && !this.node && !this.loading) { void this.load(); return; }
     this.update();
   }
 
@@ -49,7 +53,7 @@ export class Rack {
   }
 
   private update() {
-    const on = this.settings !== null && this.node !== null;
+    const on = this.settings !== null && (this.node !== null || this.offline !== null);
     if (on) this.send({ set: this.settings! });
     if (on === this.playing) return;
     this.playing = on;
@@ -59,7 +63,10 @@ export class Rack {
     this.level.gain.setTargetAtTime(on ? BUS_GAIN : 0, now, 0.03);
   }
 
-  private send(m: RackMessage) { this.node?.port.postMessage(m); }
+  private send(m: RackMessage) {
+    if (this.offline) this.offline.send(m);
+    else this.node?.port.postMessage(m);
+  }
 
   /** One scan point at time `at`; `flush` sends the whole scan. Returns what it plays, for MIDI. */
   voice(i: number, at: number, v: ScanVoice): RackEvent | null {
