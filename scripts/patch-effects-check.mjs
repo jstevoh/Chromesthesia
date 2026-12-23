@@ -179,7 +179,7 @@ for (const r of rows) {
   // What the settings mean, from the effect builder in App.tsx.
   if (kind[2] === 'space') heard.push(['reverb s', 2 + p[2].size * 6, r.fresh.find(n => n.node === 'Convolver')?.seconds]);
   if (kind[2] === 'cascade') heard.push(['delay s', 0.2 + p[2].time * 0.6, r.fresh.filter(n => n.node === 'Delay').at(-1)?.delayTime]);
-  if (kind[3] === 'filter') heard.push(['cutoff Hz', p[3].cutoff < 0.5 ? p[3].cutoff * 4000 + 200 : (p[3].cutoff - 0.5) * 8000 + 500, r.fresh.filter(n => n.node === 'BiquadFilter').at(-1)?.frequency]);
+  if (kind[3] === 'filter') heard.push(['cutoff Hz', p[3].cutoff < 0.5 ? 200 + p[3].cutoff * 4000 : 2200 + (p[3].cutoff - 0.5) * 4600, r.fresh.filter(n => n.node === 'BiquadFilter').at(-1)?.frequency]);
   for (const [what, want, got] of heard) count('audio', got !== undefined && near(want, got), `${r.name} ${what} ${show(got)}, the patch means ${show(want)}`);
   // A patch with no effects (the Rack's) must leave none of the last patch's behind.
   const some = r.want.some(w => w.effect !== 'none');

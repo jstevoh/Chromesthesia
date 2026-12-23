@@ -1,0 +1,175 @@
+// What each effect slider sets while the effect is playing (PLAN 4, roadmap 1.45).
+//
+// The effect builder in App.tsx makes an effect's nodes from its settings. This table gives,
+// for the same settings, the values those nodes hold, in the order the builder pushes them,
+// so a slider can move only what it is for. `npm run check:effect-sliders` compares the two
+// for every slider: moving it must leave the same nodes as building the effect afresh.
+
+type Params = Record<string, number>;
+/** `curve` and `impulse` are recipes: the shape is made only when its recipe changes. */
+type Curve = ['tanh' | 'steps', number];
+type Impulse = ['room' | 'reverse', ...number[]];
+type NodeValues = Record<string, number | string | Curve | Impulse>;
+
+/** The texture filter's cutoff in Hz for its 0 to 1 slider: 200 to 4500, always rising. */
+export function filterCutoff(v: number): number {
+  return v < 0.5 ? 200 + v * 4000 : 2200 + (v - 0.5) * 4600;
+}
+
+export const filterMode = (v: number): BiquadFilterType => v < 0.33 ? 'lowpass' : v < 0.66 ? 'bandpass' : 'highpass';
+
+const same: NodeValues = {}; // a node no slider touches
+const FIB_TAPS = [0.089, 0.144, 0.233, 0.377, 0.610];
+
+// `a` is the first setting, the builder's fallback for the effect's main one.
+const TABLE: Record<string, (p: Params, a: number) => NodeValues[]> = {
+  // Character
+  drive: ({ drive, tone = 0.7, mix = 1 }, a) => {
+    const d = drive ?? a;
+    return [{ gain: 1 + d * 5 }, { curve: ['tanh', 2 + d * 8] }, { frequency: 1000 + tone * 10000 }, { gain: 0.7 / (1 + d * 2) }, { gain: 1 - mix }, { gain: mix }];
+  },
+  sweeten: ({ compression, warmth = 0.3, bass = 0.4 }, a) => {
+    const c = compression ?? a;
+    return [{ threshold: -10 - c * 20, ratio: 1.5 + c * 3 }, { gain: bass * 8 }, { curve: ['tanh', 1 + warmth * 4] }];
+  },
+  fuzz: ({ fuzz, tone = 0.6, mix = 0.8 }, a) => {
+    const f = fuzz ?? a;
+    return [{ gain: 1 + f * 3 }, { curve: ['tanh', 5 + f * 25] }, { frequency: 1000 + tone * 9000 }, { gain: 0.5 / (1 + f) }, { gain: 1 - mix }, { gain: mix }];
+  },
+  howl: ({ drive, frequency = 0.5, resonance = 0.5 }, a) =>
+    [{ curve: ['tanh', 3 + (drive ?? a) * 12] }, { frequency: 400 + frequency * 2500, Q: 2 + resonance * 10 }, { gain: 0.4 / (1 + resonance * 0.5) }],
+  swell: ({ attack, sustain = 0.7 }, a) => [same, { attack: attack ?? a, sustain }],
+  crush: ({ bitDepth, saturation = 0.3, mix = 0.8 }, a) =>
+    [{ curve: ['tanh', 1 + saturation * 5] }, { curve: ['steps', Math.floor(3 + (1 - (bitDepth ?? a)) * 8)] }, same, { gain: 1 - mix }, { gain: mix }],
+  // Movement
+  doubler: ({ delay, mix = 0.5 }, a) => [{ delayTime: 0.01 + (delay ?? a) * 0.04 }, { gain: 1 - mix }, { gain: mix }],
+  vibrato: ({ rate, depth = 0.5 }, a) => [same, { frequency: 1 + (rate ?? a) * 6 }, { gain: 0.001 + depth * 0.004 }],
+  phaser: ({ rate, depth = 0.5, feedback = 0.4 }, a) =>
+    [...Array.from({ length: 8 }, () => ({ Q: 0.5 + depth * 2 })), { frequency: 0.1 + (rate ?? a) * 1.5 }, { gain: 800 + depth * 2000 }, { gain: feedback * 0.5 }],
+  tremolo: ({ rate, depth = 0.5 }, a) => [same, { frequency: 1 + (rate ?? a) * 10 }, { gain: depth * 0.8 }, { offset: 1 - depth * 0.8 }],
+  pitch: ({ shift, mix = 0.5 }, a) => {
+    const s = shift ?? a;
+    return [same, { frequency: 5 + s * 40 }, { gain: 0.005 + s * 0.005 }, { gain: 1 - mix }, { gain: mix }];
+  },
+  vortex: ({ rate, depth = 0.5, feedback = 0.5 }, a) =>
+    [same, { gain: 0.3 + feedback * 0.45 }, same, { frequency: 0.08 + (rate ?? a) * 0.4 }, { gain: 0.001 + depth * 0.004 }],
+  // Diffusion
+  cascade: ({ time, feedback = 0.5, tone = 0.6 }, a) =>
+    [{ delayTime: 0.2 + (time ?? a) * 0.6 }, { gain: 0.25 + feedback * 0.45 }, { frequency: 5000 - tone * 2000 }, { frequency: 80 + tone * 100 }],
+  reels: ({ time, feedback = 0.5, wow = 0.4, tone = 0.6 }, a) =>
+    [{ delayTime: 0.15 + (time ?? a) * 0.35 }, { gain: 0.3 + feedback * 0.4 }, { frequency: 3500 - tone * 1500 }, same, { curve: ['tanh', 1.5 + tone * 2] },
+      { frequency: 0.4 + wow * 1.2 }, { gain: 0.001 + wow * 0.003 }, { frequency: 4 + wow * 3 }, { gain: 0.0002 + wow * 0.0003 }],
+  echo: ({ time, feedback = 0.5, tone = 0.6, modulation = 0.3 }, a) =>
+    [{ delayTime: 0.15 + (time ?? a) * 0.8 }, { gain: 0.3 + feedback * 0.45 }, { frequency: 4000 - tone * 1500 }, same,
+      { frequency: 0.1 + modulation * 0.4 }, { gain: 0.002 + modulation * 0.004 }],
+  space: ({ size, decay = 0.5, brightness = 0.5, mix = 0.5, predelay = 0.3 }, a) => {
+    const s = size ?? a;
+    return [{ impulse: ['room', 2 + s * 6, 1.5 - decay * 0.7, 0.4 + (1 - brightness) * 0.3] }, { delayTime: 0.03 + predelay * 0.05 }, { frequency: 150 + s * 100 },
+      { gain: 1 - mix * 0.4 }, { gain: 0.3 + mix * 0.5 }];
+  },
+  collage: ({ spread = 0.5, mix = 0.5 }) =>
+    FIB_TAPS.flatMap((t, i): NodeValues[] => [{ delayTime: t * (0.5 + spread * 1.5) }, { gain: (0.25 * mix) / (i + 1) }]),
+  reverse: ({ time, mix = 0.5 }, a) => [{ impulse: ['reverse', 0.5 + (time ?? a) * 2] }, { gain: 1 - mix * 0.4 }, { gain: 0.3 + mix * 0.4 }],
+  // Texture
+  filter: ({ cutoff, resonance = 0.3, mode = 0 }, a) => [{ type: filterMode(mode), frequency: filterCutoff(cutoff ?? a), Q: 1 + resonance * 4 }],
+  squash: ({ threshold, ratio = 0.5, attack = 0.3, release = 0.5 }, a) =>
+    [{ threshold: -30 - (threshold ?? a) * 20, ratio: 4 + ratio * 12, attack: 0.001 + attack * 0.01, release: 0.05 + release * 0.15 }, { curve: ['tanh', 1 + a * 4] }],
+  cassette: ({ bandwidth, noise = 0.3 }, a) => {
+    const b = bandwidth ?? a;
+    return [{ frequency: 6000 - b * 3000 }, { frequency: 60 + b * 100 }, same, same, { gain: 0.008 * noise }];
+  },
+  broken: ({ bitDepth }, a) => [{ curve: ['steps', Math.floor(3 + (1 - (bitDepth ?? a)) * 12)] }],
+  interference: ({ frequency, amount = 0.3 }, a) => [same, { gain: 0.03 * amount }, { frequency: 2000 + (frequency ?? a) * 2000 }],
+  radio: ({ bandwidth, noise = 0.3, crunch = 0.4 }, a) => {
+    const b = bandwidth ?? a;
+    return [{ frequency: 800 + b * 2000, Q: 2 + b * 3 }, same, { gain: 0.015 * noise }, { curve: ['steps', Math.floor(4 + (1 - crunch) * 12)] }];
+  },
+};
+
+const valuesOf = (effect: string, p: Params) => TABLE[effect]?.(p, Object.values(p)[0] ?? 0.5) ?? [];
+
+function stepCurve(n: number): Float32Array {
+  const curve = new Float32Array(8192);
+  for (let i = 0; i < 8192; i++) curve[i] = Math.round(((i * 2) / 8192 - 1) * n) / n;
+  return curve;
+}
+
+/** An impulse that swells instead of dying away, for the Reverse effect. */
+export function reverseImpulse(ctx: BaseAudioContext, seconds: number): AudioBuffer {
+  const length = Math.floor(ctx.sampleRate * seconds);
+  const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const data = impulse.getChannelData(ch);
+    for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(i / length, 1.5) * 0.8;
+  }
+  return impulse;
+}
+
+export interface Shapes {
+  tanh: (amount: number) => Float32Array;
+  room: (ctx: BaseAudioContext, seconds: number, decay: number, brightness: number) => AudioBuffer;
+}
+
+// The reverbs replaced in an effect that are still ringing, by the effect's node list.
+const ringing = new WeakMap<any[], { reverb: ConvolverNode; level: GainNode }[]>();
+const levels = new WeakMap<ConvolverNode, GainNode>();
+
+/**
+ * Put a new impulse in a playing reverb (nodes[0]) without cutting its tail: the sound going
+ * in moves to a new convolver and the old one rings out. One replaced earlier fades, so
+ * nudging a slider does not pile reverbs up.
+ */
+export function swapReverb(ctx: BaseAudioContext, from: AudioNode, nodes: any[], to: AudioNode, impulse: AudioBuffer): void {
+  const old: ConvolverNode = nodes[0], reverb = ctx.createConvolver(), level = ctx.createGain();
+  reverb.buffer = impulse;
+  reverb.connect(level);
+  level.connect(to);
+  levels.set(reverb, level);
+  from.connect(reverb);
+  from.disconnect(old);
+  nodes[0] = reverb;
+  for (const r of ringing.get(nodes) ?? []) {
+    r.level.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
+    setTimeout(() => { r.reverb.disconnect(); r.level.disconnect(); }, 800);
+  }
+  const oldLevel = levels.get(old);
+  ringing.set(nodes, oldLevel ? [{ reverb: old, level: oldLevel }] : []);
+  setTimeout(() => { old.disconnect(); oldLevel?.disconnect(); }, ((old.buffer?.duration ?? 0) + 0.2) * 1000);
+}
+
+const pendingImpulse = new WeakMap<any[], ReturnType<typeof setTimeout>>();
+const IMPULSE_WAIT = 150; // ms after the last move: a new impulse is up to 8 s of noise to make
+
+/** Move a playing effect from one set of settings to another, touching only what differs. */
+export function moveEffect(ctx: BaseAudioContext, effect: string, nodes: any[], input: AudioNode, before: Params, after: Params, shapes: Shapes): void {
+  const was = valuesOf(effect, before);
+  valuesOf(effect, after).forEach((values, i) => {
+    const node = nodes[i];
+    if (!node) return;
+    for (const [key, value] of Object.entries(values)) {
+      if (String(was[i]?.[key]) === String(value)) continue;
+      if (key === 'curve') {
+        const [kind, n] = value as Curve;
+        node.curve = kind === 'tanh' ? shapes.tanh(n) : stepCurve(n);
+      } else if (key === 'impulse') {
+        clearTimeout(pendingImpulse.get(nodes));
+        const [kind, ...n] = value as Impulse;
+        pendingImpulse.set(nodes, setTimeout(() => {
+          const impulse = kind === 'room' ? shapes.room(ctx, n[0], n[1], n[2]) : reverseImpulse(ctx, n[0]);
+          swapReverb(ctx, kind === 'room' ? nodes[1] : input, nodes, nodes[nodes.length - 1], impulse);
+        }, IMPULSE_WAIT));
+      } else if (node[key] instanceof AudioParam) {
+        node[key].setTargetAtTime(value as number, ctx.currentTime, 0.1);
+      } else {
+        node[key] = value;
+      }
+    }
+  });
+}
+
+/** The effect's nodes are being taken down: forget a waiting impulse and the reverbs' tails. */
+export function dropEffect(nodes: any[]): void {
+  clearTimeout(pendingImpulse.get(nodes));
+  levels.get(nodes[0])?.disconnect();
+  for (const r of ringing.get(nodes) ?? []) { r.reverb.disconnect(); r.level.disconnect(); }
+}
