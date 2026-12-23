@@ -99,9 +99,8 @@ export function voiceCountGain(sounding: number, autoLevel: boolean, voices = 16
  * voiceCountGain.
  */
 export const BUS_BUDGET = {
-  // After the drone's saturation (PLAN 5): at their own settings the drone presets and
-  // patches average the loudness of the scanner patches, and none peaks over 0.71 with
-  // Drone Gain at 100 %. It was 0.35 when the shaper put out a full-scale square.
+  // After the drone's saturation (PLAN 5): at their own settings the drones sit 0 to
+  // 5 LU over the middle scanner patch, and none peaks over 0.71 with Drone Gain at 100 %. It was 0.35 when the shaper put out a full-scale square.
   drone: 0.65,
   // Four sequencer voices of up to 0.8 each, one of them square: 0.35 keeps all four
   // at full step volume under full scale (they peaked at 3.06 through the old 1.2).

@@ -370,8 +370,7 @@ drone's chain: the saturation, then Drone Gain, then the bus trim.
   the shaper at a fixed 0.5 (Drone Gain's default), and Drone Gain comes after. The subs
   used to be multiplied by Drone Gain twice, so they fell away faster than the voices.
 - *Trim (item 6):* `BUS_BUDGET.drone` is 0.65, up from the 0.35 set for a full-scale
-  square. The drone presets and patches at their own settings now average the loudness of
-  the scanner patches.
+  square, which puts the drones near the louder half of the scanner patches (below).
 
 *Measured* by `npm run check:drone` (all 13 drone presets and 14 drone patches read from
 `App.tsx`, through OfflineAudioContext, without LFO or effects): at saturation 0, silence
@@ -380,11 +379,15 @@ by −2.5 to −7.4 dB at saturation 0.2 before, −15.6 after at any saturation
 a sine at 5 / 20 / 100 %: 17 / 39 / 46 % before, 0.09 / 0.75 / 17 % after. Saturation 0
 to 1 moves the loudness by 3 LU at most. Peaks with Drone Gain at 1 are at most 0.70. At
 their own settings they average −23.7 LUFS before the master volume, so about −29.7 at
-its default, against the scanner patches' −30.1 (item 6). The patches that did sound were
+its default. The 37 scanner patches in `check:headroom-app` have a median of −29.7 to −35.0
+from one run to the next (means −32.9 to −37.5; the headless browser scans at 4 frames a
+second), so the drone is 0 to 5 LU over the middle one. The trim is one number if it wants
+to be lower on a real screen. The drone patches that did sound were
 at −7.6 to −14.7 before, so those scenes are 9 to 16 LU quieter.
 `npm run check:drone-app` (the built app, its real sliders, desktop and phone): at
 saturation 0, −63.1 dB before (nothing) and −24.1 after; the same gain change gave
-−2.5 dB at 20 % before, −15.3 after.
+−2.5 dB at 20 % before, −15.4 after. `check:headroom-app`, the drone and sequencer pairs at
+their maxima: −10.3 LUFS before, −19.5 after, nothing over full scale in either.
 
 *Found on the way, open:* Reset leaves the drone's LFO running at the last patch's
 settings (item 10's neighbourhood; seen when a leftover filter sweep moved the drone by
