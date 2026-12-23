@@ -74,7 +74,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 
 | | PR | From |
 |---|---|---|
-| 1.26 | First run: a bundled demo picture and patch, one "Tap to play" that starts the sound, and three short hints on a phone and a desktop | new |
+| 1.26 | First run: a bundled demo picture and patch, one "Tap to play" that starts the sound, and three short hints on a phone and a desktop (shipped 2026-12-22) | 24 |
 | 1.27 | Settings and the last patch remembered on the device | 14a |
 | 1.28 | Save, load, import and export a patch as a file | 14a |
 | 1.29 | A preset browser: every scanner patch, drone scene (the twelve `DRONE_PATCHES` nothing lists today) and sequencer preset, with favourites | 6 (found) |
@@ -1096,6 +1096,49 @@ fields under 24 px (mouse) or 40 px (finger; a range counts its height); sliders
 *Found:* the footer's "I'm Feeling Lucky" wraps to three lines at 768 px (part of 1.35).
 Sequencer step buttons can't reach 44 px in 8 columns on a 390 px phone (40 px with 4 px
 gaps); 44 px would need 4 columns. The check is not in CI yet (1.13).
+
+## 24. The first visit: one tap to sound (shipped 2026-12-22)
+
+A newcomer used to land on random art with a random patch, silent, and the only way to
+hear it was a dim 32 px Play icon in the header. Now a first visit (roadmap 1.26) opens on
+a picture that is always the same, under one "Tap to play"; a tap anywhere on the picture
+starts it. Three hints follow: tap the picture to scan there, play your own photo or video
+(opens the file picker, and the new picture plays straight away), get a new picture and
+sound. Once something has been played on the device, later visits open as before.
+
+- `src/firstRun/demoPicture.ts` draws the picture, dusk over a lake, on a canvas: ours, so
+  no rights to clear, and nothing to download. It is drawn in the screen's own shape.
+- `src/firstRun/firstLight.ts` is its patch, "First Light", also last in the patch list:
+  the points stand in a row and rise and fall as a wave, hue picks a note in C pentatonic,
+  and the dark is silent. The drone and sequencer are off but loaded with sounds in the
+  same key (Warm Embrace, Gentle Cascade), so their buttons have something to play.
+- `useFirstRun.ts` and `FirstRun.tsx` hold the steps and the screens. A `first_run`
+  analytics event says whether the demo was played and how the hints were left.
+
+**Fixed on the way: tapping the picture did nothing.** The app has always had code to move
+the scan to where the picture is clicked, and to pull the points towards the mouse, but
+`<main>` lay over the picture and took every click. It now lets them through. The pull is
+for a mouse only: a phone reports its last tap as a mouse that never leaves.
+
+Check: `npm run check:first-run` (built app, fresh browser, about 40 s; run it alone, as it
+times the first sound). Desktop 1440 px and phone 390 px:
+
+| | main | this |
+|---|---|---|
+| "Tap to play" on the picture | none | 64 px tall, on screen at both widths |
+| One tap in the middle of the picture | no audio context, silent | running, peak 0.37 desktop, 0.37 phone |
+| Tap to first sound (headless) | never | 1149 ms desktop, 259 ms phone |
+| Scanned picture cropped off the screen | 38% desktop, 54% phone | 0% |
+| Tap a quarter of the way across: points' centre | not moved there (0.52 desktop, 0.95 phone) | 0.27 at both widths |
+| Hints | none | 3, uncut, between header and footer, 48 px targets on the phone |
+| Own file from the hint | n/a | plays without another tap |
+| Next visit | n/a | no first-run screen |
+
+*Found:* the app scans the whole picture but crops it to fill the screen, so on any picture
+of another shape the points are drawn away from the colours they play, worst on a phone
+(54% of a square picture is off the screen). The demo avoids it by its shape; the fix is to
+sample the part that is shown, in `updateSound`. Uploading from the Optical panel still
+stops the player, so the new picture is silent until Play.
 
 ## Beside ChromaGlass
 

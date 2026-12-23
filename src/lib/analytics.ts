@@ -73,6 +73,11 @@ export function trackMediaLoaded(mediaType: 'image' | 'video' | 'webcam' | 'proc
   track('media_loaded', { media_type: mediaType, source });
 }
 
+/** The first visit (PLAN 24): the demo was played, then how its hints were left. */
+export function trackFirstRun(step: 'played' | 'closed' | 'own_media' | 'lucky') {
+  track('first_run', { step });
+}
+
 export function trackFeelingLucky() {
   track('feeling_lucky');
 }
