@@ -17,4 +17,9 @@ jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @t
   while IFS=$'\t' read -r file name; do
     case $file in *.png) cp "$kind-pictures/$file" "shots/$kind-${name%%_*}.png" ;; esac
   done
+# What was on the screen when something was looked for in vain, the last time.
+if [ "$failed" != 0 ]; then
+  last=$(jq -r '[.[].attachments[] | select(.suggestedHumanReadableName | startswith("Debug description"))] | sort_by(.timestamp) | last | .exportedFileName // empty' "$kind-pictures/manifest.json")
+  if [ -n "$last" ]; then head -c 6000 "$kind-pictures/$last"; fi
+fi
 exit "$failed"

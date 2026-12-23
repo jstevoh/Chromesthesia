@@ -8,6 +8,11 @@ final class PlayTests: XCTestCase {
   override func setUp() async throws {
     continueAfterFailure = false
     app.launch()
+    // Until it has opened. That took over 20 s once, on GitHub's Intel Mac.
+    if !app.buttons["play"].waitForExistence(timeout: 60) {
+      keep("0-did-not-open")
+      XCTFail("the app did not open")
+    }
   }
 
   private func keep(_ name: String) {
@@ -19,7 +24,6 @@ final class PlayTests: XCTestCase {
 
   func testPlaysAndStops() {
     let play = app.buttons["play"]
-    XCTAssertTrue(play.waitForExistence(timeout: 20))
     XCTAssertEqual(play.label, "Play")
     keep("1-opens")
     play.tap()
