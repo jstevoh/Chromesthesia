@@ -36,22 +36,30 @@ const hook = () => {
   const start = AudioBufferSourceNode.prototype.start;
   AudioBufferSourceNode.prototype.start = function (...a) { if (this.loop) this.disconnect(); return start.apply(this, a); };
   const taps = new WeakMap(), conn = AudioNode.prototype.connect;
+  // On the audio thread, so a busy page neither loses a stretch nor shifts its time.
+  const code = `registerProcessor('meter', class extends AudioWorkletProcessor {
+    constructor() { super(); this.x = [[], []]; }
+    process([input]) {
+      for (let c = 0; c < 2; c++) { const y = input[c] ?? input[0]; for (let i = 0; i < 128; i++) this.x[c].push(y ? y[i] : 0); }
+      if (this.x[0].length >= 2048) {
+        // Without its mean: the first patch's effects put a constant -78 dB in the output.
+        let ss = 0;
+        for (const x of this.x) { const mean = x.reduce((a, v) => a + v, 0) / x.length; for (const v of x) ss += (v - mean) ** 2; }
+        this.port.postMessage([currentTime, 10 * Math.log10(ss / 2 / this.x[0].length + 1e-20)]);
+        this.x = [[], []];
+      }
+      return true;
+    }
+  });`;
   const tapFor = (ctx) => {
     if (taps.has(ctx)) return taps.get(ctx);
-    const t = ctx.createScriptProcessor(1024, 2, 2);
-    m.ctx = ctx;
-    t.onaudioprocess = (e) => {
-      let ss = 0;
-      for (let c = 0; c < 2; c++) {
-        // Without its mean: the first patch's effects put a constant -78 dB in the output.
-        const x = e.inputBuffer.getChannelData(c); let mean = 0;
-        for (const v of x) mean += v / x.length;
-        for (const v of x) ss += (v - mean) ** 2;
-      }
-      m.rows.push([e.playbackTime, 10 * Math.log10(ss / 2048 + 1e-20)]);
-    };
-    const mute = ctx.createGain(); mute.gain.value = 0; conn.call(t, mute); conn.call(mute, ctx.destination);
-    taps.set(ctx, t); return t;
+    const t = ctx.createGain(); taps.set(ctx, t); m.ctx = ctx;
+    ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'text/javascript' }))).then(() => {
+      const w = new AudioWorkletNode(ctx, 'meter', { numberOfInputs: 1, numberOfOutputs: 1 });
+      w.port.onmessage = (e) => m.rows.push(e.data);
+      conn.call(t, w); conn.call(w, ctx.destination); // its output is silence
+    });
+    return t;
   };
   AudioNode.prototype.connect = function (dst, ...rest) {
     const r = conn.call(this, dst, ...rest);
@@ -139,15 +147,19 @@ await Promise.all([
     for (const k of ['attack', 'decay', 'sustain', 'release']) await slide(pg, k, t[k]);
     await tab(pg, 'drone');
     await pg.evaluate(() => { window.__meter.rows = []; });
-    await press('Toggle Drone'); const on = await clock(); await pg.waitForTimeout(t.on * 1000);
-    await press('Toggle Drone'); const off = await clock(); await pg.waitForTimeout(t.off * 1000);
+    await press('Toggle Drone'); await pg.waitForTimeout(t.on * 1000);
+    const before = await clock(); // the note is still held here
+    await press('Toggle Drone'); await pg.waitForTimeout(t.off * 1000);
     const rows = await pg.evaluate(() => window.__meter.rows);
     const mean = (a, z) => { const x = rows.filter(q => q[0] >= a && q[0] < z).map(q => 10 ** (q[1] / 10)); return 10 * Math.log10(x.reduce((p, c) => p + c, 0) / x.length + 1e-20); };
-    const held = mean(off - 0.6, off - 0.1);
+    const held = mean(before - 0.6, before - 0.1);
+    // Timed from the sound alone, between two levels, not from when the page got the tap.
+    const at = (level, from = 0) => rows.find(q => q[0] >= from && q[1] >= held + level)?.[0] ?? NaN;
+    const off = rows.filter(q => q[1] >= held - 1).at(-1)?.[0] ?? NaN;
     r[take] = {
       held, // dB
-      rise: (rows.find(q => q[0] > on - 0.1 && q[1] > held - 0.92) ?? [NaN])[0] - on, // s to 90 %
-      fall: (rows.find(q => q[0] > off && q[1] < held - 20) ?? [NaN])[0] - off, // s to 10 %
+      rise: at(-0.92) - at(-20), // s from 10 % to 90 %
+      fall: (rows.find(q => q[0] > off && q[1] < held - 20)?.[0] ?? NaN) - off, // s from 89 % to 10 %
       tail: mean(off + 0.5, off + 1) - held, // dB against held
     };
   }
@@ -159,17 +171,18 @@ await Promise.all([
 }));
 await b.close(); srv.close();
 
-// The headless browser and the meter's 21 ms blocks put about 0.1 s on each time.
+// The attack and release are straight lines: 10 to 90 % is 0.8 of the attack, 89 to 10 %
+// is 0.79 of the release. The meter's blocks are about 45 ms.
 const f = (x) => (Number.isFinite(x) ? x.toFixed(2) : '-');
 for (const [name, r] of Object.entries(out)) {
-  for (const take of Object.keys(TAKES)) console.log(`${name.padEnd(8)} ${take.padEnd(6)} held ${f(r[take].held)} dB  90 % after ${f(r[take].rise)} s  10 % left after ${f(r[take].fall)} s  0.5-1 s after off ${f(r[take].tail)} dB`);
+  for (const take of Object.keys(TAKES)) console.log(`${name.padEnd(8)} ${take.padEnd(6)} held ${f(r[take].held)} dB  10 to 90 % in ${f(r[take].rise)} s  89 to 10 % in ${f(r[take].fall)} s  0.5-1 s after off ${f(r[take].tail)} dB`);
   console.log(`${name.padEnd(8)} after Reset: LFO depth ${r.reset.depth}, speed ${r.reset.speed}, reverb ${r.reset.reverb}`);
   const near = (what, v, want, tol) => { if (!(Math.abs(v - want) <= tol)) fails.push(`${name}: ${what} ${f(v)}, want ${f(want)}`); };
   if (r.quick.held < -50) fails.push(`${name}: silent (the check is broken)`);
-  near('attack 0.01 s takes', r.quick.rise, 0.1, 0.25);
-  near('attack 3 s takes', r.slow.rise, 2.7, 0.35);
-  near('release 3 s takes', r.quick.fall, 2.7, 0.35);
-  near('release 0.05 s takes', r.slow.fall, 0.1, 0.25);
+  near('attack 0.01 s, 10 to 90 %, takes', r.quick.rise, 0, 0.15);
+  near('attack 3 s, 10 to 90 %, takes', r.slow.rise, 2.4, 0.2);
+  near('release 3 s, 89 to 10 %, takes', r.quick.fall, 2.37, 0.2);
+  near('release 0.05 s, 89 to 10 %, takes', r.slow.fall, 0, 0.15);
   near('sustain 0.2 is', r.low.held - r.quick.held, 20 * Math.log10(0.2), 1);
   if (!(r.slow.tail < -60)) fails.push(`${name}: ${f(r.slow.tail)} dB left without reverb`);
   if (!(r.wet.tail > -25)) fails.push(`${name}: the reverb's tail is ${f(r.wet.tail)} dB`);
