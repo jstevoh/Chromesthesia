@@ -6436,6 +6436,7 @@ export default function App() {
             }}
           />
         )}
+        {!firstRun.isFirstRun && !firstRun.showHints && !isPlaying && !isRecording && <UpdateCard />}
         {firstRun.showHints && (
           <FirstHints
             onClose={() => firstRun.closeHints('closed')}
@@ -6450,7 +6451,6 @@ export default function App() {
           />
         )}
         {!firstRun.isFirstRun && !firstRun.showHints && <ConsentCard />}
-        {!firstRun.isFirstRun && !firstRun.showHints && !isPlaying && !isRecording && <UpdateCard />}
       </motion.main>
       {isVisualsEnabled && isScannerHeard && (
         <SoundLegend

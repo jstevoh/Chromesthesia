@@ -86,7 +86,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.31 | A legend on the canvas and each point's note name, so the sound reads (S11) (shipped 2026-12-22) | 14n |
 | 1.32 | Fewer, clearer voices: 4, 8 or 16 (S10) | 14m |
 | 1.33 | Share a patch by link (after 1.23) | 14a |
-| 1.34 | Installable and offline (PWA, the build precached, the fonts shipped with it (28)); also the bundle the apps will wrap (shipped 2026-12-22) | 14h |
+| 1.34 | Installable and offline (PWA, the build precached, the fonts shipped with it (28)); also the bundle the apps will wrap | 14h |
 | 1.35 | Phone pass: zoom allowed, 44 px targets everywhere, iPad width (768 px) added to `check:ui`. *Menus part shipped 2026-12-06 (section 23): every panel at 768 px and 390 px in `check:menus`, 40 px targets under a finger. The rest shipped 2026-12-22 (section 23, "The rest of the phone pass").* | 11, 15, 23 |
 | 1.36 | Accessibility pass: labels, keyboard focus, contrast (shipped 2026-12-22). *Panel text contrast and the 10 px floor shipped with section 23.* | 29, 23 |
 | 1.37 | Speed: no whole-tree re-render on every sequencer step or palette frame (shipped 2026-12-22) | 13 |

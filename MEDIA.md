@@ -12,6 +12,7 @@ you add the file, and for anything not made here, name its author, source and li
 |---|---|---|
 | `public/icon.svg` | The app's icon | `scripts/icon-gen.py` |
 | `public/icon-512.png` | The icon | `scripts/icon-gen.py` |
+| `public/icon-maskable-512.png` | The icon, for Android to crop | `scripts/icon-gen.py` |
 | `public/icon-192.png` | The icon | `scripts/icon-gen.py` |
 | `public/apple-touch-icon.png` | The icon for a Home Screen | `scripts/icon-gen.py` |
 | `public/share-1.jpg` | The picture a shared link shows | `scripts/share-image.mjs` |
@@ -31,6 +32,6 @@ Drawn by the app while it runs, with no file: the demo pictures Lake at Dusk
 (`src/demos/pictures.ts`), and the art behind "I'm Feeling Lucky" (`generateProceduralArt`
 in `src/App.tsx`).
 
-The typefaces, Geist and Geist Mono, come from Google Fonts under the SIL Open Font License
-1.1, which allows use in an app that is sold. The button icons are Lucide's, under the ISC
+The typefaces, Geist and Geist Mono, ship with the app, from the `@fontsource-variable`
+packages, under the SIL Open Font License 1.1, which allows use in an app that is sold. The button icons are Lucide's, under the ISC
 licence.
