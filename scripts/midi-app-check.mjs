@@ -8,6 +8,7 @@
 //   - keys: a chord on the keyboard against the app's root and scale;
 //   - the Rack: a strummed Rack patch, its strikes against the notes sent (how many, cents,
 //     and how far each note is dated from when its strike is heard);
+//   - export: messages sent while Export WAV scans ahead of time, and notes held then;
 //   - hidden: notes sent in 2 s with the page hidden (no animation frames);
 //   - the next visit: connected again, the same synth, without a click;
 //   - a browser that refuses, and one that has no MIDI;
@@ -79,6 +80,7 @@ const hook = (kind) => {
   MessagePort.prototype.postMessage = function (m, ...r) { if (m?.play) for (const e of m.play) if (e.strike) M.strikes.push({ ...e }); return post.call(this, m, ...r); };
   const pan = BaseAudioContext.prototype.createStereoPanner;
   BaseAudioContext.prototype.createStereoPanner = function () { // the voice's panner follows its oscillator
+    if (this instanceof OfflineAudioContext) return pan.call(this); // an export's own voices
     M.scan ??= new Map(); M.ctx = this;
     if (M.scan.size < 16) M.scan.set(M.oscs[M.oscs.length - 1].frequency, M.scan.size);
     return pan.call(this);
@@ -154,6 +156,28 @@ await Promise.all(DEVICES.map(async ([name, o, min]) => {
   const held = await pg.evaluate(() => { const M = window.__midi, h = M.held(), n = M.sent.length; return new Promise(r => setTimeout(() => r({ held: h, more: M.sent.length - n }), 500)); });
   say('stop', `${held.held.length} notes held, ${held.more} messages after`);
   want(!held.held.length && !held.more, `after Stop ${held.held.length} notes are held and ${held.more} more messages came`);
+
+  // ---- Export WAV ----
+  // It scans many times faster than it sounds, so a DAW must hear none of it.
+  await header(pg, 'Play'); await pg.waitForTimeout(1500);
+  await header(pg, 'Recording Settings'); await pg.waitForTimeout(700);
+  const ex = await pg.evaluate(async () => {
+    const M = window.__midi, wait = (ms) => new Promise(r => setTimeout(r, ms)), button = (t) => [...document.querySelectorAll('button')].find(e => e.textContent.trim() === t);
+    const playing = M.sent.length;
+    button('10 s').click(); await wait(100); button('Export 10 s').click();
+    while (!document.querySelector('dialog[open]')) await wait(5);
+    await wait(100);
+    const start = M.sent.length, held = M.held().length; let frames = 0, end = start;
+    while (document.querySelector('dialog[open]')) { end = M.sent.length; frames++; await wait(5); }
+    await wait(1500);
+    return { playing, held, during: end - start, frames, after: M.sent.length - end };
+  });
+  say('export', `${ex.during} messages while it renders, ${ex.held} notes held, ${ex.after} in the 1.5 s after`);
+  want(ex.playing > 0 && ex.frames > 20, 'the export was not seen (the check is broken)');
+  // The last look may catch the player starting again, just before the dialog goes.
+  want(!ex.held && ex.during <= 16, `an export sends ${ex.during} messages and holds ${ex.held} notes`);
+  want(ex.after > 0, 'the notes do not go on after an export');
+  await header(pg, 'Stop'); await header(pg, 'Recording Settings'); await pg.waitForTimeout(600);
 
   // ---- Knobs ----
   const vol0 = await slider(pg, 'Master Volume');

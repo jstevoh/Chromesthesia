@@ -10,6 +10,8 @@
 // missed steps are skipped, not played in a burst, and the sequencer carries on in
 // phase with the grid it was on.
 
+import { every, isBouncing } from '../bounce/offlineClock';
+
 export interface StepSchedulerOptions {
   /** Seconds from the start of `step` to the start of the next one. */
   stepDuration: (step: number) => number;
@@ -105,7 +107,7 @@ export function swungStepDuration(bpm: number, swing: number, step: number): num
 
 // A timer that keeps going in a background tab. Workers' timers aren't throttled the
 // way the page's are; if a Worker can't be made, it falls back to setInterval.
-export function startTicker(cb: () => void, ms = TICK_MS): () => void {
+export function startWallTicker(cb: () => void, ms = TICK_MS): () => void {
   try {
     const src = `let id=null;onmessage=e=>{clearInterval(id);if(e.data>0)id=setInterval(()=>postMessage(0),e.data)}`;
     const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
@@ -121,4 +123,9 @@ export function startTicker(cb: () => void, ms = TICK_MS): () => void {
     const id = setInterval(cb, ms);
     return () => clearInterval(id);
   }
+}
+
+/** The ticker for whatever plays: in a bounce it runs on the render's clock. */
+export function startTicker(cb: () => void, ms = TICK_MS): () => void {
+  return isBouncing() ? every(ms, cb) : startWallTicker(cb, ms);
 }
