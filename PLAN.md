@@ -876,6 +876,12 @@ replaces. *Measured* by `npm run check:deploy` (reads the workflows, and runs co
 against a local server): 14 problems to 0. *Left for the owner:* a service account in place
 of `FIREBASE_TOKEN`, before moving to the `firebase-tools` that drops it.
 
+*First run on main:* 27 of 28 checks passed and nothing went live. `check:patch-level` gave
+the first note a fixed 1.9 s to start, and on a busy runner it starts later (-76.7 dB in one
+of four loads). It now waits for the sound itself, and 45 s of silence still fails. Held to
+one CPU, that patch read -119 dB in two of four loads before, and -22 to -23 dB in all four
+after.
+
 **Read in the code.**
 
 - *(Deleted 2026-12-22.)* `npm-publish.yml` runs `npm test`, which does not exist, and then `npm publish` on a

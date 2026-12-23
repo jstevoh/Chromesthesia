@@ -65,6 +65,12 @@ const hook = (seed) => {
 };
 const click = (pg, title) => pg.evaluate(t => document.querySelector(`button[title="${t}"]`).click(), title);
 const off = (pg, title) => pg.evaluate(t => { const b = document.querySelector(`button[title="${t}"]`); if (b.querySelector('.animate-pulse')) b.click(); }, title);
+// A busy machine can take many seconds from Play to the first note, so wait for the sound
+// itself (-60 dB in a block), not for a time. None in 45 s is a real silence.
+const sounding = (pg, name) => pg.waitForFunction(() => {
+  const x = window.__m.c[0].at(-1);
+  return x && x.reduce((s, v) => s + v * v, 0) / x.length > 1e-6;
+}, null, { timeout: 45_000, polling: 250 }).catch(() => { throw new Error(`${name}: silent for 45 s after Play`); });
 
 const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 const errs = [], loads = [], held = [];
@@ -92,7 +98,7 @@ await Promise.all([...Array(LOADS).keys()].map(async (n) => {
     if (!shown?.includes(name)) throw new Error(`picked ${shown}, not ${name}`);
     await pg.waitForTimeout(150);
     await off(pg, 'Toggle Sequencer'); await off(pg, 'Toggle Drone'); await pg.waitForTimeout(100);
-    if (!loads[n].length) { await click(pg, 'Play'); await pg.waitForTimeout(1000); }
+    if (!loads[n].length) { await click(pg, 'Play'); await sounding(pg, name); await pg.waitForTimeout(1000); }
     await pg.waitForTimeout(SETTLE_MS);
     await pg.evaluate(() => window.__m.reset()); await pg.waitForTimeout(LISTEN_MS);
     loads[n].push({ name, ...await pg.evaluate(() => {
