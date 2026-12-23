@@ -26,6 +26,7 @@ import { BACKGROUND_FILTERS, backgroundFilterCss, type BackgroundFilterId } from
 import { StepScheduler, startTicker, swungStepDuration } from './lib/stepScheduler';
 import { GateEnvelope, envelopeTimes, setVoiceLevel, ENVELOPE_LEAD } from './audio/scannerEnvelope';
 import { moveEffect, dropEffect, filterCutoff, filterMode, reverseImpulse } from './audio/effectSettings';
+import { buildEffect } from './audio/effectNodes';
 import { ScannerClock, type ScannerStep } from './audio/scannerClock';
 import { createAudioContext, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
 import { routeVideoSound } from './audio/videoSound';
@@ -3526,21 +3527,7 @@ export default function App() {
           }
         } else if (type === 'movement') {
           if (effect === 'doubler') {
-            const delayAmt = params.delay ?? amount;
-            const mixVal = params.mix ?? 0.5;
-            const detuneVal = params.detune ?? 0.3;
-            const delay = ctx.createDelay();
-            delay.delayTime.value = 0.01 + delayAmt * 0.04;
-            const dry = ctx.createGain();
-            const wet = ctx.createGain();
-            dry.gain.value = 1 - mixVal;
-            wet.gain.value = mixVal;
-            input.connect(dry);
-            input.connect(delay);
-            delay.connect(wet);
-            dry.connect(output);
-            wet.connect(output);
-            nodes.push(delay, dry, wet);
+            nodes.push(...buildEffect(ctx, effect, params, input, output, noiseBufferRef.current));
           } else if (effect === 'vibrato') {
             const rateVal = params.rate ?? amount;
             const depthVal = params.depth ?? 0.5;
@@ -3820,28 +3807,7 @@ export default function App() {
             dry.connect(output);
             nodes.push(reverb, preDelay, reverbHP, dry, wet);
           } else if (effect === 'collage') {
-            // Multi-tap delay with Fibonacci-spaced taps for psychedelic diffusion
-            const densityVal = params.density ?? amount;
-            const spreadVal = params.spread ?? 0.5;
-            const mixVal = params.mix ?? 0.5;
-            const fibTimes = [0.089, 0.144, 0.233, 0.377, 0.610]; // Fibonacci ratios
-            const taps = fibTimes.map((t, i) => {
-              const d = ctx.createDelay(5);
-              d.delayTime.value = t * (0.5 + spreadVal * 1.5);
-              const g = ctx.createGain();
-              g.gain.value = (0.25 * mixVal) / (i + 1);
-              return { d, g };
-            });
-            taps.forEach(tap => {
-              input.connect(tap.d);
-              tap.d.connect(tap.g);
-              tap.g.connect(output);
-            });
-            const dry = ctx.createGain();
-            dry.gain.value = 0.6;
-            input.connect(dry);
-            dry.connect(output);
-            nodes.push(...taps.flatMap(t => [t.d, t.g]), dry);
+            nodes.push(...buildEffect(ctx, effect, params, input, output, noiseBufferRef.current));
           } else if (effect === 'reverse') {
             // Reverse swell effect using reversed impulse response
             const timeVal = params.time ?? amount;
@@ -3895,52 +3861,9 @@ export default function App() {
             postGain.connect(output);
             nodes.push(comp, shaper, postGain);
           } else if (effect === 'cassette') {
-            // Tape texture with bandwidth limiting and subtle hiss
-            const bwVal = params.bandwidth ?? amount;
-            const noiseVal = params.noise ?? 0.3;
-            const wowVal = params.wow ?? 0.3;
-            const lpFilter = ctx.createBiquadFilter();
-            lpFilter.type = 'lowpass';
-            lpFilter.frequency.value = 6000 - bwVal * 3000;
-            const hpFilter = ctx.createBiquadFilter();
-            hpFilter.type = 'highpass';
-            hpFilter.frequency.value = 60 + bwVal * 100;
-            // Subtle tape hiss
-            const noise = ctx.createBufferSource();
-            noise.buffer = noiseBufferRef.current;
-            noise.loop = true;
-            const noiseFilter = ctx.createBiquadFilter();
-            noiseFilter.type = 'highpass';
-            noiseFilter.frequency.value = 4000;
-            const noiseGain = ctx.createGain();
-            noiseGain.gain.value = 0.008 * noiseVal;
-            noise.connect(noiseFilter);
-            noiseFilter.connect(noiseGain);
-            noiseGain.connect(output);
-            noise.start();
-            input.connect(hpFilter);
-            hpFilter.connect(lpFilter);
-            lpFilter.connect(output);
-            nodes.push(lpFilter, hpFilter, noise, noiseFilter, noiseGain);
+            nodes.push(...buildEffect(ctx, effect, params, input, output, noiseBufferRef.current));
           } else if (effect === 'broken') {
-            // Bitcrusher with oversampling to reduce aliasing
-            const bitVal = params.bitDepth ?? amount;
-            const mixVal = params.mix ?? 0.8;
-            const shaper = ctx.createWaveShaper();
-            const n = Math.floor(3 + (1 - bitVal) * 12);
-            const curve = new Float32Array(8192);
-            for (let i = 0; i < 8192; i++) {
-              const x = (i * 2) / 8192 - 1;
-              curve[i] = Math.round(x * n) / n;
-            }
-            shaper.curve = curve;
-            shaper.oversample = '2x';
-            const postGain = ctx.createGain();
-            postGain.gain.value = 0.8;
-            input.connect(shaper);
-            shaper.connect(postGain);
-            postGain.connect(output);
-            nodes.push(shaper, postGain);
+            nodes.push(...buildEffect(ctx, effect, params, input, output, noiseBufferRef.current));
           } else if (effect === 'interference') {
             // Filtered noise bed — atmospheric static
             const freqVal = params.frequency ?? amount;

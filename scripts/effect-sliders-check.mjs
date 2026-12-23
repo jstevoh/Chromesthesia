@@ -8,7 +8,7 @@
 //            it must never fall, nor rise by more than 60 Hz in a 1 % step
 //   swap     (source, not dist/) changes a ringing reverb's impulse in an
 //            OfflineAudioContext: the level must stay within 1.5 dB, in 100 ms windows
-// Sliders whose setting reaches no node even in a fresh build are listed, not failed.
+// A slider whose setting reaches no node even in a fresh build fails too (roadmap 1.49).
 // The same script runs on a build of main for the "before" numbers.
 //   node scripts/effect-sliders-check.mjs [distDir]
 import { createRequire } from 'node:module';
@@ -200,7 +200,7 @@ await b.close(); srv.close();
 const fails = [];
 for (const r of results) {
   console.log(`${r.wrong.length ? 'WRONG' : r.dead ? 'no-op' : 'ok   '} ${r.where.padEnd(9)} ${r.effect} / ${r.setting}${r.wrong.length ? `: ${r.wrong.slice(0, 3).join('; ')}${r.wrong.length > 3 ? ` and ${r.wrong.length - 3} more` : ''}` : ''}`);
-  if (r.wrong.length) fails.push(`${r.where} ${r.effect} / ${r.setting}`);
+  if (r.wrong.length || r.dead) fails.push(`${r.where} ${r.effect} / ${r.setting}${r.wrong.length ? '' : ' does nothing'}`);
 }
 const steps = cutoffs.slice(1).map((c, i) => c - cutoffs[i]), low = Math.min(...steps), high = Math.max(...steps);
 const right = results.filter(r => !r.wrong.length).length;
