@@ -91,7 +91,7 @@ for (const [name, opts] of [['desktop', { viewport: { width: 1440, height: 900 }
     if (width === 1280) await pg.setViewportSize(opts.viewport);
   }
   // Open each panel and count leftover green there too.
-  for (const tab of ['Optical', 'Drone', 'Seq', 'Visuals', 'Mixer']) {
+  for (const tab of ['Presets', 'Optical', 'Drone', 'Seq', 'Visuals', 'Mixer']) {
     await pg.goto(url, { waitUntil: 'networkidle' });
     await pg.waitForTimeout(800);
     const opened = await pg.evaluate(t => { const btn = [...document.querySelectorAll('header button')].find(e => e.textContent.trim().toLowerCase() === t.toLowerCase()); if (!btn) return false; btn.scrollIntoView({ inline: 'center' }); btn.click(); return true; }, tab);

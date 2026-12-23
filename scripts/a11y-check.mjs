@@ -40,7 +40,7 @@ const DEVICES = {
   phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
 };
 // What to open, by the words on its button.
-const VIEWS = ['first visit', 'video', 'guide', 'optical', 'drone', 'seq', 'visuals', 'mixer', 'midi', 'recording', 'perf'];
+const VIEWS = ['first visit', 'video', 'guide', 'presets', 'optical', 'drone', 'seq', 'visuals', 'mixer', 'midi', 'recording', 'perf'];
 const KINDS = ['unnamed', 'ambiguous', 'stateless', 'mouseOnly', 'unreached', 'noRing', 'behind', 'contrast', 'focus'];
 
 const CONTROL_ROLES = new Set(['button', 'slider', 'combobox', 'textbox', 'spinbutton', 'switch', 'checkbox', 'radio', 'link']);

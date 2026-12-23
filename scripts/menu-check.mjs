@@ -1,4 +1,4 @@
-// Menu check: opens every panel (Optical, Drone, Seq, Visuals, Mixer, Recording,
+// Menu check: opens every panel (Presets, Optical, Drone, Seq, Visuals, Mixer, Recording,
 // and the Perf layout) on a 1440x900 desktop, a 768x1024 iPad and a 390x844
 // phone, and measures what makes a menu hard to read or use:
 //   truncated  - text cut off by its box or by the panel (ellipsis, clipped
@@ -46,7 +46,7 @@ const DEVICES = [
   ['ipad', { viewport: { width: 768, height: 1024 }, isMobile: true, hasTouch: true }, 44],
   ['phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, 44],
 ];
-const PANELS = ['Optical', 'Drone', 'Seq', 'Visuals', 'Mixer', 'Recording'];
+const PANELS = ['Presets', 'Optical', 'Drone', 'Seq', 'Visuals', 'Mixer', 'Recording'];
 
 // Runs in the page: measures every visible element inside the open panels.
 const measure = ({ minTarget }) => {

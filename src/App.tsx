@@ -36,6 +36,8 @@ import {
 } from './lib/choices';
 import { applyFields, readSaved, SETTINGS, PATCH, type Patch, type Settings } from './patch/patchFormat';
 import YourPatches from './patch/YourPatches';
+import PresetBrowser, { BrowseButton } from './browser/PresetBrowser';
+import { idOf, type Entry, type Tab } from './browser/catalogue';
 import { pictureData, type OpenedPatch } from './patch/patchFile';
 import { PATCH_KEY, SETTINGS_KEY, readStored, useAutosave } from './patch/deviceStore';
 import { scheduleStepEnvelope, fadeOutStep } from './lib/stepEnvelope';
@@ -123,7 +125,8 @@ import {
   Link2,
   Target,
   Clock,
-  RefreshCw
+  RefreshCw,
+  LibraryBig,
 } from 'lucide-react';
 // --- Constants & Types ---
 
@@ -360,6 +363,10 @@ export default function App() {
   const [showDroneModule, setShowDroneModule] = useState(false);
   const [showSequencerModule, setShowSequencerModule] = useState(false);
   const [showMixer, setShowMixer] = useState(false);
+  // The preset browser: which kind it shows, or null while it is closed.
+  const [browsing, setBrowsing] = useState<Tab | null>(null);
+  const lastTabRef = useRef<Tab>('all');
+  if (browsing) lastTabRef.current = browsing;
   const [masterReverbSend, setMasterReverbSend] = useState(0);
   const [masterCompression, setMasterCompression] = useState(0);
   const [masterSaturation, setMasterSaturation] = useState(0);
@@ -384,6 +391,7 @@ export default function App() {
     setShowDroneModule(false);
     setShowSequencerModule(false);
     setShowVisualsModule(false);
+    setBrowsing(null);
   };
 
   // Helper for performance mode panel positioning
@@ -848,6 +856,7 @@ export default function App() {
     trackDronePatchApplied(patchIdx);
     setActiveDronePatch(patchIdx);
     setActiveDronePreset(null);
+    setActiveSequencerPreset(null); // it brought a sequence of its own
   };
 
   const [activeDronePreset, setActiveDronePreset] = useState<number | null>(null);
@@ -859,6 +868,10 @@ export default function App() {
 
   const applyDronePreset = (presetIdx: number) => {
     const preset = DRONES[presetIdx];
+    // What a scene or the last preset brought goes with it: a scene's volume, bass and room, and
+    // either's LFO and saturation. A deep LFO would shut this one's filter.
+    const scene = activeDronePatch !== null, was = activeDronePreset === null ? null : DRONES[activeDronePreset];
+    if (scene) { setDroneMasterVolume(0.5); setDroneSubAmount(0); setDroneReverbSend(0); }
     setDroneFilterCutoff(preset.cutoff);
     setDroneFilterResonance(preset.resonance);
     setDroneSpread(preset.spread);
@@ -869,9 +882,9 @@ export default function App() {
       adsr: { ...v.adsr }
     })));
     if (preset.lfo) { setDroneLfoFreq(preset.lfo.freq); setDroneLfoAmount(preset.lfo.amount); setDroneLfoTarget(preset.lfo.target); }
-    // An LFO that came with the last preset goes with it: a deep one would shut this one's filter.
-    else if (activeDronePreset !== null && DRONES[activeDronePreset].lfo) setDroneLfoAmount(0);
+    else if (scene || was?.lfo) setDroneLfoAmount(0);
     if (preset.saturation !== undefined) setDroneSaturation(preset.saturation);
+    else if (scene || was?.saturation !== undefined) setDroneSaturation(0);
     setIsDroneEnabled(true);
     setActiveDronePreset(presetIdx);
     setActiveDronePatch(null);
@@ -882,6 +895,7 @@ export default function App() {
   const applySequencerPreset = (presetIdx: number) => {
     const preset = SEQUENCES[presetIdx];
     if (preset.rack) setSeqRack(preset.rack);
+    if (activeSequencerPreset === null) setDroneSequencerSwing(0); // a scene's
     setDroneSequencerBpm(preset.bpm);
     setDroneSequencerVoices(preset.voices.map(v => ({
       ...v,
@@ -2723,6 +2737,26 @@ export default function App() {
     setMediaType('image');
     setIsLoaded(true);
   };
+  // The preset browser (1.29): what is on, and what a tap does.
+  const presetsOn = new Set([
+    isSynthMatrixEnabled && patchNow.patchName && idOf('patch', patchNow.patchName),
+    isDroneEnabled && patchNow.dronePreset && idOf('drone', patchNow.dronePreset),
+    isDroneEnabled && patchNow.dronePatch && idOf('scene', patchNow.dronePatch),
+    isDroneSequencerEnabled && patchNow.sequencerPreset && idOf('sequence', patchNow.sequencerPreset),
+  ].filter(id => typeof id === 'string'));
+  const startPlaying = async () => { await initAudio(); setIsPlaying(true); };
+  const pickPreset = ({ id, kind, index }: Entry) => {
+    if (kind !== 'patch' && isPlaying && presetsOn.has(id)) {
+      if (kind !== 'sequence') setIsDroneEnabled(false);
+      if (kind === 'sequence' || (kind === 'scene' && activeSequencerPreset === null)) setIsDroneSequencerEnabled(false);
+      return;
+    }
+    if (kind === 'patch') { applyPatch(index); setIsSynthMatrixEnabled(true); }
+    else if (kind === 'drone') applyDronePreset(index);
+    else if (kind === 'scene') applyDronePatch(index);
+    else applySequencerPreset(index);
+    if (!isPlaying) void startPlaying();
+  };
   const loadSettings = (saved: Partial<Settings>) => applyFields<Settings>(saved, {
     volume: setVolume, limiterCeiling: setLimiterCeiling, isVisualsEnabled: setIsVisualsEnabled,
     recordingMode: setRecordingMode, audioFormat: setAudioFormat, videoFormat: setVideoFormat,
@@ -4185,6 +4219,14 @@ export default function App() {
 
           {/* Streamlined Module Toggles */}
           <div className="flex items-center gap-1 bg-white/5 p-1 rounded-xl border border-white/10">
+            {/* First, so a phone shows it without scrolling the bar */}
+            <button aria-expanded={browsing !== null} title="Browse presets"
+              onClick={() => { if (browsing === null) trackPanelOpen('presets'); setBrowsing(browsing === null ? lastTabRef.current : null); }}
+              className={`flex items-center gap-1.5 px-2.5 py-2 rounded-lg transition-colors ${browsing !== null ? 'bg-emerald-500 text-white' : 'text-white/40 hover:bg-white/10'}`}
+            >
+              <LibraryBig className="w-3 h-3 opacity-70 hidden lg:block" />
+              <span className="text-[10px] font-black uppercase tracking-widest">Presets</span>
+            </button>
             {/* Synth Matrix */}
             <div className={`flex items-center rounded-lg transition-all duration-300 overflow-hidden ${
               showSettings 
@@ -5123,7 +5165,10 @@ export default function App() {
 
               {/* Drone Presets */}
               <section className="space-y-4">
-                <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] block font-black">Presets</label>
+                <div className="flex items-center justify-between">
+                  <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] block font-black">Presets</label>
+                  <BrowseButton what="drones" onClick={() => setBrowsing('drone')} />
+                </div>
                 <div className="grid grid-cols-2 gap-2">
                   {DRONES.map((preset, idx) => (
                     <button aria-pressed={activeDronePreset === idx}
@@ -5488,7 +5533,10 @@ export default function App() {
 
               {/* Sequencer Presets */}
               <section className={`border-t border-white/10 ${isPerformanceMode ? 'pt-6' : 'pt-10'}`}>
-                <label className={`text-[11px] text-white/40 uppercase tracking-[0.3em] block font-black ${isPerformanceMode ? 'mb-4' : 'mb-6'}`}>Presets</label>
+                <div className={`flex items-center justify-between ${isPerformanceMode ? 'mb-4' : 'mb-6'}`}>
+                  <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] block font-black">Presets</label>
+                  <BrowseButton what="sequences" onClick={() => setBrowsing('sequence')} />
+                </div>
                 <div className={`grid gap-4 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2'}`}>
                   {SEQUENCES.map((preset, idx) => (
                     <button aria-pressed={activeSequencerPreset === idx}
@@ -6523,7 +6571,7 @@ export default function App() {
               <section>
                 <div className={`flex items-center justify-between ${isPerformanceMode ? 'mb-4' : 'mb-6'}`}>
                   <label className="text-[10px] text-white/40 uppercase tracking-[0.3em] font-black">Patches</label>
-                  <span className="text-[10px] text-white/20 uppercase tracking-widest font-black">Presets</span>
+                  <BrowseButton what="patches" onClick={() => setBrowsing('patch')} />
                 </div>
                 <div className="relative">
                   <select aria-label="Patch"
@@ -7432,6 +7480,14 @@ export default function App() {
               </section>
             </div>
           </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Last, so it opens over the panels whose "Browse all" opens it */}
+      <AnimatePresence>
+        {browsing !== null && (
+          <PresetBrowser tab={browsing} setTab={setBrowsing} on={presetsOn} isPlaying={isPlaying} onPick={pickPreset}
+            onOpen={opened => { openPatch(opened); if (!isPlaying) void startPlaying(); }} onClose={() => setBrowsing(null)} />
         )}
       </AnimatePresence>
       </div>
