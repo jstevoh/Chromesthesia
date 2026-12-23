@@ -85,7 +85,7 @@ const res = await pg.evaluate(async ({ patches, mixed }) => {
       oldMix(ctx, input, output, p.mix, new WaveShaperNode(ctx, { curve: tanh(1 + p.saturation * 5), oversample: '2x' }), new WaveShaperNode(ctx, { curve, oversample: '2x' }), new GainNode(ctx, { gain: 0.7 }));
     },
   });
-  const make = { new: (ctx, effect, p, i, o) => E.buildEffect(ctx, effect, p, i, o, noise), old: (ctx, effect, p, i, o) => OLD[effect](ctx, p, i, o) };
+  const make = { new: (ctx, effect, p, i, o) => E.buildEffect(ctx, effect, p, i, o, { noise, sounding: () => true }), old: (ctx, effect, p, i, o) => OLD[effect](ctx, p, i, o) };
   const tone = (hz, level) => (ctx, to) => { const o = new OscillatorNode(ctx, { frequency: hz }); o.connect(new GainNode(ctx, { gain: level })).connect(to); o.start(); };
   const chord = (ctx, to) => [110, 164.8, 220, 277.2, 329.6].forEach(hz => { const o = new OscillatorNode(ctx, { type: 'triangle', frequency: hz }); o.connect(new GainNode(ctx, { gain: 0.12 })).connect(to); o.start(); });
   const hiss = (ctx, to) => { const s = new AudioBufferSourceNode(ctx, { buffer: noise, loop: true }); s.connect(new GainNode(ctx, { gain: 0.2 })).connect(to); s.start(); };
@@ -149,7 +149,7 @@ const res = await pg.evaluate(async ({ patches, mixed }) => {
     // Dragged from 0 to 1 in 1 % steps over a second, as the app moves it, on a 220 Hz sine.
     const at = (v) => ({ ...s.params, noise: 0, [s.id]: v });
     const drag = await render('new', [{ effect: s.effect, params: at(0) }], tone(220, 0.3), 4, (ctx, nodes, input) => {
-      for (let k = 1; k <= 100; k++) ctx.suspend(1 + k / 100).then(() => { E.moveEffect(ctx, s.effect, nodes, input, at((k - 1) / 100), at(k / 100), {}); ctx.resume(); });
+      for (let k = 1; k <= 100; k++) ctx.suspend(1 + k / 100).then(() => { E.moveEffect(ctx, s.effect, nodes, input, at((k - 1) / 100), at(k / 100)); ctx.resume(); });
     });
     const still = await render('new', [{ effect: s.effect, params: at(1) }], tone(220, 0.3), 4);
     r.drag = jump(drag, SR, SR * 3); r.still = jump(still, SR, SR * 3);

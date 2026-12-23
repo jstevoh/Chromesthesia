@@ -170,7 +170,7 @@ for (const r of rows) {
     if (want.length) count('panel', want.length === got.length && want.every((v, k) => Math.abs(v - got[k]) <= 0.0051), `${r.name} ${w.effect} shows ${got.join(' ')}, the patch says ${want.join(' ')}`);
   });
   const p = r.want.map(w => w.params), kind = r.want.map(w => w.effect), heard = [];
-  // What the settings mean, from the effect builder in App.tsx.
+  // What the settings mean, from the table in effectSettings.ts.
   if (kind[2] === 'space') heard.push(['reverb s', 2 + p[2].size * 6, r.fresh.find(n => n.node === 'Convolver')?.seconds]);
   if (kind[2] === 'cascade') heard.push(['delay s', 0.2 + p[2].time * 0.6, r.fresh.filter(n => n.node === 'Delay').at(-1)?.delayTime]);
   if (kind[3] === 'filter') heard.push(['cutoff Hz', p[3].cutoff < 0.5 ? 200 + p[3].cutoff * 4000 : 2200 + (p[3].cutoff - 0.5) * 4600, r.fresh.filter(n => n.node === 'BiquadFilter').at(-1)?.frequency]);

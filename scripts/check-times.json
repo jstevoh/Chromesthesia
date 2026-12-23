@@ -44,6 +44,7 @@
  "dead-sliders": 4,
  "recording": 4,
  "master-bus": 9,
+ "effects": 10,
  "drone-env": 2,
  "pitch": 2,
  "formula-parser": 1,
