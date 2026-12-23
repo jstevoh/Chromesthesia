@@ -5,7 +5,11 @@
 //   run <samples>                         block <samples>, the size of the buffers asked for
 //   chroma-render formulas   one formula a line, each as "text" or "point <t i n w h>" first;
 //                            answers "= value" or "! what is wrong"
+//   chroma-render room <seconds> <decay> <brightness> <seed> <out.f32>      a reverb's impulse
+//   chroma-render convolve <in.f32> <impulse.f32> <block> <out.f32>         sound through a reverb
+// Sounds are 32-bit floats at 48 kHz, left and right in turn.
 #include "chroma_core.h"
+#include "convolver.hpp"
 #include "formula.hpp"
 #include <chrono>
 #include <cstdio>
@@ -13,7 +17,14 @@
 #include <cstring>
 #include <fstream>
 #include <iostream>
+#include <new>
 #include <sstream>
+
+// Counts what is taken and given back, to show that the audio thread does neither.
+static long memory = 0;
+void *operator new(size_t n) { memory++; if (void *p = std::malloc(n ? n : 1)) return p; throw std::bad_alloc(); }
+void operator delete(void *p) noexcept { memory++; std::free(p); }
+void operator delete(void *p, size_t) noexcept { memory++; std::free(p); }
 
 static int idOf(const std::string &key) {
   for (int i = 0; i < chroma_param_count(); i++) if (key == chroma_param_info(i).key) return i;
@@ -40,8 +51,50 @@ static int formulas() {
   return 0;
 }
 
+static chroma::Stereo readSound(const char *path) {
+  std::ifstream in(path, std::ios::binary);
+  if (!in) { std::cerr << "no " << path << "\n"; std::exit(2); }
+  chroma::Stereo s;
+  for (float x[2]; in.read(reinterpret_cast<char *>(x), sizeof x);) { s.left.push_back(x[0]); s.right.push_back(x[1]); }
+  return s;
+}
+static void writeSound(const char *path, const chroma::Stereo &s) {
+  std::ofstream out(path, std::ios::binary);
+  for (size_t k = 0; k < s.left.size(); k++) { const float x[2] = {s.left[k], s.right[k]}; out.write(reinterpret_cast<const char *>(x), sizeof x); }
+}
+
+/// What rendering took: the share of the time there is, the worst buffer's, and memory calls.
+struct Cost {
+  double spent = 0, worst = 0;
+  long total = 0, memoryCalls = 0;
+  template <class F> void time(int frames, F render) {
+    const long before = memory;
+    const auto t = std::chrono::steady_clock::now();
+    render();
+    const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count();
+    memoryCalls += memory - before;
+    spent += took; worst = std::max(worst, took / (frames / 48000.0)); total += frames;
+  }
+  void tell() const { std::printf("{\"load\": %.5f, \"worst\": %.4f, \"memory\": %ld}\n", total ? spent / (static_cast<double>(total) / 48000) : 0, worst, memoryCalls); }
+};
+
+static int convolve(const char *in, const char *impulse, int block, const char *out) {
+  chroma::Stereo s = readSound(in);
+  chroma::Convolver reverb(std::make_shared<const chroma::Impulse>(readSound(impulse), 48000));
+  Cost cost;
+  for (size_t k = 0; k < s.left.size(); k += static_cast<size_t>(block)) {
+    const int n = static_cast<int>(std::min(static_cast<size_t>(block), s.left.size() - k));
+    cost.time(n, [&] { reverb.render(&s.left[k], &s.right[k], &s.left[k], &s.right[k], n); });
+  }
+  writeSound(out, s);
+  cost.tell();
+  return 0;
+}
+
 int main(int argc, char **argv) {
   if (argc == 2 && !std::strcmp(argv[1], "formulas")) return formulas();
+  if (argc == 7 && !std::strcmp(argv[1], "room")) { writeSound(argv[6], chroma::roomImpulse(48000, std::atof(argv[2]), std::atof(argv[3]), std::atof(argv[4]), static_cast<uint32_t>(std::strtoul(argv[5], nullptr, 10)))); return 0; }
+  if (argc == 6 && !std::strcmp(argv[1], "convolve")) return convolve(argv[2], argv[3], std::max(1, std::atoi(argv[4])), argv[5]);
   if (argc != 7 || std::strcmp(argv[1], "sound")) { std::cerr << "see the top of tools/render.cpp\n"; return 2; }
   std::ifstream score(argv[2]), pixels(argv[3], std::ios::binary);
   const std::string rgba((std::istreambuf_iterator<char>(pixels)), {});
@@ -52,8 +105,7 @@ int main(int argc, char **argv) {
   std::ofstream out(argv[6], std::ios::binary);
   std::vector<float> left(48000), right(48000), both(96000);
   int block = 512;
-  long total = 0;
-  double spent = 0, worst = 0;
+  Cost cost;
   for (std::string line; std::getline(score, line);) {
     std::istringstream in(line);
     std::string what, key, value;
@@ -70,15 +122,12 @@ int main(int argc, char **argv) {
       long n; in >> n;
       for (long k = 0; k < n; k += block) {
         const int m = static_cast<int>(std::min<long>(block, n - k));
-        const auto t = std::chrono::steady_clock::now();
-        chroma_render(engine, left.data(), right.data(), m);
-        const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count();
-        spent += took; worst = std::max(worst, took / (m / 48000.0)); total += m;
+        cost.time(m, [&] { chroma_render(engine, left.data(), right.data(), m); });
         for (int j = 0; j < m; j++) { both[2 * static_cast<size_t>(j)] = left[static_cast<size_t>(j)]; both[2 * static_cast<size_t>(j) + 1] = right[static_cast<size_t>(j)]; }
         out.write(reinterpret_cast<const char *>(both.data()), static_cast<std::streamsize>(static_cast<size_t>(m) * 2 * sizeof(float)));
       }
     } else if (!what.empty()) { std::cerr << "no command " << what << "\n"; return 2; }
   }
-  std::printf("{\"load\": %.4f, \"worst\": %.4f}\n", total ? spent / (static_cast<double>(total) / 48000) : 0, worst); // of the time there is
+  cost.tell();
   chroma_destroy(engine);
 }
