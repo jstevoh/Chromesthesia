@@ -27,6 +27,8 @@ import {
   type EffectParams, type WaveOption, type ImageTrait, type SoundParam,
 } from './lib/choices';
 import { applyFields, readSaved, SETTINGS, PATCH, type Patch, type Settings } from './patch/patchFormat';
+import YourPatches from './patch/YourPatches';
+import { pictureData, type OpenedPatch } from './patch/patchFile';
 import { PATCH_KEY, SETTINGS_KEY, readStored, useAutosave } from './patch/deviceStore';
 import { scheduleStepEnvelope, fadeOutStep } from './lib/stepEnvelope';
 import { BACKGROUND_FILTERS, backgroundFilterCss, type BackgroundFilterId } from './lib/backgroundFilters';
@@ -4538,6 +4540,28 @@ export default function App() {
     dronePreset: name => setActiveDronePreset(byName(DRONE_PRESETS, name)),
     sequencerPreset: name => setActiveSequencerPreset(byName(SEQUENCER_PRESETS, name)),
   });
+  // What every control starts on, for a patch that leaves some out.
+  const [defaultPatch] = useState(() => structuredClone(patchNow));
+  /** A patch from the player's list or a file (1.28), over the defaults, playing or not. */
+  const openPatch = ({ patch, picture }: Pick<OpenedPatch, 'patch' | 'picture'>) => {
+    // As in applyPatch: build every effect afresh, and let no colour or pitch carry over.
+    [characterNodesRef, movementNodesRef, diffusionNodesRef, textureNodesRef,
+      droneCharacterNodesRef, droneMovementNodesRef, droneDiffusionNodesRef, droneTextureNodesRef,
+      seqCharacterNodesRef, seqMovementNodesRef, seqDiffusionNodesRef, seqTextureNodesRef].forEach(r => {
+      if (r.current) r.current.currentEffect = '';
+    });
+    hueStateRef.current.fill(null);
+    pitchOffsetRef.current.fill(null);
+    loadPatch({ ...structuredClone(defaultPatch), ...patch });
+    setScanTime(0);
+    scanTimeRef.current = 0;
+    if (!picture) return;
+    if (isWebcamActive) void toggleWebcam();
+    setImage(picture);
+    setVideoUrl(null);
+    setMediaType('image');
+    setIsLoaded(true);
+  };
   const loadSettings = (saved: Partial<Settings>) => applyFields<Settings>(saved, {
     volume: setVolume, limiterCeiling: setLimiterCeiling, isVisualsEnabled: setIsVisualsEnabled,
     recordingMode: setRecordingMode, audioFormat: setAudioFormat, videoFormat: setVideoFormat,
@@ -8332,6 +8356,11 @@ export default function App() {
                   <p className="text-[11px] leading-snug text-white/55 px-1">{PATCHES[activePatch].description}</p>
                 )}
               </section>
+
+              <YourPatches
+                patchNow={patchNow} onOpen={openPatch} compact={isPerformanceMode}
+                hasPicture={image !== null && !videoUrl && !isWebcamActive} picture={() => pictureData(imageRef.current)}
+              />
 
               {/* Signal Sources */}
               <section className={isPerformanceMode ? 'space-y-3' : 'space-y-6'}>
