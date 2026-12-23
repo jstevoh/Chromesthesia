@@ -147,7 +147,8 @@ async function run(device, o) {
       const buf = failure ? Buffer.alloc(64) : fs.readFileSync(await dl.path());
       await pg.waitForTimeout(500);
       const revoked = await pg.evaluate(() => Object.values(window.__revoked).at(-1) ?? null);
-      const live = await pg.evaluate(() => { const u = Object.keys(window.__clicked).at(-1); return fetch(u).then(() => true, () => false); });
+      // Opened in a player, not fetched: the content security policy has no use for fetching a blob.
+      const live = await pg.evaluate(() => { const v = document.createElement('video'); v.src = Object.keys(window.__clicked).at(-1); return new Promise(done => { v.onloadedmetadata = () => done(true); v.onerror = () => done(false); }); });
       const { container, codecs } = sniff(buf), ext = path.extname(name).slice(1);
       let sound = null;
       if (mode !== 'Video') {

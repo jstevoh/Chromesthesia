@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { parse } from 'yaml';
+import { headersFor } from './live-headers.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const dir = path.join(root, '.github/workflows');
@@ -59,9 +60,9 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deploy-check-'));
 fs.mkdirSync(path.join(tmp, 'assets'));
 fs.writeFileSync(path.join(tmp, 'index.html'), 'new page');
 fs.writeFileSync(path.join(tmp, 'assets/a.js'), 'new code');
-async function confirm(answer) {
+async function confirm(answer, headers = headersFor('/')) {
   let asked = 0;
-  const server = http.createServer((q, r) => r.end(answer(new URL(q.url, 'http://x').pathname, asked++)));
+  const server = http.createServer((q, r) => r.writeHead(200, headers).end(answer(new URL(q.url, 'http://x').pathname, asked++)));
   await new Promise(done => server.listen(0, '127.0.0.1', done));
   const p = spawn('node', [path.join(root, 'scripts/confirm-live.mjs'), `http://127.0.0.1:${server.address().port}`, tmp, '2'], { stdio: 'ignore' });
   const code = await new Promise(done => p.on('close', done));
@@ -75,6 +76,7 @@ else {
   rule(await confirm((p, n) => (n < 2 ? 'old page' : page(p))) === 0, 'confirm-live: waits for the new build to arrive');
   rule(await confirm(() => 'old page') === 1, 'confirm-live: fails when the old build stays');
   rule(await confirm(p => (p === '/' ? 'new page' : '<html>')) === 1, 'confirm-live: fails when a script is missing (hosting answers with the page)');
+  rule(await confirm(page, {}) === 1, 'confirm-live: fails when the page comes without its security policy');
 }
 fs.rmSync(tmp, { recursive: true });
 
