@@ -936,7 +936,7 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   390x664 and 844x390 the names drawn are all notes an oscillator was sent to, none
   overlap, none sit on silent points. *Found:* the scan reads the whole picture but the
   screen crops it, so on a picture not shaped like the screen a point's name can disagree
-  with the colour under it (see 24; it needs a roadmap line).
+  with the colour under it (fixed as 1.50, see 24).
 
 ## 15. The look: ChromaGlass's styles and an icon
 
