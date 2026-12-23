@@ -87,7 +87,7 @@ native core needs one audio boundary to stand behind, and it cannot run `new Fun
 | 1.33 | Share a patch by link (after 1.23) | 14a |
 | 1.34 | Installable and offline (PWA, the build precached, the fonts shipped with it (28)); also the bundle the apps will wrap | 14h |
 | 1.35 | Phone pass: zoom allowed, 44 px targets everywhere, iPad width (768 px) added to `check:ui`. *Menus part shipped 2026-12-06 (section 23): every panel at 768 px and 390 px in `check:menus`, 40 px targets under a finger. The rest shipped 2026-12-22 (section 23, "The rest of the phone pass").* | 11, 15, 23 |
-| 1.36 | Accessibility pass: labels (2 of 83 buttons have one today), keyboard focus, contrast. *Panel text contrast and the 10 px floor shipped with section 23.* | new, 23 |
+| 1.36 | Accessibility pass: labels, keyboard focus, contrast (shipped 2026-12-22). *Panel text contrast and the 10 px floor shipped with section 23.* | 29, 23 |
 | 1.37 | Speed: no whole-tree re-render on every sequencer step or palette frame | 13 |
 | 1.38 | Page metadata: title, description (still says "AI-powered"), a share image, so links look right (shipped 2026-12-22) | 11 |
 | 1.39 | Analytics only with consent; a short privacy page (the stores ask for one) (shipped 2026-12-22) | 28 |
@@ -239,6 +239,7 @@ above.
 | 25 | The app opens as it was left | Shipped 2026-12-22 |
 | 26 | A crash leaves a message, not a blank page with the sound on | Shipped 2026-12-22 |
 | 28 | Nothing is counted without a yes, and a privacy page | Shipped 2026-12-22 |
+| 29 | Labels, keyboard and contrast | Shipped 2026-12-22 |
 
 Items 1 to 5 are what someone playing it hears first. Item 13 makes every later fix
 safer, so it can be taken in small steps alongside them rather than all at once.
@@ -1520,7 +1521,7 @@ Pictures: https://claude.ai/artifact/6gLJrF6kWh6uS1SF59T1j3
 Not covered: a real iPhone or iPad. *Found, not fixed here:* `<main>` breathes by half a
 percent and three blurred background layers turn behind the picture, for ever, even when a
 picture hides them; stopping them would save a phone's battery. In a video's loop range the
-end slider lies over the start one, so the start can't be dragged. Optical's Voice Activity
+end slider lay over the start one, so the start couldn't be dragged (fixed in section 29). Optical's Voice Activity
 bars can be tapped but are 12 px tall; Voice Selection below them does the same at 44 px.
 ## 24. The first visit: one tap to sound (shipped 2026-12-22)
 
@@ -1740,6 +1741,49 @@ and not comparable.
 *Found, open:* the fonts come from Google Fonts, which sees every visitor's internet address;
 the privacy page says so. Shipping the font files with the app would end that, and offline
 use (1.34) needs it anyway.
+
+## 29. Labels, keyboard and contrast (shipped 2026-12-22)
+
+Roadmap 1.36. `npm run check:a11y` (`scripts/a11y-check.mjs`, after a build, about 40 s)
+opens the first visit, a video of one's own, the guide, every panel, the Mixer with MIDI
+connected, and Perf, on a 1440 px desktop and a 390 px phone, each by keyboard. Names come
+from the browser's own accessibility tree; see-through grounds are judged against the worst
+picture that could be behind them.
+
+| Summed over 21 screens | main | this |
+|---|---:|---:|
+| Controls a screen reader announces with no words | 644 | 0 |
+| Controls with the same name as another in their group | 129 | 0 |
+| Lit buttons and switches that don't say they are on | 176 | 0 |
+| Things only a mouse can work | 246 | 0 |
+| Focus that shows nothing, or a cut-off ring | 464 | 0 |
+| Tab stops hidden behind a full-screen panel | 108 | 0 |
+| Text under 4.5:1, icons under 3:1 | 85 | 0 |
+| Panels that don't take the focus, close on Escape or give it back | 31 | 0 |
+
+- **Names.** Every button, slider, menu and field in `App.tsx` has an `aria-label` that
+  contains the words on it, and says whether it is on (`aria-pressed`, `role="switch"`,
+  `aria-expanded`). Effects and voices are in named groups. A new control needs the same,
+  or the check fails.
+- **Panels** (`src/a11y/PanelKeys.tsx`, the first child of each): focus moves in on
+  opening, Escape closes, focus goes back to the button. On a phone, where a panel covers
+  the page, Tab stays inside it.
+- **Keys** (`src/a11y/keys.ts`): Space played or stopped the app whatever was in focus, so
+  no button outside a panel could be pressed with it. A button reached by Tab keeps its own
+  Space; after a mouse click Space is still play and stop. Sequencer steps take Enter and
+  Space, and so do Upload and Live Camera, which were plain boxes.
+- **Focus ring** (`src/a11y/a11y.css`): white with a dark line inside it, drawn within the
+  control, because bars and panels cut off what sticks out.
+- **Contrast:** the header's and footer's greys, the Stop icon, the guide's small type and
+  the video's loop bar.
+- **Loop range:** each end is caught by its own handle. Dragging the start to 30% used to
+  move the end to 29%.
+
+Pictures: https://claude.ai/artifact/6AEgcA3cbYiFQapw1SBSjX
+
+Not covered: a real screen reader (VoiceOver, NVDA) on a real device. Sliders that run from
+0 to 1 are read as "0.35", not "35%". *Found, not fixed here:* nothing answers to the
+system's "reduce motion" setting, and the background keeps turning (section 23).
 
 ## Beside ChromaGlass
 

@@ -1,6 +1,7 @@
 @import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap');
 @import "tailwindcss";
 @import "./menus.css";
+@import "./a11y/a11y.css";
 
 /* The look is ChromaGlass's (its src/index.css @theme): a near-black ground,
    two surfaces a step apart, hairline borders, Geist type and one violet
@@ -122,8 +123,6 @@ html { touch-action: manipulation; }
   header div:has(> input[type="range"]) { display: none; }
   header > div:last-child > div:first-child > .w-px { display: none; }
 }
-
-:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-accent); }
 
 @utility synth-panel {
   background-color: #1a1a1a;
