@@ -27,6 +27,8 @@
     "check:timing": "node scripts/seq-timing-check.mjs",
     "check:headroom": "node scripts/headroom-check.mjs",
     "check:headroom-app": "node scripts/headroom-app-check.mjs dist",
+    "check:rack": "node scripts/rack-check.mjs",
+    "check:rack-app": "node scripts/rack-app-check.mjs dist",
     "check:drone": "node scripts/drone-saturation-check.mjs",
     "check:drone-app": "node scripts/drone-app-check.mjs dist",
     "check:audio-start": "node scripts/audio-start-check.mjs dist",
