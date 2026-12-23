@@ -32,6 +32,7 @@
     "check:types": "node scripts/types-check.mjs",
     "check:demos": "node scripts/demos-check.mjs dist",
     "check:mapping": "node scripts/mapping-check.mjs dist",
+    "check:voices": "node scripts/voices-check.mjs dist",
     "check:pitch": "node scripts/perceptual-check.mjs",
     "check:formula-parser": "node scripts/formula-parser-check.mjs",
     "check:formula": "node scripts/formula-check.mjs dist",
