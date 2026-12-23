@@ -58,6 +58,17 @@ r.opened = await click('button[title="Sequencer Settings"]');
 await pg.waitForTimeout(600);
 r.preset = await click('button', 'Dreamy Arp');
 await pg.waitForTimeout(300);
+// The app opens on a random patch and a preset keeps that patch's swing (0 to 0.25),
+// which rightly puts every other note off the straight grid measured below: straighten it.
+r.swingWas = await pg.evaluate(() => {
+  const el = [...document.querySelectorAll('input[type="range"][max="0.5"][step="0.01"]')].find(e => /swing/i.test(e.parentElement.textContent + e.parentElement.parentElement.textContent));
+  if (!el) return null;
+  const was = +el.value;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '0');
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  return was;
+});
+await pg.waitForTimeout(300);
 const before = await pg.evaluate(() => ({ ...window.__seq }));
 // Picking a preset switches the sequencer on; Play starts the audio clock from 0.
 r.started = await click('button[title="Play"]');
@@ -82,6 +93,7 @@ r.firstPageError = pageErrors[0] || '';
 console.log(JSON.stringify(r, null, 2));
 const fails = [];
 if (!r.opened || !r.preset || !r.started) fails.push('could not open the sequencer, pick Dreamy Arp or press Play');
+if (r.swingWas === null) fails.push('could not find the Swing slider');
 if (r.throws) fails.push(`${r.throws} AudioParam call(s) threw (${r.firstThrow})`);
 if (r.pageErrors) fails.push(`${r.pageErrors} uncaught error(s) (${r.firstPageError})`);
 if (r.notes < 3) fails.push(`only ${r.notes} sequencer notes in 5 s`);
