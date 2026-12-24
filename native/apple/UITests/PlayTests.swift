@@ -7,6 +7,7 @@ final class PlayTests: XCTestCase {
 
   override func setUp() async throws {
     continueAfterFailure = false
+    app.launchArguments = ["--first-visit"]
     app.launch()
     // Until it has opened. GitHub's Intel Mac has taken over two minutes, nearly all of it the
     // simulator loading the system's libraries before the app's own code runs.
@@ -46,7 +47,7 @@ final class PlayTests: XCTestCase {
   /// opens nor on Play. It once did, and the app crashed.
   func testAnswersWhileTheSpeakersAreSlow() {
     app.terminate()
-    app.launchArguments = ["-speakersWait", "90"]
+    app.launchArguments = ["--first-visit", "-speakersWait", "90"]
     app.launch()
     XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 180), "the app did not open")
     let began = Date()
@@ -169,6 +170,41 @@ final class PlayTests: XCTestCase {
     XCTAssertTrue(isOn.isHittable, "the drone's switch is out of reach")
     isOn.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() // the switch's own end of the row
     wait(for: [expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: isOn)], timeout: 60)
+  }
+
+  /// The patch, a drone and the volume are as they were left, after the app was closed at once.
+  func testOpensAsItWasLeft() {
+    if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
+    let volume = app.sliders["volume"]
+    XCTAssertTrue(volume.waitForExistence(timeout: 60), "the controls did not open")
+    let usual = volume.value as? String
+    drag(volume, from: 0.5)
+    app.buttons["Drone"].tap()
+    let preset = app.descendants(matching: .any)["drone-preset"].firstMatch, isOn = app.switches["isDroneEnabled"].firstMatch
+    XCTAssertTrue(preset.waitForExistence(timeout: 60), "no menu of the drones")
+    preset.tap()
+    let hum = app.buttons["Industrial Hum"]
+    XCTAssertTrue(hum.waitForExistence(timeout: 60), "the menu did not open")
+    hum.tap()
+    wait(for: [expectation(for: NSPredicate(format: "value == '1'"), evaluatedWith: isOn)], timeout: 60)
+    app.buttons["Sound"].firstMatch.tap()
+    XCTAssertTrue(volume.waitForExistence(timeout: 60), "the first page did not come back")
+    let left = volume.value as? String
+    XCTAssertNotEqual(left, usual, "the volume did not move, so this measures nothing")
+    sleep(3) // it is kept once a second, and this ends the app without a word
+
+    app.terminate()
+    app.launchArguments = []
+    app.launch()
+    XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 180), "the app did not open again")
+    XCTAssertEqual(app.buttons["play"].label, "Play", "it opened playing")
+    if !volume.exists { app.buttons["sound"].tap() }
+    XCTAssertTrue(volume.waitForExistence(timeout: 60), "the controls did not open again")
+    XCTAssertEqual(volume.value as? String, left, "the volume was forgotten")
+    app.buttons["Drone"].tap()
+    XCTAssertTrue(isOn.waitForExistence(timeout: 60), "no drone page")
+    XCTAssertEqual(isOn.value as? String, "1", "the drone was forgotten")
+    keep("15-as-it-was-left")
   }
 
   /// Moves a slider's thumb from where it stands to near the end, as slowly as a finger.

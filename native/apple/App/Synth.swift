@@ -22,6 +22,8 @@ final class Synth {
   @ObservationIgnored private let output: AudioOutput
   /// Counts changes to the engine's numbers, so that the controls showing them follow.
   private var changes = 0
+  /// How many of them are in the file the app opens on next time.
+  @ObservationIgnored private var kept = 0
   /// The shape the picture is shown at, width over height.
   @ObservationIgnored private var shape = 1.0
 
@@ -31,7 +33,11 @@ final class Synth {
     output = AudioOutput(engine: engine)
     patch = Patch.shipped.first ?? Patch(name: "Chromesthesia", fields: [:])
     picture = Picture.demos[0]
-    start(patch)
+    if let last = LastSound.own() {
+      engine.device = last.device
+      start(last.patch, leftAt: last.sound)
+    } else { start(patch) }
+    kept = changes // a first visit keeps nothing until something is changed
     output.onStop = { [weak self] why in
       guard let self, isPlaying else { return }
       stop()
@@ -67,11 +73,13 @@ final class Synth {
   // MARK: The patch
 
   func load(_ next: Patch) { start(next.keepingDrone(of: sound)) }
-  private func start(_ next: Patch) {
+  /// `left` is the patch with its controls as they were left.
+  private func start(_ next: Patch, leftAt left: Patch? = nil) {
+    let now = left ?? next
     patch = next
-    drone = next.drone
-    engine.load(next)
-    formulas = [next.formula(.x), next.formula(.y)]
+    drone = now.drone
+    engine.load(now)
+    formulas = [now.formula(.x), now.formula(.y)]
     formulaTrouble = [nil, nil]
     changes += 1
   }
@@ -91,7 +99,18 @@ final class Synth {
     return engine.isMoved(from: patch) || drone != patch.drone || formulas != [patch.formula(.x), patch.formula(.y)]
   }
   /// What is playing was saved, or has another name now. The sound goes on as it is.
-  func saved(as next: Patch) { patch = next }
+  func saved(as next: Patch) {
+    patch = next
+    changes += 1
+  }
+
+  /// Keeps the sound on this device, for the app to open on. Called once a second and when the
+  /// app is left; it writes only if something changed.
+  func keep() {
+    guard changes != kept else { return }
+    kept = changes
+    LastSound(patch: patch, sound: sound, device: engine.device).keep()
+  }
 
   func step(_ by: Int) {
     let all = Patch.shipped, at = all.firstIndex { $0.id == patch.id } ?? 0
@@ -142,6 +161,7 @@ final class Synth {
   func setFormula(_ text: String, axis: Engine.Axis) {
     let i = Int(axis.rawValue)
     formulas[i] = text
+    changes += 1
     do throws(Engine.FormulaError) {
       try engine.setFormula(text, for: axis)
       formulaTrouble[i] = nil
