@@ -86,10 +86,14 @@ struct PatchList: View {
             .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 16).padding(.vertical, 8).background(Color.panel)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { if let said { note(said) } }
-        .searchable(text: $search, prompt: "Search: bells, slow, techno")
         .navigationTitle("Patches")
         #if os(iOS)
+        // On top and solid: left to itself it floats over the end of the list, which shows through it.
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search: bells, slow, techno")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Color.panel, for: .navigationBar).toolbarBackground(.visible, for: .navigationBar)
+        #else
+        .searchable(text: $search, prompt: "Search: bells, slow, techno")
         #endif
         .toolbar {
           ToolbarItem(placement: .cancellationAction) { Button("Save") { typed = isYours ? synth.patch.name : ""; isSaving = true }.accessibilityIdentifier("save") }
@@ -150,7 +154,7 @@ struct PatchList: View {
     }
     .buttonStyle(.plain)
     .id(patch.id)
-    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 4))
+    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 4))
     .listRowBackground(Color.row)
   }
 
@@ -163,6 +167,7 @@ struct PatchList: View {
         Button("Open a Link", systemImage: "link") { typed = ""; isPasting = true }
       }
     } label: { Image(systemName: "square.and.arrow.up") }
+    .menuOrder(.fixed)
     .accessibilityLabel("Share or open").accessibilityIdentifier("share")
   }
 

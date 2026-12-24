@@ -9,12 +9,13 @@
 //   node scripts/native-files-check.mjs --write   write the fixture again, after a change to the format
 import fs from 'node:fs';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import zlib from 'node:zlib';
 import { load, root } from './patch-app.mjs';
 import { FORMAT_FILE, PATCH_FILE, formatFile } from './native/resources.mjs';
 
 const FIXTURE = path.join(root, 'scripts/fixtures/native-files.json');
-const F = load('patch/patchFile.ts'), L = load('patch/patchLink.ts'), PAGE = 'https://chromesthesia.web.app/';
+const { PATCH } = load('patch/patchFormat.ts'), F = load('patch/patchFile.ts'), L = load('patch/patchLink.ts'), PAGE = 'https://chromesthesia.web.app/';
 const fails = [], need = (ok, what) => { if (!ok) fails.push(what); };
 
 need(fs.existsSync(FORMAT_FILE) && fs.readFileSync(FORMAT_FILE, 'utf8') === formatFile(), 'the app\'s format is not today\'s: run node scripts/native/resources.mjs patches');
@@ -25,6 +26,9 @@ const hash = (json) => `#patch=1.${zlib.deflateRawSync(json).toString('base64url
 for (const p of shipped) {
   const link = await L.patchLink(p.name, p.data, PAGE), back = await L.readLink(new URL(link).hash);
   need(!back.problem && back.name === p.name && back.skipped === 0, `${p.name}: the web can't open its own link: ${JSON.stringify(back.problem ?? back.skipped)}`);
+  // The settings that may be null come back as null when the patch had none; ChromaKit's test expects the same.
+  const none = Object.fromEntries(L.ORDER.filter(k => PATCH[k](null) === null).map(k => [k, null]));
+  need(isDeepStrictEqual({ ...back.patch }, { ...none, ...p.data }), `${p.name} is another patch after its link on the web`);
   links[p.name] = link;
 }
 const first = JSON.parse(fs.readFileSync(path.join(root, 'scripts/fixtures/patch-link-1.json'), 'utf8')).hash;

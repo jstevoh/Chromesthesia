@@ -37,7 +37,9 @@ private func contents(_ link: String) throws -> NSArray {
   for patch in Patch.shipped {
     let file = try PatchFile(link: #require(web.links[patch.name]))
     #expect(file.name == patch.name && file.leftOut == 0)
-    #expect(same(file.fields, patch.fields), "\(patch.name) is another patch after its link")
+    // As on the web: "no preset chosen" is null in a link, whether the patch said so or not.
+    let none = Dictionary(uniqueKeysWithValues: PatchFormat.web.nullable.map { ($0, NSNull() as Any) })
+    #expect(same(file.fields, none.merging(patch.fields) { $1 }), "\(patch.name) is another patch after its link")
   }
   // The first link ever sent, with every control moved, inside a message.
   let first = try PatchFile(link: "Listen to this! https://chromesthesia.web.app/\(web.first) \nIt is good")
@@ -121,7 +123,7 @@ private func contents(_ link: String) throws -> NSArray {
 }
 
 @Test func aPatchWithoutAPathTakesTheWebsNotTheLastOnes() {
-  #expect(played(Patch(name: "x", fields: ["bpm": 90])).suffix(2) == ["(t*500)%w", "(i/n)*h"])
+  #expect(played(Patch(name: "x", fields: ["bpm": 90])).suffix(2) == ["(t * 500) % w", "(i / n) * h"])
 }
 
 @Test func standsUnderTheWebsHeadings() {
