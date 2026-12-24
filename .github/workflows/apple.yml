@@ -17,10 +17,10 @@ defaults:
 jobs:
   # Each app is tried even when a step before it failed, so that one run tells everything.
   apps:
-    # Apple silicon, as in every device this ships to. macos-26-intel is given out at once, but has
-    # no graphics chip, and the app was not open there after two minutes (PLAN 36).
-    runs-on: macos-26
-    timeout-minutes: 60
+    # Intel comes at once. Apple silicon (macos-26) runs these tests in a third of the time, but for
+    # about half the jobs on 2026-12-23 no such Mac came, after 40 to 60 minutes (PLAN 36).
+    runs-on: macos-26-intel
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v7
       - run: swift test --package-path ChromaKit
@@ -45,11 +45,11 @@ jobs:
         run: set -o pipefail; xcodebuild build-for-testing -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) -quiet
       - name: Use it on an iPhone
         if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
-        timeout-minutes: 30
+        timeout-minutes: 60 # most take 7 to 14, but starting the simulator alone once took 23
         run: ./use-app.sh iPhone
       - name: Use it on an iPad
         if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
-        timeout-minutes: 30
+        timeout-minutes: 60 # most take 7 to 14, but starting the simulator alone once took 23
         run: ./use-app.sh iPad
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
