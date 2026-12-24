@@ -8,53 +8,32 @@ final class AudioOutput {
   /// The sound had to stop. What it says is nil when the person knows why.
   var onStop: (String?) -> Void = { _ in }
 
-  private let engine: Engine
-  private let audio = AVAudioEngine()
+  private let speakers: Speakers
+  /// From Play to Stop.
+  private var isWanted = false
   private var resting: Task<Void, Never>?
   private var watching: [any NSObjectProtocol] = []
 
   init(engine: Engine) {
-    self.engine = engine
-    let format = AVAudioFormat(standardFormatWithSampleRate: engine.sampleRate, channels: 2)!
-    let source = Self.source(engine, format)
-    audio.attach(source)
-    audio.connect(source, to: audio.mainMixerNode, format: format)
+    speakers = Speakers(engine: engine)
     watch()
   }
 
-  /// Made outside the main actor: what it is given runs on the audio thread.
-  private nonisolated static func source(_ engine: Engine, _ format: AVAudioFormat) -> AVAudioSourceNode {
-    AVAudioSourceNode(format: format) { _, time, frames, buffers in
-      let sides = UnsafeMutableAudioBufferListPointer(buffers)
-      guard sides.count == 2, let left = sides[0].mData, let right = sides[1].mData else { return kAudioUnitErr_FormatNotSupported }
-      let given = time.pointee.mFlags.contains(.hostTimeValid) ? HostClock.seconds(time.pointee.mHostTime) : HostClock.now
-      engine.render(left: left.assumingMemoryBound(to: Float.self), right: right.assumingMemoryBound(to: Float.self), frames: Int(frames), heardAt: given + engine.latency)
-      return noErr
-    }
-  }
-
-  func start() throws {
+  /// Returns at once. Tells later that the sound has started, with nil, or why it could not.
+  func start(_ done: @escaping @MainActor (String?) -> Void) {
     resting?.cancel()
-    #if os(iOS)
-    let session = AVAudioSession.sharedInstance()
-    try session.setCategory(.playback, mode: .default)
-    try session.setPreferredIOBufferDuration(0.01)
-    try session.setActive(true)
-    #endif
-    if !audio.isRunning { try audio.start() }
-    engine.latency = audio.outputNode.presentationLatency
+    isWanted = true
+    speakers.start { trouble in Task { @MainActor in done(trouble) } }
   }
 
   /// Lets the last notes ring out, then gives the speakers back, which saves the battery.
   func stopWhenQuiet() {
     resting?.cancel()
+    isWanted = false
     resting = Task { [weak self] in
       try? await Task.sleep(for: .seconds(2))
       guard !Task.isCancelled else { return }
-      self?.audio.stop()
-      #if os(iOS)
-      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-      #endif
+      self?.speakers.stop()
     }
   }
 
@@ -68,9 +47,9 @@ final class AudioOutput {
       })
     }
     // Other speakers, or another sample rate: the audio engine has stopped itself.
-    on(.AVAudioEngineConfigurationChange, audio) { me, _ in
-      guard me.resting == nil || me.resting?.isCancelled == true else { return }
-      do { try me.audio.start() } catch { me.onStop("The speakers changed and the sound could not go on. Press Play to try again.") }
+    on(.AVAudioEngineConfigurationChange, nil) { me, _ in
+      guard me.isWanted else { return }
+      me.start { [weak me] why in if why != nil { me?.onStop("The speakers changed and the sound could not go on. Press Play to try again.") } }
     }
     #if os(iOS)
     on(AVAudioSession.interruptionNotification, nil) { me, told in
@@ -80,5 +59,62 @@ final class AudioOutput {
       if told[AVAudioSessionRouteChangeReasonKey] == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue { me.onStop(nil) }
     }
     #endif
+  }
+}
+
+/// The system's audio, on a thread of its own and only from the first Play on. Every call here
+/// asks the system's audio service, which can take seconds to answer. Asked on the main thread the
+/// screen stood still. After about 20 s without an answer Apple's code aborts the app, so it is not
+/// asked while the app opens, when a phone is busiest.
+private final class Speakers: @unchecked Sendable {
+  private let engine: Engine
+  private let queue = DispatchQueue(label: "org.omnibrains.chromesthesia.speakers", qos: .userInitiated)
+  private var audio: AVAudioEngine? // the queue's own
+
+  init(engine: Engine) { self.engine = engine }
+
+  func start(_ done: @escaping @Sendable (String?) -> Void) {
+    queue.async { [self] in
+      #if DEBUG // PlayTests makes the service slow: -speakersWait 90
+      if audio == nil { Thread.sleep(forTimeInterval: UserDefaults.standard.double(forKey: "speakersWait")) }
+      #endif
+      do {
+        #if os(iOS)
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.playback, mode: .default)
+        try session.setPreferredIOBufferDuration(0.01)
+        try session.setActive(true)
+        #endif
+        let audio = self.audio ?? made()
+        self.audio = audio
+        if !audio.isRunning { try audio.start() }
+        engine.latency = audio.outputNode.presentationLatency // another pair of headphones comes this way too
+        done(nil)
+      } catch { done(error.localizedDescription) }
+    }
+  }
+
+  func stop() {
+    queue.async { [self] in
+      audio?.stop()
+      #if os(iOS)
+      try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+      #endif
+    }
+  }
+
+  private func made() -> AVAudioEngine {
+    let audio = AVAudioEngine(), engine = engine
+    let format = AVAudioFormat(standardFormatWithSampleRate: engine.sampleRate, channels: 2)!
+    let source = AVAudioSourceNode(format: format) { _, time, frames, buffers in
+      let sides = UnsafeMutableAudioBufferListPointer(buffers)
+      guard sides.count == 2, let left = sides[0].mData, let right = sides[1].mData else { return kAudioUnitErr_FormatNotSupported }
+      let given = time.pointee.mFlags.contains(.hostTimeValid) ? HostClock.seconds(time.pointee.mHostTime) : HostClock.now
+      engine.render(left: left.assumingMemoryBound(to: Float.self), right: right.assumingMemoryBound(to: Float.self), frames: Int(frames), heardAt: given + engine.latency)
+      return noErr
+    }
+    audio.attach(source)
+    audio.connect(source, to: audio.mainMixerNode, format: format)
+    return audio
   }
 }

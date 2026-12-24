@@ -8,6 +8,8 @@ import SwiftUI
 final class Synth {
   private(set) var patch: Patch
   private(set) var isPlaying = false
+  /// Play was pressed and the system has not given the speakers yet.
+  private(set) var isWaiting = false
   /// Something for the person to read: why there is no sound, or what was opened.
   var trouble: String?
   private(set) var picture: Picture
@@ -40,13 +42,16 @@ final class Synth {
   func toggle() { isPlaying ? stop() : play() }
 
   func play() {
-    do {
-      try output.start()
-      engine.setPlaying(true)
-      isPlaying = true
-      trouble = nil
-    } catch {
-      trouble = "The sound could not start: \(error.localizedDescription)"
+    trouble = nil
+    isPlaying = true
+    isWaiting = true
+    engine.setPlaying(true)
+    output.start { [weak self] why in
+      guard let self, isPlaying else { return }
+      isWaiting = false
+      guard let why else { return }
+      stop()
+      trouble = "The sound could not start: \(why)"
     }
   }
 
@@ -56,6 +61,7 @@ final class Synth {
   func stop() {
     engine.setPlaying(false)
     isPlaying = false
+    isWaiting = false
     output.stopWhenQuiet()
     onStop()
   }
