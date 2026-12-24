@@ -8,7 +8,7 @@ The order of work is `PLAN.md`, roadmap 2A; what is built and measured is its se
 | `core/` | The sound engine, C++20 behind the C interface `include/chroma_core.h`. No Apple code: Android will use it too. `Package.swift` for Xcode, `CMakeLists.txt` for the checks |
 | `core/include/chroma_params.h` | Every number the engine plays by, once: id, name in a saved patch, range, usual value |
 | `core/tools/render.cpp` | The engine from the command line, for the checks |
-| `apple/ChromaKit/` | The engine in Swift's terms, patches, reading a picture. The AUv3 plug-in will share it, so nothing here draws or opens the speakers |
+| `apple/ChromaKit/` | The engine in Swift's terms, patches, reading a picture, a video's frames. The AUv3 plug-in will share it, so nothing here draws or opens the speakers for the engine |
 | `apple/App/` | The app. `Synth.swift` is the one place the screens change anything |
 | `apple/use-app.sh` | Runs the UI tests on an iPhone or iPad simulator |
 | `apple/UITests/` | Opens the app in a simulator, uses it and keeps pictures |
@@ -36,6 +36,8 @@ To run it, open `apple/Chromesthesia.xcodeproj` in Xcode 26 or later. A new Swif
   `scripts/fixtures/native-params.json`. Once the plug-in has shipped,
   an id is never moved or reused: songs hold them. Until then, a branch that finds its ids
   taken on main renumbers its own.
-- **The web's patches or demo pictures changed?** `node scripts/native/resources.mjs` makes the
+- **The web's patches, demo pictures or demo videos changed?** `node scripts/native/resources.mjs` makes the
   apps' copies again.
+- **A picture that moves** is a `LivePicture` (`ChromaKit/Movie.swift`, `App/Camera.swift`). It must
+  hand over what the screen shows: the same frame, cut, turn and mirroring.
 - Code that follows someone else's is credited in `THIRD-PARTY.md`, which the app must show.

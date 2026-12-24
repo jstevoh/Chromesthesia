@@ -165,7 +165,7 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.46 | The drone in the core, its presets and its screen | 2.45 for its effects | |
 | 2.47 | The drone sequencer in the core, its presets and its screen | 2.46 | |
 | 2.48 | The master bus in the core: filter, saturation, glue, reverb | 2.45 for the reverb | |
-| 2.52 | Camera and video as the picture, live | | |
+| 2.52 | Camera and video as the picture, live: turned and mirrored as shown, a video's place, loop and sound, the three demo videos | | shipped, section 36 |
 | 2.53 | The patch browser as on the web, patches saved by name, opened from and shared as files and links, iCloud | | |
 | 2.54 | Record and export: audio, and video of the picture with the points | 2.45 | |
 | 2.55 | MIDI in and out, Ableton Link, tempo from a clock | | |
@@ -2609,8 +2609,22 @@ panels are now solid (5.8). On an iPhone the sound sheet hid Stop, so it has its
 The app read all ten demo pictures before it opened; now each is read when shown. That is worth
 about 0.1 s on a Mac (fastest of 8 launches 0.67 to 0.57 s) and no memory worth naming.
 
+**Camera and video (2.52).** `Movie.swift` in ChromaKit and `Camera.swift` in the app are both a
+`LivePicture`: it hands the engine each new frame as the screen shows it, cut, turned and
+mirrored the same way. The graphics chip makes the 320 × 180 reading. A video follows Play and
+Stop, and its loop ends are set at the place it is at; the web's two handles on one line are
+hard to hit on a phone. The camera asks for leave only when it is chosen, uses no microphone
+and changes between the device's cameras.
+
+- Not as on the web, on purpose: the camera that faces the person is mirrored, as in every
+  other app on the device, and an app in the background keeps the last frame, because an iPhone
+  lets nothing be drawn there. The sound goes on.
+- Not there yet: a video's own sound goes straight to the speakers at the app's volume, not
+  through the effects, the master bus or the limiter. It moves there with 2.48.
+- Not tried yet: a real camera. Simulators and GitHub's Macs have none.
+
 Not there yet, and said so in the roadmap: effects, drone, sequencer, Rack, master bus sliders,
-camera, video, saving, recording. The Rack's eleven patches are hidden until 2.44, and the
+saving, recording. The Rack's eleven patches are hidden until 2.44, and the
 patches are at their untrimmed levels until 2.45. Evolution moves the points but doesn't yet
 drift the base pitch and range.
 
