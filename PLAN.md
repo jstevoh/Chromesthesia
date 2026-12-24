@@ -2641,6 +2641,9 @@ each with its trim, for the screen.
 It follows the web's LFO as 1.68 left it: a depth for each target, and a floor of 60 Hz under a
 cutoff that is swept. The filter is worked out every sample while it moves: every eighth, a fast
 sweep was 23 dB under the sound apart.
+A setting that stands still is now copied, not worked out for each sample, in the whole core: the
+engine with nothing on took 7.7 % of a core here and takes 3.0, a drone 12.5 and 7.6, and every
+sample is the same.
 
 Swift is compiled and tried only on GitHub's Macs (`.github/workflows/apple.yml`): the kit's
 tests, the Mac app opened, and the app used on an iPhone and an iPad simulator, with pictures.
