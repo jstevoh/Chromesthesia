@@ -1,12 +1,12 @@
 // Makes what the native apps ship from the web app's own source: the patches in the saved
 // format, the demo pictures and the icon. Run after a patch or a demo picture changes:
 //   node scripts/native/resources.mjs            all of it
-//   node scripts/native/resources.mjs patches    the patches, drones, sequences and format alone, no browser
+//   node scripts/native/resources.mjs patches    the patches, drones, sequences, their format and the effects' menus alone, no browser
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, esbuild, load, root } from '../patch-app.mjs';
-import { PATCHES, savedPatch, trimOf } from './engine.mjs';
+import { PATCHES, savedPatch, SLIDERS, trimOf } from './engine.mjs';
 
 const apple = path.join(root, 'native/apple');
 export const PATCH_FILE = path.join(apple, 'ChromaKit/Sources/ChromaKit/Resources/patches.json');
@@ -81,6 +81,18 @@ export function sequenceFile() {
   return `[\n${lines.join(',\n')}\n]\n`;
 }
 
+export const EFFECTS_FILE = path.join(apple, 'ChromaKit/Sources/ChromaKit/Resources/effects.json');
+/** The menus of the effects in the web's words, an effect to a line: the four slots, their
+ *  effects and the names of each one's sliders, all in the engine's order. */
+export function effectsFile() {
+  const choices = load('lib/choices.ts');
+  const slots = ['character', 'movement', 'diffusion', 'texture'].map((id) => {
+    const effects = choices[`${id.toUpperCase()}_EFFECTS`].map(e => `  ${JSON.stringify({ id: e.id, name: e.name, about: e.desc, sliders: SLIDERS[e.id].map(s => s.label) })}`);
+    return ` {"id":"${id}","name":"${id[0].toUpperCase()}${id.slice(1)}","effects":[\n${effects.join(',\n')}\n ]}`;
+  });
+  return `[\n${slots.join(',\n')}\n]\n`;
+}
+
 async function pictures() {
   const code = (await esbuild.build({ stdin: { contents: "export * from './demos/pictures'; export * from './firstRun/demoPicture';", resolveDir: path.join(root, 'src'), loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: 'M' })).outputFiles[0].text;
   const b = await chromium.launch(), pg = await b.newPage();
@@ -113,5 +125,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   fs.writeFileSync(DRONE_FILE, droneFile());
   fs.writeFileSync(FORMAT_FILE, formatFile());
   fs.writeFileSync(SEQUENCE_FILE, sequenceFile());
+  fs.writeFileSync(EFFECTS_FILE, effectsFile());
   if (process.argv[2] !== 'patches') await pictures();
 }

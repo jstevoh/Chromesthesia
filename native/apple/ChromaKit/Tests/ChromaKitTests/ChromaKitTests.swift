@@ -3,7 +3,7 @@ import Testing
 @testable import ChromaKit
 
 /// A picture with four coloured quarters: red, green over blue, white. `blueGreen` lightens the blue.
-private func quarters(width: Int = 400, height: Int = 200, blueGreen: Double = 0) -> CGImage {
+func quarters(width: Int = 400, height: Int = 200, blueGreen: Double = 0) -> CGImage {
   let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
   let w = width / 2, h = height / 2 // Core Graphics counts up from the bottom
   for (r, g, b, x, y) in [(1.0, 0.0, 0.0, 0, h), (0, 1, 0, w, h), (0, blueGreen, 1, 0, 0), (1, 1, 1, w, 0)] {
