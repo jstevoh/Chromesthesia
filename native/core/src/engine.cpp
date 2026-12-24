@@ -2,6 +2,7 @@
 // voices and the way out. It scans on the audio thread, by counting samples, so the timing is
 // exact, the same settings always make the same sound, and nothing waits for the screen.
 #include "chroma_core.h"
+#include "drone.hpp"
 #include "effects.hpp"
 #include "formula.hpp"
 #include "handoff.hpp"
@@ -26,8 +27,8 @@ constexpr Sample SCAN_GRID = 128; // scans fall on these, as they do on Web Audi
 using namespace chroma;
 
 struct ChromaEngine {
-  explicit ChromaEngine(double r) : ChromaEngine(r, std::make_shared<const Waves>(r)) {}
-  ChromaEngine(double r, std::shared_ptr<const Waves> waves) : rate(r), scanner(r, waves), effects(std::make_shared<const EffectShare>(r, waves)), master(r, std::make_shared<const Impulse>(Master::room(r), r)) {
+  explicit ChromaEngine(double r) : ChromaEngine(r, std::make_shared<const EffectShare>(r, std::make_shared<const Waves>(r))) {}
+  ChromaEngine(double r, const std::shared_ptr<const EffectShare> &share) : rate(r), scanner(r, share->waves), effects(share), drone(share), master(r, std::make_shared<const Impulse>(Master::room(r), r)) {
     for (int id = 0; id < PARAMS; id++) for (int k = 0; k < INFO[id].count; k++) {
       shared[FIRST[id] + k].store(INFO[id].usual, std::memory_order_relaxed);
       now.values[FIRST[id] + k] = INFO[id].usual;
@@ -52,6 +53,7 @@ struct ChromaEngine {
   ScanFormula paths[2]{ScanFormula(START_X), ScanFormula(START_Y)};
   Scanner scanner;
   EffectChain effects;
+  Drone drone;
   Master master;
   Sample clock = 0;
   Sample quietFrom = 0; // the block from which nothing of what was stopped is heard
@@ -80,6 +82,7 @@ struct ChromaEngine {
       renewed = r;
       scanner.renew();
       effects.renew();
+      drone.renew();
     }
   }
 
@@ -89,6 +92,7 @@ struct ChromaEngine {
     Settings s;
     for (int k = 0; k < VALUES; k++) s.values[k] = shared[k].load(std::memory_order_relaxed);
     effects.prepare(scannerEffects(s));
+    drone.prepare(s);
   }
 
   void levels() {
@@ -99,6 +103,7 @@ struct ChromaEngine {
     const MasterEffects e{now.get(CHROMA_MASTER_REVERB_SEND), now.get(CHROMA_MASTER_COMPRESSION), now.get(CHROMA_MASTER_SATURATION), now.get(CHROMA_MASTER_FILTER_CUTOFF)};
     if (e != heardEffects) master.setEffects(heardEffects = e, clock);
     master.setCeiling(now.get(CHROMA_LIMITER_CEILING));
+    drone.set(now, wasPlaying, clock);
   }
 
   Reading read(double x, double y) const {
@@ -169,6 +174,7 @@ struct ChromaEngine {
       if (play) {
         scansFrom = clock; scans = 0; wasStepping = false;
         effects.renew();
+        drone.renew();
         effects.jumpTrim(undb(heardTrim = now.get(CHROMA_SCANNER_TRIM)));
       }
       else {
@@ -211,11 +217,13 @@ struct ChromaEngine {
       std::fill(left, left + n, 0.0f);
       std::fill(right, right + n, 0.0f);
       scanner.render(left, right, now, clock, n);
-      if (wasPlaying || clock / BLOCK < quietFrom) {
-        effects.setSounding(scanner.sounding() > 0);
+      const bool scanning = scanner.sounding() > 0, heard = wasPlaying || clock / BLOCK < quietFrom;
+      if (heard) {
+        effects.setSounding(scanning);
         effects.set(scannerEffects(now), clock);
         effects.render(left, right, clock, n);
       }
+      drone.render(left, right, clock, n, scanning, heard);
       master.render(left, right, clock, n);
       for (int k = 0; k < n; k++) most = std::max({most, std::fabs(left[k]), std::fabs(right[k])});
       clock += n; left += n; right += n; frames -= n;

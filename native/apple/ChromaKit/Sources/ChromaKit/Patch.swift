@@ -33,23 +33,49 @@ public struct Patch: Identifiable, @unchecked Sendable { // `fields` is JSON, ma
     return shipped.first { $0.name == from as? String }?.trim ?? PatchFormat.web.plainTrim
   }
 
-  /// The patches the app ships with, First Light in front.
-  public static let shipped: [Patch] = {
-    guard let url = Bundle.module.url(forResource: "patches", withExtension: "json"), let data = try? Data(contentsOf: url),
-      let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
-    else { return [] }
-    return list.compactMap { one in
-      guard let name = one["name"] as? String, let fields = one["data"] as? [String: Any] else { return nil }
-      return Patch(name: name, about: one["description"] as? String ?? "", trim: (one["trim"] as? NSNumber)?.doubleValue ?? 0, fields: fields)
+  /// The same for its drone, which was made from a drone preset or else from a scene.
+  var droneTrim: Double {
+    func trim(_ key: String, _ kind: Drone.Kind) -> Double? {
+      (fields[key] as? String).map { name in Drone.shipped.first { $0.kind == kind && $0.name == name }?.trim ?? 0 }
     }
-  }()
+    return trim("dronePreset", .preset) ?? trim("dronePatch", .scene) ?? 0
+  }
+
+  /// The patches the app ships with, First Light in front.
+  public static let shipped: [Patch] = contents(of: "patches").compactMap { one in
+    guard let name = one["name"] as? String, let fields = one["data"] as? [String: Any] else { return nil }
+    return Patch(name: name, about: one["description"] as? String ?? "", trim: (one["trim"] as? NSNumber)?.doubleValue ?? 0, fields: fields)
+  }
+}
+
+/// The list in one of the kit's files.
+private func contents(of file: String) -> [[String: Any]] {
+  guard let url = Bundle.module.url(forResource: file, withExtension: "json"), let data = try? Data(contentsOf: url) else { return [] }
+  return (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] ?? []
+}
+
+/// A drone the app ships with. `fields` are the settings of a patch that it changes.
+public struct Drone: @unchecked Sendable { // `fields` is JSON, made once and never changed
+  /// A preset is the drone's sound alone; a scene brings its volume, effects and sequence too.
+  public enum Kind: String, Sendable { case preset, scene }
+  public let kind: Kind
+  public let name: String
+  public let about: String
+  /// What brings it to the level of the others, in dB.
+  public let trim: Double
+  public let fields: [String: Any]
+
+  public static let shipped: [Drone] = contents(of: "drones").compactMap { one in
+    guard let kind = (one["kind"] as? String).flatMap(Kind.init), let name = one["name"] as? String, let fields = one["data"] as? [String: Any] else { return nil }
+    return Drone(kind: kind, name: name, about: one["description"] as? String ?? "", trim: (one["trim"] as? NSNumber)?.doubleValue ?? 0, fields: fields)
+  }
 }
 
 extension Engine {
   /// The device's own settings, which stay as they are when a patch loads.
   public static let deviceKeys: Set<String> = ["volume", "limiterCeiling"]
   /// What a saved patch has no place for.
-  static let unsavedKeys = deviceKeys.union(["scannerTrim"])
+  static let unsavedKeys = deviceKeys.union(["scannerTrim", "droneTrim"])
 
   /// Plays a patch. What it doesn't say goes back to its usual value; what makes no sense is
   /// left out and the rest still loads, as on the web.
@@ -59,6 +85,7 @@ extension Engine {
         for voice in 0..<p.count { self[p, voice] = Self.value(of: p, voice: voice, in: patch.fields) ?? p.usual }
       }
       self[.named("scannerTrim")] = patch.trim
+      self[.named("droneTrim")] = patch.droneTrim
       let plain = Patch(name: "", fields: [:])
       for axis in [Axis.x, .y] where (try? setFormula(patch.formula(axis), for: axis)) == nil { try? setFormula(plain.formula(axis), for: axis) }
     }
@@ -107,24 +134,20 @@ extension Engine {
       if let number = Int(name) { return number } // 4, 8 or 16 voices
       return name
     }
-    /// `path` is what is left of the parameter's name: "rack.cables.from" is in each of the Rack's cables.
-    func put(_ p: Parameter, at path: ArraySlice<String>, over old: Any?) -> Any {
-      if p.count > 1 && path.count <= 1 {
+    /// `path` is what is left of the parameter's name. "droneVoices.adsr.attack" is in each of the
+    /// drone's voices, and "rack.cables.from" in each of the Rack's cables.
+    func put(_ p: Parameter, at path: ArraySlice<String>, voice: Int? = nil, over old: Any?) -> Any {
+      if p.count > 1, voice == nil, path.first != "cables" {
         let list = old as? [Any] ?? []
-        return (0..<p.count).map { voice -> Any in
-          guard let part = path.first else { return word(p, voice) }
-          var one = (voice < list.count ? list[voice] : nil) as? [String: Any] ?? [:]
-          one[part] = word(p, voice)
-          return one
-        }
+        return (0..<p.count).map { put(p, at: path, voice: $0, over: $0 < list.count ? list[$0] : nil) }
       }
-      guard let part = path.first else { return word(p, 0) }
+      guard let part = path.first else { return word(p, voice ?? 0) }
       var group = old as? [String: Any] ?? [:]
-      group[part] = put(p, at: path.dropFirst(), over: group[part])
+      group[part] = put(p, at: path.dropFirst(), voice: voice, over: group[part])
       return group
     }
     let all = parts.reduce(old) { put($1, at: $1.key.split(separator: ".").map(String.init).dropFirst(), over: $0) }
-    guard key == "rack", var rack = all as? [String: Any] else { return all ?? NSNull() as Any }
+    guard key == "rack" || key == "droneRack", var rack = all as? [String: Any] else { return all ?? NSNull() as Any }
     if rack["model"] as? String == "none" { return NSNull() } // the Classic oscillators
     let cables = (rack["cables"] as? [[String: Any]] ?? []).filter { ($0["amount"] as? Double ?? 0) != 0 }
     if cables.isEmpty { rack["cables"] = nil } else { rack["cables"] = cables }
@@ -138,8 +161,7 @@ extension Engine {
       guard let sliders = value as? [String: Any], sliders.count <= 16 else { return false }
       return sliders.allSatisfy { name, at in name.utf16.count <= 40 && (at as? NSNumber).map { !$0.isSwitch } ?? false }
     }
-    let mayMiss: Set<String> = ["rack.rate", "rack.cables.from", "rack.cables.to", "rack.cables.amount"] // older saves have none
-    for p in settings[key] ?? [] where !mayMiss.contains(p.key) {
+    for p in settings[key] ?? [] where !p.key.contains("ack.cables.") && !p.key.hasSuffix("ack.rate") { // older saves have none
       if p.count > 1, (value as? [Any])?.count != p.count { return false }
       let isSwitch = PatchFormat.web.switches.contains(key)
       for voice in 0..<p.count {
