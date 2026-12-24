@@ -23,6 +23,7 @@ public:
   bool still() const { return !waiting && value == target; }
   double now() const { return value; }
   void fill(float *out, Sample from, int n) {
+    if (still()) { std::fill(out, out + n, static_cast<float>(value)); return; }
     for (int k = 0; k < n; k++) {
       while (waiting && moves[0].at <= static_cast<double>(from + k)) take(static_cast<double>(from + k));
       out[k] = static_cast<float>(value);

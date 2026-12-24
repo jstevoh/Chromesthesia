@@ -1,5 +1,6 @@
 // The native apps' patches and parameters against the web's, no browser, seconds:
 //   patches     native/apple's file is what scripts/native/resources.mjs makes of src today
+//   drones      the same for its drone presets and scenes
 //   parameters  each one of the engine's is a field of the saved format, and takes the values
 //               the format takes: both its ends and what lies past them
 //   choices     every name a menu offers is one the engine knows, and the other way round
@@ -10,11 +11,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { load, root } from './patch-app.mjs';
-import { EFFECTS_FILE, effectsFile, PATCH_FILE, patchFile } from './native/resources.mjs';
+import { DRONE_FILE, EFFECTS_FILE, PATCH_FILE, droneFile, effectsFile, patchFile } from './native/resources.mjs';
 
 const { PATCH, SETTINGS } = load('patch/patchFormat.ts'), fails = [], need = (ok, what) => { if (!ok) fails.push(what); };
 need(fs.readFileSync(PATCH_FILE, 'utf8') === patchFile(), 'the native patches are not today\'s: run node scripts/native/resources.mjs patches');
-console.log(`patches     ${JSON.parse(fs.readFileSync(PATCH_FILE)).length}`);
+need(fs.readFileSync(DRONE_FILE, 'utf8') === droneFile(), 'the native drones are not today\'s: run node scripts/native/resources.mjs patches');
+console.log(`patches     ${JSON.parse(fs.readFileSync(PATCH_FILE)).length}, drones ${JSON.parse(fs.readFileSync(DRONE_FILE)).length}`);
 need(fs.readFileSync(EFFECTS_FILE, 'utf8') === effectsFile(), 'the native menus of the effects are not today\'s: run node scripts/native/resources.mjs patches');
 
 const header = fs.readFileSync(path.join(root, 'native/core/include/chroma_params.h'), 'utf8');
@@ -28,11 +30,15 @@ const choices = {
   'rack.model': listed('RACK_NAMES'), 'rack.bed': listed('RACK_NAMES'), 'rack.cables.from': listed('CABLE_FROM_NAMES'), 'rack.cables.to': listed('CABLE_TO_NAMES'),
   scaleName: [...fs.readFileSync(path.join(root, 'native/core/src/pitch.cpp'), 'utf8').matchAll(/^ {2}\{"([^"]+)", \d+, \{([\d, ]+)\}\}/gm)].map(m => { need(`${SCALES[m[1]]}` === m[2].replaceAll(' ', ''), `the scale ${m[1]} has other notes`); return m[1]; }),
 };
-for (const slot of ['character', 'movement', 'diffusion', 'texture']) choices[`${slot}Effect`] = load('lib/choices.ts')[`${slot.toUpperCase()}_EFFECTS`].map(e => e.id); // check:native-effects has the engine's
+choices['droneVoices.type'] = listed('HELD_WAVE_NAMES'); choices.droneLfoTarget = listed('LFO_TARGETS');
+for (const end of ['from', 'to']) choices[`droneRack.cables.${end}`] = choices[`rack.cables.${end}`];
+for (const slot of ['character', 'movement', 'diffusion', 'texture']) choices[`${slot}Effect`] = choices[`drone${slot[0].toUpperCase()}${slot.slice(1)}Effect`] = load('lib/choices.ts')[`${slot.toUpperCase()}_EFFECTS`].map(e => e.id); // check:native-effects has the engine's
 // What the app sets beside a patch, which no saved patch holds: a preset's trim in dB (levels.ts).
-const APPS_OWN = ['scannerTrim'];
-const shipped = JSON.parse(fs.readFileSync(PATCH_FILE)), readable = { ...shipped[0].data, rack: shipped.find(p => p.data.rack?.cables?.length === 4)?.data.rack };
+const APPS_OWN = ['scannerTrim', 'droneTrim'];
+const shipped = JSON.parse(fs.readFileSync(PATCH_FILE)), drones = JSON.parse(fs.readFileSync(DRONE_FILE)), withCables = (all, key) => all.map(p => p.data[key]).find(r => r?.cables?.length);
+const readable = { ...shipped[0].data, rack: shipped.find(p => p.data.rack?.cables?.length === 4)?.data.rack, droneVoices: load('audio/droneDefaults.ts').defaultDroneVoices(), droneRack: withCables(drones, 'droneRack') };
 need(readable.rack, 'no patch with four cables is left to read with');
+need(readable.droneRack, 'no drone with a cable is left to read with');
 for (const p of params) {
   if (APPS_OWN.includes(p.key)) { need(!(p.key in fields), `${p.key} is in the saved format after all`); continue; }
   const [key, part, last] = p.key.split('.'), field = fields[key];
@@ -40,8 +46,10 @@ for (const p of params) {
   if (!field) continue;
   // One value of the parameter, read by the saved format.
   const read = (v) => {
-    if (last) return field({ ...readable[key], [part]: readable[key][part].map(one => ({ ...one, [last]: v })) })?.[part]?.[0][last];
+    if (last && !Array.isArray(readable[key])) return field({ ...readable[key], [part]: readable[key][part].map(one => ({ ...one, [last]: v })) })?.[part]?.[0][last];
+    if (key === 'droneRack') return field({ ...readable[key], [part]: v })?.[part];
     if (key === 'rack') return p.key === 'rack.model' && v === 'none' ? field(null) ?? 'none' : field({ ...readable[key], [part]: v })?.[part];
+    if (last) return field(readable[key].map(one => ({ ...one, [part]: { ...one[part], [last]: v } })))?.[0][part][last];
     if (part) return field(readable[key].map(one => ({ ...one, [part]: v })))?.[0][part];
     if (key.endsWith('Params')) return field({ any: v })?.any;
     const out = field(p.count > 1 ? new Array(p.count).fill(v) : v);
