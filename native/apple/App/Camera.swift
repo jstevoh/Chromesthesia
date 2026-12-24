@@ -37,9 +37,9 @@ final class Camera: LivePicture {
     watch()
   }
 
-  func start(filling shape: Double, _ onFrame: @escaping @MainActor (Pixels) -> Void) {
+  func start(filling shape: Double, _ onFrame: @escaping @Sendable (Pixels) -> Void) {
     self.shape = shape
-    capture.send { pixels in Task { @MainActor in onFrame(pixels) } }
+    capture.sink.open(onFrame)
   }
   /// It shows what it sees while the sound is stopped too, to point it by.
   func follow(playing: Bool, seen: Bool) { capture.see(seen) }
@@ -131,23 +131,22 @@ final class Camera: LivePicture {
 /// stopping hold up for a moment.
 private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
   let session = AVCaptureSession()
+  let sink = FrameSink()
   private let queue = DispatchQueue(label: "org.omnibrains.chromesthesia.camera", qos: .userInitiated)
   private let output = AVCaptureVideoDataOutput()
   private var input: AVCaptureDeviceInput?
   private var shape = 1.0, isSeen = true, isStopped = false
-  private var onFrame: (@Sendable (Pixels) -> Void)?
 
   func fill(_ shape: Double) { queue.async { self.shape = shape } }
-  func send(_ onFrame: @escaping @Sendable (Pixels) -> Void) { queue.async { self.onFrame = onFrame } }
   func see(_ seen: Bool) { queue.async { self.isSeen = seen } }
   func turn(_ angle: Double, mirrored: Bool) {
     queue.async { if let read = self.output.connection(with: .video) { Self.set(read, angle, mirrored: mirrored) } }
   }
   func goOn() { queue.async { if !self.isStopped && !self.session.isRunning { self.session.startRunning() } } }
   func stop() {
+    sink.close()
     queue.async {
       self.isStopped = true
-      self.onFrame = nil
       self.session.stopRunning()
     }
   }
@@ -195,7 +194,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
   }
 
   func captureOutput(_ output: AVCaptureOutput, didOutput sample: CMSampleBuffer, from connection: AVCaptureConnection) {
-    guard isSeen, let onFrame, let buffer = CMSampleBufferGetImageBuffer(sample), let pixels = Pixels(Frame(buffer), filling: shape) else { return }
-    onFrame(pixels)
+    guard isSeen, let buffer = CMSampleBufferGetImageBuffer(sample), let pixels = Pixels(Frame(buffer), filling: shape) else { return }
+    sink.send(pixels)
   }
 }

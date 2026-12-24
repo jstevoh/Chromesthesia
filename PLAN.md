@@ -2651,9 +2651,9 @@ about 0.1 s on a Mac (fastest of 8 launches 0.67 to 0.57 s) and no memory worth 
 **Camera and video (2.52).** `Movie.swift` in ChromaKit and `Camera.swift` in the app are both a
 `LivePicture`: it hands the engine each new frame as the screen shows it, cut, turned and
 mirrored the same way. The processor makes the 320 × 180
-reading: the graphics chip, kept busy by the screen, took up to 1.1 s for one, and the points
-played a frame 1.8 s old (a UI test now allows 0.25 s, and holds the engine's clock to the
-video's). A video follows Play and
+reading, off the main thread: the graphics chip, kept busy by the screen, took up to 1.1 s for
+one, and the points played a frame 1.8 s old. From the main thread it was 0.27 s on a busy iPad
+simulator. A UI test allows 0.25 s, and holds the engine's clock to the video's. A video follows Play and
 Stop, and its loop ends are set at the place it is at; the web's two handles on one line are
 hard to hit on a phone. The camera asks for leave only when it is chosen, uses no microphone
 and changes between the device's cameras.

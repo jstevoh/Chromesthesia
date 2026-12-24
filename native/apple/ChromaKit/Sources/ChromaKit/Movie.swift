@@ -6,7 +6,8 @@ import Observation
 @MainActor public protocol LivePicture: AnyObject, Sendable {
   /// The shape of the view it fills, width over height.
   var shape: Double { get set }
-  func start(filling shape: Double, _ onFrame: @escaping @MainActor (Pixels) -> Void)
+  /// `onFrame` is called from a thread of the picture's own.
+  func start(filling shape: Double, _ onFrame: @escaping @Sendable (Pixels) -> Void)
   /// `seen` is false while the app is in the background, where an iPhone lets nothing be drawn.
   func follow(playing: Bool, seen: Bool)
   func end()
@@ -49,16 +50,13 @@ public final class Movie: LivePicture {
   public private(set) var loop: ClosedRange<Double>
   public var isMuted = false { didSet { player.isMuted = isMuted } }
 
-  @ObservationIgnored public var shape = 1.0 { didSet { if shape != oldValue { chooseClip(); isNew = true } } }
+  @ObservationIgnored public var shape = 1.0 { didSet { if shape != oldValue { chooseClip(); feed.fill(shape) } } }
   @ObservationIgnored private let clips: [Clip]
   @ObservationIgnored private var showing: Int?
   /// What the files need while they play, such as leave to read them. Let go with the movie.
   @ObservationIgnored private let keeping: AnyObject?
-  @ObservationIgnored private var output: AVPlayerItemVideoOutput?
+  @ObservationIgnored private let feed = FrameFeed()
   @ObservationIgnored private var watching: Task<Void, Never>?
-  @ObservationIgnored private var frame: Frame?
-  @ObservationIgnored private var isNew = false
-  @ObservationIgnored private var isSeen = true
   @ObservationIgnored private var isSeeking = false
   @ObservationIgnored private var wanted: Double?
 
@@ -75,26 +73,30 @@ public final class Movie: LivePicture {
     player.allowsExternalPlayback = false // on a television the points would have no picture under them
   }
 
-  public func start(filling shape: Double, _ onFrame: @escaping @MainActor (Pixels) -> Void) {
+  public func start(filling shape: Double, _ onFrame: @escaping @Sendable (Pixels) -> Void) {
     self.shape = shape
+    feed.fill(shape)
     chooseClip()
+    feed.sink.open(onFrame)
+    feed.start()
     watching?.cancel()
     watching = Task { [weak self] in
       while !Task.isCancelled {
         guard let self else { return }
-        if let pixels = await look(), !Task.isCancelled { onFrame(pixels) }
+        follow()
         try? await Task.sleep(for: .milliseconds(16))
       }
     }
   }
 
   public func follow(playing: Bool, seen: Bool) {
-    isSeen = seen
+    feed.follow(playing: playing, seen: seen)
     if playing && seen { player.play() } else { player.pause() }
   }
 
   public func end() {
     watching?.cancel()
+    feed.stop()
     player.pause()
     player.replaceCurrentItem(with: nil)
   }
@@ -133,9 +135,8 @@ public final class Movie: LivePicture {
     /// The slowest reading, in ms, and the furthest the engine was behind while playing, in s.
     public var slowest = 0.0, behind = 0.0
   }
-  @ObservationIgnored public private(set) var pace = Pace()
-  @ObservationIgnored private var handedOver = 0.0
-  public func measureAgain() { pace = Pace() }
+  public var pace: Pace { feed.measured() }
+  public func measureAgain() { feed.measureAgain() }
 
   private func chooseClip() {
     guard let best = clips.indices.max(by: { clips[$0].shows(in: shape) < clips[$1].shows(in: shape) }), best != showing else { return }
@@ -146,36 +147,19 @@ public final class Movie: LivePicture {
       AVVideoColorPropertiesKey: [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2, AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2],
     ])
     item.add(output)
-    self.output = output
+    feed.take(from: output, turn: clips[best].turn)
     let isFirst = showing == nil
     showing = best
     player.replaceCurrentItem(with: item)
     if !isFirst { go(to: seconds) } // the phone was turned: the other drawing of the same moment
   }
 
-  /// The picture as the engine reads it, when it has changed.
-  private func look() async -> Pixels? {
-    guard let output, let showing, isSeen else { return nil }
+  /// Keeps the slider and the loop.
+  private func follow() {
     let now = player.currentTime()
-    pace.looks += 1
-    if player.rate > 0 && !isSeeking && now.seconds >= handedOver { pace.behind = max(pace.behind, now.seconds - handedOver) }
-    if !isSeeking && wanted == nil && now.isNumeric {
-      // Ten times a second is enough for the slider, and each time its bar is drawn again.
-      if abs(seconds - now.seconds) >= 0.1 || (player.rate == 0 && seconds != now.seconds) { seconds = now.seconds }
-      if player.rate > 0 && (now.seconds >= loop.upperBound - 0.02 || now.seconds < loop.lowerBound - 0.1) { go(to: loop.lowerBound) }
-    }
-    if output.hasNewPixelBuffer(forItemTime: now), let buffer = output.copyPixelBuffer(forItemTime: now, itemTimeForDisplay: nil) {
-      frame = Frame(buffer, turn: clips[showing].turn)
-      isNew = true
-      pace.new += 1
-    }
-    guard isNew, let frame else { return nil }
-    isNew = false
-    let from = ContinuousClock.now, pixels = await Self.read(frame, shape)
-    pace.slowest = max(pace.slowest, (ContinuousClock.now - from) / .milliseconds(1))
-    if pixels == nil { pace.refused += 1 } else { pace.read += 1; handedOver = now.seconds }
-    return pixels
+    guard !isSeeking, wanted == nil, now.isNumeric else { return }
+    // Ten times a second is enough for the slider, and each time its bar is drawn again.
+    if abs(seconds - now.seconds) >= 0.1 || (player.rate == 0 && seconds != now.seconds) { seconds = now.seconds }
+    if player.rate > 0 && (now.seconds >= loop.upperBound - 0.02 || now.seconds < loop.lowerBound - 0.1) { go(to: loop.lowerBound) }
   }
-  /// Off the main thread.
-  private nonisolated static func read(_ frame: Frame, _ shape: Double) async -> Pixels? { Pixels(frame, filling: shape) }
 }

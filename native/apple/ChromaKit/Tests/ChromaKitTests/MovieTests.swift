@@ -56,6 +56,10 @@ private func apart(_ a: Pixels, _ b: Pixels) -> Int {
 /// What a movie hands over, and where it was then.
 @MainActor private final class Heard {
   var pixels: [(Pixels, at: Double)] = []
+  /// Notes each frame, and where the movie is once the main thread knows of it.
+  func listen(to movie: Movie, filling shape: Double) {
+    movie.start(filling: shape) { pixels in Task { @MainActor in self.pixels.append((pixels, at: movie.player.currentTime().seconds)) } }
+  }
   func wait(_ seconds: Double = 10, until done: (Heard) -> Bool) async throws {
     let end = ContinuousClock.now + .seconds(seconds)
     while !done(self) { try #require(ContinuousClock.now < end, "waited in vain; \(pixels.count) frames came"); try await Task.sleep(for: .milliseconds(5)) }
@@ -93,7 +97,7 @@ private func isLike(_ a: RGB, _ b: RGB) -> Bool { abs(Int(a.r) - Int(b.r)) < 40 
   let movie = try await Movie([url]), heard = Heard()
   for shape in [across / down, 0.46] {
     heard.pixels = []
-    movie.start(filling: shape) { heard.pixels.append(($0, at: 0)) }
+    heard.listen(to: movie, filling: shape)
     try await heard.wait { !$0.pixels.isEmpty }
     let right = try #require(Pixels(image, filling: shape)), most = apart(heard.pixels[0].0, right)
     #expect(most <= 12, "\(most) of 255 apart, turned \(t), in a view of \(shape)")
@@ -107,7 +111,7 @@ private func isLike(_ a: RGB, _ b: RGB) -> Bool { abs(Int(a.r) - Int(b.r)) < 40 
   let movie = try await Movie([url]), heard = Heard()
   movie.isMuted = true
   #expect(abs(movie.length - 2) < 0.05)
-  movie.start(filling: 16.0 / 9) { heard.pixels.append(($0, at: movie.player.currentTime().seconds)) }
+  heard.listen(to: movie, filling: 16.0 / 9)
 
   // Before Play: one frame, the first, and it stands still.
   try await heard.wait { !$0.pixels.isEmpty }

@@ -1,0 +1,82 @@
+import AVFoundation
+import Synchronization
+
+/// Where frames go: the engine, from any thread, until it is closed. After `close` returns nothing
+/// more comes, so a late frame can't cover the picture chosen next.
+public final class FrameSink: Sendable {
+  private let give = Mutex<(@Sendable (Pixels) -> Void)?>(nil)
+  public init() {}
+  public func open(_ give: @escaping @Sendable (Pixels) -> Void) { self.give.withLock { $0 = give } }
+  public func close() { give.withLock { $0 = nil } }
+  public func send(_ pixels: Pixels) { give.withLock { $0?(pixels) } }
+}
+
+/// Takes a video's frames as they are shown and reads them, on a queue of its own: when it was
+/// done from the main thread, a screen that hung for a moment held up the sound as well.
+final class FrameFeed: @unchecked Sendable { // everything below `queue` is used on it alone
+  let sink = FrameSink()
+  private let queue = DispatchQueue(label: "org.omnibrains.chromesthesia.video", qos: .userInteractive)
+  private var clock: (any DispatchSourceTimer)?
+  private var output: AVPlayerItemVideoOutput?
+  private var turn = CGImagePropertyOrientation.up
+  private var shape = 1.0, isPlaying = false, isSeen = true
+  private var frame: Frame?
+  private var isNew = false, shownAt = 0.0
+  private var pace = Movie.Pace()
+
+  func start() {
+    queue.async { [self] in
+      clock?.cancel()
+      let clock = DispatchSource.makeTimerSource(queue: queue)
+      clock.schedule(deadline: .now(), repeating: .milliseconds(12), leeway: .milliseconds(2))
+      clock.setEventHandler { [weak self] in self?.look() }
+      clock.resume()
+      self.clock = clock
+    }
+  }
+  func stop() {
+    sink.close()
+    queue.async { [self] in
+      clock?.cancel()
+      clock = nil
+      output = nil
+      frame = nil
+    }
+  }
+  /// The file now playing.
+  func take(from output: AVPlayerItemVideoOutput, turn: CGImagePropertyOrientation) {
+    let output = Handed(output)
+    queue.async { [self] in
+      self.output = output.it
+      self.turn = turn
+      frame = nil
+    }
+  }
+  func fill(_ shape: Double) { queue.async { [self] in self.shape = shape; isNew = true } }
+  func follow(playing: Bool, seen: Bool) { queue.async { [self] in isPlaying = playing; isSeen = seen } }
+  func measured() -> Movie.Pace { queue.sync { pace } }
+  func measureAgain() { queue.async { [self] in pace = Movie.Pace() } }
+
+  private struct Handed<T>: @unchecked Sendable { let it: T; init(_ it: T) { self.it = it } }
+
+  private func look() {
+    guard let output, isSeen else { return }
+    let now = output.itemTime(forHostTime: CACurrentMediaTime())
+    guard now.isNumeric else { return }
+    pace.looks += 1
+    if isPlaying && now.seconds >= shownAt { pace.behind = max(pace.behind, now.seconds - shownAt) }
+    if output.hasNewPixelBuffer(forItemTime: now), let buffer = output.copyPixelBuffer(forItemTime: now, itemTimeForDisplay: nil) {
+      frame = Frame(buffer, turn: turn)
+      isNew = true
+      pace.new += 1
+    }
+    guard isNew, let frame else { return }
+    isNew = false
+    let from = ContinuousClock.now
+    guard let pixels = Pixels(frame, filling: shape) else { pace.refused += 1; return }
+    sink.send(pixels)
+    shownAt = now.seconds
+    pace.read += 1
+    pace.slowest = max(pace.slowest, (ContinuousClock.now - from) / .milliseconds(1))
+  }
+}
