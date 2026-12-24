@@ -1,5 +1,6 @@
 import AVFoundation
 import Observation
+import os
 
 /// A picture that changes by itself: a video or the camera. It hands the engine each new frame
 /// as it is shown, so that a point plays the colour under it.
@@ -28,12 +29,17 @@ public final class Movie: LivePicture {
 
     init(_ url: URL) async throws {
       asset = AVURLAsset(url: url)
+      // The system's media service answers each of these, and one that is busy or just starting takes its time.
+      let log = Logger(subsystem: "org.omnibrains.chromesthesia", category: "movie")
+      log.notice("opens a video")
       let problem = LiveTrouble("That video could not be opened.")
-      guard let (length, plays) = try? await asset.load(.duration, .isPlayable), plays,
-        let track = try? await asset.loadTracks(withMediaType: .video).first,
+      guard let (length, plays) = try? await asset.load(.duration, .isPlayable), plays, length.seconds.isFinite, length.seconds > 0 else { throw problem }
+      log.notice("knows a video's length")
+      guard let track = try? await asset.loadTracks(withMediaType: .video).first,
         let (size, transform) = try? await track.load(.naturalSize, .preferredTransform),
-        size.width > 0, size.height > 0, length.seconds.isFinite, length.seconds > 0
+        size.width > 0, size.height > 0
       else { throw problem }
+      log.notice("opened a video")
       turn = CGImagePropertyOrientation(transform)
       shape = turn.isOnItsSide ? size.height / size.width : size.width / size.height
       seconds = length.seconds
@@ -63,7 +69,8 @@ public final class Movie: LivePicture {
   /// Throws a `LiveTrouble` when a file is no video, or of a kind this device can't play.
   public init(_ files: [URL], keeping: AnyObject? = nil) async throws {
     var clips: [Clip] = []
-    for file in files { clips.append(try await Clip(file)) }
+    let opening = files.map { file in Task { try await Clip(file) } } // side by side: each waits for the system
+    for clip in opening { clips.append(try await clip.value) }
     guard let length = clips.map(\.seconds).min() else { throw LiveTrouble("That video could not be opened.") }
     self.clips = clips
     self.length = length

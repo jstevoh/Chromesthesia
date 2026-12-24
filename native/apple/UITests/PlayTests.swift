@@ -97,7 +97,12 @@ final class PlayTests: XCTestCase {
     app.buttons["picture"].tap()
     app.buttons["Koi Pond"].tap()
     let place = app.sliders["movie-place"]
-    XCTAssertTrue(place.waitForExistence(timeout: 20), "the video did not open")
+    // The system's media service opens the file. On a busy Mac at GitHub it took over 30 s, as the speakers do
+    // there (waitForSound). Until then the app has to say what it is doing.
+    if !place.waitForExistence(timeout: 20) {
+      XCTAssertEqual(app.buttons["picture"].label, "Picture, opening", "the video did not open, and the app doesn't say so")
+      XCTAssertTrue(place.waitForExistence(timeout: 40), "the video did not open")
+    }
     XCTAssertLessThanOrEqual(place.frame.maxY, app.buttons["play"].frame.minY, "the video's bar lies over the bar with Play")
     let start = place.value as? String ?? ""
     XCTAssertTrue(start.hasPrefix("0:00"), "it moves before Play: \(start)")
