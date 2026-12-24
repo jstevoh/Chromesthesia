@@ -2785,6 +2785,10 @@ The bank fades only when its section asks (`fade`), because `check:native-rack` 
 native bank, which cuts. Once that fades too, take `fade` out. Not touched: one plain wave changed
 for another is still swapped at once.
 
+The check itself once failed with a silent sequencer (2026-12-24, on a busy GitHub machine): it sent
+the note to the worklet and rendered at once. It now gives the note the same time to arrive as every
+other message.
+
 ## 38. Patches in the Apple app: a browser, saving, files, links and iCloud (2026-12-23)
 
 Roadmap 2.53. The app could play the shipped patches and forgot every change to them.

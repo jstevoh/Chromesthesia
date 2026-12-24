@@ -74,7 +74,11 @@ final class PlayTests: XCTestCase {
     XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 20), "the list did not open")
     let inReach = expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: app.buttons["Done"])
     wait(for: [inReach], timeout: 20)
-    for _ in 0..<8 where !patch.isHittable { app.swipeUp(velocity: .slow) }
+    // Three rows at a time, held at the end so that the list stops there. A swipe over the whole iPad once took
+    // it from the first patches past the eighth, and every swipe after that went further away.
+    for _ in 0..<12 where !patch.isHittable {
+      app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)), withVelocity: .slow, thenHoldForDuration: 0.2)
+    }
     XCTAssertTrue(patch.isHittable, "the patch is not in the list")
     keep("3-patches")
     patch.tap()
@@ -120,8 +124,15 @@ final class PlayTests: XCTestCase {
     }
     let turn = 2 * Double.pi / (0.9 * 0.36), length = 12.0
     let sound = (played(told) - played(first) + turn).truncatingRemainder(dividingBy: turn)
-    let video = (number("video", in: told) - number("video", in: first) + length).truncatingRemainder(dividingBy: length)
-    XCTAssertEqual(sound, video, accuracy: 0.4, "the sound played \(sound) s while the video played \(video) s")
+    let video = number("video", in: told) - number("video", in: first)
+    // A Mac that is short of time drops sound (GitHub's once dropped 0.5 s of 15), and the video goes on. The app counts
+    // what was dropped, so that the two clocks are still held to each other as closely.
+    let missed = number("missed", in: told) - number("missed", in: first)
+    // The video starts again every 12 s, and one that is slow to answer reads the second line later than that.
+    let apart = (sound + missed - video).remainder(dividingBy: length)
+    measured("video clock: sound \(sound) missed \(missed) video \(video) apart \(apart)")
+    XCTAssertEqual(apart, 0, accuracy: 0.4, "the sound played \(sound) s and missed \(missed) s while the video played \(video) s")
+    XCTAssertLessThan(missed, 0.4 + sound / 10, "the sound can't keep up")
     app.buttons["Stop"].tap()
     XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
     sleep(1)
