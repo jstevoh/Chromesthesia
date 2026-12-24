@@ -83,7 +83,7 @@ public final class Movie: LivePicture {
       while !Task.isCancelled {
         guard let self else { return }
         if let pixels = await look(), !Task.isCancelled { onFrame(pixels) }
-        try? await Task.sleep(for: .milliseconds(12))
+        try? await Task.sleep(for: .milliseconds(16))
       }
     }
   }
@@ -160,7 +160,8 @@ public final class Movie: LivePicture {
     pace.looks += 1
     if player.rate > 0 && !isSeeking && now.seconds >= handedOver { pace.behind = max(pace.behind, now.seconds - handedOver) }
     if !isSeeking && wanted == nil && now.isNumeric {
-      if seconds != now.seconds { seconds = now.seconds }
+      // Ten times a second is enough for the slider, and each time its bar is drawn again.
+      if abs(seconds - now.seconds) >= 0.1 || (player.rate == 0 && seconds != now.seconds) { seconds = now.seconds }
       if player.rate > 0 && (now.seconds >= loop.upperBound - 0.02 || now.seconds < loop.lowerBound - 0.1) { go(to: loop.lowerBound) }
     }
     if output.hasNewPixelBuffer(forItemTime: now), let buffer = output.copyPixelBuffer(forItemTime: now, itemTimeForDisplay: nil) {

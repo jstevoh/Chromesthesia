@@ -75,12 +75,23 @@ final class PlayTests: XCTestCase {
     wait(for: [moves], timeout: 15)
     let pace = app.staticTexts["movie-pace"]
     pace.tap() // counts from here: the first moment after Play is not what is measured
+    sleep(1)
+    let first = pace.label
     sleep(4)
     let told = pace.label
-    print("video pace: \(told)")
+    print("video pace: \(first) | \(told)")
     keep("7-video")
-    let behind = Double(told.split(separator: " ").last ?? "") ?? .infinity
-    XCTAssertLessThan(behind, 0.25, "the points play an old frame: \(told)")
+    XCTAssertLessThan(number("behind", in: told), 0.25, "the points play an old frame: \(told)")
+    // First Light's points are at h/2 + sin(t * 0.9 + i * 0.55) * 0.3 h, and t gains 0.36 a second:
+    // where the first two are tells how long the engine has played.
+    func played(_ words: String) -> Double {
+      let y = words.split(separator: " ").suffix(2).compactMap { Double($0) }.map { ($0 - 0.5) / 0.3 }
+      return atan2(y[0], (y[1] - y[0] * cos(0.55)) / sin(0.55)) / (0.9 * 0.36)
+    }
+    let turn = 2 * Double.pi / (0.9 * 0.36), length = 12.0
+    let sound = (played(told) - played(first) + turn).truncatingRemainder(dividingBy: turn)
+    let video = (number("video", in: told) - number("video", in: first) + length).truncatingRemainder(dividingBy: length)
+    XCTAssertEqual(sound, video, accuracy: 0.4, "the sound played \(sound) s while the video played \(video) s")
     app.buttons["Stop"].tap()
     XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
     sleep(1)
@@ -93,6 +104,12 @@ final class PlayTests: XCTestCase {
     XCTAssertTrue(app.staticTexts["There is no camera on this device."].waitForExistence(timeout: 10))
     XCTAssertTrue(place.exists, "the video is gone")
     keep("8-no-camera")
+  }
+
+  /// The number after a word in the app's line of measures.
+  private func number(_ name: String, in words: String) -> Double {
+    let all = words.split(separator: " ")
+    return all.firstIndex { $0 == name }.flatMap { Double(all[$0 + 1]) } ?? .infinity
   }
 
   func testMovesAControl() {
