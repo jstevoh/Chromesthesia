@@ -2,11 +2,13 @@
 // turns what it read into pitches, gates and levels, and `render` plays them.
 //
 //   sixteen of: oscillator → lowpass → the picture's level → gate → pan
-//   → level for the voices sounding → volume
+//   → level for the voices sounding → muted while the Rack plays ─┬→ volume
+//                                                        the Rack ─┘
 #pragma once
 #include "dsp.hpp"
 #include "envelope.hpp"
 #include "pitch.hpp"
+#include "rack.hpp"
 #include "settings.hpp"
 #include "wave.hpp"
 #include <memory>
@@ -46,8 +48,8 @@ public:
   /// Nothing of the last patch's pitches and hues carries over.
   void renew();
   int sounding() const;
-  /// Adds to left and right. At most BLOCK samples.
-  void render(float *left, float *right, Sample from, int n);
+  /// Adds to left and right. The samples must lie within one BLOCK, counted from the start.
+  void render(float *left, float *right, const Settings &s, Sample from, int n);
 
 private:
   struct Voice {
@@ -65,8 +67,10 @@ private:
   std::vector<Voice> voices;
   ChangeGate changes;
   Glide bus, volume;
+  Rack rack;
   double busLevel = 0;
   int count = MAX_VOICES;
+  void renderOscillators(float *left, float *right, Sample from, int n);
 };
 
 } // namespace chroma

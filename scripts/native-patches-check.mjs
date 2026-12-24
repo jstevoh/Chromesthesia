@@ -22,20 +22,24 @@ const listed = (name) => [...(new RegExp(`${name}\\[\\] = \\{([^}]*)\\}`).exec(s
 const { SCALES } = load('lib/perceptual.ts');
 const choices = {
   pitchMode: listed('PITCH_MODES'), hueWheel: listed('HUE_WHEELS'), colourMode: listed('COLOUR_MODES'), voiceCount: listed('VOICE_COUNT_NAMES').map(Number), voiceWaveShapes: listed('WAVE_NAMES'),
+  'rack.model': listed('RACK_NAMES'), 'rack.bed': listed('RACK_NAMES'), 'rack.cables.from': listed('CABLE_FROM_NAMES'), 'rack.cables.to': listed('CABLE_TO_NAMES'),
   scaleName: [...fs.readFileSync(path.join(root, 'native/core/src/pitch.cpp'), 'utf8').matchAll(/^ {2}\{"([^"]+)", \d+, \{([\d, ]+)\}\}/gm)].map(m => { need(`${SCALES[m[1]]}` === m[2].replaceAll(' ', ''), `the scale ${m[1]} has other notes`); return m[1]; }),
 };
-const readable = JSON.parse(fs.readFileSync(PATCH_FILE))[0].data;
+const shipped = JSON.parse(fs.readFileSync(PATCH_FILE)), readable = { ...shipped[0].data, rack: shipped.find(p => p.data.rack?.cables?.length === 4)?.data.rack };
+need(readable.rack, 'no patch with four cables is left to read with');
 for (const p of params) {
-  const [key, part] = p.key.split('.'), field = fields[key];
+  const [key, part, last] = p.key.split('.'), field = fields[key];
   need(field, `${p.key} is no field of the saved format`);
   if (!field) continue;
   // One value of the parameter, read by the saved format.
   const read = (v) => {
+    if (last) return field({ ...readable[key], [part]: readable[key][part].map(one => ({ ...one, [last]: v })) })?.[part]?.[0][last];
+    if (key === 'rack') return p.key === 'rack.model' && v === 'none' ? field(null) ?? 'none' : field({ ...readable[key], [part]: v })?.[part];
     if (part) return field(readable[key].map(one => ({ ...one, [part]: v })))?.[0][part];
     const out = field(p.count > 1 ? new Array(p.count).fill(v) : v);
     return p.count > 1 ? out?.[0] : out;
   };
-  const names = key === 'voiceMappings' ? listed('TRAIT_NAMES') : choices[key];
+  const names = key === 'voiceMappings' ? listed('TRAIT_NAMES') : choices[p.key];
   if (names) {
     need(names.length === p.max + 1, `${p.key} has ${names.length} names for 0 to ${p.max}`);
     for (const n of names) need(read(n) === n, `${p.key}: the saved format doesn't know "${n}"`);
@@ -45,6 +49,8 @@ for (const p of params) {
 need(Object.keys(SCALES).length === choices.scaleName.length, 'a scale is missing');
 const waves = [...load('lib/choices.ts').WAVE_TABLES ? Object.keys(load('lib/choices.ts').WAVE_TABLES) : []];
 need(waves.length && waves.every(w => choices.voiceWaveShapes.includes(w)), 'a wave is missing');
+const { RACK_MODELS } = load('rack/settings.ts'), { CABLE_FROM, CABLE_TO } = load('rack/cables.ts');
+for (const [key, all] of [['rack.model', RACK_MODELS], ['rack.cables.from', CABLE_FROM], ['rack.cables.to', CABLE_TO]]) need(all.every(name => choices[key].includes(name)), `${key} is missing one of ${all}`);
 console.log(`parameters  ${params.length}, choices in ${Object.keys(choices).length + 9}`);
 
 const kept = JSON.parse(fs.readFileSync(path.join(root, 'scripts/fixtures/native-params.json')));

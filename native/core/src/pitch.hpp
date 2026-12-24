@@ -39,6 +39,9 @@ Pitch pitchOf(const PitchAsk &ask);
 double unisonCents(int voice, int count);
 /// Octaves on a voice's filter: with fewer voices each has a tone of its own.
 double filterOctaves(int voice, int count);
+/// The Rack voice that plays point `voice`: its last ones play the bass, so the lowest of a few
+/// voices takes the last one, and the rest move up and stay unused.
+int rackVoiceOf(int voice, int count);
 
 double loudnessWeight(double hz, double amount);
 double voiceCountGain(int sounding, bool autoLevel);
