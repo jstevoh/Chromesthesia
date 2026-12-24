@@ -8,7 +8,7 @@ import SwiftUI
 final class Synth {
   private(set) var patch: Patch
   private(set) var isPlaying = false
-  /// Why there is no sound, for the person to read.
+  /// Something for the person to read: why there is no sound, or what was opened.
   var trouble: String?
   private(set) var picture: Picture
   private(set) var formulas = ["", ""]
@@ -61,10 +61,26 @@ final class Synth {
   func load(_ next: Patch) {
     patch = next
     engine.load(next)
-    formulas = ["formulaX", "formulaY"].map { next.fields[$0] as? String ?? "" }
+    formulas = [next.formula(.x), next.formula(.y)]
     formulaTrouble = [nil, nil]
     changes += 1
   }
+
+  /// The patch with every control as it is now, to save or to send.
+  var sound: Patch {
+    _ = changes
+    let now = engine.sound(of: patch)
+    var fields = now.fields
+    for (i, key) in ["formulaX", "formulaY"].enumerated() where formulaTrouble[i] == nil { fields[key] = formulas[i] }
+    return Patch(id: now.id, name: now.name, about: now.about, trim: now.trim, fields: fields)
+  }
+  /// Whether a control has moved since the patch was loaded or saved.
+  var isMoved: Bool {
+    _ = changes
+    return engine.isMoved(from: patch) || formulas != [patch.formula(.x), patch.formula(.y)]
+  }
+  /// What is playing was saved, or has another name now. The sound goes on as it is.
+  func saved(as next: Patch) { patch = next }
 
   func step(_ by: Int) {
     let all = Patch.shipped, at = all.firstIndex { $0.id == patch.id } ?? 0

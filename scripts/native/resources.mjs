@@ -1,7 +1,7 @@
 // Makes what the native apps ship from the web app's own source: the patches in the saved
 // format, the demo pictures and videos and the icon. Run after a patch or a demo picture changes:
 //   node scripts/native/resources.mjs            all of it
-//   node scripts/native/resources.mjs patches    the patches and videos alone, no browser
+//   node scripts/native/resources.mjs patches    the patches, their format and the videos alone, no browser
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,11 +12,11 @@ const apple = path.join(root, 'native/apple');
 export const PATCH_FILE = path.join(apple, 'ChromaKit/Sources/ChromaKit/Resources/patches.json');
 
 /** Every shipped patch, First Light in front, as the file holds them: one to a line. `trim` is
- *  the dB that bring it to the level of the others, which the saved format has no place for. */
+ *  the dB that bring it to the level of the others; a patch saved from it finds them by its `patchName`. */
 export function patchFile() {
   const { PATCH, readFields } = load('patch/patchFormat.ts');
   const all = [...PATCHES].sort((a, b) => (b.name === 'First Light') - (a.name === 'First Light')).map((p) => {
-    const given = savedPatch(p), data = readFields(PATCH, given);
+    const given = { ...savedPatch(p), patchName: p.name }, data = readFields(PATCH, given);
     const lost = Object.keys(given).filter(k => !(k in data) && given[k] !== undefined);
     if (lost.length) throw new Error(`${p.name}: the saved format can't hold ${lost}`);
     return JSON.stringify({ name: p.name, description: p.description, ...(trimOf(p.name) && { trim: trimOf(p.name) }), data });
@@ -29,6 +29,19 @@ export const FILMS = fs.readdirSync(path.join(root, 'src/demos/clips')).map(f =>
 function films() {
   fs.mkdirSync(path.join(apple, 'App/Videos'), { recursive: true });
   for (const [from, to] of FILMS) fs.copyFileSync(from, to);
+}
+
+export const FORMAT_FILE = path.join(apple, 'ChromaKit/Sources/ChromaKit/Resources/patch-format.json');
+/** What the app must know of patch files and links: the settings in a link's order, the names
+ *  inside a group, which settings are switches, which may be null, the path of a patch that has none, and the trim of one made from no shipped patch. */
+export function formatFile() {
+  const { PATCH, FORMAT_VERSION } = load('patch/patchFormat.ts'), { ORDER, NESTED } = load('patch/patchLink.ts'), { SCAN_PRESETS } = load('presets/index.ts');
+  const page = /rel="canonical" href="([^"]+)"/.exec(fs.readFileSync(path.join(root, 'index.html'), 'utf8'))[1];
+  const isSwitch = (k) => PATCH[k](true) === true || [4, 8, 16].some(n => PATCH[k](new Array(n).fill(true))?.[0] === true);
+  return `${JSON.stringify({
+    version: FORMAT_VERSION, page, order: ORDER, nested: NESTED, switches: ORDER.filter(isSwitch), nullable: ORDER.filter(k => PATCH[k](null) === null),
+    start: { formulaX: SCAN_PRESETS[0].formulaX, formulaY: SCAN_PRESETS[0].formulaY }, plainTrim: trimOf(load('audio/levels.ts').AFTER_RESET),
+  }, null, 1)}\n`;
 }
 
 async function pictures() {
@@ -61,5 +74,6 @@ async function pictures() {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   fs.writeFileSync(PATCH_FILE, patchFile());
   films();
+  fs.writeFileSync(FORMAT_FILE, formatFile());
   if (process.argv[2] !== 'patches') await pictures();
 }

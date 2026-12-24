@@ -49,6 +49,10 @@ for (const [n, [k, sound]] of Object.entries(cabled)) {
 }
 out.format.cabled = Object.keys(cabled).length;
 
+// The Apple app's links hold null for the settings it has none for yet: left out without a word.
+const holes = await L.readLink(linkOf(JSON.stringify(['x', 90, null, ...L.ORDER.slice(2).map(() => null)])));
+want(holes.skipped === 0 && holes.patch.baseFreq === 90 && holes.patch.rack === null && !('freqRange' in holes.patch), `format: a link with holes gave ${JSON.stringify(holes)}`);
+
 // A link sent on the day this shipped, moved controls and all, must open the same for ever. If
 // this fails, ORDER or NESTED changed somewhere other than at its end: put it back.
 const old = JSON.parse(fs.readFileSync(path.join(root, 'scripts/fixtures/patch-link-1.json'), 'utf8')), oldRead = await L.readLink(old.hash);
