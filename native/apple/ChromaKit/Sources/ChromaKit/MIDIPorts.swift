@@ -34,6 +34,7 @@ public final class MIDIPorts: @unchecked Sendable { // what changes is the queue
     public var isSending = false
     /// Why there is no MIDI.
     public var trouble: String?
+    public init() {}
   }
   public struct Message: Sendable {
     public let status, a, b: UInt8

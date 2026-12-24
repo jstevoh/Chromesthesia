@@ -58,7 +58,7 @@ private struct Web: Decodable {
 
 /// Two seconds of moving notes. `heard` is when the first sample is, by the host's clock.
 private func play(_ engine: Engine, heard: Double, _ each: (Int) -> Void = { _ in }) throws {
-  engine.load(Patch(name: "Moving", fields: ["formulaX": "w * (0.5 + 0.48 * Math.sin(t * 9 + i * 0.7))", "formulaY": "h * 0.5"]))
+  engine.load(Patch(name: "Moving", fields: ["formulaX": "w * (0.5 + 0.48 * Math.sin(t * 9 + i * 0.7))", "formulaY": "h * (0.5 + 0.48 * Math.cos(t * 7 + i * 1.3))"]))
   engine.setPicture(try #require(Pixels(quarters(blueGreen: 0.5), filling: 2)))
   engine.setPlaying(true)
   var left = [Float](repeating: 0, count: 480), right = left
@@ -84,7 +84,9 @@ private func play(_ engine: Engine, heard: Double, _ each: (Int) -> Void = { _ i
       }
     }
   }
-  #expect(notes > 20 && on.isEmpty && last < 1002)
+  #expect(notes > 20)
+  #expect(on.isEmpty, "still held")
+  #expect(last < 1002)
 }
 
 /// Through the system's own MIDI, as another app does it: one end sends to the other.
@@ -96,6 +98,7 @@ private func play(_ engine: Engine, heard: Double, _ each: (Int) -> Void = { _ i
   other.onMessage = { m in if m.from == name { seen.withLock { $0.other.append(m) } } }
   let engine = Engine(sampleRate: 48000), silent = Engine(sampleRate: 48000)
   app.open(); other.open()
+  defer { app.close(); other.close() }
   func until(_ what: String, _ done: () -> Bool) async throws {
     for _ in 0..<1500 { if done() { return }; try await Task.sleep(for: .milliseconds(20)) }
     try #require(Bool(false), "waited 30 s until \(what)")
@@ -128,5 +131,4 @@ private func play(_ engine: Engine, heard: Double, _ each: (Int) -> Void = { _ i
   try await until("a note is held") { notes(0x90) > notes(0x80) }
   app.letGo()
   try await until("it is let go of") { notes(0x90) == notes(0x80) && notes(0x80) > before }
-  app.close(); other.close()
 }
