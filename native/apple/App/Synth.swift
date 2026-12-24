@@ -8,6 +8,8 @@ import SwiftUI
 final class Synth {
   private(set) var patch: Patch
   private(set) var isPlaying = false
+  /// The shipped drone that was chosen last, if any.
+  private(set) var drone: Drone?
   /// Something for the person to read: why there is no sound, or what was opened.
   var trouble: String?
   private(set) var picture: Picture
@@ -27,7 +29,7 @@ final class Synth {
     output = AudioOutput(engine: engine)
     patch = Patch.shipped.first ?? Patch(name: "Chromesthesia", fields: [:])
     picture = Picture.demos[0]
-    load(patch)
+    start(patch)
     output.onStop = { [weak self] why in
       guard let self, isPlaying else { return }
       stop()
@@ -58,8 +60,10 @@ final class Synth {
 
   // MARK: The patch
 
-  func load(_ next: Patch) {
+  func load(_ next: Patch) { start(next.keepingDrone(of: sound)) }
+  private func start(_ next: Patch) {
     patch = next
+    drone = next.drone
     engine.load(next)
     formulas = [next.formula(.x), next.formula(.y)]
     formulaTrouble = [nil, nil]
@@ -69,7 +73,8 @@ final class Synth {
   /// The patch with every control as it is now, to save or to send.
   var sound: Patch {
     _ = changes
-    let now = engine.sound(of: patch)
+    var now = engine.sound(of: patch)
+    if let drone { now = now.named(after: drone) }
     var fields = now.fields
     for (i, key) in ["formulaX", "formulaY"].enumerated() where formulaTrouble[i] == nil { fields[key] = formulas[i] }
     return Patch(id: now.id, name: now.name, about: now.about, trim: now.trim, fields: fields)
@@ -77,7 +82,7 @@ final class Synth {
   /// Whether a control has moved since the patch was loaded or saved.
   var isMoved: Bool {
     _ = changes
-    return engine.isMoved(from: patch) || formulas != [patch.formula(.x), patch.formula(.y)]
+    return engine.isMoved(from: patch) || drone != patch.drone || formulas != [patch.formula(.x), patch.formula(.y)]
   }
   /// What is playing was saved, or has another name now. The sound goes on as it is.
   func saved(as next: Patch) { patch = next }
@@ -104,6 +109,18 @@ final class Synth {
     let number = binding(slot.chooser.key)
     return Binding { Int(number.wrappedValue) } set: {
       self.engine.choose($0, in: slot)
+      self.changes += 1
+    }
+  }
+  func play(_ next: Drone) {
+    engine.play(next, after: drone)
+    drone = next
+    changes += 1
+  }
+  var isDroneOn: Binding<Bool> {
+    let number = binding("isDroneEnabled")
+    return Binding { number.wrappedValue >= 0.5 } set: {
+      self.engine.setDrone($0)
       self.changes += 1
     }
   }

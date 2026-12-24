@@ -16,11 +16,13 @@ public struct EffectSlot: Identifiable, Decodable, Sendable {
   public var chooser: Parameter { .named(id + "Effect") }
   public var sliders: Parameter { .named(id + "Params") }
 
-  /// In the order the sound passes them.
+  /// The scanner's, in the order the sound passes them.
   public static let all: [EffectSlot] = {
     guard let url = Bundle.module.url(forResource: "effects", withExtension: "json"), let data = try? Data(contentsOf: url) else { return [] }
     return (try? JSONDecoder().decode([EffectSlot].self, from: data)) ?? []
   }()
+  /// The drone's own, with the same menus.
+  public static let drone = all.map { EffectSlot(id: "drone" + $0.name, name: $0.name, effects: $0.effects) }
 }
 
 extension Engine {

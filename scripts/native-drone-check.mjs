@@ -49,7 +49,7 @@ const four = (n, values) => effects(Object.fromEntries(SLOTS.map(slot => [slot, 
 // Without a delay, whose time Chromium glides twice as fast as it is told to in stereo.
 const STILL = (values) => effects({ Character: 'howl', Movement: 'phaser', Texture: 'squash' }, values);
 const effected = (steps) => steps.some(([, s]) => SLOTS.some(slot => s[`drone${slot}Effect`] !== 'none'));
-const shipped = JSON.parse(fs.readFileSync(DRONE_FILE));
+const shipped = JSON.parse(fs.readFileSync(DRONE_FILE)).filter(d => d.kind !== 'start');
 const RACK = ['fold', 'ladder', 'string', 'bell'], racked = (steps) => steps.some(([, s]) => s.droneVoices.some(v => RACK.includes(v.type)));
 const SWELL = effects({ Character: 'swell' }, [0.3, 0.8]);
 // Each is [second, settings] in turn; `playing` false is Stop.

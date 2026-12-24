@@ -118,6 +118,39 @@ final class PlayTests: XCTestCase {
     keep("12-output")
   }
 
+  func testPlaysADrone() {
+    app.buttons["play"].tap()
+    if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
+    XCTAssertTrue(app.sliders["volume"].waitForExistence(timeout: 60), "the controls did not open")
+    app.buttons["Drone"].tap()
+    let preset = app.descendants(matching: .any)["drone-preset"].firstMatch, isOn = app.switches["isDroneEnabled"].firstMatch
+    XCTAssertTrue(preset.waitForExistence(timeout: 60), "no menu of the drones")
+    XCTAssertEqual(isOn.value as? String, "0")
+    preset.tap()
+    let hum = app.buttons["Industrial Hum"]
+    XCTAssertTrue(hum.waitForExistence(timeout: 60), "the menu did not open")
+    hum.tap()
+    // Choosing one switches the drone on, with that drone's sound.
+    wait(for: [expectation(for: NSPredicate(format: "value == '1'"), evaluatedWith: isOn)], timeout: 60)
+    drag(app.sliders["droneMasterVolume"], from: 0.5)
+    keep("13-drone")
+
+    // A row further down is not there until the list has come to it.
+    let list = app.collectionViews.firstMatch, cutoff = app.sliders["droneFilterCutoff"], pitch = app.sliders["droneVoices.freq.0"]
+    for _ in 0..<12 where !cutoff.isHittable { list.swipeUp(velocity: .slow) }
+    XCTAssertTrue(cutoff.isHittable, "the cutoff is out of reach")
+    XCTAssertEqual(cutoff.value as? String, "1200 Hz")
+    for _ in 0..<12 where !pitch.isHittable { list.swipeUp(velocity: .slow) }
+    XCTAssertTrue(pitch.isHittable, "the first voice is out of reach")
+    XCTAssertEqual(pitch.value as? String, "60.0 Hz, B1")
+    keep("14-drone-voices")
+
+    for _ in 0..<12 where !isOn.isHittable { list.swipeDown(velocity: .slow) }
+    XCTAssertTrue(isOn.isHittable, "the drone's switch is out of reach")
+    isOn.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() // the switch's own end of the row
+    wait(for: [expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: isOn)], timeout: 60)
+  }
+
   /// Moves a slider's thumb from where it stands to near the end, as slowly as a finger.
   private func drag(_ slider: XCUIElement, from place: CGFloat) {
     let before = slider.value as? String ?? ""
