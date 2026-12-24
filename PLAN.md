@@ -2811,7 +2811,8 @@ headphones), silence is written, so the pictures keep with the sound. A full dis
 and keeps what was written; so does leaving the app during a video.
 
 *Trap:* the film's encoder weaves sound and pictures together and refuses one until it has more of the
-other. An export that offered them strictly in turn hung on GitHub's Mac; now each gets what it takes.
+other, or is told that no more comes. With all the sound in but not declared finished, it took 109 of 120
+pictures and then none, for ever. So each side is ended as soon as its last piece is in.
 
 *Left:* an exported film of a video or the camera (2.52), and turning the phone during a video
 recording: the film keeps its shape while the points follow the screen's.
