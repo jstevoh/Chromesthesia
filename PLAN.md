@@ -2599,7 +2599,8 @@ on both kinds and were made to act as a person does. Choosing a patch swiped whi
 opened (never missed in 16 tries on a MacBook Air); it now waits for the list, and asks that the
 row is marked as chosen. Moving the volume used XCUITest's own drag, over in 0.14 s, of which a
 busy simulator can miss most (asked for 80 %, it reached 51 and 55; the app took all 147 drags
-tried there); it now takes over a second. `scripts/native/pictures.mjs` fetches the pictures.
+tried there); it now takes over a second. PR 100 merged on the Air's results
+(6 of 6) by the owner's choice, once: GitHub had no free Mac in two tries of about 40 minutes. `scripts/native/pictures.mjs` fetches the pictures.
 
 Seen in the first pictures, and fixed: SwiftUI's inspector lay over 31 to 41 % of the iPad's
 picture and hid points that were playing, so the controls now stand beside the picture, and

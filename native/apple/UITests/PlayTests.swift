@@ -16,7 +16,8 @@ final class PlayTests: XCTestCase {
   }
 
   override func tearDown() async throws {
-    if testRun?.hasSucceeded == false { keep("6-failed-\(name.filter(\.isLetter))") }
+    // Not hasSucceeded, which is still false here in a test that passes.
+    if (testRun?.totalFailureCount ?? 0) > 0 { keep("6-failed-\(name.filter(\.isLetter))") }
   }
 
   private func keep(_ name: String) {
