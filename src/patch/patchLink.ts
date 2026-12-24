@@ -1,4 +1,4 @@
-import { FORMAT_VERSION, type Patch } from './patchFormat';
+import { FORMAT_VERSION, PATCH, type Patch } from './patchFormat';
 import { readPatchObject, cleanName, type Opened } from './patchFile';
 
 // A patch in a link (roadmap 1.33): `#patch=1.<letters>z`, everything after the #, which a
@@ -6,12 +6,13 @@ import { readPatchObject, cleanName, type Opened } from './patchFile';
 // [name, value, value, ...], the values in the order below: with the settings' names left
 // out it is about 900 letters rather than 2,200, and chat apps cut a message at 2,000.
 //
+// The Apple app reads and writes the same links: scripts/native/resources.mjs gives it these lists.
 // Loaded only when a link is made or opened. Links live for years, so ORDER and NESTED only ever grow at their ends, and a setting that
 // goes away keeps its place. The z at the end shows the link arrived whole.
 
 const ADSR = ['attack', 'decay', 'sustain', 'release'];
 const DIALS = ['timbre', 'tone', 'decay', 'hold', 'body', 'drift', 'space', 'size', 'shimmer', 'echo', 'echoTime', 'echoFeedback', 'cables', 'rate'];
-const NESTED: Partial<Record<keyof Patch, readonly string[]>> = {
+export const NESTED: Partial<Record<keyof Patch, readonly string[]>> = {
   adsr: ADSR,
   voiceMappings: ['frequency', 'amplitude', 'cutoff', 'q', 'pan', ...ADSR],
   rack: ['model', 'bed', 'timbre', 'tone', 'attack', 'decay', 'hold', 'body', 'drift', 'level', 'strum', 'space', 'size', 'shimmer', 'echo', 'echoTime', 'echoFeedback', 'cables', 'rate'],
@@ -19,7 +20,7 @@ const NESTED: Partial<Record<keyof Patch, readonly string[]>> = {
   droneVoices: ['type', 'freq', 'volume', 'detune', 'pan', 'adsr'],
   droneSequencerVoices: ['name', 'type', 'steps', 'probability', 'duration', 'pitch', 'volume', 'adsr'],
 };
-const ORDER = [
+export const ORDER = [
   'baseFreq', 'freqRange', 'freqMod', 'pitchMode', 'colourMode', 'isScaleLocked', 'glide', 'pitchModSemis', 'ampMod', 'cutoffMod',
   'qMod', 'scanSpeed', 'isScanSpeedSynced', 'voiceWaveShapes', 'formulaX', 'formulaY', 'scanCenterX', 'scanCenterY', 'scanScale',
   'scanPointSize', 'triggerThreshold', 'adsr', 'voiceMappings', 'enabledVoices', 'isSynthMatrixEnabled', 'synthMatrixVolume',
@@ -98,6 +99,8 @@ export async function readLink(hash: string): Promise<Opened> {
     const all: unknown = JSON.parse(new TextDecoder().decode(await through(fromLetters(letters), new DecompressionStream('deflate-raw'), MAX_JSON)));
     if (!Array.isArray(all)) throw new Error('not a patch');
     const [name, ...values] = all;
-    return readPatchObject({ app: 'chromesthesia', version: FORMAT_VERSION, name, data: Object.fromEntries(ORDER.slice(0, values.length).map((k, i) => [k, unpack(values[i], k)])) });
+    // The Apple app sends null for what it has no setting for yet, which is not a mistake to report.
+    const sent = ORDER.slice(0, values.length).map((k, i) => [k, unpack(values[i], k)] as const).filter(([k, v]) => v !== null || PATCH[k](null) === null);
+    return readPatchObject({ app: 'chromesthesia', version: FORMAT_VERSION, name, data: Object.fromEntries(sent) });
   } catch { return { problem: 'That link is cut short or damaged. Ask for it again, or for the patch as a file.' }; }
 }
