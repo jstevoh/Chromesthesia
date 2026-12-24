@@ -95,7 +95,7 @@ final class PlayTests: XCTestCase {
     let slot = app.descendants(matching: .any)["characterEffect"].firstMatch
     XCTAssertTrue(slot.waitForExistence(timeout: 60), "no menu for the first effect")
     keep("10-effects")
-    slot.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap() // the menu's own end of the row
+    slot.tap()
     let fuzz = app.buttons["Fuzz"]
     XCTAssertTrue(fuzz.waitForExistence(timeout: 60), "the menu did not open")
     fuzz.tap()
