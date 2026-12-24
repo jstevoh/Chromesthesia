@@ -46,6 +46,7 @@
     "check:timing": "node scripts/seq-timing-check.mjs",
     "check:native-effects": "node scripts/native-effects-check.mjs",
     "check:native-formula": "node scripts/native-formula-check.mjs",
+    "check:native-files": "node scripts/native-files-check.mjs",
     "check:native-master": "node scripts/native-master-check.mjs",
     "check:native-patches": "node scripts/native-patches-check.mjs",
     "check:native-rack": "node scripts/native-rack-check.mjs",

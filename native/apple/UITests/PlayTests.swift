@@ -38,21 +38,22 @@ final class PlayTests: XCTestCase {
     XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
   }
 
+  // The long waits are for GitHub's busy Macs: one look at this list has taken a simulator there 34 s.
   func testChoosesAPatchAndAPicture() {
     app.buttons["play"].tap()
     app.buttons["patches"].tap()
     let patch = app.staticTexts["Crystal Lattice"] // the eighth: far enough to scroll, and each swipe takes seconds in a simulator
     // The list first: asked while it still opens, the row is out of reach, and a needless swipe follows.
-    XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 20), "the list did not open")
+    XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 60), "the list did not open")
     let inReach = expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: app.buttons["Done"])
-    wait(for: [inReach], timeout: 20)
+    wait(for: [inReach], timeout: 60)
     for _ in 0..<8 where !patch.isHittable { app.swipeUp(velocity: .slow) }
     XCTAssertTrue(patch.isHittable, "the patch is not in the list")
     keep("3-patches")
     patch.tap()
     let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Crystal Lattice'")).firstMatch
     let chosen = expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: row)
-    wait(for: [chosen], timeout: 10)
+    wait(for: [chosen], timeout: 60)
     app.buttons["Done"].tap()
     XCTAssertTrue(app.buttons["Patch: Crystal Lattice"].waitForExistence(timeout: 5))
     app.buttons["picture"].tap()

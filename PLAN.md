@@ -168,8 +168,10 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.47 | The drone sequencer in the core, its presets and its screen | 2.46 | |
 | 2.48 | The master bus in the core: filter, saturation, glue, reverb | | shipped, section 36; its sliders on the screen are still to come |
 | 2.52 | Camera and video as the picture, live | | |
-| 2.53 | The patch browser as on the web, patches saved by name, opened from and shared as files and links, iCloud | | |
-| 2.54 | Record and export: audio, and video of the picture with the points | | |
+| 2.53 | The patch browser as on the web, patches saved by name, opened from and shared as files and links, iCloud | | shipped, section 38 |
+| 2.57 | A patch link opens the app itself (universal links): the web page names the app, the app names the page | the owner's Apple team id, with 2.07 | |
+| 2.58 | The app opens on the sound it was left on, as the web does (1.27) | | |
+| 2.54 | Record and export: audio, and video of the picture with the points | | | |
 | 2.55 | MIDI in and out, Ableton Link, tempo from a clock | | |
 | 2.56 | The rest of the look: palettes, background filters, visuals, generated art, first visit, the legend, an About screen with `native/THIRD-PARTY.md` | | |
 | 2.50 | AUv3 on Mac and iPad: parameter tree, saved state, MIDI in, host tempo; `auval` passes; tried in GarageBand and Logic | 2.44 to 2.48 | |
@@ -2638,6 +2640,9 @@ the scanner's voices.
 and through the core: the difference is at least 41 dB under the sound. All 24 effects play, four at a time.
 2 cents on one voice show as -14 dB. The presets and scenes are in ChromaKit as `drones.json`,
 each with its trim, for the screen.
+A saved patch keeps its drone, and finds the trim by its `dronePreset` or `dronePatch`. On the web
+a shipped patch leaves the drone that plays as it is; in the app it takes it away until there is a
+screen to switch it off on. `Patch.swift` is what the screen changes then.
 It follows the web's LFO as 1.68 left it: a depth for each target, and a floor of 60 Hz under a
 cutoff that is swept. The filter is worked out every sample while it moves: every eighth, a fast
 sweep was 23 dB under the sound apart.
@@ -2684,7 +2689,7 @@ app shows its eleven patches. `RackSection` is the same voices for the drone and
   bank still cuts one instrument off for another; the web's now fades that too.
 
 Not there yet, and said so in the roadmap: the drone's screen, the sequencer, the sliders of the effects and the master bus on the screen,
-camera, video, saving, recording. Evolution moves the points but doesn't yet
+camera, video, recording. Evolution moves the points but doesn't yet
 drift the base pitch and range.
 
 ## 37. Clicks and bursts while the drone plays (shipped 2026-12-23)
@@ -2719,6 +2724,48 @@ sound, and fails on the build before in 37 places.
 The bank fades only when its section asks (`fade`), because `check:native-rack` compares it with the
 native bank, which cuts. Once that fades too, take `fade` out. Not touched: one plain wave changed
 for another is still swapped at once.
+
+## 38. Patches in the Apple app: a browser, saving, files, links and iCloud (2026-12-23)
+
+Roadmap 2.53. The app could play the shipped patches and forgot every change to them.
+
+- **The browser** (`App/PatchList.swift`) has the web's headings and search (names,
+  descriptions, headings, instruments), stars, and All, Favourites and Yours. Drones, scenes
+  and sequences join it with their screens (2.46, 2.47).
+- **Save** keeps every control by name. Saving over a patch and deleting one can be undone.
+- **Files and links are the web's own** (`ChromaKit/PatchFile.swift`). The app has no list of
+  its own to fall behind: `scripts/native/resources.mjs` makes `patch-format.json` from
+  `patchFormat.ts` and `patchLink.ts`. What the engine can't play yet stays in the patch. A file
+  from a stranger is refused or cut down as on the web, and before it replaces a sound that
+  was changed and not saved, that sound is saved as "Before ...".
+- **The effects (2.45) are saved too**, an effect's sliders by their names, and a saved patch keeps
+  its level: the app's patches now say which one they are (`patchName`), as the web's do. Without
+  it a copy of Deep Sea Echo came back 9 dB quieter than the patch it was made from.
+- **iCloud** (`ChromaKit/Library.swift`): each patch is a file on the device, with a copy in
+  iCloud's key-value store, which needs no server and costs nothing. The newest change of
+  each patch wins, a deletion is a change too, and two patches made apart with one name both stay.
+  **iCloud itself has never been tried:** only Release builds have its entitlement, because it
+  needs the owner's signing (2.07); a Debug build keeps patches on the device alone. The
+  rules for agreeing are tested with a stand-in.
+- A link opens in the app by pasting it (Share, Open a Link). A tapped one opens the web app until 2.57.
+
+Found on the way: a patch without a path kept the path of the patch before it; it now
+takes the web's. And the web counted settings that a link leaves empty as mistakes: a link from
+the app would have said "56 of its settings made no sense here". It says nothing now.
+
+Check: `check:native-files` holds a fixture to what the web makes of 50 links and 27 good, damaged
+and hostile files and links; ChromaKit's tests hold the app to the same fixture.
+
+| Tried on GitHub's Mac, on an iPhone and an iPad simulator, before the effects joined | before | after |
+|---|---|---|
+| The engine's numbers that come back when every one is moved, saved and opened, by file and by link | none could be saved | 285 of 285 on First Light, 315 of 315 on Wind Harp |
+| Shipped patches the same after a link, each way between the app and the web | no links | 50 of 50 |
+| The longest link of a shipped patch (a chat message holds 2,000) | | about 600 letters |
+| 200 patches in iCloud, which holds 1,048,576 bytes for an app | | about 184,000 bytes |
+| ChromaKit's tests, and the UI tests on each device | 6 and 3 | 22 and 5 |
+
+Seen in the first pictures, and fixed: the search field floated see-through over the list on an
+iPhone, and the share menu ran backwards. Not tried on a real iPhone, nor between two devices.
 
 ## Beside ChromaGlass
 
