@@ -2667,6 +2667,9 @@ core of the check's machine, with four effects.
   core goes on from the step last heard, the web from the last one scheduled.
 - The sequences are in ChromaKit as `sequences.json`. Techno Pulse, whose bass line the web draws
   at random on each visit, has one fixed line there.
+- Its settings are saved, sent and opened with a patch (38), a voice's steps as true and false and
+  each voice with a name, without which the web refuses them. `check:native-files` has 13 files
+  more: sequences whole, out of range and damaged.
 - Found while comparing: the constant that the web's saturation curves add (above) also keeps the
   room of its Rack awake, so that under an effect that bends the sound the room sways from
   another moment than the core's. It can't be heard as such; the check has no such case.
