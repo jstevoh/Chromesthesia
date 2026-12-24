@@ -12,9 +12,13 @@ struct StageView: View {
     GeometryReader { space in
       let size = space.size
       ZStack {
-        Image(decorative: synth.picture.image(for: size.width / max(1, size.height)), scale: 1)
-          .resizable().scaledToFill()
-          .frame(width: size.width, height: size.height).clipped()
+        if let live = synth.picture.live {
+          LiveStage(live: live).id(synth.picture.id)
+        } else if let image = synth.picture.image(for: size.width / max(1, size.height)) {
+          Image(decorative: image, scale: 1)
+            .resizable().scaledToFill()
+            .frame(width: size.width, height: size.height).clipped()
+        }
         Color.black.opacity(synth.isPlaying ? 0 : 0.25).animation(.easeInOut(duration: 0.4), value: synth.isPlaying)
         PointsView()
       }

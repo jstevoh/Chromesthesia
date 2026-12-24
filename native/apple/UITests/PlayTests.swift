@@ -61,6 +61,33 @@ final class PlayTests: XCTestCase {
     keep("4-another-picture")
   }
 
+  func testPlaysAVideo() {
+    app.buttons["picture"].tap()
+    app.buttons["Koi Pond"].tap()
+    let place = app.sliders["movie-place"]
+    XCTAssertTrue(place.waitForExistence(timeout: 20), "the video did not open")
+    XCTAssertLessThanOrEqual(place.frame.maxY, app.buttons["play"].frame.minY, "the video's bar lies over the bar with Play")
+    let start = place.value as? String ?? ""
+    XCTAssertTrue(start.hasPrefix("0:00"), "it moves before Play: \(start)")
+    app.buttons["play"].tap()
+    let moves = expectation(for: NSPredicate(format: "value != %@", start), evaluatedWith: place)
+    wait(for: [moves], timeout: 15)
+    sleep(2)
+    keep("7-video")
+    app.buttons["Stop"].tap()
+    XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
+    sleep(1)
+    let stopped = place.value as? String
+    sleep(3)
+    XCTAssertEqual(place.value as? String, stopped, "it goes on after Stop")
+    // A simulator has no camera, so what is tried is that the app says so and keeps its picture.
+    app.buttons["picture"].tap()
+    app.buttons["Use the Camera"].tap()
+    XCTAssertTrue(app.staticTexts["There is no camera on this device."].waitForExistence(timeout: 10))
+    XCTAssertTrue(place.exists, "the video is gone")
+    keep("8-no-camera")
+  }
+
   func testMovesAControl() {
     app.buttons["play"].tap()
     let volume = app.sliders["volume"]

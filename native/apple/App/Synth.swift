@@ -107,16 +107,19 @@ final class Synth {
   // MARK: The picture
 
   func show(_ next: Picture) {
+    if next != picture { picture.live?.end() }
     picture = next
+    next.live?.start(filling: shape) { [engine] in engine.setPicture($0) }
     sample()
   }
   /// The view has a new shape, so other parts of the picture show.
   func shown(at size: CGSize) {
     guard size.width > 0, size.height > 0 else { return }
     shape = size.width / size.height
+    picture.live?.shape = shape
     sample()
   }
   private func sample() {
-    if let pixels = Pixels(picture.image(for: shape), filling: shape) { engine.setPicture(pixels) }
+    if let image = picture.image(for: shape), let pixels = Pixels(image, filling: shape) { engine.setPicture(pixels) }
   }
 }

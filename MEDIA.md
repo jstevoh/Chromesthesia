@@ -32,6 +32,12 @@ you add the file, and for anything not made here, name its author, source and li
 | `native/apple/App/Pictures/night-city-wide.jpg` | Demo picture in the native apps | `scripts/native/resources.mjs` |
 | `native/apple/App/Pictures/rose-window-tall.jpg` | Demo picture in the native apps | `scripts/native/resources.mjs` |
 | `native/apple/App/Pictures/rose-window-wide.jpg` | Demo picture in the native apps | `scripts/native/resources.mjs` |
+| `native/apple/App/Videos/koi-tall.mp4` | Demo video in the native apps, the web's file | `scripts/native/resources.mjs` |
+| `native/apple/App/Videos/koi-wide.mp4` | Demo video in the native apps, the web's file | `scripts/native/resources.mjs` |
+| `native/apple/App/Videos/lanterns-tall.mp4` | Demo video in the native apps, the web's file | `scripts/native/resources.mjs` |
+| `native/apple/App/Videos/lanterns-wide.mp4` | Demo video in the native apps, the web's file | `scripts/native/resources.mjs` |
+| `native/apple/App/Videos/lava-tall.mp4` | Demo video in the native apps, the web's file | `scripts/native/resources.mjs` |
+| `native/apple/App/Videos/lava-wide.mp4` | Demo video in the native apps, the web's file | `scripts/native/resources.mjs` |
 | `native/apple/App/Assets.xcassets/AppIcon.appiconset/icon-1024.png` | The native apps' icon, on its ground | `scripts/native/resources.mjs` |
 | `native/apple/App/Assets.xcassets/AppIcon.appiconset/mac-1024.png` | The same, in the Mac's shape | `scripts/native/resources.mjs` |
 | `native/apple/App/Assets.xcassets/AppIcon.appiconset/mac-128.png` | The same, in the Mac's shape | `scripts/native/resources.mjs` |

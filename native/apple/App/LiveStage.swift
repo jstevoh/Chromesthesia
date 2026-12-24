@@ -1,0 +1,127 @@
+import AVFoundation
+import ChromaKit
+import SwiftUI
+
+/// A video or the camera, filling the screen as a still picture does.
+struct LiveStage: View {
+  @Environment(Synth.self) private var synth
+  @Environment(\.scenePhase) private var phase
+  let live: any LivePicture
+
+  var body: some View {
+    LayerView { layer }
+      .allowsHitTesting(false)
+      .onChange(of: [synth.isPlaying, phase == .background], initial: true) { follow() }
+      .onChange(of: synth.binding("volume").wrappedValue, initial: true) { _, volume in (live as? Movie)?.player.volume = Float(volume) }
+      #if os(iOS)
+      .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+      #endif
+  }
+
+  private var layer: CALayer {
+    if let camera = live as? Camera { return camera.preview }
+    let layer = AVPlayerLayer(player: (live as? Movie)?.player)
+    layer.videoGravity = .resizeAspectFill
+    return layer
+  }
+
+  private func follow() {
+    #if os(iOS)
+    live.follow(playing: synth.isPlaying, seen: phase != .background)
+    // Nobody touches a phone that watches: it must not fall asleep.
+    UIApplication.shared.isIdleTimerDisabled = synth.isPlaying
+    #else
+    live.follow(playing: synth.isPlaying, seen: true)
+    #endif
+  }
+}
+
+/// A Core Animation layer in SwiftUI, as large as its view.
+#if os(iOS)
+private struct LayerView: UIViewRepresentable {
+  let layer: () -> CALayer
+  func makeUIView(context: Context) -> Holder { Holder(layer()) }
+  func updateUIView(_ view: Holder, context: Context) {}
+
+  final class Holder: UIView {
+    private let held: CALayer
+    init(_ held: CALayer) { self.held = held; super.init(frame: .zero); layer.addSublayer(held); clipsToBounds = true }
+    required init?(coder: NSCoder) { nil }
+    override func layoutSubviews() { super.layoutSubviews(); held.fill(bounds) }
+  }
+}
+#else
+private struct LayerView: NSViewRepresentable {
+  let layer: () -> CALayer
+  func makeNSView(context: Context) -> Holder { Holder(layer()) }
+  func updateNSView(_ view: Holder, context: Context) {}
+
+  final class Holder: NSView {
+    private let held: CALayer
+    init(_ held: CALayer) { self.held = held; super.init(frame: .zero); wantsLayer = true; layer?.addSublayer(held); layer?.masksToBounds = true }
+    required init?(coder: NSCoder) { nil }
+    override func layout() { super.layout(); held.fill(bounds) }
+  }
+}
+#endif
+
+private extension CALayer {
+  /// At once: a layer left to itself glides to its new size, and the points would wait for it.
+  func fill(_ bounds: CGRect) {
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    frame = bounds
+    CATransaction.commit()
+  }
+}
+
+/// What a video or the camera needs at hand, above the bar with Play.
+struct LiveBar: View {
+  @Environment(Synth.self) private var synth
+
+  var body: some View {
+    if let movie = synth.picture.live as? Movie { bar(MovieBar(movie: movie)) }
+    else if let camera = synth.picture.live as? Camera, camera.hasOthers || camera.note != nil { bar(CameraBar(camera: camera)) }
+  }
+  private func bar(_ content: some View) -> some View {
+    content.buttonStyle(.plain).foregroundStyle(.white).padding(.horizontal, 8).frame(maxWidth: 560).modifier(Glass())
+  }
+}
+
+private struct MovieBar: View {
+  @Bindable var movie: Movie
+
+  var body: some View {
+    HStack(spacing: 4) {
+      Text(words(movie.seconds)).font(.caption.monospacedDigit()).frame(minWidth: 40).accessibilityHidden(true)
+      Slider(value: Binding { movie.seconds } set: { movie.go(to: $0) }, in: 0...movie.length).tint(.lilac)
+        .accessibilityLabel("Place in the video").accessibilityValue("\(words(movie.seconds)) of \(words(movie.length))").accessibilityIdentifier("movie-place")
+      Menu {
+        Button("Start the Loop Here", systemImage: "arrow.right.to.line") { movie.loopStartsHere() }
+        Button("End the Loop Here", systemImage: "arrow.left.to.line") { movie.loopEndsHere() }
+        Button("Loop the Whole Video", systemImage: "repeat") { movie.loopsAll() }.disabled(movie.loop == 0...movie.length)
+      } label: { icon("repeat").foregroundStyle(movie.loop == 0...movie.length ? Color.white : .lilac) }
+      .menuStyle(.button).menuIndicator(.hidden).fixedSize()
+      .accessibilityLabel("Loop").accessibilityValue("\(words(movie.loop.lowerBound)) to \(words(movie.loop.upperBound))")
+      Button { movie.isMuted.toggle() } label: { icon(movie.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill") }
+        .accessibilityLabel(movie.isMuted ? "Turn on the video's own sound" : "Mute the video's own sound").accessibilityIdentifier("movie-sound")
+    }
+  }
+  private func icon(_ name: String) -> some View { Image(systemName: name).frame(width: 44, height: 44).contentShape(Rectangle()) }
+  private func words(_ seconds: Double) -> String { Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond)) }
+}
+
+private struct CameraBar: View {
+  let camera: Camera
+
+  var body: some View {
+    HStack {
+      Text(camera.note ?? camera.name).font(.callout).lineLimit(2).padding(.leading, 8)
+      if camera.hasOthers {
+        Button { camera.change() } label: { Image(systemName: "arrow.triangle.2.circlepath.camera").font(.title3).frame(width: 44, height: 44).contentShape(Rectangle()) }
+          .accessibilityLabel("Change camera").accessibilityIdentifier("change-camera")
+      }
+    }
+    .frame(minHeight: 44)
+  }
+}
