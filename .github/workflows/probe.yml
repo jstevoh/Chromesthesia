@@ -1,13 +1,21 @@
 name: Probe
 on:
   pull_request:
-    paths: ['native/apple/probe.swift']
+    paths: ['native/**']
 permissions:
   contents: read
 jobs:
   probe:
     runs-on: macos-26-intel
-    timeout-minutes: 12
+    timeout-minutes: 20
+    defaults: { run: { working-directory: native/apple } }
     steps:
       - uses: actions/checkout@v7
-      - run: cp native/apple/probe.swift /tmp/main.swift && swiftc -O /tmp/main.swift -o /tmp/probe && /tmp/probe
+      - run: swift build --build-tests --package-path ChromaKit 2>&1 | tail -3
+      - run: |
+          for way in end end noend live nokey slow; do
+            echo "=== $way"
+            (sleep 14; pgrep -f ChromaKitPackageTests && [ $way = noend ] && sample $(pgrep -f swiftpm-testing | tail -1) 1 2>/dev/null | head -400) &
+            WAY=$way swift test --skip-build --package-path ChromaKit --no-parallel --filter exportsAFilmWithItsSound 2>&1 | grep -E "film of|issue|passed|failed"
+          done
+          true

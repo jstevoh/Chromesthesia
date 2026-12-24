@@ -22,7 +22,7 @@ final class TakeFile {
   private let film: Film?
   /// Samples written to each side.
   private(set) var samples: Int64 = 0
-  private var picturesEnded = false
+  private var picturesEnded = false, soundEnded = false
 
   private struct Film {
     let writer: AVAssetWriter, sound: AVAssetWriterInput, pictures: AVAssetWriterInput, adaptor: AVAssetWriterInputPixelBufferAdaptor
@@ -55,10 +55,10 @@ final class TakeFile {
     ])
     let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: pictures, sourcePixelBufferAttributes: [
       kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: size.width, kCVPixelBufferHeightKey as String: size.height,
-      kCVPixelBufferCGBitmapContextCompatibilityKey as String: true,
+      kCVPixelBufferCGBitmapContextCompatibilityKey as String: ProcessInfo.processInfo.environment["WAY"] != "nokey",
     ])
     for input in [pictures, sound] {
-      input.expectsMediaDataInRealTime = live
+      input.expectsMediaDataInRealTime = live || ProcessInfo.processInfo.environment["WAY"] == "live"
       guard writer.canAdd(input) else { throw RecordingProblem("This device can’t make such a video.") }
       writer.add(input)
     }
@@ -105,11 +105,17 @@ final class TakeFile {
     picturesEnded = true
   }
 
+  /// The same for the sound.
+  func endSound() {
+    if let film, !soundEnded { film.sound.markAsFinished() }
+    soundEnded = true
+  }
+
   func close() async throws {
     sound?.close()
     guard let film else { return }
     endPictures()
-    film.sound.markAsFinished()
+    endSound()
     film.writer.endSession(atSourceTime: CMTime(value: samples, timescale: Int32(sampleRate)))
     await film.writer.finishWriting()
     if film.writer.status != .completed { throw RecordingProblem(film.writer.error, writing: url) }
@@ -238,15 +244,18 @@ extension Engine {
       // the other way round. So each gets what it takes, and only what the other has yet to take waits here.
       var pictures: [(points: [ScanPoint], at: Double)] = [], sounds: [AVAudioPCMBuffer] = []
       var made = 0, asked = Recording.now
+      let way = ProcessInfo.processInfo.environment["WAY"]
       while made < blocks || !pictures.isEmpty || !sounds.isEmpty {
         try Task.checkCancellation()
         if let art, let next = pictures.first, file.takesPictures {
           try file.add(next.points, on: art, at: next.at)
           pictures.removeFirst()
           if made == blocks, pictures.isEmpty { file.endPictures() }
+          if way == "slow" { try await Task.sleep(for: .milliseconds(20)) }
         } else if let next = sounds.first, file.takesSound {
           try file.add(next)
           sounds.removeFirst()
+          if made == blocks, sounds.isEmpty, way != "noend" { file.endSound() }
         } else if made < blocks, sounds.isEmpty || (art != nil && pictures.isEmpty) {
           // One buffer each time: a film's encoder keeps what it is given for a while.
           guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(block)), let sides = buffer.floatChannelData else { throw RecordingProblem("There is not enough memory.") }
@@ -260,7 +269,7 @@ extension Engine {
         } else {
           // Not for ever: an encoder that gave up is never ready again.
           try file.check()
-          if Recording.now - asked > 20 { throw RecordingProblem("The video could not be made: its encoder stopped answering.") }
+          if Recording.now - asked > 20 { throw RecordingProblem("The video could not be made: its encoder stopped answering after \(made - pictures.count) of \(blocks) pictures, with \(made - sounds.count) of sound (\(file.takesPictures), \(file.takesSound)).") }
           try await Task.sleep(for: .milliseconds(2))
           continue
         }
