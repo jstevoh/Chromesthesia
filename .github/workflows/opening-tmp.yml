@@ -1,0 +1,31 @@
+name: Opening on Apple silicon (temporary)
+on:
+  pull_request:
+    paths: ['.github/workflows/opening-tmp.yml']
+permissions:
+  contents: read
+jobs:
+  opening:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: after, fetch-depth: 0, ref: '${{ github.event.pull_request.head.sha }}' }
+      - run: |
+          git -C after worktree add ../before 9012e159b0c57aa187e9a44fdf05f621515d7f6f
+          for side in before after; do
+            (cd $side/native/apple && xcodebuild build -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'platform=macOS,arch=arm64' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet)
+          done
+          mkdir -p shots
+          for round in 1 2 3; do for side in before after; do
+            out="$RUNNER_TEMP/$side$round.txt"
+            open --stdout "$out" $side/native/apple/build/Build/Products/Debug/Chromesthesia.app --args -checkOpening YES
+            for try in {1..60}; do if grep -q '^opening:' "$out" 2> /dev/null; then break; fi; sleep 1; done
+            screencapture -x shots/$side-$round.png
+            pkill -x Chromesthesia || true
+            echo "$side $round: $(cat "$out")"
+            sleep 2
+          done; done
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with: { name: opening, path: shots }
