@@ -9,15 +9,17 @@ final class PlayTests: XCTestCase {
     continueAfterFailure = false
     app.launchArguments = ["--measure-video"] // a line of numbers in a video's bar, for testPlaysAVideo
     app.launch()
-    // Until it has opened. That took over 20 s once, on GitHub's Intel Mac.
-    if !app.buttons["play"].waitForExistence(timeout: 60) {
+    // Until it has opened. GitHub's Intel Mac has taken over two minutes, nearly all of it the
+    // simulator loading the system's libraries before the app's own code runs.
+    if !app.buttons["play"].waitForExistence(timeout: 180) {
       keep("0-did-not-open")
       XCTFail("the app did not open")
     }
   }
 
   override func tearDown() async throws {
-    if testRun?.hasSucceeded == false { keep("6-failed-\(name.filter(\.isLetter))") }
+    // Not hasSucceeded, which is still false here in a test that passes.
+    if (testRun?.totalFailureCount ?? 0) > 0 { keep("6-failed-\(name.filter(\.isLetter))") }
   }
 
   private func keep(_ name: String) {
@@ -32,35 +34,53 @@ final class PlayTests: XCTestCase {
     XCTAssertEqual(play.label, "Play")
     keep("1-opens")
     play.tap()
-    XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 5), "the sound did not start")
+    XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 5), "Play did not answer")
+    waitForSound()
     let points = app.staticTexts["points-drawn"]
     XCTAssertTrue(points.waitForExistence(timeout: 10))
     let first = points.label
     sleep(4)
     let told = points.label
     keep("2-plays")
-    print("points: \(first) | \(told)")
-    XCTAssertGreaterThan(number("drawn", in: told) - number("drawn", in: first), 20, "the points stand still on the screen: \(first) | \(told)")
+    measured("points: \(first) | \(told)")
+    // Four times a second in GitHub's simulators, which are told to move less; as often as the screen elsewhere.
+    XCTAssertGreaterThan(number("drawn", in: told) - number("drawn", in: first), 10, "the points stand still on the screen: \(first) | \(told)")
     app.buttons["Stop"].tap()
     XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
   }
 
-  // The long waits are for GitHub's busy Macs: one look at this list has taken a simulator there 34 s.
+  /// The system's audio service can be slow. The screen must not wait for it, neither while the app
+  /// opens nor on Play. It once did, and the app crashed.
+  func testAnswersWhileTheSpeakersAreSlow() {
+    app.terminate()
+    app.launchArguments = ["-speakersWait", "90"]
+    app.launch()
+    XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 180), "the app did not open")
+    let began = Date()
+    app.buttons["play"].tap()
+    XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 60), "Play did not answer")
+    XCTAssertEqual(app.buttons["play"].value as? String, "Waiting for the speakers", "the speakers were not slow, so this measures nothing")
+    app.buttons["patches"].tap()
+    XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 60), "the list did not open")
+    let took = Date().timeIntervalSince(began)
+    XCTAssertLessThan(took, 90, "the screen waited for the speakers")
+  }
+
   func testChoosesAPatchAndAPicture() {
     app.buttons["play"].tap()
     app.buttons["patches"].tap()
     let patch = app.staticTexts["Crystal Lattice"] // the eighth: far enough to scroll, and each swipe takes seconds in a simulator
     // The list first: asked while it still opens, the row is out of reach, and a needless swipe follows.
-    XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 60), "the list did not open")
+    XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 20), "the list did not open")
     let inReach = expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: app.buttons["Done"])
-    wait(for: [inReach], timeout: 60)
+    wait(for: [inReach], timeout: 20)
     for _ in 0..<8 where !patch.isHittable { app.swipeUp(velocity: .slow) }
     XCTAssertTrue(patch.isHittable, "the patch is not in the list")
     keep("3-patches")
     patch.tap()
     let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Crystal Lattice'")).firstMatch
     let chosen = expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: row)
-    wait(for: [chosen], timeout: 60)
+    wait(for: [chosen], timeout: 10)
     app.buttons["Done"].tap()
     XCTAssertTrue(app.buttons["Patch: Crystal Lattice"].waitForExistence(timeout: 5))
     app.buttons["picture"].tap()
@@ -80,17 +100,18 @@ final class PlayTests: XCTestCase {
     app.buttons["play"].tap()
     let moves = expectation(for: NSPredicate(format: "value != %@", start), evaluatedWith: place)
     wait(for: [moves], timeout: 15)
+    waitForSound()
     let pace = app.staticTexts["movie-pace"]
     pace.tap() // counts from here: the first moment after Play is not what is measured
     sleep(1)
     let first = pace.label
     sleep(4)
     let told = pace.label
-    print("video pace: \(first) | \(told)")
+    measured("video pace: \(first) | \(told)")
     keep("7-video")
     XCTAssertLessThan(number("behind", in: told), 0.25, "the points play an old frame: \(told)")
     let drawn = number("drawn", in: told) - number("drawn", in: first)
-    XCTAssertGreaterThan(drawn, 20, "the points stand still on the screen: \(first) | \(told)") // in 4 s or more
+    XCTAssertGreaterThan(drawn, 10, "the points stand still on the screen: \(first) | \(told)")
     // First Light's points are at h/2 + sin(t * 0.9 + i * 0.55) * 0.3 h, and t gains 0.36 a second:
     // where the first two are tells how long the engine has played.
     func played(_ words: String) -> Double {
@@ -115,6 +136,17 @@ final class PlayTests: XCTestCase {
     keep("8-no-camera")
   }
 
+  /// Numbers for the log, where use-app.sh prints them.
+  private func measured(_ words: String) {
+    let note = XCTAttachment(string: words)
+    note.name = "measured"
+    note.lifetime = .keepAlways
+    add(note)
+  }
+  private func waitForSound() {
+    let sounds = expectation(for: NSPredicate(format: "label == 'Stop' AND NOT (value == 'Waiting for the speakers')"), evaluatedWith: app.buttons["play"])
+    wait(for: [sounds], timeout: 60)
+  }
   /// The number after a word in the app's line of measures.
   private func number(_ name: String, in words: String) -> Double {
     let all = words.split(separator: " ")
