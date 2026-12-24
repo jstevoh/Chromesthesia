@@ -1,8 +1,5 @@
 name: Apple
-# The native app: the kit's tests, the Mac app built and opened, and the app used on an iPhone
-# and an iPad simulator. One job does it all: Macs are few, and each job queues for its own (20
-# minutes, or never, on 2026-12-23). It runs only when the native code changes. GitHub's Macs
-# are free while the repository is public, and count ten times over once it is private.
+# TEMPORARY, never to be merged: catches what the app does when its MIDI page once kept an iPhone waiting for 90 s.
 on:
   pull_request:
     paths: ['native/**', '.github/workflows/apple.yml']
@@ -15,65 +12,60 @@ defaults:
   run:
     working-directory: native/apple
 jobs:
-  # Each app is tried even when a step before it failed, so that one run tells everything.
   apps:
-    # Intel comes at once. Apple silicon (macos-26) runs these tests in a third of the time, but for
-    # about half the jobs on 2026-12-23 no such Mac came, after 40 to 60 minutes (PLAN 36).
     runs-on: macos-26-intel
-    timeout-minutes: 150
+    timeout-minutes: 58
     steps:
       - uses: actions/checkout@v7
-      - run: swift test --package-path ChromaKit
-      - name: Build the Mac app
-        id: mac
-        if: ${{ !cancelled() }}
-        timeout-minutes: 12 # takes 2 to 3; xcodebuild once hung here for 35
-        run: set -o pipefail; xcodebuild build -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet
-      - name: Open the Mac app
-        if: ${{ !cancelled() && steps.mac.outcome == 'success' }}
+      - name: open the MIDI page again and again
         run: |
-          mkdir -p shots
-          open build/Build/Products/Debug/Chromesthesia.app
-          sleep 8
-          pgrep -x Chromesthesia
-          screencapture -x shots/Mac-1-opens.png
-          pkill -x Chromesthesia
-      # Roadmap 2.59: the path's formula took the keyboard as the app opened. KeyViewProxy is how AppKit sees a
-      # SwiftUI view that has it, here the picture. AppKitWindow would mean nobody has, so that a formula may.
-      - name: Press a key as the Mac app opens
-        if: ${{ !cancelled() && steps.mac.outcome == 'success' }}
-        timeout-minutes: 3
-        run: |
-          open --stdout "$RUNNER_TEMP/opening.txt" build/Build/Products/Debug/Chromesthesia.app --args -checkOpening YES
-          for try in {1..60}; do if grep -q '^opening:' "$RUNNER_TEMP/opening.txt" 2> /dev/null; then break; fi; sleep 1; done
-          screencapture -x shots/Mac-2-key.png
-          pkill -x Chromesthesia
-          cat "$RUNNER_TEMP/opening.txt"
-          grep -q '^opening: a key leaves the path alone; the keyboard is on KeyViewProxy; scrolled \[0\]' "$RUNNER_TEMP/opening.txt"
+          python3 - <<'P'
+          p = 'UITests/MidiTests.swift'
+          s = open(p).read()
+          a = '    app.buttons["MIDI"].tap()\n'
+          assert s.count(a) == 1
+          s = s.replace(a, a + """    for _ in 0..<12 {
+                XCTAssertTrue(app.descendants(matching: .any)["midi-output"].firstMatch.waitForExistence(timeout: 60), "no MIDI page")
+                app.buttons["Sound"].tap()
+                XCTAssertTrue(volume.waitForExistence(timeout: 60), "no Sound page")
+                app.buttons["MIDI"].tap()
+              }
+          """)
+          open(p, 'w').write(s)
+          P
       - name: Build for the simulator
         id: simulator
-        if: ${{ !cancelled() }}
         timeout-minutes: 12
         run: set -o pipefail; xcodebuild build-for-testing -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) -quiet
-      - name: Use it on an iPhone
-        if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
-        timeout-minutes: 60 # most take 7 to 14, but starting the simulator alone once took 23
-        run: ./use-app.sh iPhone
-      - name: Use it on an iPad
-        if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
-        timeout-minutes: 60 # most take 7 to 14, but starting the simulator alone once took 23
-        run: ./use-app.sh iPad
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with: { name: shots, path: native/apple/shots, retention-days: 7 }
-      # Read back by scripts/native/pictures.mjs, where the artifact's own host is out of reach.
-      - name: Print the pictures
-        if: ${{ !cancelled() }}
+      - name: watched
+        timeout-minutes: 48
         run: |
-          for picture in shots/*.png; do
-            name=$(basename "$picture" .png)
-            sips -s format jpeg -s formatOptions 70 -Z 1600 "$picture" --out "$RUNNER_TEMP/$name.jpg" > /dev/null
-            echo "picture $name of $(stat -f %z "$RUNNER_TEMP/$name.jpg") bytes"
-            base64 -i "$RUNNER_TEMP/$name.jpg" | fold -w 4000 | sed "s/^/picture $name /"
-            echo # a last line without an end
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries | sort_by(.key) | reverse | .[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl bootstatus "$id" -b > /dev/null
+          xcrun simctl spawn "$id" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+          sleep 240
+          # Every 10 s: how busy the app is, and where it stands.
+          (while sleep 10; do
+            pid=$(pgrep -x Chromesthesia | tail -1)
+            [ -n "$pid" ] || continue
+            echo "@@@ $(date +%T) $(ps -o %cpu=,rss=,etime= -p $pid) MIDIServer $(ps -Ao %cpu,comm | awk '/MIDIServer/ { printf "%s ", $1 }')"
+            sample "$pid" 1 -mayDie 2>/dev/null | sed -n '/^Call graph/,/^Total number/p' | head -260
+          done) > watch.txt 2>&1 & w=$!
+          set +e
+          bad=0
+          for n in 1 2 3 4 5 6 7 8 9 10; do
+            from=$(wc -l < watch.txt)
+            rm -rf r.xcresult
+            xcodebuild test-without-building -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination "id=$id" -derivedDataPath build -resultBundlePath r.xcresult -only-testing:UITests/MidiTests -quiet > run.txt 2>&1; e=$?
+            echo "=== run $n $(date +%T) ended $e"
+            tail -n +$from watch.txt | grep '^@@@'
+            if [ $e != 0 ]; then
+              bad=1
+              grep -E "error|failed" run.txt | head
+              tail -n +$from watch.txt | cut -c1-240
+              xcrun xcresulttool get test-results tests --path r.xcresult | jq -r '.. | objects | select(.nodeType? == "Failure Message") | .name'
+              break
+            fi
           done
+          kill $w
+          exit $bad
