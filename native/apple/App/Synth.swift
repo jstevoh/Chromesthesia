@@ -88,14 +88,22 @@ final class Synth {
     load(all[(at + by + all.count) % all.count])
   }
 
-  /// One of the engine's numbers, for every voice at once where each has its own.
-  func binding(_ key: String) -> Binding<Double> {
-    let parameter = Parameter.named(key)
+  /// One of the engine's numbers, for every voice at once where each has its own, or the `nth` alone.
+  func binding(_ key: String, _ nth: Int? = nil) -> Binding<Double> {
+    let parameter = Parameter.named(key), places = nth.map { $0..<($0 + 1) } ?? 0..<parameter.count
     return Binding {
       _ = self.changes
-      return self.engine[parameter]
+      return self.engine[parameter, places.lowerBound]
     } set: { value in
-      self.engine.together { for voice in 0..<parameter.count { self.engine[parameter, voice] = value } }
+      self.engine.together { for place in places { self.engine[parameter, place] = value } }
+      self.changes += 1
+    }
+  }
+  /// The effect in a slot. A new one starts with its sliders where they usually are.
+  func effect(in slot: EffectSlot) -> Binding<Int> {
+    let number = binding(slot.chooser.key)
+    return Binding { Int(number.wrappedValue) } set: {
+      self.engine.choose($0, in: slot)
       self.changes += 1
     }
   }

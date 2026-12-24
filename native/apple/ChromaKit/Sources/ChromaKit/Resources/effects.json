@@ -1,0 +1,38 @@
+[
+ {"id":"character","name":"Character","effects":[
+  {"id":"none","name":"None","about":"Bypass","sliders":[]},
+  {"id":"drive","name":"Drive","about":"Tube-like drive","sliders":["Drive","Tone","Mix"]},
+  {"id":"sweeten","name":"Sweeten","about":"EQ, compression, saturation","sliders":["Compression","Warmth","Bass Boost"]},
+  {"id":"fuzz","name":"Fuzz","about":"Vintage fuzz","sliders":["Fuzz","Tone","Mix"]},
+  {"id":"howl","name":"Howl","about":"Resonant filter fuzz","sliders":["Drive","Frequency","Resonance"]},
+  {"id":"swell","name":"Swell","about":"Volume swells","sliders":["Attack","Sustain"]},
+  {"id":"crush","name":"Crush","about":"Aggressive bitcrusher","sliders":["Bit Depth","Saturation","Mix"]}
+ ]},
+ {"id":"movement","name":"Movement","effects":[
+  {"id":"none","name":"None","about":"Bypass","sliders":[]},
+  {"id":"doubler","name":"Doubler","about":"Double tracking","sliders":["Delay","Mix","Detune"]},
+  {"id":"vibrato","name":"Vibrato","about":"Pitch modulation","sliders":["Rate","Depth"]},
+  {"id":"phaser","name":"Phaser","about":"Hypnotic sweeps","sliders":["Rate","Depth","Feedback"]},
+  {"id":"tremolo","name":"Tremolo","about":"Amplitude modulation","sliders":["Rate","Depth"]},
+  {"id":"pitch","name":"Pitch","about":"Pitch shifting","sliders":["Shift","Mix"]},
+  {"id":"vortex","name":"Vortex","about":"Flanger/Swirl","sliders":["Rate","Depth","Feedback"]}
+ ]},
+ {"id":"diffusion","name":"Diffusion","effects":[
+  {"id":"none","name":"None","about":"Bypass","sliders":[]},
+  {"id":"cascade","name":"Cascade","about":"Delay with feedback","sliders":["Delay Time","Feedback","Tone"]},
+  {"id":"reels","name":"Reels","about":"Tape-like delay","sliders":["Time","Feedback","Wow/Flutter","Tone"]},
+  {"id":"space","name":"Space","about":"Reverb","sliders":["Size","Decay","Brightness","Mix","Pre-Delay"]},
+  {"id":"collage","name":"Collage","about":"Granular delay","sliders":["Density","Spread","Mix"]},
+  {"id":"reverse","name":"Reverse","about":"Reverse delay","sliders":["Time","Mix"]},
+  {"id":"echo","name":"Echo","about":"Classic tape echo","sliders":["Delay Time","Feedback","Tone","Modulation"]}
+ ]},
+ {"id":"texture","name":"Texture","effects":[
+  {"id":"none","name":"None","about":"Bypass","sliders":[]},
+  {"id":"filter","name":"Filter","about":"Multi-mode filter","sliders":["Cutoff","Resonance","LP → HP"]},
+  {"id":"squash","name":"Squash","about":"Heavy compression","sliders":["Threshold","Ratio","Attack","Release"]},
+  {"id":"cassette","name":"Cassette","about":"Tape texture","sliders":["Bandwidth","Noise","Wow"]},
+  {"id":"broken","name":"Broken","about":"Bitcrusher/Glitch","sliders":["Bit Depth","Mix"]},
+  {"id":"interference","name":"Interference","about":"Noise/Static","sliders":["Frequency","Amount"]},
+  {"id":"radio","name":"Radio","about":"Lo-fi AM radio","sliders":["Bandwidth","Noise","Crunch"]}
+ ]}
+]
