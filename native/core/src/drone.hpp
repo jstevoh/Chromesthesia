@@ -14,6 +14,7 @@
 #include "rack_section.hpp"
 #include "settings.hpp"
 #include "wave.hpp"
+#include <limits>
 #include <memory>
 #include <vector>
 
@@ -36,13 +37,21 @@ public:
 
 private:
   static constexpr int VOICES = 4;
-  enum class Target { cutoff, pan, volume, spread, resonance }; // the order of params.cpp's LFO_TARGETS
+  enum Target { CUTOFF, PAN, VOLUME, SPREAD, RESONANCE, TARGETS }; // the order of params.cpp's LFO_TARGETS
+  /// How far the LFO moves a target, in its units. Each has its own, so that a new target starts
+  /// from nothing while the last one's glides away.
+  struct Swing {
+    Glide depth;
+    bool on = false;     // whether it is heard
+    Sample until = NEVER; // where a depth that glides to nothing is nothing
+  };
+  static constexpr Sample NEVER = std::numeric_limits<Sample>::max();
   struct Voice {
     explicit Voice(double rate) : osc(rate), sub(rate), gate(rate) {}
     Oscillator osc, sub;
     Glide hz, cents, cutoff, q, volume, pan, subHz, subVolume;
     Gate gate; // the sub-oscillator's too
-    SweptLowpass filter;
+    Lowpass filter;
     float setHz = 0, setQ = 0, setPan = 2, leftGain = 0, rightGain = 0; // as last worked out
   };
   static EffectSettings effectsOf(const Settings &s) { return EffectSettings::from(s, CHROMA_DRONE_CHARACTER_EFFECT, CHROMA_DRONE_CHARACTER_PARAMS); }
@@ -50,7 +59,8 @@ private:
   std::shared_ptr<const Waves> waves;
   std::vector<Voice> voices;
   Oscillator lfo;
-  Glide lfoHz, lfoDepth, shared, level, send;
+  Glide lfoHz, aboveFloor, shared, level, send;
+  Swing swings[TARGETS];
   Oversampler shapers[2]{Oversampler(2), Oversampler(2)};
   RackSection rack;
   EffectChain effects;
@@ -58,12 +68,11 @@ private:
   bool affected = false; // whether any slot has an effect
   Convolver room;
   Settings heard; // what the last set() worked from
-  bool set_ = false, open = false, playing = false, swings = false, sends = false;
-  Target target = Target::cutoff;
+  bool set_ = false, open = false, playing = false, sends = false;
   double saturation = 0;
   int ringing = 0; // samples until the shapers' filters are empty
 
-  void sound(int i, const float *swing, float *left, float *right, Sample from, int n);
+  void sound(int i, const float *const swing[TARGETS], float *left, float *right, Sample from, int n);
 };
 
 } // namespace chroma

@@ -2634,13 +2634,13 @@ targets, the ADSR, the saturation (`oversampler.hpp`, which matches Chromium's s
 Its effects are a chain of its own, before the saturation as on the web, and share the reverb
 thread and the noise with the scanner's. They go on after the drone is off, and Swell rises with
 the scanner's voices.
-`check:native-drone` plays all 33 drones and 43 settings and moves through the web's modules
+`check:native-drone` plays all 33 drones and 52 settings and moves through the web's modules
 and through the core: the difference is at least 41 dB under the sound. All 24 effects play, four at a time.
 2 cents on one voice show as -14 dB. The presets and scenes are in ChromaKit as `drones.json`,
 each with its trim, for the screen.
-Two faults of the web's LFO were not copied (roadmap 1.68): the filter is one that can be swept
-to nothing (it peaks 0.5 dB over the drone where the web's thumps by 21), and a new target
-starts from no depth (-0.2 dB, the web's 14.4).
+It follows the web's LFO as 1.68 left it: a depth for each target, and a floor of 60 Hz under a
+cutoff that is swept. The filter is worked out every sample while it moves: every eighth, a fast
+sweep was 23 dB under the sound apart.
 
 Swift is compiled and tried only on GitHub's Macs (`.github/workflows/apple.yml`): the kit's
 tests, the Mac app opened, and the app used on an iPhone and an iPad simulator, with pictures.

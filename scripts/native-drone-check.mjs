@@ -20,7 +20,7 @@ import { apart, db, rms, withoutOffset } from './native/compare.mjs';
 import { DRONE_FILE } from './native/resources.mjs';
 
 const SECONDS = 4, SR = 48000, LIMIT = -40, only = process.argv[2];
-const { DRONE_DEFAULTS: D, defaultDroneVoices } = load('audio/droneDefaults.ts'), { LFO_RANGES } = load('audio/headroom.ts');
+const { DRONE_DEFAULTS: D, defaultDroneVoices } = load('audio/droneDefaults.ts'), { LFO_RANGES } = load('audio/headroom.ts'), { DRONE_DIALS } = load('rack/bank.ts');
 
 // ---------- What is played ----------
 /** The drone as Reset leaves it, in the saved format's fields, switched on. */
@@ -57,8 +57,16 @@ const cases = {
   ...Object.fromEntries(shipped.map(d => [d.name, [[0, { ...REST, ...d.data, droneTrim: d.trim, isDroneEnabled: true }]]])),
   'as Reset leaves it': [[0, REST]],
   ...Object.fromEntries(['sine', 'triangle', 'square', 'sawtooth'].map(type => [`all ${type}`, [[0, voices(SAWS, { type })]]])),
-  ...Object.fromEntries(Object.entries(LFO_RANGES).filter(([t]) => t !== 'cutoff').map(([t, r]) => [`LFO on ${t}, all of it`, [[0, lfo(t, r.max)]]])),
+  ...Object.fromEntries(Object.entries(LFO_RANGES).map(([t, r]) => [`LFO on ${t}, all of it`, [[0, lfo(t, r.max)]]])),
   'LFO at 20 Hz on resonance': [[0, lfo('resonance', 8, 20)]], 'LFO past its range': [[0, lfo('pan', 2000)]],
+  'LFO slowly down to its floor': [[0, lfo('cutoff', 2000, 0.7)]], 'LFO fast down to its floor': [[0, { ...lfo('cutoff', 2000, 20), droneFilterResonance: 6 }]], 'LFO on a cutoff under its floor': [[0, { ...lfo('cutoff', 400), droneFilterCutoff: 40 }]],
+  'LFO from target to target': [[0, RICH], [1, { ...RICH, droneLfoTarget: 'volume', droneLfoAmount: 0.5 }], [2, { ...RICH, droneLfoTarget: 'pan', droneLfoAmount: 1 }], [2.2, { ...RICH, droneLfoTarget: 'resonance', droneLfoAmount: 5 }]],
+  'LFO off for long, then on': [[0, RICH], [0.4, { ...RICH, droneLfoAmount: 0 }], [2.8, { ...RICH, droneLfoAmount: 0, droneSubAmount: 0.5 }], [3, RICH]],
+  'cutoff moved under the LFO': [[0, lfo('cutoff', 1500)], [1, { ...lfo('cutoff', 1500), droneFilterCutoff: 300 }]],
+  'LFO moved while the drone is off': [[0, { ...EVEN, isDroneEnabled: false }], [0.5, { ...EVEN, droneLfoAmount: 700 }]],
+  // An export's Rack is a block or two ahead once it runs, so they go over together, at the first
+  // Rack voice; without drift and space, which on the web begin with it and here with the engine.
+  'oscillators over to the Rack': ['sawtooth', 'bell'].map((type, i) => [1.5 * i, { ...voices(SAWS, { type }), droneRack: { ...DRONE_DIALS, drift: 0, space: 0, shimmer: 0 } }]),
   'LFO deep in the cutoff': [[0, { ...lfo('cutoff', 1800), droneFilterCutoff: 2200 }]], 'LFO on a low cutoff': [[0, { ...lfo('cutoff', 240, 0.5), droneFilterCutoff: 300 }]],
   'reverb': [[0, { ...SAWS, droneReverbSend: 1 }]], 'reverb on, then off, and its tail': [[0, SAWS], [0.8, { ...SAWS, droneReverbSend: 0.6 }], [1.6, { ...SAWS, droneReverbSend: 0.6, isDroneEnabled: false }], [3.2, SAWS]],
   'subs': [[0, { ...REST, droneSubAmount: 1 }]], 'saturated': [[0, { ...SAWS, droneSaturation: 1 }]],
@@ -84,16 +92,11 @@ const cases = {
   'Swell under the scanner': [[0, { ...SAWS, ...SWELL, isSynthMatrixEnabled: true }]],
   'Play, Stop, Play': [[0, RICH], [1.5, { ...RICH, playing: false }], [1.7, RICH]],
 };
-// Where the web has a fault that the engine doesn't copy: its cutoff thumps as an LFO takes it
-// to nothing, and a change of the LFO's target is a burst. Here only the peaks are compared,
-// with the same drone's without the LFO, the last of each.
-const faults = {
-  'LFO takes the cutoff to nothing': [[[0, lfo('cutoff', 2000)]], SAWS], 'and slowly': [[[0, lfo('cutoff', 2000, 0.7)]], SAWS],
-  'LFO from cutoff to volume': [[[0, RICH], [2, { ...RICH, droneLfoTarget: 'volume', droneLfoAmount: 0.5 }]], { ...RICH, droneLfoAmount: 0 }],
-};
 // At Stop the web takes the effects away while the master fades, and the engine lets them ring:
 // not compared, and without the drone's reverb, which would still hold it after the next Play.
-const apartFrom = { 'effects over Play, Stop, Play': [1.5, 2] };
+// And a Rack that begins in the middle of an export, as only this check has it do, plays its first
+// 21 ms as long again after that as it began late.
+const apartFrom = { 'effects over Play, Stop, Play': [[1.5, 2]], 'oscillators over to the Rack': [[1.51, 1.55], [3.01, 3.05]] };
 for (const name of Object.keys(cases)) if (only && !name.toLowerCase().includes(only.toLowerCase())) delete cases[name];
 
 // ---------- The web's ----------
@@ -163,7 +166,7 @@ async function web(names) {
       const bytes = new Uint8Array(both.buffer); let s64 = '';
       for (let i = 0; i < bytes.length; i += 32768) s64 += String.fromCharCode(...bytes.subarray(i, i + 32768));
       return btoa(s64);
-    }, { steps: cases[name] ?? faults[name][0], racked: racked(cases[name] ?? faults[name][0]), timed: racked(cases[name] ?? faults[name][0]) || effected(cases[name] ?? faults[name][0]), SR, SECONDS });
+    }, { steps: cases[name], racked: racked(cases[name]), timed: racked(cases[name]) || effected(cases[name]), SR, SECONDS });
     out[name] = new Float32Array(new Uint8Array(Buffer.from(text, 'base64')).buffer);
   }
   await b.close();
@@ -197,12 +200,12 @@ async function each(all, f, lanes = 4) {
   return out;
 }
 const names = Object.keys(cases), lanes = 4, fails = [], need = (ok, what) => { if (!ok) fails.push(what); };
-const refs = Object.assign({}, ...await Promise.all(Array.from({ length: lanes }, (_, k) => web([...names, ...(only ? [] : Object.keys(faults))].filter((_, i) => i % lanes === k)))));
+const refs = Object.assign({}, ...await Promise.all(Array.from({ length: lanes }, (_, k) => web(names.filter((_, i) => i % lanes === k)))));
 srv.close();
 const owns = await each(names, name => native(cases[name]));
 console.log('                                      apart    level   web level');
 for (const [i, name] of names.entries()) {
-  const ref = refs[name], own = owns[i], [from, to] = apartFrom[name] ?? [0, 0], cut = (x) => withoutOffset(x).fill(0, 2 * SR * from, 2 * SR * to), gap = apart(cut(own.x), cut(ref)), level = db(rms(own.x)) - db(rms(ref));
+  const ref = refs[name], own = owns[i], cut = (x) => (apartFrom[name] ?? []).reduce((y, [from, to]) => y.fill(0, 2 * SR * from, 2 * SR * to), withoutOffset(x)), gap = apart(cut(own.x), cut(ref)), level = db(rms(own.x)) - db(rms(ref));
   if (process.env.KEEP) for (const [who, x] of [['web', ref], ['own', own.x]]) fs.writeFileSync(`${process.env.KEEP}/${name.replace(/\W/g, '_')}.${who}.f32`, Buffer.from(x.buffer));
   console.log(`  ${name.padEnd(32)} ${gap.toFixed(1).padStart(7)}  ${level.toFixed(3).padStart(7)}  ${db(rms(ref)).toFixed(1).padStart(6)}`);
   need(db(rms(ref)) > -70, `${name}: the web is silent, so nothing is compared`);
@@ -221,12 +224,6 @@ if (!only) {
   need(swell === 0, 'Swell rises with no scanner');
   console.log(`Silent: off ${off}, Swell with no scanner ${swell}, 7 s after a quick release ${loudest(ended, 8, 9)} (it peaked at ${loudest(ended, 0, 1).toFixed(2)})`);
   need(off === 0, 'a drone that is off sounds'); need(loudest(ended, 8, 9) === 0 && loudest(ended, 0, 1) > 0.05, 'a drone whose release is over sounds, or never did');
-
-  for (const [name, [steps, beside]] of Object.entries(faults)) {
-    const still = db(loudest((await native([[0, beside]])).x, 1, 4)), own = db(loudest((await native(steps)).x, 1, 4)) - still, was = db(loudest(refs[name], 1, 4)) - still;
-    console.log(`${name}: peaks ${own.toFixed(1)} dB over the drone without it, on the web ${was.toFixed(1)}`);
-    need(own < 4, `${name}: a burst ${own.toFixed(1)} dB over the drone`);
-  }
 
   const steady = [[0, RICH]], base = (await native(steady)).x;
   const notices = {

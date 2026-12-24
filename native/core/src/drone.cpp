@@ -12,6 +12,8 @@ constexpr double BUDGET = 0.65;  // BUS_BUDGET.drone
 constexpr double LEAD = 0.01;    // s: the gates move this much after the settings
 constexpr double SHORTEST = 0.02, STOP_TAU = 0.3; // s
 constexpr uint32_t ROOM = 2;     // the seed of its reverb's noise
+constexpr double LFO_GONE = 2;   // s after which a depth that glides to nothing is nothing
+constexpr double LFO_FLOOR = 60;  // Hz: the LFO shuts the filter no further than this
 constexpr double LFO_MOST[] = {2000, 1, 1, 100, 10}; // by target: Hz, pan, share, cents, dB
 
 constexpr int FIRST_ID = CHROMA_DRONE_ENABLED, LAST_ID = CHROMA_DRONE_RACK_CABLE_AMOUNT;
@@ -54,21 +56,33 @@ void Drone::set(const Settings &s, bool plays, Sample at) {
   if (set_ && plays == playing && !std::memcmp(heard.values + first, s.values + first, static_cast<size_t>(size) * sizeof(double))) return;
   std::memcpy(heard.values + first, s.values + first, static_cast<size_t>(size) * sizeof(double));
   const double now = static_cast<double>(at), amount = s.get(CHROMA_DRONE_LFO_AMOUNT);
-  if (!set_) { shared.jump(DRIVE, now); lfoHz.jump(s.get(CHROMA_DRONE_LFO_FREQ), now); lfoDepth.jump(amount, now); }
   const auto glide = [&](Glide &g, double to, bool fresh) { if (fresh) g.jump(to, now); else g.to(to, now, GLIDE * rate); };
+
+  // A voice starting from silence starts on its settings; one sounding glides there. What the
+  // voices share starts on its settings when all of them do.
+  const double t = now + LEAD * rate;
+  const bool wasOpen = open;
+  playing = plays;
+  open = playing && s.on(CHROMA_DRONE_ENABLED);
+  bool fresh[VOICES], silent = true;
+  for (size_t i = 0; i < VOICES; i++) { fresh[i] = !set_ || (open && !wasOpen && voices[i].gate.levelAt(t) < 0.001); silent = silent && fresh[i]; }
 
   // The LFO's depth is in its target's units. The tremolo never takes the shared gain above
   // DRIVE or below zero.
-  const Target before = target;
-  target = s.choice<Target>(CHROMA_DRONE_LFO_TARGET);
-  // From nothing for a new target. The web glides there from the old one's depth, so that 300 Hz
-  // of cutoff becomes, for half a second, 300 times the volume.
-  if (set_ && target != before) lfoDepth.jump(0, now);
-  const double depth = std::min(LFO_MOST[static_cast<int>(target)], amount), tremolo = target == Target::volume ? depth : 0;
-  swings = depth > 0;
-  glide(lfoHz, s.get(CHROMA_DRONE_LFO_FREQ), false);
-  glide(lfoDepth, target == Target::volume ? DRIVE * tremolo / 2 : depth, false);
-  glide(shared, DRIVE * (1 - tremolo / 2), false);
+  const int target = s.choice(CHROMA_DRONE_LFO_TARGET);
+  const double depth = std::min(LFO_MOST[target], amount), tremolo = target == VOLUME ? depth : 0;
+  glide(lfoHz, s.get(CHROMA_DRONE_LFO_FREQ), !set_);
+  for (int k = 0; k < TARGETS; k++) {
+    Swing &swing = swings[k];
+    const double to = k != target ? 0 : k == VOLUME ? DRIVE * tremolo / 2 : depth;
+    if (!silent && !swing.on) swing.depth.jump(0, now);
+    glide(swing.depth, to, silent);
+    if (to > 0) { swing.on = true; swing.until = NEVER; }
+    else if (swing.on && swing.until == NEVER) swing.until = at + static_cast<Sample>(LFO_GONE * rate);
+    else if (at > swing.until) swing.on = false;
+  }
+  glide(shared, DRIVE * (1 - tremolo / 2), silent);
+  glide(aboveFloor, std::max(0.0, s.get(CHROMA_DRONE_CUTOFF) - LFO_FLOOR), silent);
   saturation = s.get(CHROMA_DRONE_SATURATION);
   glide(level, s.get(CHROMA_DRONE_VOLUME) * std::pow(10, s.get(CHROMA_DRONE_TRIM) / 20) * BUDGET, !set_);
 
@@ -78,45 +92,40 @@ void Drone::set(const Settings &s, bool plays, Sample at) {
   RackSection::Models models;
   for (int i = 0; i < VOICES; i++) { const int wave = s.choice(CHROMA_DRONE_WAVE, i); models[static_cast<size_t>(i)] = wave < FIRST_RACK_WAVE ? RackModel::none : static_cast<RackModel>(wave - FIRST_RACK_WAVE); }
   rack.set(models, dialsOf(s), at);
-  rack.bend(s.get(CHROMA_DRONE_LFO_FREQ), target == Target::spread ? depth : 0);
+  rack.bend(s.get(CHROMA_DRONE_LFO_FREQ), target == SPREAD ? depth : 0);
 
-  const double t = now + LEAD * rate;
-  const bool wasOpen = open;
-  playing = plays;
-  open = playing && s.on(CHROMA_DRONE_ENABLED);
   for (int i = 0; i < VOICES; i++) {
     Voice &v = voices[static_cast<size_t>(i)];
+    const bool starts = fresh[i];
     const Adsr adsr{std::max(SHORTEST, s.get(CHROMA_DRONE_ATTACK, i)), std::max(SHORTEST, s.get(CHROMA_DRONE_DECAY, i)), s.get(CHROMA_DRONE_SUSTAIN, i), std::max(SHORTEST, s.get(CHROMA_DRONE_RELEASE, i))};
-    // A voice starting from silence starts on its settings; one sounding glides there.
-    const bool fresh = !set_ || (open && !wasOpen && v.gate.levelAt(t) < 0.001);
     if (open) { if (wasOpen) v.gate.track(t, adsr.sustain); else v.gate.open(t, adsr); }
     else if (!playing) v.gate.fade(t, STOP_TAU);
     else if (wasOpen) v.gate.close(t, adsr.release);
 
     if (const int wave = s.choice(CHROMA_DRONE_WAVE, i); wave < FIRST_RACK_WAVE) v.osc.set(waves->pick(wave, i, 16, 0));
     const double hz = s.get(CHROMA_DRONE_FREQ, i), volume = s.get(CHROMA_DRONE_VOICE_VOLUME, i);
-    glide(v.hz, hz, fresh);
+    glide(v.hz, hz, starts);
     const double cents = s.get(CHROMA_DRONE_DETUNE, i) + (i - 1.5) * s.get(CHROMA_DRONE_SPREAD) * 100;
-    glide(v.cents, cents, fresh);
+    glide(v.cents, cents, starts);
     rack.hold(i, open, hz * std::pow(2, cents / 1200), at, playing ? s.get(CHROMA_DRONE_RELEASE, i) : STOP_HOLD);
-    glide(v.cutoff, s.get(CHROMA_DRONE_CUTOFF), fresh);
-    glide(v.q, s.get(CHROMA_DRONE_RESONANCE), fresh);
-    glide(v.volume, volume, fresh);
-    glide(v.pan, s.get(CHROMA_DRONE_PAN, i), fresh);
-    glide(v.subHz, hz / 2, fresh);
-    glide(v.subVolume, volume * DRIVE * s.get(CHROMA_DRONE_SUB_AMOUNT), fresh);
+    glide(v.cutoff, s.get(CHROMA_DRONE_CUTOFF), starts);
+    glide(v.q, s.get(CHROMA_DRONE_RESONANCE), starts);
+    glide(v.volume, volume, starts);
+    glide(v.pan, s.get(CHROMA_DRONE_PAN, i), starts);
+    glide(v.subHz, hz / 2, starts);
+    glide(v.subVolume, volume * DRIVE * s.get(CHROMA_DRONE_SUB_AMOUNT), starts);
   }
   set_ = true;
 }
 
-void Drone::sound(int i, const float *swing, float *left, float *right, Sample from, int n) {
+void Drone::sound(int i, const float *const swing[TARGETS], float *left, float *right, Sample from, int n) {
   Voice &v = voices[static_cast<size_t>(i)];
   const float *instrument = rack.sound(i), *share = rack.oscillator(i);
-  constexpr int STEP = 8; // a moving filter or pan is worked out every so many samples
   float hz[BLOCK], cents[BLOCK], cutoff[BLOCK], q[BLOCK], volume[BLOCK], pan[BLOCK], tone[BLOCK], bass[BLOCK], gate[BLOCK];
   v.hz.fill(hz, from, n); v.cents.fill(cents, from, n); v.cutoff.fill(cutoff, from, n); v.q.fill(q, from, n); v.volume.fill(volume, from, n); v.pan.fill(pan, from, n);
-  if (swings) if (float *moved = target == Target::cutoff ? cutoff : target == Target::pan ? pan : target == Target::spread ? cents : target == Target::resonance ? q : nullptr)
-    for (int k = 0; k < n; k++) moved[k] += swing[k];
+  // swing[CUTOFF] is held to the floor already.
+  float *const moved[TARGETS] = {cutoff, pan, nullptr, cents, q};
+  for (int which = 0; which < TARGETS; which++) if (moved[which] && swing[which]) for (int k = 0; k < n; k++) moved[which][k] += swing[which][k];
   float asked = 0, ratio = 1;
   for (int k = 0; k < n; k++) {
     if (cents[k] != asked) ratio = std::exp2((asked = cents[k]) / 1200);
@@ -129,12 +138,10 @@ void Drone::sound(int i, const float *swing, float *left, float *right, Sample f
   std::fill(gate, gate + n, 1.0f);
   v.gate.apply(gate, from, n);
   for (int k = 0; k < n; k++) {
-    if ((from + k) % STEP == 0) {
-      if (cutoff[k] != v.setHz || q[k] != v.setQ) v.filter.set(v.setHz = cutoff[k], v.setQ = q[k], rate);
-      if (pan[k] != v.setPan) {
-        const float x = (std::clamp(v.setPan = pan[k], -1.0f, 1.0f) + 1) * 0.78539816f;
-        v.leftGain = std::cos(x); v.rightGain = std::sin(x);
-      }
+    if (cutoff[k] != v.setHz || q[k] != v.setQ) v.filter.set(v.setHz = cutoff[k], v.setQ = q[k], rate);
+    if (pan[k] != v.setPan) {
+      const float x = (std::clamp(v.setPan = pan[k], -1.0f, 1.0f) + 1) * 0.78539816f;
+      v.leftGain = std::cos(x); v.rightGain = std::sin(x);
     }
     const float y = v.filter.next(tone[k] * share[k] + instrument[k]) * volume[k] * gate[k], low = bass[k] * hz[k] * gate[k];
     left[k] += y * v.leftGain + low; right[k] += y * v.rightGain + low;
@@ -143,11 +150,18 @@ void Drone::sound(int i, const float *swing, float *left, float *right, Sample f
 
 void Drone::render(float *left, float *right, Sample from, int n, bool scanning, bool heard) {
   const int rings = 2 * shapers[0].delay() + BLOCK;
-  float swing[BLOCK], gain[BLOCK], hz[BLOCK], sides[2][BLOCK]{};
-  lfoHz.fill(hz, from, n); lfoDepth.fill(gain, from, n);
-  if (swings) { // as a browser's, it waits where it was while nothing listens to it
-    lfo.fill(swing, hz, n);
-    for (int k = 0; k < n; k++) swing[k] *= gain[k];
+  float wave[BLOCK], depths[TARGETS][BLOCK], gain[BLOCK], hz[BLOCK], sides[2][BLOCK]{};
+  const float *swing[TARGETS]{};
+  lfoHz.fill(hz, from, n); aboveFloor.fill(gain, from, n);
+  // As a browser's, the LFO waits where it was while nothing listens to it.
+  if (std::any_of(std::begin(swings), std::end(swings), [](const Swing &s) { return s.on; })) lfo.fill(wave, hz, n);
+  for (int which = 0; which < TARGETS; which++) {
+    float *x = depths[which];
+    swings[which].depth.fill(x, from, n);
+    if (!swings[which].on) continue;
+    for (int k = 0; k < n; k++) x[k] *= wave[k];
+    if (which == CUTOFF) for (int k = 0; k < n; k++) x[k] = std::max(x[k], -gain[k]);
+    swing[which] = x;
   }
   rack.voices(from, n);
   for (int i = 0; i < VOICES; i++) {
@@ -165,7 +179,7 @@ void Drone::render(float *left, float *right, Sample from, int n, bool scanning,
   if (affected && heard) ringing = rings;
   if (ringing > 0) {
     ringing -= n;
-    if (swings && target == Target::volume) for (int k = 0; k < n; k++) gain[k] += swing[k];
+    if (swing[VOLUME]) for (int k = 0; k < n; k++) gain[k] += swing[VOLUME][k];
     const Saturation bend(saturation);
     for (int side = 0; side < 2; side++) {
       for (int k = 0; k < n; k++) sides[side][k] *= gain[k];
