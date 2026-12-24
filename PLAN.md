@@ -2598,6 +2598,9 @@ Roadmap 2.40 to 2.44, 2.49. Nothing of the web app runs in it: `native/README.md
   25). A chain is a class of its own, so the drone and the sequencer can each have one.
   `check:native-sound` now plays all fifty patches with their effects and trims, the Rack's
   too: 37 to 63 dB under the web, and its level within 0.05 dB.
+  The kit always builds the engine optimised: with the effects a debug build played First
+  Light on 99 % of the check machine's core (55 before them, 33 optimised), and two UI tests on
+  GitHub's Mac ran out of time.
 - **A new reverb takes milliseconds to make**, so never on the audio thread: a patch and Play
   make theirs before they are heard, and a slider's comes from a thread of its own, 150 ms
   after the last move, while the old one rings out.
