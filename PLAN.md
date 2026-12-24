@@ -2710,7 +2710,16 @@ the app would have said "56 of its settings made no sense here". It says nothing
 Check: `check:native-files` holds a fixture to what the web makes of 50 links and 25 good, damaged
 and hostile files and links; ChromaKit's tests hold the app to the same fixture.
 
-RESULTS
+| Tried on a MacBook Air, with an iPhone 18 Pro and an iPad mini simulator | before | after |
+|---|---|---|
+| The engine's numbers that come back when every one is moved, saved and opened, by file and by link | none could be saved | 285 of 285 on First Light, 315 of 315 on Wind Harp |
+| Shipped patches the same after a link, each way between the app and the web | no links | 50 of 50 |
+| The longest link of a shipped patch (a chat message holds 2,000) | | about 600 letters |
+| 200 patches in iCloud, which holds 1,048,576 bytes for an app | | about 184,000 bytes |
+| ChromaKit's tests, and the UI tests on each device | 6 and 3 | 22 and 5 |
+
+Seen in the first pictures, and fixed: the search field floated see-through over the list on an
+iPhone, and the share menu ran backwards. Not tried on a real iPhone, nor between two devices.
 
 ## Beside ChromaGlass
 
