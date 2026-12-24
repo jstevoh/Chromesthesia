@@ -9,7 +9,7 @@ struct PatchList: View {
   let isWide: Bool
 
   private var found: [Patch] {
-    search.isEmpty ? Synth.patches : Synth.patches.filter { $0.name.localizedStandardContains(search) || $0.about.localizedStandardContains(search) }
+    search.isEmpty ? Patch.shipped : Patch.shipped.filter { $0.name.localizedStandardContains(search) || $0.about.localizedStandardContains(search) }
   }
 
   var body: some View {

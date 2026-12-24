@@ -58,9 +58,6 @@ final class Synth {
 
   // MARK: The patch
 
-  /// The patches the engine can play.
-  static let patches = Patch.shipped.filter { !$0.needsRack }
-
   func load(_ next: Patch) {
     patch = next
     engine.load(next)
@@ -70,7 +67,7 @@ final class Synth {
   }
 
   func step(_ by: Int) {
-    let all = Self.patches, at = all.firstIndex { $0.id == patch.id } ?? 0
+    let all = Patch.shipped, at = all.firstIndex { $0.id == patch.id } ?? 0
     guard !all.isEmpty else { return }
     load(all[(at + by + all.count) % all.count])
   }

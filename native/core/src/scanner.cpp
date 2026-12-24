@@ -1,6 +1,21 @@
 #include "scanner.hpp"
 
 namespace chroma {
+namespace {
+std::optional<RackSettings> rackOf(const Settings &s) {
+  const int model = s.choice(CHROMA_RACK_MODEL), bed = s.choice(CHROMA_RACK_BED); // 0 is none in both
+  if (!model) return std::nullopt;
+  RackSettings r;
+  r.model = static_cast<RackModel>(model - 1);
+  r.bed = bed ? static_cast<RackModel>(bed - 1) : RackModel::none;
+  r.timbre = s.get(CHROMA_RACK_TIMBRE); r.tone = s.get(CHROMA_RACK_TONE); r.attack = s.get(CHROMA_RACK_ATTACK); r.decay = s.get(CHROMA_RACK_DECAY);
+  r.hold = s.get(CHROMA_RACK_HOLD); r.body = s.get(CHROMA_RACK_BODY); r.drift = s.get(CHROMA_RACK_DRIFT); r.level = s.get(CHROMA_RACK_LEVEL); r.strum = s.get(CHROMA_RACK_STRUM);
+  r.space = s.get(CHROMA_RACK_SPACE); r.size = s.get(CHROMA_RACK_SIZE); r.shimmer = s.get(CHROMA_RACK_SHIMMER);
+  r.echo = s.get(CHROMA_RACK_ECHO); r.echoTime = s.get(CHROMA_RACK_ECHO_TIME); r.echoFeedback = s.get(CHROMA_RACK_ECHO_FEEDBACK); r.rate = s.get(CHROMA_RACK_RATE);
+  for (int i = 0; i < MAX_CABLES; i++) r.cables[static_cast<size_t>(i)] = {s.choice<CableFrom>(CHROMA_RACK_CABLE_FROM, i), s.choice<CableTo>(CHROMA_RACK_CABLE_TO, i), s.get(CHROMA_RACK_CABLE_AMOUNT, i)};
+  return r;
+}
+} // namespace
 
 bool ChangeGate::strikes(int i, double at, const Reading &c, double amount) const {
   if (!heard[i]) return true;
@@ -12,7 +27,7 @@ void ChangeGate::strike(int i, double at, const Reading &c, double hz, double ho
   heard[i] = Heard{c, at, at + std::max(0.15, hold), hz};
 }
 
-Scanner::Scanner(double r, std::shared_ptr<const Waves> w) : rate(r), waves(std::move(w)), bus(voiceCountGain(1, true)), volume(1) {
+Scanner::Scanner(double r, std::shared_ptr<const Waves> w) : rate(r), waves(std::move(w)), bus(voiceCountGain(1, true)), volume(1), rack(r) {
   voices.reserve(MAX_VOICES);
   for (int i = 0; i < MAX_VOICES; i++) { voices.emplace_back(rate); voices.back().osc.set(&waves->sine); }
 }
@@ -22,6 +37,7 @@ void Scanner::renew() { for (Voice &v : voices) { v.hue.reset(); v.offset.reset(
 void Scanner::setVolume(double v, Sample now) { volume.to(v, static_cast<double>(now), 0.05 * rate); }
 void Scanner::stop(Sample now) {
   for (Voice &v : voices) { v.on = false; v.gate.fade(static_cast<double>(now) + 0.01 * rate, 0.1); }
+  rack.stop(now);
 }
 
 void Scanner::scan(const std::optional<Reading> readings[], const Settings &s, double now, bool step, std::optional<Note> notes[]) {
@@ -34,6 +50,8 @@ void Scanner::scan(const std::optional<Reading> readings[], const Settings &s, d
   const ColourMode colours = s.choice<ColourMode>(CHROMA_COLOUR_MODE);
   const double threshold = s.get(CHROMA_TRIGGER_THRESHOLD), ampMod = s.get(CHROMA_AMP_MOD);
 
+  rack.set(rackOf(s), static_cast<Sample>(std::ceil(now - 1e-6)));
+
   struct Level { double value; bool opening, silent; };
   std::optional<Level> levels[MAX_VOICES]; // set once every voice's loudness weight is known
   double weights = 0;
@@ -45,6 +63,7 @@ void Scanner::scan(const std::optional<Reading> readings[], const Settings &s, d
     if (i >= voiceCount || !s.on(voiceCount == MAX_VOICES ? CHROMA_VOICE_ON : CHROMA_FEW_VOICE_ON, i)) {
       changes.forget(i);
       v.gate.fade(t, 0.05);
+      rack.voice(rackVoiceOf(i, voiceCount), now, {});
       v.on = false;
       continue;
     }
@@ -90,6 +109,8 @@ void Scanner::scan(const std::optional<Reading> readings[], const Settings &s, d
       notes[i] = Note{hz, colour.hue, colour.brightness};
     } else if (v.on) v.gate.close(t, times.release);
     v.on = on;
+    rack.voice(rackVoiceOf(i, voiceCount), now, {hz, std::min(1.0, amp * weight * ampMod * Rack::VOICE_LEVEL),
+      std::clamp(mapped(CHROMA_MAP_CUTOFF) + filterOctaves(i, voiceCount) / 5, 0.0, 1.0), mapped(CHROMA_MAP_PAN) * 2 - 1, on, onChange ? std::optional(strikes) : std::nullopt});
     v.osc.set(waves->pick(s.choice(CHROMA_VOICE_WAVE, i), i, voiceCount, hslHue(c.r, c.g, c.b)));
   }
 
@@ -105,9 +126,18 @@ void Scanner::scan(const std::optional<Reading> readings[], const Settings &s, d
   if (level != busLevel) { bus.to(level, now, (level < busLevel ? 0.015 : 0.25) * rate); busLevel = level; }
 }
 
-void Scanner::render(float *left, float *right, Sample from, int n) {
+void Scanner::render(float *left, float *right, const Settings &s, Sample from, int n) {
+  float l[BLOCK]{}, r[BLOCK]{}, gain[BLOCK];
+  if (from % BLOCK == 0) rack.set(rackOf(s), from);
+  renderOscillators(l, r, from, n);
+  rack.render(l, r, from, n);
+  volume.fill(gain, from, n);
+  for (int k = 0; k < n; k++) { left[k] += l[k] * gain[k]; right[k] += r[k] * gain[k]; }
+}
+
+void Scanner::renderOscillators(float *l, float *r, Sample from, int n) {
   constexpr int STEP = 8; // a moving filter or pan is worked out every so many samples
-  float sound[BLOCK], hz[BLOCK], cutoff[BLOCK], q[BLOCK], level[BLOCK], pan[BLOCK], l[BLOCK]{}, r[BLOCK]{};
+  float sound[BLOCK], hz[BLOCK], cutoff[BLOCK], q[BLOCK], level[BLOCK], pan[BLOCK];
   for (Voice &v : voices) {
     v.hz.fill(hz, from, n); v.cutoff.fill(cutoff, from, n); v.q.fill(q, from, n); v.pan.fill(pan, from, n); v.level.fill(level, from, n);
     v.osc.fill(sound, hz, n);
@@ -125,8 +155,7 @@ void Scanner::render(float *left, float *right, Sample from, int n) {
     }
   }
   bus.fill(level, from, n);
-  volume.fill(pan, from, n);
-  for (int k = 0; k < n; k++) { const float g = level[k] * pan[k]; left[k] += l[k] * g; right[k] += r[k] * g; }
+  for (int k = 0; k < n; k++) { l[k] *= level[k]; r[k] *= level[k]; }
 }
 
 } // namespace chroma

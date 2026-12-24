@@ -210,7 +210,7 @@ struct ChromaEngine {
       const int n = static_cast<int>(std::min<Sample>({static_cast<Sample>(frames), until - clock, block - clock}));
       std::fill(left, left + n, 0.0f);
       std::fill(right, right + n, 0.0f);
-      scanner.render(left, right, clock, n);
+      scanner.render(left, right, now, clock, n);
       master.fill(gain, clock, n);
       playGate.fill(gate, clock, n);
       for (int k = 0; k < n; k++) { const float g = gain[k] * gate[k]; left[k] *= g; right[k] *= g; }
