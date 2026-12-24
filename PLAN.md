@@ -286,6 +286,7 @@ above.
 | 33 | Silent on an iPhone | Shipped 2026-12-23, confirmed on the owner's iPhone |
 | 34 | A patch in a link | Shipped 2026-12-22 |
 | 35 | The checks in Safari's engine | Shipped 2026-12-23 |
+| 37 | Clicks and bursts while the drone plays | Shipped 2026-12-23 |
 
 Items 1 to 5 are what someone playing it hears first. Item 13 makes every later fix
 safer, so it can be taken in small steps alongside them rather than all at once.
