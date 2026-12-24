@@ -163,6 +163,7 @@ final class Synth {
   func show(_ next: Picture) {
     if next != picture { picture.live?.end() }
     picture = next
+    (next.live as? Movie)?.counts(played: output.played)
     next.live?.start(filling: shape) { [engine] in engine.setPicture($0) }
     sample()
   }

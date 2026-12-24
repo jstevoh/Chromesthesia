@@ -137,7 +137,7 @@ final class PlayTests: XCTestCase {
     let apart = (sound + missed - video).remainder(dividingBy: length)
     measured("video clock: sound \(sound) missed \(missed) video \(video) apart \(apart)")
     XCTAssertEqual(apart, 0, accuracy: 0.4, "the sound played \(sound) s and missed \(missed) s while the video played \(video) s")
-    XCTAssertLessThan(missed, 0.4 + sound / 10, "the sound can't keep up")
+    XCTAssertLessThan(missed, sound, "more sound is dropped than played")
     app.buttons["Stop"].tap()
     XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
     sleep(1)

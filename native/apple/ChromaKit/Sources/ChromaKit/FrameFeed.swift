@@ -21,7 +21,8 @@ final class FrameFeed: @unchecked Sendable { // everything below `queue` is used
   private var turn = CGImagePropertyOrientation.up
   private var shape = 1.0, isPlaying = false, isSeen = true
   private var frame: Frame?
-  private var isNew = false, shownAt = 0.0
+  private var isNew = false, shownAt = 0.0, soundAt = 0.0
+  private var played: (@Sendable () -> Double)?
   private var pace = Movie.Pace()
 
   func start() {
@@ -55,6 +56,7 @@ final class FrameFeed: @unchecked Sendable { // everything below `queue` is used
   func fill(_ shape: Double) { queue.async { [self] in self.shape = shape; isNew = true } }
   func follow(playing: Bool, seen: Bool) { queue.async { [self] in isPlaying = playing; isSeen = seen } }
   func measured() -> Movie.Pace { queue.sync { pace } }
+  func counts(_ played: @escaping @Sendable () -> Double) { queue.async { [self] in self.played = played } }
   func measureAgain() { queue.async { [self] in pace = Movie.Pace() } }
 
   private struct Handed<T>: @unchecked Sendable { let it: T; init(_ it: T) { self.it = it } }
@@ -64,7 +66,10 @@ final class FrameFeed: @unchecked Sendable { // everything below `queue` is used
     let now = output.itemTime(forHostTime: CACurrentMediaTime())
     guard now.isNumeric else { return }
     pace.looks += 1
-    if isPlaying && now.seconds >= shownAt { pace.behind = max(pace.behind, now.seconds - shownAt) }
+    if isPlaying && now.seconds >= shownAt {
+      let sound = played.map { $0() - soundAt } ?? .infinity
+      pace.behind = max(pace.behind, min(now.seconds - shownAt, sound))
+    }
     if output.hasNewPixelBuffer(forItemTime: now), let buffer = output.copyPixelBuffer(forItemTime: now, itemTimeForDisplay: nil) {
       frame = Frame(buffer, turn: turn)
       isNew = true
@@ -76,6 +81,7 @@ final class FrameFeed: @unchecked Sendable { // everything below `queue` is used
     guard let pixels = Pixels(frame, filling: shape) else { pace.refused += 1; return }
     sink.send(pixels)
     shownAt = now.seconds
+    soundAt = played?() ?? 0
     pace.read += 1
     pace.slowest = max(pace.slowest, (ContinuousClock.now - from) / .milliseconds(1))
   }

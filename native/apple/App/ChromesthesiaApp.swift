@@ -8,7 +8,12 @@ struct ChromesthesiaApp: App {
 
   var body: some Scene {
     #if os(macOS)
-    Window("Chromesthesia", id: "main") { root.frame(minWidth: 760, minHeight: 520) }
+    Window("Chromesthesia", id: "main") {
+      root.frame(minWidth: 760, minHeight: 520)
+        #if DEBUG
+        .task { await OpeningCheck.run(synth) }
+        #endif
+    }
       .defaultSize(width: 1180, height: 760)
       .commands {
         CommandMenu("Sound") {

@@ -139,11 +139,14 @@ public final class Movie: LivePicture {
   /// For the checks: how the engine's frames keep up with the screen's.
   public struct Pace: Sendable {
     public var looks = 0, new = 0, refused = 0, read = 0
-    /// The slowest reading, in ms, and the furthest the engine was behind while playing, in s.
+    /// The slowest reading, in ms, and the most sound that played on an old frame, in s.
     public var slowest = 0.0, behind = 0.0
   }
   public var pace: Pace { feed.measured() }
   public func measureAgain() { feed.measureAgain() }
+  /// Seconds of sound the speakers have taken. A device that stops for a moment stops the sound too, and
+  /// then nothing plays an old frame.
+  public func counts(played: @escaping @Sendable () -> Double) { feed.counts(played) }
 
   private func chooseClip() {
     guard let best = clips.indices.max(by: { clips[$0].shows(in: shape) < clips[$1].shows(in: shape) }), best != showing else { return }

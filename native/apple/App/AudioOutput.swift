@@ -18,6 +18,8 @@ final class AudioOutput {
   /// Seconds that the speakers have gone on without the engine since the first Play: a busy device drops
   /// sound, and what was played while it was stopped is missing too.
   var missed: Double { speakers.count.missed }
+  /// Seconds of sound the speakers have taken, to ask from any thread.
+  var played: @Sendable () -> Double { { [count = speakers.count] in count.played } }
 
   init(engine: Engine) {
     speakers = Speakers(engine: engine)
@@ -138,9 +140,10 @@ private final class Count: Sendable {
     if began.load(ordering: .relaxed) == 0 { began.store(mach_absolute_time(), ordering: .relaxed) }
     frames.add(more, ordering: .relaxed)
   }
+  var played: Double { Double(frames.load(ordering: .relaxed)) / sampleRate }
   var missed: Double {
     let first = began.load(ordering: .relaxed)
     guard first > 0 else { return 0 }
-    return AVAudioTime.seconds(forHostTime: mach_absolute_time() - first) - Double(frames.load(ordering: .relaxed)) / sampleRate
+    return AVAudioTime.seconds(forHostTime: mach_absolute_time() - first) - played
   }
 }
