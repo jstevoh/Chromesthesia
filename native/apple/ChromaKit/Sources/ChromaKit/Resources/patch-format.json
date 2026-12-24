@@ -232,5 +232,6 @@
  "start": {
   "formulaX": "(t * 500) % w",
   "formulaY": "(i / n) * h"
- }
+ },
+ "plainTrim": 12.5
 }

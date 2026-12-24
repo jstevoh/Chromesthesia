@@ -72,7 +72,7 @@ final class Synth {
     let now = engine.sound(of: patch)
     var fields = now.fields
     for (i, key) in ["formulaX", "formulaY"].enumerated() where formulaTrouble[i] == nil { fields[key] = formulas[i] }
-    return Patch(id: now.id, name: now.name, about: now.about, fields: fields)
+    return Patch(id: now.id, name: now.name, about: now.about, trim: now.trim, fields: fields)
   }
   /// Whether a control has moved since the patch was loaded or saved.
   var isMoved: Bool {

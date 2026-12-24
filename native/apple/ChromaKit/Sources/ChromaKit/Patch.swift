@@ -7,12 +7,16 @@ public struct Patch: Identifiable, @unchecked Sendable { // `fields` is JSON, ma
   public let id: String
   public let name: String
   public let about: String
+  /// What brings it to the level of the other patches, in dB (src/audio/levels.ts). A saved
+  /// patch has that of the shipped one it was made from, whose name is in its `patchName`.
+  public let trim: Double
   public let fields: [String: Any]
 
-  public init(id: String? = nil, name: String, about: String = "", fields: [String: Any]) {
+  public init(id: String? = nil, name: String, about: String = "", trim: Double? = nil, fields: [String: Any]) {
     self.id = id ?? name
     self.name = name
     self.about = about
+    self.trim = trim ?? Self.trim(in: fields)
     self.fields = fields
   }
 
@@ -22,6 +26,13 @@ public struct Patch: Identifiable, @unchecked Sendable { // `fields` is JSON, ma
     return fields[key] as? String ?? PatchFormat.web.start[key] ?? ""
   }
 
+  /// As on the web: a patch made from none of the shipped ones, or from one that is gone, has
+  /// the trim of the plain settings.
+  private static func trim(in fields: [String: Any]) -> Double {
+    guard let from = fields["patchName"] else { return 0 }
+    return shipped.first { $0.name == from as? String }?.trim ?? PatchFormat.web.plainTrim
+  }
+
   /// The patches the app ships with, First Light in front.
   public static let shipped: [Patch] = {
     guard let url = Bundle.module.url(forResource: "patches", withExtension: "json"), let data = try? Data(contentsOf: url),
@@ -29,7 +40,7 @@ public struct Patch: Identifiable, @unchecked Sendable { // `fields` is JSON, ma
     else { return [] }
     return list.compactMap { one in
       guard let name = one["name"] as? String, let fields = one["data"] as? [String: Any] else { return nil }
-      return Patch(name: name, about: one["description"] as? String ?? "", fields: fields)
+      return Patch(name: name, about: one["description"] as? String ?? "", trim: (one["trim"] as? NSNumber)?.doubleValue ?? 0, fields: fields)
     }
   }()
 }
@@ -37,6 +48,8 @@ public struct Patch: Identifiable, @unchecked Sendable { // `fields` is JSON, ma
 extension Engine {
   /// The device's own settings, which stay as they are when a patch loads.
   public static let deviceKeys: Set<String> = ["volume", "limiterCeiling"]
+  /// What a saved patch has no place for.
+  static let unsavedKeys = deviceKeys.union(["scannerTrim"])
 
   /// Plays a patch. What it doesn't say goes back to its usual value; what makes no sense is
   /// left out and the rest still loads, as on the web.
@@ -45,6 +58,7 @@ extension Engine {
       for p in Parameter.all where !Self.deviceKeys.contains(p.key) {
         for voice in 0..<p.count { self[p, voice] = Self.value(of: p, voice: voice, in: patch.fields) ?? p.usual }
       }
+      self[.named("scannerTrim")] = patch.trim
       let plain = Patch(name: "", fields: [:])
       for axis in [Axis.x, .y] where (try? setFormula(patch.formula(axis), for: axis)) == nil { try? setFormula(plain.formula(axis), for: axis) }
     }
@@ -54,17 +68,23 @@ extension Engine {
   /// know is kept as it came, and so is a number nobody moved.
   public func sound(of patch: Patch) -> Patch {
     var fields = patch.fields
-    for (key, parts) in Self.settings where fields[key] == nil || isMoved(parts, from: patch) { fields[key] = written(key, parts, over: fields[key]) }
-    return Patch(id: patch.id, name: patch.name, about: patch.about, fields: fields)
+    for (key, parts) in Self.settings where fields[key] == nil || isMoved(parts, from: patch) {
+      // Another effect has other sliders: the last one's go.
+      fields[key] = written(key, parts, over: hasOtherEffect(parts, than: patch) ? nil : fields[key])
+    }
+    return Patch(id: patch.id, name: patch.name, about: patch.about, trim: patch.trim, fields: fields)
   }
   /// Whether a control has moved since this patch was loaded.
   public func isMoved(from patch: Patch) -> Bool { Self.settings.values.contains { isMoved($0, from: patch) } }
 
   /// The engine's numbers by the setting of a patch that they are part of.
-  private static let settings = Dictionary(grouping: Parameter.all.filter { !deviceKeys.contains($0.key) }) { String($0.key.prefix { $0 != "." }) }
+  private static let settings = Dictionary(grouping: Parameter.all.filter { !unsavedKeys.contains($0.key) }) { String($0.key.prefix { $0 != "." }) }
 
+  private func hasOtherEffect(_ parts: [Parameter], than patch: Patch) -> Bool {
+    parts.first?.effect.map { isMoved([$0], from: patch) } ?? false
+  }
   private func isMoved(_ parts: [Parameter], from patch: Patch) -> Bool {
-    parts.contains { p in
+    hasOtherEffect(parts, than: patch) || parts.contains { p in
       (0..<p.count).contains { voice in
         let given = Self.value(of: p, voice: voice, in: patch.fields) ?? p.usual
         return self[p, voice] != min(p.range.upperBound, max(p.range.lowerBound, given))
@@ -73,6 +93,11 @@ extension Engine {
   }
 
   private func written(_ key: String, _ parts: [Parameter], over old: Any?) -> Any {
+    if let p = parts.first, let chooser = p.effect {
+      var sliders = old as? [String: Any] ?? [:]
+      for nth in 0..<p.count { if let slider = p.slider(nth, of: Int(self[chooser])) { sliders[slider.key] = self[p, nth] } }
+      return sliders
+    }
     let switches = PatchFormat.web.switches
     func word(_ p: Parameter, _ voice: Int) -> Any {
       let v = self[p, voice]
@@ -109,6 +134,10 @@ extension Engine {
   /// Whether a patch's setting makes sense to the engine: all of a group or a list, or none of
   /// it, as on the web. True for one it has no number for.
   static func canRead(_ key: String, _ value: Any) -> Bool {
+    if settings[key]?.first?.effect != nil { // an effect's sliders, by name: any names, as on the web
+      guard let sliders = value as? [String: Any], sliders.count <= 16 else { return false }
+      return sliders.allSatisfy { name, at in name.utf16.count <= 40 && (at as? NSNumber).map { !$0.isSwitch } ?? false }
+    }
     let mayMiss: Set<String> = ["rack.rate", "rack.cables.from", "rack.cables.to", "rack.cables.amount"] // older saves have none
     for p in settings[key] ?? [] where !mayMiss.contains(p.key) {
       if p.count > 1, (value as? [Any])?.count != p.count { return false }
@@ -135,6 +164,12 @@ extension Engine {
     return found
   }
   private static func value(of p: Parameter, voice: Int, in fields: [String: Any]) -> Double? {
+    if let chooser = p.effect {
+      // An effect's sliders have names in a patch and numbers in the engine.
+      let effect = Int(value(of: chooser, voice: 0, in: fields) ?? chooser.usual)
+      guard let slider = p.slider(voice, of: effect) else { return nil }
+      return ((fields[p.key] as? [String: Any])?[slider.key] as? NSNumber)?.doubleValue ?? slider.usual
+    }
     let found = found(p, voice: voice, in: fields)
     if !p.choices.isEmpty {
       let name = (found as? String) ?? (found as? NSNumber)?.stringValue

@@ -163,15 +163,15 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.43 | The scanner's sixteen voices, the picture and its clock, the limiter | | shipped, section 36 |
 | 2.49 | The app for iPhone, iPad and Mac: picture, points and notes, patches, controls, sound in the background and with the silent switch on | | shipped, section 36 |
 | 2.44 | The Rack in the core: its voices, cables, bed, strum and space; its eleven patches appear in the app (`check:native-rack`) | | shipped, section 36 |
-| 2.45 | The twenty-four effects in the core, and each patch's trim (`levels.ts`), which was measured through them | | |
-| 2.46 | The drone in the core, its presets and its screen | 2.45 for its effects | |
+| 2.45 | The twenty-four effects in the core, and each patch's trim (`levels.ts`), which was measured through them | | shipped, section 36; their menus and sliders on the screen are still to come |
+| 2.46 | The drone in the core, its presets and its screen | | |
 | 2.47 | The drone sequencer in the core, its presets and its screen | 2.46 | |
 | 2.48 | The master bus in the core: filter, saturation, glue, reverb | | shipped, section 36; its sliders on the screen are still to come |
 | 2.52 | Camera and video as the picture, live | | |
 | 2.53 | The patch browser as on the web, patches saved by name, opened from and shared as files and links, iCloud | | shipped, section 38 |
 | 2.57 | A patch link opens the app itself (universal links): the web page names the app, the app names the page | the owner's Apple team id, with 2.07 | |
 | 2.58 | The app opens on the sound it was left on, as the web does (1.27) | | |
-| 2.54 | Record and export: audio, and video of the picture with the points | 2.45 | |
+| 2.54 | Record and export: audio, and video of the picture with the points | | | |
 | 2.55 | MIDI in and out, Ableton Link, tempo from a clock | | |
 | 2.56 | The rest of the look: palettes, background filters, visuals, generated art, first visit, the legend, an About screen with `native/THIRD-PARTY.md` | | |
 | 2.50 | AUv3 on Mac and iPad: parameter tree, saved state, MIDI in, host tempo; `auval` passes; tried in GarageBand and Logic | 2.44 to 2.48 | |
@@ -2593,10 +2593,33 @@ Roadmap 2.40 to 2.44, 2.49. Nothing of the web app runs in it: `native/README.md
 - **The reverb** (`core/src/convolver.*`) adds no delay and is shared with the drone and the
   effects. Given the same impulse as the web's it is 103 dB under it, sample by sample. The web's
   room is random noise at each start; the engine's is seeded, so it is always the same room.
+- **The effects** (2.45, `core/src/effects.*`) are `effectChain.ts` slot for slot: 24 effects,
+  four in a row, and the patch's trim after them. `check:native-effects` runs each at rest,
+  moved while it sounds, and taken off and put back, over the same sound and noise in both:
+  76 of 77 cases are 40 dB or more under the web's sound, most 50 to 150, and Reels moved is 36.5.
+  One thing to know about feedback: Chromium adds one block (128 samples) to every loop, on
+  top of the delay in it, and the patches were tuned with that. They take 7 % at most, and
+  the whole engine, Rack and all, up to 23 % of a core of the check's machine (its limit is
+  25). A chain is a class of its own, so the drone and the sequencer can each have one.
+  `check:native-sound` now plays all fifty patches with their effects and trims, the Rack's
+  too: 37 to 63 dB under the web, and its level within 0.05 dB.
+  The kit always builds the engine optimised: with the effects a debug build played First
+  Light on 99 % of the check machine's core (55 before them, 33 optimised), and two UI tests on
+  GitHub's Mac ran out of time.
+- **A new reverb takes milliseconds to make**, so never on the audio thread: a patch and Play
+  make theirs before they are heard, and a slider's comes from a thread of its own, 150 ms
+  after the last move, while the old one rings out.
 
 What the web does and the core doesn't, on purpose: a browser rounds a gliding pitch to a
 float, so its waves drift from the true ones by a hundredth of a turn in 3 s; and it can swap a
-voice's wave only between blocks, up to 2.7 ms late on a step.
+voice's wave only between blocks, up to 2.7 ms late on a step. At Stop the web takes the effects
+out and the last sound fades without them; the core lets them fade with it. When a reverb's
+slider moves twice, the web never fades the reverb it was built with; the core does.
+
+Found with the effects: Chromium glides the time of a stereo DelayNode twice as fast as it is told
+to (100 ms becomes 50), because it moves the time on once for each side. It is only heard as a
+quicker bend while a delay's slider moves. The core takes the 100 ms, and the check plays the web
+a side at a time where a delay moves.
 
 Found on the way: a float is not enough for the engine's settings. With `scanScale` 0.8 as a
 float, points that fall on a pixel's very edge read its neighbour, and six patches played other
@@ -2645,8 +2668,8 @@ app shows its eleven patches. `RackSection` is the same voices for the drone and
   the held sound's sharpest, 0.13 times now). Measured and fixed on the web since (37). The native
   bank still cuts one instrument off for another; the web's now fades that too.
 
-Not there yet, and said so in the roadmap: effects, drone, sequencer, the master bus sliders on the screen,
-camera, video, recording. The patches are at their untrimmed levels until 2.45. Evolution moves the points but doesn't yet
+Not there yet, and said so in the roadmap: drone, sequencer, the sliders of the effects and the master bus on the screen,
+camera, video, recording. Evolution moves the points but doesn't yet
 drift the base pitch and range.
 
 ## 37. Clicks and bursts while the drone plays (shipped 2026-12-23)
@@ -2695,6 +2718,9 @@ Roadmap 2.53. The app could play the shipped patches and forgot every change to 
   `patchFormat.ts` and `patchLink.ts`. What the engine can't play yet stays in the patch. A file
   from a stranger is refused or cut down as on the web, and before it replaces a sound that
   was changed and not saved, that sound is saved as "Before ...".
+- **The effects (2.45) are saved too**, an effect's sliders by their names, and a saved patch keeps
+  its level: the app's patches now say which one they are (`patchName`), as the web's do. Without
+  it a copy of Deep Sea Echo came back 9 dB quieter than the patch it was made from.
 - **iCloud** (`ChromaKit/Library.swift`): each patch is a file on the device, with a copy in
   iCloud's key-value store, which needs no server and costs nothing. The newest change of
   each patch wins, a deletion is a change too, and two patches made apart with one name both stay.
@@ -2707,10 +2733,10 @@ Found on the way: a patch without a path kept the path of the patch before it; i
 takes the web's. And the web counted settings that a link leaves empty as mistakes: a link from
 the app would have said "56 of its settings made no sense here". It says nothing now.
 
-Check: `check:native-files` holds a fixture to what the web makes of 50 links and 25 good, damaged
+Check: `check:native-files` holds a fixture to what the web makes of 50 links and 27 good, damaged
 and hostile files and links; ChromaKit's tests hold the app to the same fixture.
 
-| Tried on a MacBook Air, with an iPhone 18 Pro and an iPad mini simulator | before | after |
+| Tried on GitHub's Mac, on an iPhone and an iPad simulator, before the effects joined | before | after |
 |---|---|---|
 | The engine's numbers that come back when every one is moved, saved and opened, by file and by link | none could be saved | 285 of 285 on First Light, 315 of 315 on Wind Harp |
 | Shipped patches the same after a link, each way between the app and the web | no links | 50 of 50 |

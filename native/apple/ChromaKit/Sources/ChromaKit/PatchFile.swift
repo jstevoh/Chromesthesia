@@ -15,6 +15,8 @@ struct PatchFormat: Decodable, Sendable {
   let nullable: Set<String>
   /// The path of a patch that has none.
   let start: [String: String]
+  /// The dB for a patch made from none of the shipped ones.
+  let plainTrim: Double
 
   static let web: PatchFormat = {
     guard let url = Bundle.module.url(forResource: "patch-format", withExtension: "json"), let data = try? Data(contentsOf: url),
@@ -83,6 +85,7 @@ public struct PatchFile: @unchecked Sendable { // `fields` is JSON, made once an
       guard known.contains(key) else { return false }
       if value is NSNull { return format.nullable.contains(key) }
       if format.start[key] != nil { return Self.isFormula(value) }
+      if key == "patchName" { return (value as? String).map { $0.utf16.count <= 80 } ?? false }
       return Engine.canRead(key, value)
     }
     guard !kept.isEmpty else { throw .nothingToUse }

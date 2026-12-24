@@ -22,6 +22,7 @@ To run it, open `apple/Chromesthesia.xcodeproj` in Xcode 26 or later. A new Swif
 |---|---|
 | `npm run check:native-formula` | The formula language against the web's |
 | `npm run check:native-sound` | Every patch and setting against the web's own modules in Chromium. A name after `--` runs only the cases that have it |
+| `npm run check:native-effects` | Every effect against the web's, at rest, moving, and four in a row. A name after `--` runs only the cases that have it |
 | `npm run check:native-master` | The reverb and the master bus against the web's, every slider at rest and moving |
 | `npm run check:native-rack` | The Rack's voices, cables and space against the web's, note for note, and `RackSection` for the drone and the sequencer |
 | `npm run check:native-patches` | Patches, ranges, names and parameter ids against the web's |
@@ -39,7 +40,9 @@ To run it, open `apple/Chromesthesia.xcodeproj` in Xcode 26 or later. A new Swif
   `scripts/fixtures/native-params.json`. Once the plug-in has shipped,
   an id is never moved or reused: songs hold them. Until then, a branch that finds its ids
   taken on main renumbers its own.
-- **A part that starts to read more of a patch** (drone, sequencer, effects) checks it as the web's
+- **What takes time or memory** (a formula, a picture, a reverb) is made on another thread and
+  handed over with `handoff.hpp`.
+- **A part that starts to read more of a patch** (drone, sequencer) checks it as the web's
   `patchFormat.ts` does: until then `PatchFile` lets those settings through unread.
 - **iCloud needs signing**, so only Release builds have its entitlement (`App/Release-*.entitlements`).
   A new entitlement goes into those two as well as `App/Chromesthesia.entitlements`, the Mac's Debug one.

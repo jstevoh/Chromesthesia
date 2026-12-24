@@ -92,6 +92,26 @@ private func contents(_ link: String) throws -> NSArray {
   #expect(try PatchFile(data: elsewhere).picture == nil)
 }
 
+/// Not every effect has five sliders.
+private func isThere(_ p: Parameter, _ nth: Int, in engine: Engine) -> Bool {
+  p.effect.map { p.slider(nth, of: Int(engine[$0])) != nil } ?? true
+}
+
+/// A patch made from a shipped one stays at its level, and one made from none is at the web's.
+@Test func aSavedPatchKeepsItsLevel() throws {
+  let engine = Engine(sampleRate: 48000), echo = try #require(Patch.shipped.first { $0.name == "Deep Sea Echo" })
+  func trim(_ patch: Patch) -> Double {
+    engine.load(patch)
+    return engine[.named("scannerTrim")]
+  }
+  #expect(trim(echo) == 9)
+  let sent = PatchFile(engine.sound(of: echo))
+  let link = try #require(sent.link()).absoluteString
+  #expect(try trim(PatchFile(data: sent.data()).patch) == 9)
+  #expect(try trim(PatchFile(link: link).patch) == 9)
+  #expect(trim(Patch(name: "Mine", fields: ["patchName": NSNull()])) == 12.5)
+}
+
 /// Every number the engine has, moved, then saved and opened: nothing may be forgotten.
 @Test func everyControlIsSaved() throws {
   for start in ["First Light", "Wind Harp"] {
@@ -100,8 +120,8 @@ private func contents(_ link: String) throws -> NSArray {
     #expect(!engine.isMoved(from: patch), "nothing has moved in \(start)")
     #expect(same(engine.sound(of: patch).fields.filter { patch.fields[$0.key] != nil }, patch.fields), "\(start) is written as it came")
     var moved = 0
-    for p in Parameter.all where !Engine.deviceKeys.contains(p.key) && (start == "Wind Harp" || !p.key.hasPrefix("rack.")) {
-      for voice in 0..<p.count {
+    for p in Parameter.all where !Engine.unsavedKeys.contains(p.key) && (start == "Wind Harp" || !p.key.hasPrefix("rack.")) {
+      for voice in 0..<p.count where isThere(p, voice, in: engine) {
         // Another value, a different one for each voice where there are enough.
         let whole = !p.choices.isEmpty || p.key == "rootNoteIndex" || PatchFormat.web.switches.contains(p.key), was = engine[p, voice], span = p.range.upperBound - p.range.lowerBound
         var next = whole ? was + 1 : p.range.lowerBound + span * (0.31 + 0.02 * Double(voice))
@@ -115,7 +135,7 @@ private func contents(_ link: String) throws -> NSArray {
     for (how, file) in [("file", try PatchFile(data: sent.data())), ("link", try PatchFile(link: #require(sent.link()).absoluteString))] {
       let other = Engine(sampleRate: 48000)
       other.load(file.patch)
-      let lost = Parameter.all.filter { p in !Engine.deviceKeys.contains(p.key) && (0..<p.count).contains { abs(other[p, $0] - engine[p, $0]) > abs(engine[p, $0]) * 1e-5 } }.map(\.key)
+      let lost = Parameter.all.filter { p in !Engine.unsavedKeys.contains(p.key) && (0..<p.count).contains { isThere(p, $0, in: engine) && abs(other[p, $0] - engine[p, $0]) > abs(engine[p, $0]) * 1e-5 } }.map(\.key)
       #expect(lost.isEmpty && file.leftOut == 0, "\(start) by \(how) lost \(lost)")
     }
     print("\(start): \(moved) of the engine's numbers moved, saved and opened the same")
