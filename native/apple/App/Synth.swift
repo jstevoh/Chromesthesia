@@ -16,6 +16,14 @@ final class Synth {
 
   @ObservationIgnored let engine: Engine
   @ObservationIgnored private let output: AudioOutput
+  /// How often the points were drawn, for the UI tests.
+  @ObservationIgnored private(set) var drawings = 0
+  @ObservationIgnored private var drawnAt = 0.0
+  func draws(at time: Double) -> Bool {
+    if time != drawnAt { drawings += 1 }
+    drawnAt = time
+    return true
+  }
   /// Counts changes to the engine's numbers, so that the controls showing them follow.
   private var changes = 0
   /// The shape the picture is shown at, width over height.

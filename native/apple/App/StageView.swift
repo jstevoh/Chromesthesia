@@ -61,9 +61,12 @@ private struct PointsView: View {
   @Environment(\.accessibilityReduceMotion) private var still
 
   var body: some View {
-    TimelineView(.animation(minimumInterval: still ? 0.25 : nil, paused: !synth.isPlaying)) { _ in
+    TimelineView(.animation(minimumInterval: still ? 0.25 : nil, paused: !synth.isPlaying)) { now in
+      // The time is part of what it draws by. Without it every drawing looks the same to SwiftUI,
+      // which then left the first one standing while the sound went on.
+      let time = now.date.timeIntervalSinceReferenceDate
       Canvas { context, size in
-        guard synth.isPlaying else { return }
+        guard synth.isPlaying, synth.draws(at: time) else { return }
         for point in synth.engine.points() { draw(point, in: &context, size) }
       }
     }

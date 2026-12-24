@@ -2680,6 +2680,10 @@ Stop, and its loop ends are set at the place it is at; the web's two handles on 
 hard to hit on a phone. The camera asks for leave only when it is chosen, uses no microphone
 and changes between the device's cameras.
 
+- Found with it, on every picture: the points could stop on the screen while the sound went on.
+  Eight of GitHub's fourteen pictures of a playing app had them where they are half a second after
+  Play or sooner (First Light's places tell the time). Their drawing took no notice of the time it was
+  given, so SwiftUI could take each for the one before. The UI test now counts the drawings.
 - Not as on the web, on purpose: the camera that faces the person is mirrored, as in every
   other app on the device, and an app in the background keeps the last frame, because an iPhone
   lets nothing be drawn there. The sound goes on.

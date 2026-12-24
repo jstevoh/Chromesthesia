@@ -83,6 +83,8 @@ final class PlayTests: XCTestCase {
     print("video pace: \(first) | \(told)")
     keep("7-video")
     XCTAssertLessThan(number("behind", in: told), 0.25, "the points play an old frame: \(told)")
+    let drawn = number("drawn", in: told) - number("drawn", in: first)
+    XCTAssertGreaterThan(drawn, 20, "the points stand still on the screen: \(first) | \(told)") // in 4 s or more
     // First Light's points are at h/2 + sin(t * 0.9 + i * 0.55) * 0.3 h, and t gains 0.36 a second:
     // where the first two are tells how long the engine has played.
     func played(_ words: String) -> Double {
