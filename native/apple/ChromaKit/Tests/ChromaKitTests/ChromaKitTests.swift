@@ -77,6 +77,21 @@ private func render(_ engine: Engine, seconds: Double) -> (peak: Float, last: Fl
   #expect(chosen("rack.model") == "none" && number("rack.cables.amount", 2) == 0)
 }
 
+@Test func loadsEffectsAndTrim() throws {
+  let engine = Engine(sampleRate: 48000), patch = try #require(Patch.shipped.first { $0.name == "Deep Sea Echo" })
+  engine.load(patch)
+  #expect(engine[.named("scannerTrim")] == 9)
+  let diffusion = Parameter.named("diffusionEffect"), sliders = Parameter.named("diffusionParams")
+  #expect(diffusion.choices[Int(engine[diffusion])] == "space")
+  #expect(sliders.effect == diffusion)
+  #expect(sliders.slider(4, of: 3)?.key == "predelay")
+  #expect((0..<5).map { engine[sliders, $0] } == [1, 0.95, 0.3, 0.9, 0.5])
+  // A slider a patch doesn't give is where the web has it; an effect it doesn't name is none.
+  engine.load(Patch(name: "Bare", fields: ["characterEffect": "drive", "characterParams": ["drive": 0.2]]))
+  #expect((0..<3).map { engine[.named("characterParams"), $0] } == [0.2, 0.7, 1])
+  #expect(engine[diffusion] == 0 && engine[.named("scannerTrim")] == 0)
+}
+
 @Test func saysWhatIsWrongWithAFormula() {
   let engine = Engine(sampleRate: 48000)
   #expect(throws: Engine.FormulaError(why: "Write Math.sin in place of “sin”")) { try engine.setFormula("sin(t)", for: .x) }

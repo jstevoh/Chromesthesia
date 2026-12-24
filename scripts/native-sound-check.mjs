@@ -1,11 +1,13 @@
 // The native engine's sound against the web's (roadmap 2.41). The app's own modules
-// (scanFormula, scanner, masterBus) play each patch in headless Chromium through
-// OfflineAudioContext; native/core plays the same patch over the same picture. Measured:
+// (scanFormula, scanner, effectChain, masterBus) play each patch in headless Chromium through
+// OfflineAudioContext; native/core plays the same patch over the same picture, each
+// through its effects and at its trim. Measured:
 //   apart    how far their spectra are from each other every 21 ms, in dB under the sound. The
 //            waves themselves drift apart by a hundredth of a turn in 3 s, unheard: a browser
 //            rounds a gliding pitch to a float, and the engine doesn't
 //   level    the difference in loudness
 //   buffers  the engine asked for 64, 471 or 4096 samples at a time: the same samples
+//   memory   none taken or given back on the audio thread, nor when a reverb is changed
 //   load     the share of the time there is that the engine takes
 //   notices  a level 0.5 dB out, a detune of 2 cents, an attack a third longer
 //   node scripts/native-sound-check.mjs [part of a name]
@@ -13,7 +15,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium, esbuild, root } from './patch-app.mjs';
-import { PATCHES, buildEngine, savedPatch, scoreOf, work } from './native/engine.mjs';
+import { PATCHES, buildEngine, savedPatch, scoreOf, trimOf, work } from './native/engine.mjs';
 import { apart, db, rms, withoutOffset } from './native/compare.mjs';
 
 const SECONDS = 3, SR = 48000, W = 160, H = 90, only = process.argv[2];
@@ -33,13 +35,15 @@ for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
 
 // Chance falls differently in each, so a patch that throws dice gets numbers that only look it.
 for (const p of PATCHES) for (const f of ['formulaX', 'formulaY']) p.settings[f] = p.settings[f].replaceAll('Math.random()', '(Math.abs(Math.sin(t * 977 + i * 13.7) * 4375.85) % 1)');
-const first = savedPatch(PATCHES.find(p => p.name === 'First Light')), with_ = (more, then) => ({ patch: { ...first, ...more }, ...then });
+// The settings below are heard without effects, which would cover what they do.
+const NO_EFFECTS = Object.fromEntries(['character', 'movement', 'diffusion', 'texture'].flatMap(s => [[`${s}Effect`, 'none'], [`${s}Params`, {}]]));
+const first = { ...savedPatch(PATCHES.find(p => p.name === 'First Light')), ...NO_EFFECTS }, with_ = (more, then) => ({ patch: { ...first, ...more }, ...then });
 const slow = each({ attack: 0.4, decay: 0.3, sustain: 0.7, release: 0.5 });
 const mapped = (more) => first.voiceMappings.map(m => ({ ...m, ...more }));
 const rackOf = (name) => PATCHES.find(p => p.name === name).settings.rack;
 const moving = { formulaX: 'w * (0.5 + 0.48 * Math.sin(t * 1.5 + i * 0.7))', formulaY: 'h * (0.5 + 0.45 * Math.sin(t * 2.7 + i * 1.3))' };
 const cases = {
-  ...Object.fromEntries(PATCHES.map(p => [p.name, { patch: savedPatch(p) }])),
+  ...Object.fromEntries(PATCHES.map(p => [p.name, { patch: savedPatch(p), trim: trimOf(p.name) }])),
   '4 voices': with_({ ...moving, voiceCount: 4 }), '8 voices, fixed level': with_({ ...moving, voiceCount: 8, autoLevel: false }),
   'linear pitch': with_({ ...moving, pitchMode: 'linear' }), 'picture pitch, long glide': with_({ ...moving, pitchMode: 'picture', glide: 0.4 }),
   'pitch from height': with_({ ...moving, pitchMode: 'picture', voiceMappings: mapped({ frequency: 'height', pan: 'x', cutoff: 'saturation' }) }),
@@ -51,8 +55,9 @@ const cases = {
   'deep and dark': with_({ ...moving, baseFreq: 30, freqRange: 60, isScaleLocked: false }), 'loud, into the limiter': with_({ ...moving, ampMod: 5, voiceWaveShapes: each('square') }, { volume: 1 }),
   'every master slider': with_({ ...moving, masterReverbSend: 0.5, masterCompression: 0.6, masterSaturation: 0.4, masterFilterCutoff: 0.7 }),
   'the Rack, 4 voices': with_({ ...moving, voiceCount: 4, rack: rackOf('Glass Strings') }), 'the Rack, Play on change': with_({ ...moving, playOnChange: true, rack: rackOf('Krell Garden') }),
-  'the Rack in, then out': { patch: with_({ ...moving, rack: rackOf('Slow Voltage') }).patch, then: [1.5, with_(moving).patch] }, 'the Rack, then Stop': { patch: savedPatch(PATCHES[0]), then: [1, with_({ ...moving, rack: rackOf('Bowed Horizon') }).patch], stop: 2.5 },
-  'a new patch, then Stop': { patch: savedPatch(PATCHES[0]), then: [1, savedPatch(PATCHES.find(p => p.name === 'Solar Flare') ?? PATCHES[3])], stop: 2.2 },
+  'the Rack in, then out': { patch: with_({ ...moving, rack: rackOf('Slow Voltage') }).patch, then: [1.5, with_(moving).patch] }, 'the Rack, then Stop': { patch: savedPatch(PATCHES[0]), trim: trimOf(PATCHES[0].name), then: [1, with_({ ...moving, rack: rackOf('Bowed Horizon') }).patch], stop: 2.5 },
+  'Swell on slow envelopes': with_({ ...moving, adsr: slow, triggerThreshold: 0.55, characterEffect: 'swell', characterParams: { attack: 0.9, sustain: 0.8 } }),
+  'a new patch, then Stop': { patch: savedPatch(PATCHES[0]), trim: trimOf(PATCHES[0].name), then: [1, savedPatch(PATCHES.find(p => p.name === 'Solar Flare') ?? PATCHES[3]), trimOf('Solar Flare')], stop: 2.2 },
 };
 for (const name of Object.keys(cases)) if (only && !name.toLowerCase().includes(only.toLowerCase())) delete cases[name];
 
@@ -69,7 +74,7 @@ const worklet = { name: 'worklet', setup(b) {
   }` }));
 } };
 const code = (await esbuild.build({
-  stdin: { contents: `export * from './audio/scanner'; export * from './audio/masterBus'; export { Noise } from './rack/voices'; export * from './voices/voices'; export * from './lib/perceptual'; export * from './lib/scanFormula'; export * from './rack/engine'; export * from './bounce/offlineClock';`, resolveDir: path.join(root, 'src'), loader: 'ts' },
+  stdin: { contents: `export * from './audio/scanner'; export * from './audio/masterBus'; export * from './audio/effectChain'; export { Noise } from './rack/voices'; export * from './voices/voices'; export * from './lib/perceptual'; export * from './lib/scanFormula'; export * from './rack/engine'; export * from './bounce/offlineClock';`, resolveDir: path.join(root, 'src'), loader: 'ts' },
   plugins: [worklet], bundle: true, write: false, format: 'iife', globalName: 'M', target: 'es2022',
 })).outputFiles[0].text;
 const errs = [];
@@ -83,17 +88,27 @@ async function web(names) {
   for (const name of names) {
     const text = await pg.evaluate(async ({ c: given, picture, W, H, SR, SECONDS }) => {
       const M = window.M;
-      M.setOfflineClock(new M.OfflineClock());
       const render = async (c) => {
       window.rackNotes = [];
+      const clock = new M.OfflineClock(); // for the Rack's bounce, and Swell's timer
+      M.setOfflineClock(clock);
       const ctx = new OfflineAudioContext(2, SR * SECONDS, SR);
       // The room's noise is random on the web: here it gets the engine's own numbers.
-      const noise = new M.Noise(1), random = Math.random;
-      Math.random = () => (noise.next() + 1) / 2;
-      const bus = M.buildMasterBus(ctx, { volume: 0.5, playing: false, ceilingDb: -1, reverb: !!c.patch.masterReverbSend });
-      Math.random = random;
+      const roll = (make) => {
+        const noise = new M.Noise(1), random = Math.random;
+        Math.random = () => (noise.next() + 1) / 2;
+        try { return make(); } finally { Math.random = random; }
+      };
+      const bus = roll(() => M.buildMasterBus(ctx, { volume: 0.5, playing: false, ceilingDb: -1, reverb: !!c.patch.masterReverbSend }));
       bus.output.connect(ctx.destination);
-      const scanner = M.buildScanner(ctx, { rack: c.patch.rack, to: bus.input, onNote: () => {} });
+      const gain = (db = 0) => 10 ** (db / 20);
+      const { scanner: effects } = roll(() => M.buildEffects(ctx, { scannerTrim: gain(c.trim), sounding: () => scanner.sounding() > 0 }));
+      effects.output.connect(bus.input);
+      const scanner = M.buildScanner(ctx, { rack: c.patch.rack, to: effects.input, onNote: () => {} });
+      const putEffects = (p) => {
+        roll(() => effects.set(Object.fromEntries(['character', 'movement', 'diffusion', 'texture'].map(s => [s, { effect: p[`${s}Effect`], params: p[`${s}Params`] }])), true));
+      };
+      putEffects(c.patch);
       bus.setLevel(c.volume ?? 0.5, true, 0);
       bus.setEffects({ reverbSend: c.patch.masterReverbSend ?? 0, compression: c.patch.masterCompression ?? 0, saturation: c.patch.masterSaturation ?? 0, filterCutoff: c.patch.masterFilterCutoff ?? 1 }, 0);
       let s, paths;
@@ -139,13 +154,16 @@ async function web(names) {
       };
       let step = 0.05, stopped = false;
       const frame = (t) => {
-        if (c.then && t >= c.then[0] - 1e-6) { take(c.then[1]); scanner.setRack(s.rack); scanner.renew(); c.then = null; step = ctx.currentTime + 0.05; }
+        if (c.then && t >= c.then[0] - 1e-6) { take(c.then[1]); scanner.setRack(s.rack); scanner.renew(); effects.renew(); putEffects(c.then[1]); effects.setTrim(gain(c.then[2]), ctx.currentTime); c.then = null; step = ctx.currentTime + 0.05; }
+        // The app takes the effects out at Stop, and the fading sound is heard without them, trim
+        // and all; the engine lets them fade with it.
         if (c.stop && t >= c.stop - 1e-6 && !stopped) { stopped = true; scanner.releaseRack(); scanner.stop(ctx.currentTime); scanner.setVolume(0, false, ctx.currentTime); bus.setLevel(0, false, ctx.currentTime); }
         if (stopped) return;
         if (!s.isSequencerEnabled) scan(1 / 60);
         else for (const length = 60 / (s.bpm * 4); step < t + 0.05; step += length) scan(length, step);
       };
       for (let k = 1; k / 60 < SECONDS; k++) onBlock(k / 60, () => frame(k / 60));
+      for (let k = 1; k / 10 < SECONDS; k++) onBlock(k / 10, () => clock.advance(k / 10));
       frame(0);
       return ctx.startRendering().finally(() => Object.defineProperty(AudioParam.prototype, 'value', { ...rest, set }));
       };
@@ -178,11 +196,11 @@ fs.writeFileSync(rgba, picture);
 let files = 0;
 /** `more` are score lines after the patch's. */
 function native(c, { block = 512, more = [] } = {}) {
-  const lines = [`block ${block}`, 'begin', ...scoreOf(c.patch), `set volume 0 ${c.volume ?? 0.5}`, ...more, 'fresh', 'play'];
+  const lines = [`block ${block}`, 'begin', ...scoreOf(c.patch), `set scannerTrim 0 ${c.trim ?? 0}`, `set volume 0 ${c.volume ?? 0.5}`, ...more, 'fresh', 'play'];
   const at = (s) => Math.ceil(s * SR / 128) * 128;
   let from = 0;
   const until = (s) => { lines.push(`run ${at(s) - from}`); from = at(s); };
-  if (c.then) { until(c.then[0]); lines.push('begin', ...scoreOf(c.then[1]), 'fresh'); }
+  if (c.then) { until(c.then[0]); lines.push('begin', ...scoreOf(c.then[1]), `set scannerTrim 0 ${c.then[2] ?? 0}`, 'fresh'); }
   if (c.stop) { until(c.stop); lines.push('stop'); }
   until(SECONDS);
   const n = ++files, score = path.join(work, `${n}.txt`), out = path.join(work, `${n}.f32`);
@@ -206,6 +224,7 @@ for (const name of names) {
   const { patch, then } = cases[name], limit = [patch, then?.[1]].some(p => p?.isSequencerEnabled) ? STEPPED_LIMIT : LIMIT;
   need(gap < limit, `${name}: ${gap.toFixed(1)} dB apart, over ${limit}`);
   need(own.x.every(Number.isFinite), `${name}: not a number`);
+  need(own.memory === 0, `${name}: took or gave back memory ${own.memory} times while playing`);
 }
 if (!only) {
   need(names.length > PATCHES.length + 15, 'cases are missing');
@@ -213,6 +232,18 @@ if (!only) {
   for (const block of [64, 471, 4096]) { const d = Math.max(...native(c, { block }).x.reduce((m, v, i) => { m[0] = Math.max(m[0], Math.abs(v - plain[i])); return m; }, [0])); console.log(`Buffers of ${block}: differ by ${d}`); need(d === 0, `buffers of ${block} change the sound by ${d}`); }
   const notices = { '0.5 dB': [`set volume 0 ${0.5 * 10 ** (0.5 / 20)}`], '2 cents': [`set baseFreq 0 ${c.patch.baseFreq * 2 ** (2 / 1200)}`, `set freqRange 0 ${c.patch.freqRange * 2 ** (2 / 1200)}`, 'set isScaleLocked 0 0'], 'a longer attack': each(0).map((_, i) => `set adsr.attack ${i} ${c.patch.adsr[i].attack * 1.33}`) };
     for (const [what, more] of Object.entries(notices)) { const gap = apart(native(c, { more }).x, plain); console.log(`Notices ${what}: ${gap.toFixed(1)} dB`); need(gap > LIMIT + 5, `would miss ${what}`); }
+}
+if (!only || 'reverb'.includes(only.toLowerCase())) {
+  // Space's size is moved while it plays: the new reverb comes from the engine's own thread.
+  // Once the old one has rung out (8 s) it has to sound as if it had been there all along.
+  const start = ['block 512', 'begin', ...scoreOf({ ...first, diffusionEffect: 'space', diffusionParams: { size: 1, decay: 0.5, brightness: 0.5, mix: 1, predelay: 0.3 } })], move = ['begin', 'set diffusionParams 0 0', 'set diffusionParams 2 1', 'end'];
+  const play = (name, lines) => { const score = path.join(work, `${name}.txt`), out = path.join(work, `${name}.f32`); fs.writeFileSync(score, lines.join('\n')); const told = JSON.parse(execFileSync(tool, ['sound', score, rgba, `${W}`, `${H}`, out])), d = fs.readFileSync(out); return { x: new Float32Array(d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength)).subarray(2 * 11 * SR), ...told }; };
+  const moved = play('moved', [...start, 'fresh', 'play', `run ${SR}`, ...move, 'run 512', 'wait 1000', `run ${13 * SR - 512}`]);
+  const from = play('from', [...start, ...move.slice(1, -1), 'fresh', 'play', `run ${14 * SR}`]), never = play('never', [...start, 'fresh', 'play', `run ${14 * SR}`]);
+  const same = apart(moved.x, from.x), other = apart(moved.x, never.x);
+  console.log(`A reverb moved while it plays: ${same.toFixed(1)} dB from one that was there from the start, ${other.toFixed(1)} from the old one`);
+  need(same < LIMIT && other > LIMIT + 20, 'moving Space does not change its reverb');
+  need(moved.memory === 0, `moving Space took memory on the audio thread ${moved.memory} times`);
 }
 console.log(`The engine takes at most ${(100 * load).toFixed(1)} % of the time there is, on this machine`);
 need(load < 0.25, 'the engine is too slow for a phone');

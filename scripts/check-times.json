@@ -1,7 +1,8 @@
 {
  "sound-switches": 25,
  "headroom-app": 165,
- "native-sound": 85,
+ "native-sound": 115,
+ "native-effects": 40,
  "native-master": 27,
  "native-rack": 28,
  "native-formula": 8,
