@@ -72,6 +72,11 @@ final class TakeFile {
   var takesSound: Bool { film?.sound.isReadyForMoreMediaData ?? true }
   var takesPictures: Bool { film?.pictures.isReadyForMoreMediaData ?? false }
 
+  /// Whether the encoder still works. One that gave up is never ready again.
+  func check() throws {
+    if let film, film.writer.status != .writing { throw RecordingProblem(film.writer.error, writing: url) }
+  }
+
   /// The next of the sound.
   func add(_ buffer: AVAudioPCMBuffer) throws {
     guard buffer.frameLength > 0 else { return }
@@ -228,12 +233,12 @@ extension Engine {
         guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(block)), let sides = buffer.floatChannelData else { throw RecordingProblem("There is not enough memory.") }
         buffer.frameLength = AVAudioFrameCount(block)
         if let art {
-          try await ready { file.takesPictures }
+          try await ready(file) { file.takesPictures }
           try file.add(points(), on: art, at: Double(n) / Double(perSecond))
         }
         render(left: sides[0], right: sides[1], frames: block)
         if n == blocks - 1 { Self.fade(sides, block, over: Int(sampleRate * 0.03)) } // so that a held note's end doesn't click
-        try await ready { file.takesSound }
+        try await ready(file) { file.takesSound }
         try file.add(buffer)
         if n % perSecond == 0 { heard(Double(n) / Double(blocks)) }
       }
@@ -244,8 +249,14 @@ extension Engine {
     }
   }
 
-  private func ready(_ isReady: () -> Bool) async throws {
-    while !isReady() { try await Task.sleep(for: .milliseconds(2)) }
+  /// Waits for the encoder, but not for ever.
+  private func ready(_ file: TakeFile, _ isReady: () -> Bool) async throws {
+    let began = Recording.now
+    while !isReady() {
+      try file.check()
+      if Recording.now - began > 20 { throw RecordingProblem("The video could not be made: its encoder stopped answering.") }
+      try await Task.sleep(for: .milliseconds(2))
+    }
   }
   private static func fade(_ sides: UnsafePointer<UnsafeMutablePointer<Float>>, _ frames: Int, over wanted: Int) {
     let length = min(wanted, frames)

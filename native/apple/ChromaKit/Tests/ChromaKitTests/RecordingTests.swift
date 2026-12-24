@@ -20,7 +20,7 @@ private func read(_ url: URL) throws -> [[Float]] {
 }
 private func loudness(_ samples: some Collection<Float>) -> Double { 10 * log10(samples.reduce(0.0) { $0 + Double($1 * $1) } / Double(samples.count) + 1e-20) }
 
-@Test func exportsTheSoundAsItIs() async throws {
+@Test(.timeLimit(.minutes(1))) func exportsTheSoundAsItIs() async throws {
   let url = place("sound.wav")
   defer { try? FileManager.default.removeItem(at: url) }
   try await firstLight().export(to: url, seconds: 3)
@@ -48,7 +48,7 @@ private func loudness(_ samples: some Collection<Float>) -> Double { 10 * log10(
   }
 }
 
-@Test func anExportPlaysTheControlsAsTheyAre() throws {
+@Test(.timeLimit(.minutes(1))) func anExportPlaysTheControlsAsTheyAre() throws {
   let engine = try firstLight()
   for (key, value) in [("volume", 0.37), ("cutoffMod", 1234), ("scanSpeed", 2.5)] { engine[.named(key)] = value }
   let twin = engine.twin(formulas: [.x: "0.5", .y: "0.25"])
@@ -60,7 +60,7 @@ private func loudness(_ samples: some Collection<Float>) -> Double { 10 * log10(
   #expect(twin.points().allSatisfy { abs($0.y - 0.25) < 0.3 })
 }
 
-@Test func drawsThePointsWhereTheyAre() throws {
+@Test(.timeLimit(.minutes(1))) func drawsThePointsWhereTheyAre() throws {
   let art = try #require(FilmArt(quarters(), width: 804, height: 403))
   #expect(art.width == 804 && art.height == 402)
   var made: CVPixelBuffer?
@@ -83,7 +83,7 @@ private func loudness(_ samples: some Collection<Float>) -> Double { 10 * log10(
   #expect(plate.contains { $0.allSatisfy { $0 > 200 } } && plate.contains { $0.allSatisfy { $0 < 90 } })
 }
 
-@Test func exportsAFilmWithItsSound() async throws {
+@Test(.timeLimit(.minutes(1))) func exportsAFilmWithItsSound() async throws {
   let url = place("film.mp4"), alone = place("alone.wav")
   defer { for file in [url, alone] { try? FileManager.default.removeItem(at: file) } }
   let art = try #require(FilmArt(quarters(blueGreen: 0.5), width: 640, height: 320))
@@ -113,7 +113,7 @@ private func loudness(_ samples: some Collection<Float>) -> Double { 10 * log10(
   #expect(abs(difference) < 0.5, "\(difference) dB")
 }
 
-@Test func aCancelledExportLeavesNothing() async throws {
+@Test(.timeLimit(.minutes(1))) func aCancelledExportLeavesNothing() async throws {
   let url = place("never.wav"), engine = try firstLight()
   let task = Task { try await engine.export(to: url, seconds: 300) }
   try await Task.sleep(for: .milliseconds(100))
@@ -130,7 +130,7 @@ private func tenth(_ value: Float) throws -> AVAudioPCMBuffer {
   return buffer
 }
 
-@Test func aPauseInTheSoundKeepsItsTime() async throws {
+@Test(.timeLimit(.minutes(1))) func aPauseInTheSoundKeepsItsTime() async throws {
   let url = place("pause.wav")
   defer { try? FileManager.default.removeItem(at: url) }
   let recording = try Recording(to: url, sampleRate: 48000)
@@ -142,7 +142,7 @@ private func tenth(_ value: Float) throws -> AVAudioPCMBuffer {
   #expect(made[23999] == 0.5 && made[24001] == 0 && made[47999] == 0 && made[48001] == 0.25)
 }
 
-@Test func recordsAFilmWhileItPlays() async throws {
+@Test(.timeLimit(.minutes(1))) func recordsAFilmWhileItPlays() async throws {
   let url = place("live.mp4")
   defer { try? FileManager.default.removeItem(at: url) }
   let art = try #require(FilmArt(quarters(), width: 320, height: 160))
@@ -159,7 +159,7 @@ private func tenth(_ value: Float) throws -> AVAudioPCMBuffer {
   #expect(rate > 15, "\(rate) pictures a second") // 30, on a Mac that is not busy
 }
 
-@Test func nothingPlayedIsNoRecording() async throws {
+@Test(.timeLimit(.minutes(1))) func nothingPlayedIsNoRecording() async throws {
   let url = place("nothing.wav"), recording = try Recording(to: url, sampleRate: 48000)
   await #expect(throws: RecordingProblem.self) { try await recording.finish() }
   #expect(!FileManager.default.fileExists(atPath: url.path))

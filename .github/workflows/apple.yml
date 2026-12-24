@@ -23,7 +23,11 @@ jobs:
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v7
-      - run: swift test --package-path ChromaKit
+      - name: Test the kit
+        timeout-minutes: 12 # takes 3 to 4
+        run: |
+          (sleep 330; sample swiftpm-testing 2 | grep -vE "^ *$" | head -500) & # a test that hangs says where
+          swift test --package-path ChromaKit
       - name: Build the Mac app
         id: mac
         if: ${{ !cancelled() }}
