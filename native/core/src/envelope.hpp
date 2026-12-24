@@ -22,6 +22,9 @@ public:
 
   double levelAt(double t) const { return level(parts[partAt(t)], t); }
 
+  /// Closed, and too quiet to hear from `t` on.
+  bool over(double t) const { return stage != Stage::open && t >= parts[count - 1].t0 && levelAt(t) < 1e-6; }
+
   /// Attack to 1, then decay to sustain.
   void open(double t, const Adsr &a) {
     const double t1 = t + a.attack * rate;

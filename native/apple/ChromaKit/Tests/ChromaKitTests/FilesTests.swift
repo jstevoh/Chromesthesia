@@ -110,6 +110,14 @@ private func isThere(_ p: Parameter, _ nth: Int, in engine: Engine) -> Bool {
   #expect(try trim(PatchFile(data: sent.data()).patch) == 9)
   #expect(try trim(PatchFile(link: link).patch) == 9)
   #expect(trim(Patch(name: "Mine", fields: ["patchName": NSNull()])) == 12.5)
+
+  func droneTrim(_ fields: [String: Any]) -> Double {
+    engine.load(Patch(name: "Mine", fields: fields))
+    return engine[.named("droneTrim")]
+  }
+  #expect(droneTrim(["dronePreset": "Crystal Caves", "dronePatch": NSNull()]) == 11.5)
+  #expect(droneTrim(["dronePreset": NSNull(), "dronePatch": "Deep Space Drone"]) == 2)
+  #expect(droneTrim(["dronePreset": "Deep Space Drone"]) == 0 && droneTrim([:]) == 0)
 }
 
 /// Every number the engine has, moved, then saved and opened: nothing may be forgotten.
@@ -139,6 +147,19 @@ private func isThere(_ p: Parameter, _ nth: Int, in engine: Engine) -> Bool {
       #expect(lost.isEmpty && file.leftOut == 0, "\(start) by \(how) lost \(lost)")
     }
     print("\(start): \(moved) of the engine's numbers moved, saved and opened the same")
+  }
+}
+
+/// Each shipped drone is one the engine can read, and comes back from a file as it was.
+@Test func opensEveryDrone() throws {
+  #expect(Drone.shipped.count == 33 && Drone.shipped.filter { $0.kind == .preset }.count == 19)
+  let engine = Engine(sampleRate: 48000)
+  for drone in Drone.shipped {
+    let patch = Patch(name: drone.name, fields: drone.fields.merging(["isDroneEnabled": true]) { $1 })
+    #expect(try PatchFile(data: PatchFile(patch).data()).leftOut == 0, "\(drone.name) is not read whole")
+    engine.load(patch)
+    #expect(engine[.named("isDroneEnabled")] == 1 && !engine.isMoved(from: patch), "\(drone.name)")
+    #expect(played(engine.sound(of: patch)) == played(patch), "\(drone.name) is saved as another")
   }
 }
 
