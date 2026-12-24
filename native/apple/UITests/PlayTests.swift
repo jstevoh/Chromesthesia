@@ -165,10 +165,16 @@ final class PlayTests: XCTestCase {
     XCTAssertEqual(pitch.value as? String, "60.0 Hz, B1")
     keep("14-drone-voices")
 
-    for _ in 0..<12 where !isOn.isHittable { list.swipeDown(velocity: .slow) }
-    XCTAssertTrue(isOn.isHittable, "the drone's switch is out of reach")
+    for _ in 0..<12 where !isClear(isOn, in: list) { list.swipeDown(velocity: .slow) }
+    XCTAssertTrue(isClear(isOn, in: list), "the drone's switch is out of reach")
     isOn.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() // the switch's own end of the row
     wait(for: [expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: isOn)], timeout: 60)
+  }
+
+  /// All of it in sight. A row half under the list's edge is hittable to XCUITest too, and a tap on
+  /// its middle then goes to what lies over it.
+  private func isClear(_ element: XCUIElement, in list: XCUIElement) -> Bool {
+    element.isHittable && list.frame.minY <= element.frame.minY && element.frame.maxY <= list.frame.maxY
   }
 
   /// Moves a slider's thumb from where it stands to near the end, as slowly as a finger.
