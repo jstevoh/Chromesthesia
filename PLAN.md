@@ -2652,6 +2652,9 @@ system's audio only from the first Play on, on a queue of its own, so the screen
 it (`testAnswersWhileTheSpeakersAreSlow` makes the speakers 90 s late and uses the app meanwhile).
 What no app can prevent: if that service still says nothing for so long after Play, Apple's code
 aborts then too. Opening is when a phone or a Mac is busiest, so that should be much rarer.
+
+"Open a Link" once came up without its keyboard, and the app then never came to rest for a minute:
+the alert opened while the menu was still closing. It now opens after the menu has closed.
 The test runner itself sometimes does not start on a busy Mac; `use-app.sh` opens
 the app once first, and runs again only when no test ran.
 

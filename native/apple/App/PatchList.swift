@@ -164,7 +164,11 @@ struct PatchList: View {
       Section("This sound") { send(synth.sound, picture: synth.picture) }
       Section("From elsewhere") {
         Button("Open a File", systemImage: "folder") { choosesFile = true }
-        Button("Open a Link", systemImage: "link") { typed = ""; isPasting = true }
+        Button("Open a Link", systemImage: "link") {
+          typed = ""
+          // After the menu has closed: opened together, the alert can come up without its keyboard.
+          Task { try? await Task.sleep(for: .milliseconds(500)); isPasting = true }
+        }
       }
     } label: { Image(systemName: "square.and.arrow.up") }
     .menuOrder(.fixed)
