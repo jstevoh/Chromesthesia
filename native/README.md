@@ -10,6 +10,7 @@ The order of work is `PLAN.md`, roadmap 2A; what is built and measured is its se
 | `core/tools/render.cpp` | The engine from the command line, for the checks |
 | `apple/ChromaKit/` | The engine in Swift's terms, patches, reading a picture. The AUv3 plug-in will share it, so nothing here draws or opens the speakers |
 | `apple/App/` | The app. `Synth.swift` is the one place the screens change anything |
+| `apple/ChromaKit/…/Recording.swift` | WAV files and films, live and exported. `FilmArt.swift` draws the points on a film as `StageView.swift` does on the screen: change both |
 | `apple/use-app.sh` | Runs the UI tests on an iPhone or iPad simulator |
 | `apple/UITests/` | Opens the app in a simulator, uses it and keeps pictures |
 

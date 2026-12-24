@@ -1,0 +1,52 @@
+import XCTest
+
+/// Records while it plays, and exports without waiting, as a person does.
+@MainActor
+final class RecordTests: XCTestCase {
+  private let app = XCUIApplication()
+
+  override func setUp() async throws {
+    continueAfterFailure = false
+    app.launchArguments = ["--no-recordings-yet"]
+    app.launch()
+    XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 180), "the app did not open")
+  }
+  override func tearDown() async throws {
+    if (testRun?.totalFailureCount ?? 0) > 0 { keep("9-failed-\(name.filter(\.isLetter))") }
+  }
+  private func keep(_ name: String) {
+    let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    picture.name = name
+    picture.lifetime = .keepAlways
+    add(picture)
+  }
+  private func wait(_ element: XCUIElement, _ what: String, _ rule: String = "hittable == true", _ seconds: Double = 20) {
+    let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: rule), object: element)
+    XCTAssertEqual(XCTWaiter().wait(for: [done], timeout: seconds), .completed, what)
+  }
+
+  func testRecordsAndExports() {
+    app.buttons["record"].tap()
+    wait(app.buttons["start"], "the screen did not open")
+    XCTAssertFalse(app.buttons["take"].exists)
+    app.buttons["Sound"].tap()
+    app.buttons["start"].tap() // plays too
+    wait(app.buttons["finish"], "it does not record")
+    sleep(4)
+    keep("8-records")
+    app.buttons["finish"].tap()
+    let takes = app.buttons.matching(identifier: "take")
+    wait(takes.firstMatch, "no recording in the list", "exists == true")
+    let first = takes.firstMatch.label
+    XCTAssertTrue(first.contains("First Light") && !first.contains("0:00"), first)
+
+    app.buttons["Video"].tap()
+    app.buttons["length"].tap()
+    app.buttons["10 seconds"].tap()
+    app.buttons["export"].tap()
+    // Ten seconds of 1080 by 1920; a Mac without a graphics chip encodes them slower than they play.
+    wait(takes.element(boundBy: 1), "the export is not in the list", "exists == true", 180)
+    XCTAssertTrue((0..<2).contains { takes.element(boundBy: $0).label.contains("0:10") }, "the export is not ten seconds long")
+    keep("9-recordings")
+  }
+}

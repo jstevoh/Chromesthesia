@@ -172,7 +172,7 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.57 | A patch link opens the app itself (universal links): the web page names the app, the app names the page | the owner's Apple team id, with 2.07 | |
 | 2.58 | The app opens on the sound it was left on, as the web does (1.27) | | |
 | 2.59 | On a Mac the app opens with the cursor in the path's formula and the controls scrolled down to it, where a key pressed changes the path; it should open at the top. Seen in every picture of the Mac app since 2.49 | | |
-| 2.54 | Record and export: audio, and video of the picture with the points | | | |
+| 2.54 | Record and export: audio, and video of the picture with the points: shipped, section 39. Left: a video or the camera as the picture in an exported film | | in part |
 | 2.55 | MIDI in and out, Ableton Link, tempo from a clock | | |
 | 2.56 | The rest of the look: palettes, background filters, visuals, generated art, first visit, the legend, an About screen with `native/THIRD-PARTY.md` | | |
 | 2.50 | AUv3 on Mac and iPad: parameter tree, saved state, MIDI in, host tempo; `auval` passes; tried in GarageBand and Logic | 2.44 to 2.48 | |
@@ -2795,6 +2795,23 @@ and hostile files and links; ChromaKit's tests hold the app to the same fixture.
 
 Seen in the first pictures, and fixed: the search field floated see-through over the list on an
 iPhone, and the share menu ran backwards. Not tried on a real iPhone, nor between two devices.
+
+## 39. Recording and export in the Apple app (2026-12-24)
+
+Roadmap 2.54. The record button in the bar opens one screen: record what is played, or export the
+sound from its start without waiting, 10 seconds to 5 minutes. Either makes a WAV (24 bits, 48 kHz, as on
+the web) or an MP4 (H.264 and AAC) of the picture with its points and note names. An exported video can be
+upright, square, wide or as on the screen, 1920 on its long side. The files are in the app's
+Documents, which the iPhone's Files app shows; a tap plays one, and it can be sent or deleted.
+
+`Recording.swift` and `FilmArt.swift` in ChromaKit do it, without the app. An export plays an engine of
+its own, set as the live one is, so playing goes on. Recording takes the sound on its way to the
+speakers and draws 30 pictures a second on a queue of its own. When the speakers pause (other
+headphones), silence is written, so the pictures keep with the sound. A full disk ends a recording at once
+and keeps what was written; so does leaving the app during a video.
+
+*Left:* an exported film of a video or the camera (2.52), and turning the phone during a video
+recording: the film keeps its shape while the points follow the screen's.
 
 ## Beside ChromaGlass
 

@@ -1,0 +1,166 @@
+import AVFoundation
+import Testing
+@testable import ChromaKit
+
+private func place(_ name: String) -> URL { URL.temporaryDirectory.appending(path: "\(UUID().uuidString)-\(name)") }
+
+private func firstLight(_ patch: Patch = Patch.shipped[0]) throws -> Engine {
+  let engine = Engine(sampleRate: 48000)
+  engine.load(patch)
+  engine.setPicture(try #require(Pixels(quarters(blueGreen: 0.5), filling: 2)))
+  return engine
+}
+
+/// A file's samples, left and right.
+private func read(_ url: URL) throws -> [[Float]] {
+  let file = try AVAudioFile(forReading: url)
+  let buffer = try #require(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
+  try file.read(into: buffer)
+  return (0..<2).map { Array(UnsafeBufferPointer(start: buffer.floatChannelData![$0], count: Int(buffer.frameLength))) }
+}
+private func loudness(_ samples: some Collection<Float>) -> Double { 10 * log10(samples.reduce(0.0) { $0 + Double($1 * $1) } / Double(samples.count) + 1e-20) }
+
+@Test func exportsTheSoundAsItIs() async throws {
+  let url = place("sound.wav")
+  defer { try? FileManager.default.removeItem(at: url) }
+  try await firstLight().export(to: url, seconds: 3)
+
+  let format = try AVAudioFile(forReading: url).fileFormat
+  #expect(format.settings[AVLinearPCMBitDepthKey] as? Int == 24)
+  #expect(format.sampleRate == 48000)
+  let written = try read(url)
+  #expect(written[0].count == 3 * 48000)
+
+  let engine = try firstLight()
+  engine.setPlaying(true)
+  var left = [Float](repeating: 0, count: 1600), right = left, played: [[Float]] = [[], []]
+  for _ in 0..<90 {
+    engine.render(left: &left, right: &right, frames: 1600)
+    played[0] += left
+    played[1] += right
+  }
+  #expect(loudness(played[0]) > -50)
+  let kept = 3 * 48000 - 1440 // the last 30 ms fade out
+  for side in 0..<2 {
+    let most = zip(written[side].prefix(kept), played[side]).reduce(Float(0)) { max($0, abs($1.0 - $1.1)) }
+    #expect(most <= 1 / Float(1 << 23), "at most a step of 24 bits")
+    #expect(abs(written[side].last!) < 1e-6)
+  }
+}
+
+@Test func anExportPlaysTheControlsAsTheyAre() throws {
+  let engine = try firstLight()
+  for (key, value) in [("volume", 0.37), ("cutoffMod", 1234), ("scanSpeed", 2.5)] { engine[.named(key)] = value }
+  let twin = engine.twin(formulas: [.x: "0.5", .y: "0.25"])
+  for p in Parameter.all { for place in 0..<p.count { #expect(twin[p, place] == engine[p, place], "\(p.key) \(place)") } }
+  twin.setPicture(try #require(Pixels(quarters(), filling: 2)))
+  twin.setPlaying(true)
+  var left = [Float](repeating: 0, count: 4800), right = left
+  twin.render(left: &left, right: &right, frames: 4800)
+  #expect(twin.points().allSatisfy { abs($0.y - 0.25) < 0.3 })
+}
+
+@Test func drawsThePointsWhereTheyAre() throws {
+  let art = try #require(FilmArt(quarters(), width: 804, height: 403))
+  #expect(art.width == 804 && art.height == 402)
+  var made: CVPixelBuffer?
+  CVPixelBufferCreate(nil, art.width, art.height, kCVPixelFormatType_32BGRA, nil, &made)
+  let buffer = try #require(made)
+  art.draw([ScanPoint(id: 0, x: 0.25, y: 0.75, hertz: 440), ScanPoint(id: 1, x: 0.75, y: 0.25, hertz: nil)], into: buffer)
+  CVPixelBufferLockBaseAddress(buffer, .readOnly)
+  defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+  let base = CVPixelBufferGetBaseAddress(buffer)!.assumingMemoryBound(to: UInt8.self), stride = CVPixelBufferGetBytesPerRow(buffer)
+  func at(_ x: Int, _ y: Int) -> [UInt8] { (0..<3).map { base[y * stride + x * 4 + 2 - $0] } }
+  #expect(at(20, 20) == [255, 0, 0])
+  #expect(at(780, 20) == [0, 255, 0])
+  #expect(at(20, 380) == [0, 0, 255])
+  #expect(at(201, 301) == [255, 255, 255], "the point that sounds, on the blue quarter")
+  #expect(at(603, 100) == [0, 255, 0], "a quiet point is a ring: its middle shows the picture")
+  let ring = at(607, 100)
+  #expect(ring[0] > 90 && ring[1] == 255)
+  // Its note, "A4", in white on a dark plate above it.
+  let plate = (301 - 32..<301 - 14).flatMap { y in (190..<213).map { at($0, y) } }
+  #expect(plate.contains { $0.allSatisfy { $0 > 200 } } && plate.contains { $0.allSatisfy { $0 < 90 } })
+}
+
+@Test func exportsAFilmWithItsSound() async throws {
+  let url = place("film.mp4"), alone = place("alone.wav")
+  defer { for file in [url, alone] { try? FileManager.default.removeItem(at: file) } }
+  let art = try #require(FilmArt(quarters(blueGreen: 0.5), width: 640, height: 320))
+  let began = Date()
+  try await firstLight().export(to: url, seconds: 4, art: art)
+  print("a film of 4 s took \(Date().timeIntervalSince(began)) s")
+  try await firstLight().export(to: alone, seconds: 4)
+
+  let film = AVURLAsset(url: url)
+  #expect(abs(try await film.load(.duration).seconds - 4) < 0.05)
+  let pictures = try #require(try await film.loadTracks(withMediaType: .video).first)
+  #expect(try await pictures.load(.naturalSize) == CGSize(width: 640, height: 320))
+  #expect(abs(try await pictures.load(.nominalFrameRate) - 30) < 0.5)
+  // The colours come back, and the points move.
+  let look = AVAssetImageGenerator(asset: film)
+  look.requestedTimeToleranceBefore = .zero
+  look.requestedTimeToleranceAfter = .zero
+  let shown = try #require(Pixels(try await look.image(at: CMTime(seconds: 2, preferredTimescale: 600)).image, filling: 2))
+  let later = try #require(Pixels(try await look.image(at: CMTime(seconds: 3, preferredTimescale: 600)).image, filling: 2))
+  let source = try #require(Pixels(quarters(blueGreen: 0.5), filling: 2))
+  func far(_ a: Pixels, _ b: Pixels) -> Int { zip(a.rgba, b.rgba).filter { abs(Int($0) - Int($1)) > 40 }.count }
+  #expect(far(shown, source) < source.rgba.count / 5, "the picture is another")
+  #expect(far(shown, later) > 200, "the points stand still")
+  // The same sound, give or take what AAC takes away.
+  let inFilm = try read(url)[0], sound = try read(alone)[0]
+  let difference = loudness(inFilm.dropFirst(48000).prefix(96000)) - loudness(sound.dropFirst(48000).prefix(96000))
+  #expect(abs(difference) < 0.5, "\(difference) dB")
+}
+
+@Test func aCancelledExportLeavesNothing() async throws {
+  let url = place("never.wav"), engine = try firstLight()
+  let task = Task { try await engine.export(to: url, seconds: 300) }
+  try await Task.sleep(for: .milliseconds(100))
+  task.cancel()
+  await #expect(throws: CancellationError.self) { try await task.value }
+  #expect(!FileManager.default.fileExists(atPath: url.path))
+}
+
+/// A second of sound as the speakers' side hands it over, in blocks of a tenth.
+private func tenth(_ value: Float) throws -> AVAudioPCMBuffer {
+  let buffer = try #require(AVAudioPCMBuffer(pcmFormat: AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!, frameCapacity: 4800))
+  buffer.frameLength = 4800
+  for side in 0..<2 { buffer.floatChannelData![side].update(repeating: value, count: 4800) }
+  return buffer
+}
+
+@Test func aPauseInTheSoundKeepsItsTime() async throws {
+  let url = place("pause.wav")
+  defer { try? FileManager.default.removeItem(at: url) }
+  let recording = try Recording(to: url, sampleRate: 48000)
+  for n in 0..<5 { recording.hear(try tenth(0.5), at: 100 + Double(n) / 10) }
+  for n in 0..<5 { recording.hear(try tenth(0.25), at: 101 + Double(n) / 10) } // the speakers changed: half a second without
+  #expect(abs(recording.state.seconds - 1.5) < 0.001)
+  let made = try read(try await recording.finish())[0]
+  #expect(made.count == 72000)
+  #expect(made[23999] == 0.5 && made[24001] == 0 && made[47999] == 0 && made[48001] == 0.25)
+}
+
+@Test func recordsAFilmWhileItPlays() async throws {
+  let url = place("live.mp4")
+  defer { try? FileManager.default.removeItem(at: url) }
+  let art = try #require(FilmArt(quarters(), width: 320, height: 160))
+  let recording = try Recording(to: url, sampleRate: 48000, art: art) { [ScanPoint(id: 0, x: 0.5, y: 0.5, hertz: 440)] }
+  let began = Recording.now
+  for n in 0..<20 {
+    recording.hear(try tenth(0.1), at: began + Double(n) / 10)
+    try await Task.sleep(for: .seconds(max(0, began + Double(n + 1) / 10 - Recording.now)))
+  }
+  let film = AVURLAsset(url: try await recording.finish())
+  #expect(abs(try await film.load(.duration).seconds - 2) < 0.1)
+  #expect(try await film.loadTracks(withMediaType: .audio).count == 1)
+  let pictures = try #require(try await film.loadTracks(withMediaType: .video).first), rate = try await pictures.load(.nominalFrameRate)
+  #expect(rate > 15, "\(rate) pictures a second") // 30, on a Mac that is not busy
+}
+
+@Test func nothingPlayedIsNoRecording() async throws {
+  let url = place("nothing.wav"), recording = try Recording(to: url, sampleRate: 48000)
+  await #expect(throws: RecordingProblem.self) { try await recording.finish() }
+  #expect(!FileManager.default.fileExists(atPath: url.path))
+}
