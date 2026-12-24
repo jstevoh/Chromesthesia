@@ -80,7 +80,7 @@ private func isLike(_ a: RGB, _ b: RGB) -> Bool { abs(Int(a.r) - Int(b.r)) < 40 
 
 /// iPhones store an upright video on its side, with a note of how to turn it. Apple's own reader
 /// of still frames says what is right.
-@Test(arguments: [(1.0, 0.0, 0.0, 1.0), (0, 1, -1, 0), (-1, 0, 0, -1), (0, -1, 1, 0), (-1, 0, 0, 1)])
+@Test(arguments: [(1.0, 0.0, 0.0, 1.0), (0, 1, -1, 0), (-1, 0, 0, -1), (0, -1, 1, 0), (-1, 0, 0, 1), (1, 0, 0, -1), (0, 1, 1, 0), (0, -1, -1, 0)])
 @MainActor func turnsAVideo(_ t: (Double, Double, Double, Double)) async throws {
   let sideways = t.0 == 0
   let across = Double(sideways ? 360 : 640), down = Double(sideways ? 640 : 360)

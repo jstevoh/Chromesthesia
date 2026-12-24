@@ -172,6 +172,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     input = next
     if session.outputs.isEmpty {
       #if os(iOS)
+      session.automaticallyConfiguresCaptureDeviceForWideColor = false // the engine takes the numbers as sRGB
       session.automaticallyConfiguresApplicationAudioSession = false // no microphone here, and the sound goes on
       if session.isMultitaskingCameraAccessSupported { session.isMultitaskingCameraAccessEnabled = true }
       #endif
