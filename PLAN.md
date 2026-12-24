@@ -2722,8 +2722,8 @@ list still says "Changed since", and a patch opened from a link still saves the 
 `Synth.keep` writes it once a second if something changed, and when the app is left. A first visit
 writes nothing until something is changed. It is read with a patch file's care. Not remembered, as on
 the web: the picture, and that it was playing.
-Checks: `opensOnTheSoundItWasLeftOn` (all fifty patches, each with a drone, every number to the last
-digit) and `testOpensAsItWasLeft` (the app is ended without a word and opened again).
+Checks: `opensOnTheSoundItWasLeftOn` (all fifty patches, each with a drone, every number to
+a part in a million million, which is how exactly Apple's JSON reads back what it wrote) and `testOpensAsItWasLeft` (the app is ended without a word and opened again).
 
 **The Rack (2.44)** is `native/core/src/rack*`: the web's four instruments, their bed, strum,
 cables, echo and reverb, number for number. The scanner plays it when a patch has one, and the

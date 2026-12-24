@@ -180,10 +180,15 @@ private func moveEveryControl(of engine: Engine, rack: Bool) -> Int {
   #expect(Patch.shipped.allSatisfy { $0.matches("  ") } && !Patch.shipped.contains { $0.matches("zzz") })
 }
 
-/// The app opens on the sound it was left on: every number to the last digit, whichever patch
-/// and drone, the volume too, and it still knows what was changed since the patch was loaded.
+/// The app opens on the sound it was left on: every number, whichever patch and drone, the volume
+/// too, and it still knows whether something was changed since the patch was loaded. Apple's JSON
+/// reads 0.07, as it writes it, back as 0.07000000000000001, so a part in a million million is the same.
 @Test func opensOnTheSoundItWasLeftOn() throws {
-  var slowest = 0.0, moved = 0
+  /// The numbers that two engines don't have in common.
+  func apart(_ a: Engine, _ b: Engine) -> [String] {
+    Parameter.all.filter { p in (0..<p.count).contains { isThere(p, $0, in: a) && abs(a[p, $0] - b[p, $0]) > abs(a[p, $0]) * 1e-12 } }.map(\.key)
+  }
+  var took: [Double] = [], moved = 0
   for (nth, patch) in Patch.shipped.enumerated() {
     let engine = Engine(sampleRate: 48000), drone = Drone.shipped[nth % Drone.shipped.count]
     engine.load(patch)
@@ -194,17 +199,25 @@ private func moveEveryControl(of engine: Engine, rack: Bool) -> Int {
     let data = try LastSound(patch: patch, sound: sound, device: engine.device).data()
 
     let began = Date(), last = try #require(LastSound(data: data))
-    slowest = max(slowest, Date().timeIntervalSince(began))
+    took.append(Date().timeIntervalSince(began) * 1000)
     let next = Engine(sampleRate: 48000)
     next.device = last.device
     next.load(last.sound)
-    let lost = Parameter.all.filter { p in (0..<p.count).contains { isThere(p, $0, in: engine) && next[p, $0] != engine[p, $0] } }.map(\.key)
+    let lost = apart(engine, next)
     #expect(lost.isEmpty, "\(patch.name) lost \(lost)")
     #expect(last.sound.drone == drone && last.sound.formula(.x) == "w * 0.25" && last.sound.formula(.y) == patch.formula(.y))
-    #expect(last.patch.id == patch.id && last.patch.name == patch.name && last.patch.about == patch.about && same(last.patch.fields, patch.fields))
+    #expect(last.patch.id == patch.id && last.patch.name == patch.name && last.patch.about == patch.about)
     #expect(next.isMoved(from: last.patch))
+
+    // Left without a change, it opens without one.
+    engine.load(patch)
+    let still = try #require(LastSound(data: LastSound(patch: patch, sound: engine.sound(of: patch), device: engine.device).data()))
+    next.load(still.sound)
+    #expect(!next.isMoved(from: still.patch), "\(patch.name) says that it was changed")
+    next.load(still.patch)
+    #expect(apart(engine, next).isEmpty && Set(still.patch.fields.keys) == Set(patch.fields.keys), "\(patch.name) is another patch")
   }
-  print("\(Patch.shipped.count) patches left and opened again, \(moved) numbers moved in every tenth; reading one took \(Int(slowest * 1000)) ms at most")
+  print("\(Patch.shipped.count) patches left and opened again, \(moved) numbers moved in every tenth; reading one took \(Int(took.sorted()[took.count / 2])) ms, \(Int(took.max() ?? 0)) at most")
 
   // A patch of the person's own, and files that another version or a full disk left.
   let mine = Patch(id: "a-1", name: "Mine", fields: Patch.shipped[3].fields), kept = try LastSound(patch: mine, sound: mine, device: [:]).data()
