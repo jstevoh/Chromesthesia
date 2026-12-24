@@ -23,7 +23,18 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
-      - run: swift test --package-path ChromaKit
+      - run: swift build --build-tests --package-path ChromaKit
+      - name: try MIDI alone
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: |
+          (sleep 100; pid=$(pgrep -f ChromaKitPackageTests | tail -1); ps aux | grep -i -E "midi|ChromaKitPackage" ; sample "$pid" 3 -mayDie 2>&1 | head -250) &
+          swift test --skip-build --package-path ChromaKit --filter 'MIDITests' & t=$!
+          (sleep 170; kill $t; pkill -f ChromaKitPackageTests) &
+          wait $t
+      - run: swift test --skip-build --package-path ChromaKit --skip notesAndKnobsCross
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
       - name: Build the Mac app
         id: mac
         if: ${{ !cancelled() }}

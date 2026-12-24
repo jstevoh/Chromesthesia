@@ -92,14 +92,18 @@ public final class MIDIPorts: @unchecked Sendable { // what changes is the queue
     Int32(bitPattern: text.utf8.reduce(2_166_136_261) { ($0 ^ UInt32($1)) &* 16_777_619 } & 0x7fff_ffff)
   }
 
+  /// Ends every note, for when the app quits. Waits for that, but not for a system that doesn't answer.
   public func close() {
-    queue.sync {
+    let done = DispatchSemaphore(value: 0)
+    queue.async { [self] in
       release()
       timer?.cancel()
       timer = nil
       if client != 0 { MIDIClientDispose(client) } // and its ports with it
       client = 0
+      done.signal()
     }
+    _ = done.wait(timeout: .now() + 0.5)
   }
 
   // MARK: What is there

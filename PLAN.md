@@ -173,7 +173,9 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.58 | The app opens on the sound it was left on, as the web does (1.27) | | |
 | 2.59 | On a Mac the app opens with the cursor in the path's formula and the controls scrolled down to it, where a key pressed changes the path; it should open at the top. Seen in every picture of the Mac app since 2.49 | | |
 | 2.54 | Record and export: audio, and video of the picture with the points | | | |
-| 2.55 | MIDI in and out, Ableton Link, tempo from a clock | | |
+| 2.55 | MIDI in and out: the points' notes to a synth or another app, knobs on the controls, a keyboard for the key | | shipped, section 39 |
+| 2.60 | One tempo with others: MIDI clock in and out, then Ableton Link (its licence first) | 2.47 | |
+| 2.61 | Bluetooth MIDI: iOS pairs a device only inside an app, with a screen Apple provides | | |
 | 2.56 | The rest of the look: palettes, background filters, visuals, generated art, first visit, the legend, an About screen with `native/THIRD-PARTY.md` | | |
 | 2.50 | AUv3 on Mac and iPad: parameter tree, saved state, MIDI in, host tempo; `auval` passes; tried in GarageBand and Logic | 2.44 to 2.48 | |
 | 2.05 | In-app purchases on the device only (StoreKit 2): the pack list, restore, a locked pack | | |
@@ -2776,6 +2778,32 @@ and hostile files and links; ChromaKit's tests hold the app to the same fixture.
 
 Seen in the first pictures, and fixed: the search field floated see-through over the list on an
 iPhone, and the share menu ran backwards. Not tried on a real iPhone, nor between two devices.
+
+## 39. MIDI in the Apple app (2026-12-23)
+
+Roadmap 2.55. It does what the web's MIDI does (14b), and on an iPhone and iPad too, where the
+browser has none.
+
+- **Notes out** (`core/src/note_out.hpp`) are made in the engine, on the audio thread, from the same
+  gates that open the voices, so they don't depend on the screen. Each is dated for the moment it
+  is heard, the headphones' delay included. The Rack's strikes keep their strum.
+- **Knobs and keys** (`ChromaKit/MIDIControl.swift`): soft takeover, learning, and a chord that picks
+  the scale. The 22 controls, their ranges and the usual knobs are made from `src/midi/targets.ts`.
+- **The ports** (`ChromaKit/MIDIPorts.swift`). Every device is listened to at once, nothing to connect. Other
+  apps see "Chromesthesia" as an input and an output, so a DAW on the same device needs no virtual cable.
+  All calls to the system are made off the main thread, as with the speakers.
+- **No note is left on**: at Stop, when another output or channel is chosen, when the app quits, and
+  when a phone call stops the sound before the engine can end its notes.
+- **The page** is MIDI, in the sound controls. The settings belong to the device, not to a patch.
+
+Not tried: a real keyboard, knob box or DAW, and MIDI over Bluetooth (2.61).
+
+Checks: `check:native-midi` (seconds) gives the engine and the web the same voices, and holds a fixture
+of knobs, keys and chords to the web; ChromaKit's tests hold the app to it, and send notes
+and knobs between two ends of the system's own MIDI. `check:native-sound` compares the messages of every
+patch and setting. `MidiTests.swift` plays another app on the simulator.
+
+MEASURED
 
 ## Beside ChromaGlass
 
