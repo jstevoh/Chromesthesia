@@ -39,6 +39,16 @@ typedef struct ChromaPoint {
   bool shown; // false for the points a smaller voice count leaves out
 } ChromaPoint;
 
+// A message of the scanner's notes, and the second it is heard at, on the clock chroma_render_at
+// was given.
+typedef struct ChromaMidi {
+  double at;
+  uint8_t bytes[3];
+} ChromaMidi;
+// Every point on one channel, each pitch rounded to its nearest note, or a channel for each point,
+// with pitch bend (2 semitones) for what lies between the notes.
+typedef enum ChromaMidiMode { CHROMA_MIDI_OFF = 0, CHROMA_MIDI_ONE = 1, CHROMA_MIDI_EACH = 2 } ChromaMidiMode;
+
 ChromaEngine *chroma_create(double sample_rate);
 void chroma_destroy(ChromaEngine *engine);
 
@@ -74,6 +84,16 @@ void chroma_set_playing(ChromaEngine *engine, bool playing);
 
 // Adds nothing and keeps nothing: writes `frames` samples to each side.
 void chroma_render(ChromaEngine *engine, float *left, float *right, int frames);
+
+// The same, told at which second the first of the samples is heard.
+void chroma_render_at(ChromaEngine *engine, float *left, float *right, int frames, double seconds);
+
+// Turns the scanner's voices into MIDI notes, on `channel` 0 to 15. Each call first lets go of the
+// notes that sound, so call it too when they are to go somewhere else.
+void chroma_send_midi(ChromaEngine *engine, ChromaMidiMode mode, int channel);
+// Takes the messages that wait, in the order they were made; some are dated up to 0.7 s ahead, by
+// the Rack's strum. Returns how many. Any one thread may call it, while the others go on.
+int chroma_take_midi(ChromaEngine *engine, ChromaMidi *messages, int most);
 
 // The points as last scanned. Returns how many voices sound.
 int chroma_read(const ChromaEngine *engine, ChromaPoint points[CHROMA_POINTS]);

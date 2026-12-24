@@ -3,8 +3,15 @@ import SwiftUI
 
 @main
 struct ChromesthesiaApp: App {
-  @State private var synth = Synth()
+  @State private var synth: Synth
   @State private var library = Library.own()
+  @State private var midi: Midi
+
+  init() {
+    let synth = Synth()
+    _synth = State(initialValue: synth)
+    _midi = State(initialValue: Midi(synth))
+  }
 
   var body: some Scene {
     #if os(macOS)
@@ -22,10 +29,17 @@ struct ChromesthesiaApp: App {
     #endif
   }
 
+  #if os(macOS)
+  private static let ends = NSApplication.willTerminateNotification
+  #else
+  private static let ends = UIApplication.willTerminateNotification
+  #endif
+
   private var root: some View {
-    MainView().environment(synth).environment(library).preferredColorScheme(.dark).tint(.accentColor)
+    MainView().environment(synth).environment(library).environment(midi).preferredColorScheme(.dark).tint(.accentColor)
       // A patch file opened from another app.
       .onOpenURL { synth.trouble = synth.open($0, keepingIn: library) }
       .onReceive(NotificationCenter.default.publisher(for: ICloud.changed).receive(on: DispatchQueue.main)) { _ in library.sync() }
+      .onReceive(NotificationCenter.default.publisher(for: Self.ends)) { _ in midi.close() }
   }
 }

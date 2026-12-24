@@ -50,10 +50,14 @@ final class Synth {
     }
   }
 
+  /// For MIDI, whose notes must end too.
+  @ObservationIgnored var onStop: () -> Void = {}
+
   func stop() {
     engine.setPlaying(false)
     isPlaying = false
     output.stopWhenQuiet()
+    onStop()
   }
 
   // MARK: The patch

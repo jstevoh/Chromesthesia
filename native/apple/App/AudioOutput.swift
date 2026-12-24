@@ -24,10 +24,11 @@ final class AudioOutput {
 
   /// Made outside the main actor: what it is given runs on the audio thread.
   private nonisolated static func source(_ engine: Engine, _ format: AVAudioFormat) -> AVAudioSourceNode {
-    AVAudioSourceNode(format: format) { _, _, frames, buffers in
+    AVAudioSourceNode(format: format) { _, time, frames, buffers in
       let sides = UnsafeMutableAudioBufferListPointer(buffers)
       guard sides.count == 2, let left = sides[0].mData, let right = sides[1].mData else { return kAudioUnitErr_FormatNotSupported }
-      engine.render(left: left.assumingMemoryBound(to: Float.self), right: right.assumingMemoryBound(to: Float.self), frames: Int(frames))
+      let given = time.pointee.mFlags.contains(.hostTimeValid) ? HostClock.seconds(time.pointee.mHostTime) : HostClock.now
+      engine.render(left: left.assumingMemoryBound(to: Float.self), right: right.assumingMemoryBound(to: Float.self), frames: Int(frames), heardAt: given + engine.latency)
       return noErr
     }
   }
@@ -41,6 +42,7 @@ final class AudioOutput {
     try session.setActive(true)
     #endif
     if !audio.isRunning { try audio.start() }
+    engine.latency = audio.outputNode.presentationLatency
   }
 
   /// Lets the last notes ring out, then gives the speakers back, which saves the battery.

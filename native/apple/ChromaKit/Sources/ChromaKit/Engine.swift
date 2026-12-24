@@ -1,5 +1,6 @@
 import ChromaCore
 import Foundation
+import Synchronization
 
 /// One of the engine's numbers, by its name in a saved patch.
 public struct Parameter: Identifiable, Hashable, Sendable {
@@ -55,6 +56,12 @@ public final class Engine: @unchecked Sendable {
 
   private let core: OpaquePointer
   public let sampleRate: Double
+  private let latencyBits = Atomic<UInt64>(0)
+  /// Seconds from the time a buffer is for to when it is heard, in these speakers or headphones.
+  public var latency: Double {
+    get { Double(bitPattern: latencyBits.load(ordering: .relaxed)) }
+    set { latencyBits.store(newValue.bitPattern, ordering: .relaxed) }
+  }
 
   public init(sampleRate: Double) {
     self.sampleRate = sampleRate
@@ -87,9 +94,21 @@ public final class Engine: @unchecked Sendable {
 
   public func setPlaying(_ playing: Bool) { chroma_set_playing(core, playing) }
 
-  /// The audio thread's: fills both sides.
-  public func render(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frames: Int) {
-    chroma_render(core, left, right, Int32(frames))
+  /// The audio thread's: fills both sides. `heardAt` is the second the first of the samples is
+  /// heard at, on the clock that the MIDI messages are to be dated by.
+  public func render(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frames: Int, heardAt second: Double? = nil) {
+    if let second { chroma_render_at(core, left, right, Int32(frames), second) } else { chroma_render(core, left, right, Int32(frames)) }
+  }
+
+  /// Every point's notes on one channel, or a channel for each point.
+  public enum MIDIMode: UInt32, Codable, Sendable { case off = 0, one = 1, each = 2 }
+  /// Turns the scanner's voices into MIDI notes, on `channel` 0 to 15. The notes that sound are let go of first.
+  public func sendMIDI(_ mode: MIDIMode, channel: Int) { chroma_send_midi(core, ChromaMidiMode(rawValue: mode.rawValue), Int32(channel)) }
+  /// The messages that wait. For one thread, whichever it is.
+  func takeMIDI(_ each: (ChromaMidi) -> Void) {
+    withUnsafeTemporaryAllocation(of: ChromaMidi.self, capacity: 64) { some in
+      while case let n = Int(chroma_take_midi(core, some.baseAddress, 64)), n > 0 { some[..<n].forEach(each) }
+    }
   }
 
   public func points() -> [ScanPoint] {
