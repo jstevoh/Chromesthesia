@@ -105,6 +105,14 @@ public final class Engine: @unchecked Sendable {
     }
   }
 
+  /// The step the drone sequencer played last, 0 to 15, or nil before its first.
+  public var step: Int? {
+    let step = Int(chroma_step(core))
+    return step < 0 ? nil : step
+  }
+  /// Plays one step of one of the sequencer's voices now, on or not, while the engine plays.
+  public func playStep(_ step: Int, voice: Int) { chroma_play_step(core, Int32(voice), Int32(step)) }
+
   /// The loudest sample since the last call, 0 to 1.
   public func peak() -> Double {
     var peak: Float = 0
@@ -117,7 +125,10 @@ public enum Note {
   public static let names = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]
   /// The nearest note to a pitch, with its octave: 440 is A4.
   public static func name(hertz: Double) -> String {
-    let midi = Int((69 + 12 * log2(hertz / 440)).rounded())
-    return "\(names[((midi % 12) + 12) % 12])\(Int((Double(midi) / 12).rounded(.down)) - 1)"
+    name(midi: Int((69 + 12 * log2(hertz / 440)).rounded()))
+  }
+  /// 60 is C4.
+  public static func name(midi: Int) -> String {
+    "\(names[((midi % 12) + 12) % 12])\(Int((Double(midi) / 12).rounded(.down)) - 1)"
   }
 }

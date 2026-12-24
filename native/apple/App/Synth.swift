@@ -12,6 +12,10 @@ final class Synth {
   private(set) var isWaiting = false
   /// The shipped drone that was chosen last, if any.
   private(set) var drone: Drone?
+  /// The shipped sequence that was chosen last, if any.
+  private(set) var sequence: StepSequence?
+  /// What the sequencer's four voices are called.
+  private(set) var voiceNames: [String] = []
   /// Something for the person to read: why there is no sound, or what was opened.
   var trouble: String?
   private(set) var picture: Picture
@@ -70,6 +74,8 @@ final class Synth {
   private func start(_ next: Patch) {
     patch = next
     drone = next.drone
+    sequence = next.sequence
+    voiceNames = Patch.voiceNames(in: next.fields)
     engine.load(next)
     formulas = [next.formula(.x), next.formula(.y)]
     formulaTrouble = [nil, nil]
@@ -81,6 +87,7 @@ final class Synth {
     _ = changes
     var now = engine.sound(of: patch)
     if let drone { now = now.named(after: drone) }
+    if let sequence { now = now.named(after: sequence) }
     var fields = now.fields
     for (i, key) in ["formulaX", "formulaY"].enumerated() where formulaTrouble[i] == nil { fields[key] = formulas[i] }
     return Patch(id: now.id, name: now.name, about: now.about, trim: now.trim, fields: fields)
@@ -88,7 +95,7 @@ final class Synth {
   /// Whether a control has moved since the patch was loaded or saved.
   var isMoved: Bool {
     _ = changes
-    return engine.isMoved(from: patch) || drone != patch.drone || formulas != [patch.formula(.x), patch.formula(.y)]
+    return engine.isMoved(from: patch) || drone != patch.drone || sequence != patch.sequence || formulas != [patch.formula(.x), patch.formula(.y)]
   }
   /// What is playing was saved, or has another name now. The sound goes on as it is.
   func saved(as next: Patch) { patch = next }
@@ -121,8 +128,25 @@ final class Synth {
   func play(_ next: Drone) {
     engine.play(next, after: drone)
     drone = next
+    if next.kind == .scene { // it has a sequence of its own
+      sequence = nil
+      voiceNames = Patch.voiceNames(in: next.fields)
+    }
     changes += 1
   }
+  func play(_ next: StepSequence) {
+    engine.play(next, after: sequence)
+    sequence = next
+    voiceNames = Patch.voiceNames(in: next.fields)
+    changes += 1
+  }
+  func shuffleSteps() {
+    var chance = SystemRandomNumberGenerator()
+    engine.shuffleSteps(by: &chance)
+    changes += 1
+  }
+  /// The engine has changed its own steps, as it does in Generative mode.
+  func followSteps() { changes += 1 }
   var isDroneOn: Binding<Bool> {
     let number = binding("isDroneEnabled")
     return Binding { number.wrappedValue >= 0.5 } set: {

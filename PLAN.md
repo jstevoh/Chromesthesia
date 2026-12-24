@@ -165,7 +165,7 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.44 | The Rack in the core: its voices, cables, bed, strum and space; its eleven patches appear in the app (`check:native-rack`) | | shipped, section 36 |
 | 2.45 | The twenty-four effects in the core, and each patch's trim (`levels.ts`), which was measured through them | | shipped, section 36, with its menus and sliders on the screen |
 | 2.46 | The drone in the core and its presets: shipped, section 36. Its screen, with its effects: shipped, section 36 | | shipped |
-| 2.47 | The drone sequencer in the core and its presets: shipped, section 36. Left: its screen, with the step grid, and its effects' menus and sliders | 2.46 | in part |
+| 2.47 | The drone sequencer in the core and its presets: shipped, section 36. Its screen, with the step grid and its effects: shipped, section 36 | 2.46 | shipped |
 | 2.48 | The master bus in the core: filter, saturation, glue, reverb | | shipped, section 36, with its sliders on the screen |
 | 2.52 | Camera and video as the picture, live | | |
 | 2.53 | The patch browser as on the web, patches saved by name, opened from and shared as files and links, iCloud | | shipped, section 38 |
@@ -2652,7 +2652,7 @@ Frequency go by octaves, because on the web's even scale 150 to 1200 Hz, where m
 is a tenth of the slider.
 `DroneTests.swift` plays all 33 and switches them off, and hears every control. Not on the page:
 the Rack's cables, which come with the Rack's own page, a voice's pan (nor on the web's), and the
-drone's evolution, which the engine doesn't have. A scene's sequence plays once 2.47 is in.
+drone's evolution, which the engine doesn't have. A scene's sequence plays with it.
 It follows the web's LFO as 1.68 left it: a depth for each target, and a floor of 60 Hz under a
 cutoff that is swept. The filter is worked out every sample while it moves: every eighth, a fast
 sweep was 23 dB under the sound apart.
@@ -2680,6 +2680,17 @@ core of the check's machine, with four effects.
 - Its settings are saved, sent and opened with a patch (38), a voice's steps as true and false and
   each voice with a name, without which the web refuses them. `check:native-files` has 13 files
   more: sequences whole, out of range and damaged.
+- Its screen is a page of the sound controls, Steps (`App/SequencerControls.swift`): the switch, the
+  20 sequences, the grid of 4 × 16 with the step that plays, the chosen step's note, volume, chance
+  and length, tempo, swing, the scale link, Generative mode, the web's Rand button, the Rack's
+  instruments, each voice, and four effects. A tap does what it does on the web: a step that is off
+  comes on, is chosen and is heard; one that is on is chosen; the chosen one goes off.
+  `ChromaKit/StepSequence.swift` chooses a sequence as the web does: a scene's swing goes, one set by
+  hand after a sequence stays. A shipped patch switches the sequencer off and leaves its settings,
+  its effects and the Rack's dials with them. `SequencerTests.swift` plays all 20 and hears every control. Not
+  on the page: the Rack's cables, as with the drone.
+- The sequencer nobody has touched has the web's names (Lead, Bass, Pad, Perc) and its noise in
+  the fourth voice. The app had a sine there, and called them Voice 1 to 4.
 - Found while comparing: the constant that the web's saturation curves add (above) also keeps the
   room of its Rack awake, so that under an effect that bends the sound the room sways from
   another moment than the core's. It can't be heard as such; the check has no such case.
