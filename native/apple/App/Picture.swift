@@ -1,19 +1,24 @@
+import ChromaKit
 import CoreGraphics
 import ImageIO
 import SwiftUI
 
-/// Something to play: one image, or a wide and a tall drawing of the same scene.
+/// Something to play: one image, a wide and a tall drawing of the same scene, or a picture that moves.
 struct Picture: Identifiable, Equatable {
   let id: String
   let name: String
-  private enum Source { case image(CGImage), demo(String) }
+  private enum Source { case image(CGImage), demo(String), live(any LivePicture) }
   private let source: Source
 
   static func == (a: Picture, b: Picture) -> Bool { a.id == b.id }
 
-  /// The one that fits a view of this shape, width over height.
-  @MainActor func image(for shape: Double) -> CGImage {
+  /// The video or the camera, when it is one.
+  var live: (any LivePicture)? { if case .live(let live) = source { live } else { nil } }
+
+  /// The one that fits a view of this shape, width over height. A picture that moves has none.
+  @MainActor func image(for shape: Double) -> CGImage? {
     switch source {
+    case .live: nil
     case .image(let image): image
     case .demo(let file): Self.demo("\(file)-\(shape < 1 ? "tall" : "wide")")
     }
@@ -23,6 +28,12 @@ struct Picture: Identifiable, Equatable {
     id = UUID().uuidString
     self.name = name
     source = .image(image)
+  }
+
+  init(name: String, live: any LivePicture) {
+    id = UUID().uuidString
+    self.name = name
+    source = .live(live)
   }
 
   /// A person's own photo or file. Turned the way it was taken, and no larger than a screen needs.
@@ -58,4 +69,12 @@ struct Picture: Identifiable, Equatable {
     Picture(demo: "lake", "Lake at Dusk"), Picture(demo: "rose-window", "Rose Window"), Picture(demo: "night-city", "Night City"),
     Picture(demo: "meadow", "Meadow"), Picture(demo: "aurora", "Aurora"),
   ]
+
+  /// The web app's demo videos, drawn by its own code too.
+  struct Film: Identifiable { let id, name: String }
+  static let films = [Film(id: "lanterns", name: "Lanterns"), Film(id: "koi", name: "Koi Pond"), Film(id: "lava", name: "Lava Lamp")]
+  @MainActor static func film(_ film: Film) async throws -> Picture {
+    let files = ["wide", "tall"].compactMap { Bundle.main.url(forResource: "\(film.id)-\($0)", withExtension: "mp4") }
+    return Picture(name: film.name, live: try await Movie(files))
+  }
 }

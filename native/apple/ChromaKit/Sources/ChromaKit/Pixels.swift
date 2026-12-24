@@ -1,5 +1,8 @@
+import Accelerate
 import CoreGraphics
+import CoreVideo
 import Foundation
+import ImageIO
 
 /// A picture as the engine reads it: small, RGBA, rows from the top.
 public struct Pixels: Sendable {
@@ -21,7 +24,7 @@ public struct Pixels: Sendable {
       else { return false }
       context.interpolationQuality = .medium
       // What shows, in the picture's own pixels, stretched over the whole of the scan.
-      let shownW = min(iw, ih * shape), shownH = min(ih, iw / shape), sx = Double(w) / shownW, sy = Double(h) / shownH
+      let (shownW, shownH) = Self.shown(iw, ih, shape), sx = Double(w) / shownW, sy = Double(h) / shownH
       context.draw(image, in: CGRect(x: (shownW - iw) / 2 * sx, y: (shownH - ih) / 2 * sy, width: iw * sx, height: ih * sy))
       return true
     }
@@ -30,4 +33,79 @@ public struct Pixels: Sendable {
     height = h
     rgba = data
   }
+
+  /// The size of the middle of a picture that fills a view of this shape.
+  private static func shown(_ w: Double, _ h: Double, _ shape: Double) -> (Double, Double) { (min(w, h * shape), min(h, w / shape)) }
+
+  /// The same of one frame of a video or a camera. On the processor: asked for by a busy screen,
+  /// the graphics chip took up to 1.1 s for one of these, and the points played what was gone.
+  /// Its numbers are taken as they are, as a browser does.
+  public init?(_ frame: Frame, filling shape: Double) {
+    let buffer = frame.buffer, w = Self.width, h = Self.height, aside = frame.turn.isOnItsSide
+    guard shape > 0, shape.isFinite, CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_32BGRA, CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { return nil }
+    defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+    guard let start = CVPixelBufferGetBaseAddress(buffer) else { return nil }
+
+    // The part that shows, as it is stored: across is down in a frame on its side.
+    let row = CVPixelBufferGetBytesPerRow(buffer), storedW = CVPixelBufferGetWidth(buffer), storedH = CVPixelBufferGetHeight(buffer)
+    let (shownW, shownH) = Self.shown(Double(aside ? storedH : storedW), Double(aside ? storedW : storedH), shape)
+    let cutW = min(storedW, max(1, Int((aside ? shownH : shownW).rounded()))), cutH = min(storedH, max(1, Int((aside ? shownW : shownH).rounded())))
+    var part = vImage_Buffer(data: start + (storedH - cutH) / 2 * row + (storedW - cutW) / 2 * 4, height: vImagePixelCount(cutH), width: vImagePixelCount(cutW), rowBytes: row)
+
+    var small = [UInt8](repeating: 0, count: w * h * 4), data = small
+    let alone = vImage_Flags(kvImageDoNotTile), (turns, isMirrored) = frame.turn.steps
+    let isDone = small.withUnsafeMutableBytes { small -> Bool in data.withUnsafeMutableBytes { data -> Bool in
+      let (sw, sh) = aside ? (h, w) : (w, h)
+      var scaled = vImage_Buffer(data: small.baseAddress, height: vImagePixelCount(sh), width: vImagePixelCount(sw), rowBytes: sw * 4)
+      var upright = vImage_Buffer(data: data.baseAddress, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: w * 4)
+      guard vImageScale_ARGB8888(&part, &scaled, nil, alone) == kvImageNoError,
+        vImageRotate90_ARGB8888(&scaled, &upright, turns, [0, 0, 0, 255], alone) == kvImageNoError
+      else { return false }
+      // The first memory again, now for an upright one: mirrored or as it is, then blue and red change places.
+      var turned = vImage_Buffer(data: small.baseAddress, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: w * 4)
+      let isTurned = isMirrored ? vImageHorizontalReflect_ARGB8888(&upright, &turned, alone) : vImageCopyBuffer(&upright, &turned, 4, alone)
+      return isTurned == kvImageNoError && vImagePermuteChannels_ARGB8888(&turned, &upright, [2, 1, 0, 3], alone) == kvImageNoError
+    } }
+    guard isDone else { return nil }
+    width = w
+    height = h
+    rgba = data
+  }
+}
+
+/// One frame of a video or a camera, and how it must be turned to stand upright.
+public struct Frame: @unchecked Sendable { // nobody writes to a buffer once it is handed out
+  public let buffer: CVPixelBuffer
+  public let turn: CGImagePropertyOrientation
+  public init(_ buffer: CVPixelBuffer, turn: CGImagePropertyOrientation = .up) { self.buffer = buffer; self.turn = turn }
+}
+
+extension CGImagePropertyOrientation {
+  /// A video file's own turn: an upright iPhone video is stored lying on its side.
+  init(_ track: CGAffineTransform) {
+    self = switch (track.a.rounded(), track.b.rounded(), track.c.rounded(), track.d.rounded()) {
+    case (0, 1, -1, 0): .right
+    case (-1, 0, 0, -1): .down
+    case (0, -1, 1, 0): .left
+    case (-1, 0, 0, 1): .upMirrored
+    case (1, 0, 0, -1): .downMirrored
+    case (0, 1, 1, 0): .leftMirrored
+    case (0, -1, -1, 0): .rightMirrored
+    default: .up
+    }
+  }
+  /// Quarter turns against the clock that set it upright, and whether left and right are then swapped.
+  var steps: (turns: UInt8, isMirrored: Bool) {
+    switch self {
+    case .up: (0, false)
+    case .right: (3, false)
+    case .down: (2, false)
+    case .left: (1, false)
+    case .upMirrored: (0, true)
+    case .leftMirrored: (3, true)
+    case .downMirrored: (2, true)
+    case .rightMirrored: (1, true)
+    }
+  }
+  var isOnItsSide: Bool { [.left, .right, .leftMirrored, .rightMirrored].contains(self) }
 }

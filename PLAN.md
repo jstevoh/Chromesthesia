@@ -167,7 +167,7 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.46 | The drone in the core and its presets: shipped, section 36. Its screen, with its effects: shipped, section 36 | | shipped |
 | 2.47 | The drone sequencer in the core, its presets and its screen | 2.46 | |
 | 2.48 | The master bus in the core: filter, saturation, glue, reverb | | shipped, section 36, with its sliders on the screen |
-| 2.52 | Camera and video as the picture, live | | |
+| 2.52 | Camera and video as the picture, live: turned and mirrored as shown, a video's place, loop and sound, the three demo videos | | shipped, section 36 |
 | 2.53 | The patch browser as on the web, patches saved by name, opened from and shared as files and links, iCloud | | shipped, section 38 |
 | 2.57 | A patch link opens the app itself (universal links): the web page names the app, the app names the page | the owner's Apple team id, with 2.07 | |
 | 2.58 | The app opens on the sound it was left on, as the web does (1.27) | | |
@@ -175,6 +175,7 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.54 | Record and export: audio, and video of the picture with the points | | | |
 | 2.55 | MIDI in and out, Ableton Link, tempo from a clock | | |
 | 2.56 | The rest of the look: palettes, background filters, visuals, generated art, first visit, the legend, an About screen with `native/THIRD-PARTY.md` | | |
+| 2.62 | A video's own sound through the engine: the scanner's effects when asked, the master bus, the limiter, as on the web | | |
 | 2.50 | AUv3 on Mac and iPad: parameter tree, saved state, MIDI in, host tempo; `auval` passes; tried in GarageBand and Logic | 2.44 to 2.48 | |
 | 2.05 | In-app purchases on the device only (StoreKit 2): the pack list, restore, a locked pack | | |
 | 2.06 | Store listing: name, words, pictures, a preview video, privacy label, age rating | 2.44 to 2.48 | |
@@ -2707,6 +2708,27 @@ parameters behind them (72 to 75, 77 to 84) could be reached in the app.
 those that have none: 34 of 130 had one with this page, 72 of 130 with the drone's. Still without: the loudness contour, Auto Level and
 the limiter's ceiling, the Rack, evolution, and what each trait of the picture plays.
 
+**Camera and video (2.52).** `Movie.swift` in ChromaKit and `Camera.swift` in the app are both a
+`LivePicture`: it hands the engine each new frame as the screen shows it, cut, turned and
+mirrored the same way. The processor makes the 320 × 180
+reading, off the main thread: the graphics chip, kept busy by the screen, took up to 1.1 s for
+one, and the points played a frame 1.8 s old. From the main thread it was 0.27 s on a busy iPad
+simulator. A UI test allows 0.25 s of sound on an old frame, and holds the engine's clock to the video's. A video follows Play and
+Stop, and its loop ends are set at the place it is at; the web's two handles on one line are
+hard to hit on a phone. The camera asks for leave only when it is chosen, uses no microphone
+and changes between the device's cameras.
+
+- Found with it, on every picture: the points could stop on the screen while the sound went on.
+  Eight of GitHub's fourteen pictures of a playing app had them where they are half a second after
+  Play or sooner (First Light's places tell the time). Their drawing took no notice of the time it was
+  given, so SwiftUI could take each for the one before. The UI test now counts the drawings.
+- Not as on the web, on purpose: the camera that faces the person is mirrored, as in every
+  other app on the device, and an app in the background keeps the last frame, because an iPhone
+  lets nothing be drawn there. The sound goes on.
+- Not there yet: a video's own sound goes straight to the speakers at the app's volume, not
+  through the effects, the master bus or the limiter. The engine needs a way in for it: 2.62.
+- Not tried yet: a real camera. Simulators and GitHub's Macs have none.
+
 **On a Mac the picture has the keyboard as the app opens** (2.59). Nothing in the app asked for it, so
 the system gave it to the first text field, the path's formula, and scrolled the controls down to it.
 Clicking the picture now also leaves a formula. The Apple workflow opens the app, presses a key in it and reads
@@ -2734,8 +2756,8 @@ app shows its eleven patches. `RackSection` is the same voices for the drone and
   the held sound's sharpest, 0.13 times now). Measured and fixed on the web since (37). The native
   bank still cuts one instrument off for another; the web's now fades that too.
 
-Not there yet, and said so in the roadmap: the sequencer,
-camera, video, recording. Evolution moves the points but doesn't yet
+Not there yet, and said so in the roadmap: the sequencer and
+recording. Evolution moves the points but doesn't yet
 drift the base pitch and range.
 
 ## 37. Clicks and bursts while the drone plays (shipped 2026-12-23)
@@ -2770,6 +2792,10 @@ sound, and fails on the build before in 37 places.
 The bank fades only when its section asks (`fade`), because `check:native-rack` compares it with the
 native bank, which cuts. Once that fades too, take `fade` out. Not touched: one plain wave changed
 for another is still swapped at once.
+
+The check itself once failed with a silent sequencer (2026-12-24, on a busy GitHub machine): it sent
+the note to the worklet and rendered at once. It now gives the note the same time to arrive as every
+other message.
 
 ## 38. Patches in the Apple app: a browser, saving, files, links and iCloud (2026-12-23)
 

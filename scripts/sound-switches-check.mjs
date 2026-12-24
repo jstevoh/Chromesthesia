@@ -100,6 +100,7 @@ const res = await pg.evaluate(async () => {
     // One step, long enough to be held right through. After a Rack note the wave is still the
     // Rack's stand-in, a triangle or a saw: a voice takes its own up with its next step.
     s.playVoice(0, note(steps[0][1]), 0, 0.02, { volumes: [0.8, 0, 0, 0], bpm: 5, scale: null });
+    await settled(ctx); // The note is a message too: on a busy machine it came after the render had gone past it.
     for (const [at, type] of steps.slice(1)) change(ctx, at, () => s.setRack(waves(type), dials));
     return (await ctx.startRendering()).getChannelData(0);
   }
