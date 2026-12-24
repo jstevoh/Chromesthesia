@@ -17,6 +17,15 @@ fi
 app=build/Build/Products/Debug-iphonesimulator/Chromesthesia.app
 xcrun simctl install "$id" "$app"
 xcrun simctl launch "$id" "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")"
+# Then until the Mac has half its time to spare, or six minutes. A simulator that says it has started
+# goes on with work of its own, and one look at the screen by the first test then took over 30 s.
+for try in {1..24}; do
+  busy=$(top -l 2 -s 10 -n 6 -o cpu -stats command,cpu | awk '/^Processes:/ { sample++ } sample == 2')
+  spare=$(awk '/^CPU usage:/ { print int($7) }' <<< "$busy")
+  echo "$(date +%T) the Mac has ${spare:=0} % to spare: $(awk 'p && NF { printf "%s, ", $0 } /^COMMAND/ { p = 1 }' <<< "$busy" | tr -s ' ')"
+  if [ "$spare" -ge 50 ]; then break; fi
+  sleep 5
+done
 use() {
   failed=0
   rm -rf "$kind.xcresult"
@@ -37,6 +46,7 @@ fi
 xcrun simctl shutdown "$id" || true
 xcrun xcresulttool get test-results tests --path "$kind.xcresult" | jq -r '.. | objects | if .nodeType? == "Test Case" then "\(.result): \(.name), \(.duration)" elif .nodeType? == "Failure Message" then "  \(.name)" else empty end' || true
 xcrun xcresulttool export attachments --path "$kind.xcresult" --output-path "$kind-pictures"
+echo "screen recordings kept: $(find "$kind-pictures" -name '*.mp4' | wc -l)" # none: filming takes the Mac's time from the app
 mkdir -p shots
 # "1-opens_0_<id>.png" in the manifest becomes iPhone-1-opens.png.
 jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' "$kind-pictures/manifest.json" |

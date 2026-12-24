@@ -2673,10 +2673,10 @@ it (`testAnswersWhileTheSpeakersAreSlow` makes the speakers 90 s late and uses t
 What no app can prevent: if that service still says nothing for so long after Play, Apple's code
 aborts then too. Opening is when a phone or a Mac is busiest, so that should be much rarer.
 
-"Open a Link" once came up without its keyboard, and the app then never came to rest for a minute:
-the alert opened while the menu was still closing. It now opens after the menu has closed.
 The test runner itself sometimes does not start on a busy Mac; `use-app.sh` opens
-the app once first, and runs again only when no test ran.
+the app once first, waits until the Mac has half its time to spare, and runs again only when no
+test ran. Xcode also filmed every UI test, on a Mac without a graphics chip; the scheme now asks for
+screenshots only.
 
 Seen in the first pictures, and fixed: SwiftUI's inspector lay over 31 to 41 % of the iPad's
 picture and hid points that were playing, so the controls now stand beside the picture, and
