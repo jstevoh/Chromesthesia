@@ -27,7 +27,8 @@ private func played(_ patch: Patch) -> [String] {
 private func contents(_ link: String) throws -> NSArray {
   let letters = try #require(link.components(separatedBy: "#patch=1.").last).dropLast().replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
   let packed = try #require(Data(base64Encoded: letters + String(repeating: "=", count: (4 - letters.count % 4) % 4)))
-  return try #require(try JSONSerialization.jsonObject(with: #require(PatchFile.unpacked(packed))) as? NSArray)
+  let json = try #require(PatchFile.unpacked(packed))
+  return try #require(try JSONSerialization.jsonObject(with: json) as? NSArray)
 }
 
 @Test func opensTheWebsLinks() throws {
@@ -49,7 +50,8 @@ private func contents(_ link: String) throws -> NSArray {
     let link = try #require(PatchFile(patch).link()).absoluteString
     longest = max(longest, link.count)
     #expect(link.hasPrefix("https://chromesthesia.web.app/#patch=1."))
-    #expect(try contents(link).isEqual(to: contents(#require(Web.says.links[patch.name])) as! [Any]), "\(patch.name)'s link holds something else")
+    let web = try contents(#require(Web.says.links[patch.name])), ours = try contents(link)
+    #expect(ours.isEqual(web), "\(patch.name)'s link holds something else")
   }
   print("the longest link of a shipped patch has \(longest) letters")
   #expect(longest < 1900, "a chat message holds 2,000")

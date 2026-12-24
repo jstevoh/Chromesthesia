@@ -6,7 +6,10 @@ import UniformTypeIdentifiers
 struct PatchList: View {
   private enum Shelf: String, CaseIterable { case all = "All", stars = "Favourites", yours = "Yours" }
   /// What the last tap did, and how to undo it.
-  private struct Said { var words: String, undo: (() -> Void)? }
+  private struct Said {
+    let words: String, undo: (() -> Void)?
+    init(words: String, undo: (() -> Void)? = nil) { self.words = words; self.undo = undo }
+  }
 
   @Environment(Synth.self) private var synth
   @Environment(Library.self) private var library
@@ -29,69 +32,87 @@ struct PatchList: View {
   /// As in the web app's favourites, which go by name; a person's own patch has an id.
   private func star(_ patch: Patch, yours: Bool) -> String { "\(yours ? "yours" : "patch"):\(patch.id)" }
 
+  // In pieces, because the compiler gives up on one long one.
   var body: some View {
-    NavigationStack {
-      let yours = shown(library.patches, yours: true), ours = shelf == .yours ? [] : Patch.grouped(shown(Patch.shipped, yours: false))
-      ScrollViewReader { scroll in
-        List {
-          if !yours.isEmpty { Section("Your patches") { ForEach(yours) { row($0, yours: true) } } }
-          ForEach(ours, id: \.group) { group in Section(group.group) { ForEach(group.patches) { row($0, yours: false) } } }
+    asked
+      .fileImporter(isPresented: $choosesFile, allowedContentTypes: [.json]) { result in
+        if case .success(let url) = result { said = Said(words: synth.open(url, keepingIn: library)) }
+      }
+      #if os(macOS)
+      .fileExporter(isPresented: isSet($exported), item: exported, contentTypes: [.json], defaultFilename: exported?.file.fileName) { result in
+        switch result {
+        case .success(let url): said = Said(words: "Saved “\(url.lastPathComponent)”.")
+        case .failure(let why): said = Said(words: "The file could not be saved: \(why.localizedDescription)")
         }
-        .scrollContentBackground(.hidden).background(Color.panel)
-        .onAppear { scroll.scrollTo(synth.patch.id, anchor: .center) }
-        .overlay { if yours.isEmpty && ours.isEmpty { nothing } }
       }
-      .safeAreaInset(edge: .top, spacing: 0) {
-        Picker("Show", selection: $shelf) { ForEach(Shelf.allCases, id: \.self) { Text($0.rawValue) } }
-          .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 16).padding(.vertical, 8).background(Color.panel)
-      }
-      .safeAreaInset(edge: .bottom, spacing: 0) { if let said { note(said) } }
-      .searchable(text: $search, prompt: "Search: bells, slow, techno")
-      .navigationTitle("Patches")
-      #if os(iOS)
-      .navigationBarTitleDisplayMode(.inline)
+      .frame(width: 460, height: 560)
+      #else
+      .presentationDetents(isWide ? [.large] : [.medium, .large])
+      .presentationBackground(Color.panel)
       #endif
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button("Save") { typed = isYours ? synth.patch.name : ""; isSaving = true }.accessibilityIdentifier("save") }
-        ToolbarItem(placement: .automatic) { more }
-        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+  }
+
+  /// The browser with what it may ask: a name, or a link.
+  private var asked: some View {
+    browser
+      .tint(.lilac)
+      .alert("Save this sound", isPresented: $isSaving) {
+        TextField(library.nextName, text: $typed)
+        Button("Save") { save() }
+        Button("Cancel", role: .cancel) {}
+      } message: { Text("Every control as it is now. A patch of yours with the same name is replaced.") }
+      .alert("Rename", isPresented: isSet($renamed), presenting: renamed) { patch in
+        TextField("Name", text: $typed)
+        Button("Rename") { rename(patch) }
+        Button("Cancel", role: .cancel) {}
       }
-    }
-    .tint(.lilac)
-    .alert("Save this sound", isPresented: $isSaving) {
-      TextField(library.nextName, text: $typed)
-      Button("Save") { save() }
-      Button("Cancel", role: .cancel) {}
-    } message: { Text("Every control as it is now. A patch of yours with the same name is replaced.") }
-    .alert("Rename", isPresented: Binding { renamed != nil } set: { if !$0 { renamed = nil } }, presenting: renamed) { patch in
-      TextField("Name", text: $typed)
-      Button("Rename") { rename(patch) }
-      Button("Cancel", role: .cancel) {}
-    }
-    .alert("Open a link", isPresented: $isPasting) {
-      TextField("Paste the link here", text: $typed)
+      .alert("Open a link", isPresented: $isPasting) {
+        TextField("Paste the link here", text: $typed)
+          #if os(iOS)
+          .textInputAutocapitalization(.never).keyboardType(.asciiCapable)
+          #endif
+          .autocorrectionDisabled()
+        Button("Open") { openLink() }
+        Button("Cancel", role: .cancel) {}
+      }
+  }
+  private func isSet<T>(_ thing: Binding<T?>) -> Binding<Bool> { Binding { thing.wrappedValue != nil } set: { if !$0 { thing.wrappedValue = nil } } }
+
+  private var browser: some View {
+    NavigationStack {
+      list
+        .safeAreaInset(edge: .top, spacing: 0) {
+          Picker("Show", selection: $shelf) { ForEach(Shelf.allCases, id: \.self) { Text($0.rawValue) } }
+            .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 16).padding(.vertical, 8).background(Color.panel)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if let said { note(said) } }
+        .searchable(text: $search, prompt: "Search: bells, slow, techno")
+        .navigationTitle("Patches")
         #if os(iOS)
-        .textInputAutocapitalization(.never).keyboardType(.asciiCapable)
+        .navigationBarTitleDisplayMode(.inline)
         #endif
-        .autocorrectionDisabled()
-      Button("Open") { openLink() }
-      Button("Cancel", role: .cancel) {}
+        .toolbar {
+          ToolbarItem(placement: .cancellationAction) { Button("Save") { typed = isYours ? synth.patch.name : ""; isSaving = true }.accessibilityIdentifier("save") }
+          ToolbarItem(placement: .automatic) { more }
+          ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+        }
     }
-    .fileImporter(isPresented: $choosesFile, allowedContentTypes: [.json]) { result in
-      if case .success(let url) = result { said = Said(words: synth.open(url, keepingIn: library)) }
-    }
-    #if os(macOS)
-    .fileExporter(isPresented: Binding { exported != nil } set: { if !$0 { exported = nil } }, item: exported, contentTypes: [.json], defaultFilename: exported?.file.fileName) { result in
-      switch result {
-      case .success(let url): said = Said(words: "Saved “\(url.lastPathComponent)”.")
-      case .failure(let why): said = Said(words: "The file could not be saved: \(why.localizedDescription)")
+  }
+
+  private var list: some View {
+    let yours: [Patch] = shown(library.patches, yours: true)
+    let ours: [(group: String, patches: [Patch])] = shelf == .yours ? [] : Patch.grouped(shown(Patch.shipped, yours: false))
+    return ScrollViewReader { scroll in
+      List {
+        if !yours.isEmpty { Section("Your patches") { ForEach(yours) { patch in row(patch, yours: true) } } }
+        ForEach(ours, id: \.group) { group in
+          Section(group.group) { ForEach(group.patches) { patch in row(patch, yours: false) } }
+        }
       }
+      .scrollContentBackground(.hidden).background(Color.panel)
+      .onAppear { scroll.scrollTo(synth.patch.id, anchor: .center) }
+      .overlay { if yours.isEmpty && ours.isEmpty { nothing } }
     }
-    .frame(width: 460, height: 560)
-    #else
-    .presentationDetents(isWide ? [.large] : [.medium, .large])
-    .presentationBackground(Color.panel)
-    #endif
   }
 
   // MARK: Parts
