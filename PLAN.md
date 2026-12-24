@@ -175,7 +175,7 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.54 | Record and export: audio, and video of the picture with the points | | | |
 | 2.55 | MIDI in and out, Ableton Link, tempo from a clock | | |
 | 2.56 | The rest of the look: palettes, background filters, visuals, generated art, first visit, the legend, an About screen with `native/THIRD-PARTY.md` | | |
-| 2.59 | A video's own sound through the engine: the scanner's effects when asked, the master bus, the limiter, as on the web | | |
+| 2.62 | A video's own sound through the engine: the scanner's effects when asked, the master bus, the limiter, as on the web | | |
 | 2.50 | AUv3 on Mac and iPad: parameter tree, saved state, MIDI in, host tempo; `auval` passes; tried in GarageBand and Logic | 2.44 to 2.48 | |
 | 2.05 | In-app purchases on the device only (StoreKit 2): the pack list, restore, a locked pack | | |
 | 2.06 | Store listing: name, words, pictures, a preview video, privacy label, age rating | 2.44 to 2.48 | |
@@ -2726,7 +2726,7 @@ and changes between the device's cameras.
   other app on the device, and an app in the background keeps the last frame, because an iPhone
   lets nothing be drawn there. The sound goes on.
 - Not there yet: a video's own sound goes straight to the speakers at the app's volume, not
-  through the effects, the master bus or the limiter. The engine needs a way in for it: 2.59.
+  through the effects, the master bus or the limiter. The engine needs a way in for it: 2.62.
 - Not tried yet: a real camera. Simulators and GitHub's Macs have none.
 
 **The Rack (2.44)** is `native/core/src/rack*`: the web's four instruments, their bed, strum,
