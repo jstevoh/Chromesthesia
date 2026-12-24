@@ -69,6 +69,8 @@ The numbers stay as they are.
 | 1.65 | Switching Optical Synth off while something plays silences it: its held notes sounded on (shipped 2026-12-23) | 13 (found) |
 | 1.66 | On a phone the app's name is clear of the Stop button and the video loop bar's words fit on one line; phase 1 tested again with the audio out of `App.tsx` (shipped 2026-12-23) | 23, 31 |
 | 1.67 | The checks run in Safari's engine too: the phone's menus, and sound after one tap (shipped 2026-12-23) | 35 |
+| 1.68 | The drone's LFO: no burst when its target changes, no thump when it shuts the filter (shipped 2026-12-23) | 6, 37 |
+| 1.69 | No click when a drone or sequencer voice changes to, from or between the Rack's instruments (shipped 2026-12-23) | 27, 37 |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
 native core needs one audio boundary to stand behind, and it cannot run `new Function`.
@@ -164,9 +166,9 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.45 | The twenty-four effects in the core, and each patch's trim (`levels.ts`), which was measured through them | | |
 | 2.46 | The drone in the core, its presets and its screen | 2.45 for its effects | |
 | 2.47 | The drone sequencer in the core, its presets and its screen | 2.46 | |
-| 2.48 | The master bus in the core: filter, saturation, glue, reverb | 2.45 for the reverb | |
+| 2.48 | The master bus in the core: filter, saturation, glue, reverb | | shipped, section 36; its sliders on the screen are still to come |
 | 2.52 | Camera and video as the picture, live | | |
-| 2.53 | The patch browser as on the web, patches saved by name, opened from and shared as files and links, iCloud | | shipped, section 37 |
+| 2.53 | The patch browser as on the web, patches saved by name, opened from and shared as files and links, iCloud | | shipped, section 38 |
 | 2.57 | A patch link opens the app itself (universal links): the web page names the app, the app names the page | the owner's Apple team id, with 2.07 | |
 | 2.58 | The app opens on the sound it was left on, as the web does (1.27) | | |
 | 2.54 | Record and export: audio, and video of the picture with the points | 2.45 | |
@@ -286,6 +288,7 @@ above.
 | 33 | Silent on an iPhone | Shipped 2026-12-23, confirmed on the owner's iPhone |
 | 34 | A patch in a link | Shipped 2026-12-22 |
 | 35 | The checks in Safari's engine | Shipped 2026-12-23 |
+| 37 | Clicks and bursts while the drone plays | Shipped 2026-12-23 |
 
 Items 1 to 5 are what someone playing it hears first. Item 13 makes every later fix
 safer, so it can be taken in small steps alongside them rather than all at once.
@@ -2582,7 +2585,14 @@ Roadmap 2.40 to 2.44, 2.49. Nothing of the web app runs in it: `native/README.md
   every 21 ms: all are 38 dB or more under the sound, most 50 to 60. A level 0.5 dB out shows
   as -25 dB, 2 cents as -8 dB. The formula check compares 141 shipped
   formulas at 38,916 places (0 differ) and 151 refusals, word for word.
-- **It takes about 5 %** of one core of the check's machine at sixteen voices.
+- **It takes about 9 %** of one core of the check's machine at sixteen voices: 5 for the voices
+  and the limiter, 4 for the master bus, half of that its reverb.
+- **The master bus** (2.48, `core/src/master.*`) is `masterBus.ts` stage for stage, and
+  `check:native-master` measures it: every slider at rest and moved, volume, stop and ceiling are
+  44 to 58 dB under the web's sound, within 0.005 dB of its level. The four sliders are parameters 72 to 75.
+- **The reverb** (`core/src/convolver.*`) adds no delay and is shared with the drone and the
+  effects. Given the same impulse as the web's it is 103 dB under it, sample by sample. The web's
+  room is random noise at each start; the engine's is seeded, so it is always the same room.
 
 What the web does and the core doesn't, on purpose: a browser rounds a gliding pitch to a
 float, so its waves drift from the true ones by a hundredth of a turn in 3 s; and it can swap a
@@ -2591,6 +2601,11 @@ voice's wave only between blocks, up to 2.7 ms late on a step.
 Found on the way: a float is not enough for the engine's settings. With `scanScale` 0.8 as a
 float, points that fall on a pixel's very edge read its neighbour, and six patches played other
 notes (Neon Pulse was -6 dB from the web). The interface takes doubles.
+
+Found with the master bus: the web's saturation curve (`makeDistortionCurve`) has its middle half
+a step off zero, so the web adds a constant -78 dB to all that plays. Nobody hears it, and the
+core leaves it out, so that its reverb can rest in silence. The checks take the constant away from both
+sounds before comparing (`withoutOffset`): it is over the -40 dB limit under the quietest patches.
 
 Swift is compiled and tried only on GitHub's Macs (`.github/workflows/apple.yml`): the kit's
 tests, the Mac app opened, and the app used on an iPhone and an iPad simulator, with pictures.
@@ -2627,13 +2642,47 @@ app shows its eleven patches. `RackSection` is the same voices for the drone and
 - **Found on the web:** a drone or sequencer voice changed from a Rack instrument back to an
   oscillator wave is silenced at once, before its 30 ms fade (`bank.ts`, `set`), which should
   click. Seen in the code and in the engine while it did the same (a bend in the wave 23 times
-  the held sound's sharpest, 0.13 times now); not measured or fixed on the web yet.
+  the held sound's sharpest, 0.13 times now). Measured and fixed on the web since (37). The native
+  bank still cuts one instrument off for another; the web's now fades that too.
 
-Not there yet, and said so in the roadmap: effects, drone, sequencer, master bus sliders,
+Not there yet, and said so in the roadmap: effects, drone, sequencer, the master bus sliders on the screen,
 camera, video, recording. The patches are at their untrimmed levels until 2.45. Evolution moves the points but doesn't yet
 drift the base pitch and range.
 
-## 37. Patches in the Apple app: a browser, saving, files, links and iCloud (2026-12-23)
+## 37. Clicks and bursts while the drone plays (shipped 2026-12-23)
+
+Found while the native app was built, then measured on the web. `npm run check:sound-switches`
+(13 s) renders the drone and the sequencer with the Rack's real worklet, changes them while they
+sound, and fails on the build before in 37 places.
+
+- **A new LFO target.** One gain held the LFO's depth, in the units of whatever it moved, so 300 Hz
+  of cutoff glided down as 300 times the volume. Each target now has a gain of its own
+  (`drone.ts`): the old one glides to nothing, where it used to be pulled out with a click, and the
+  new one starts from nothing. A drone that starts from silence starts on its depth.
+- **The filter shut.** At 0 Hz Chromium's filter thumps as it opens again. The LFO now takes it no
+  lower than 60 Hz, or than the cutoff if that is lower. 20 Hz still left 12 dB at resonance 10
+  and 60 leaves what a sweep that stops 100 Hz short has; 120 did no better.
+- **A Rack voice changed.** The bank cut the voice off; it now fades it over 20 ms, and a new
+  instrument's note waits for that. A plain wave going over to the Rack keeps its shape as it fades,
+  where it jumped to a triangle or a saw first.
+
+| Loudest over the drone, or sharpest bend in the wave over the sharpest there may be | before | now | limit |
+|---|---:|---:|---:|
+| LFO from Cutoff 300 to Volume 50 % | 26.8 dB | -1.4 dB | 1 dB |
+| LFO from Volume to Pan | 236 × | 0.96 × | 1.5 × |
+| LFO on Volume from the start, with a depth of 300 left by another target | 25.3 dB | -0.6 dB | 1.5 dB |
+| LFO on Cutoff, 2000 ± 2000 Hz, 5 a second | 25.2 dB | 0.8 dB | 2 dB |
+| the same at resonance 10 (5.5 dB at ± 1900) | 25.3 dB | 6.1 dB | 7 dB |
+| Drone, Fold to a sine | 247 × | 1.04 × | 1.5 × |
+| Drone, a sine to Ladder | 47 × | 0.74 × | 1.5 × |
+| Sequencer, Fold to Bell | 712 × | 0.87 × | 1.5 × |
+| Sequencer, String to a wave | 32 × | 0.94 × | 1.5 × |
+
+The bank fades only when its section asks (`fade`), because `check:native-rack` compares it with the
+native bank, which cuts. Once that fades too, take `fade` out. Not touched: one plain wave changed
+for another is still swapped at once.
+
+## 38. Patches in the Apple app: a browser, saving, files, links and iCloud (2026-12-23)
 
 Roadmap 2.53. The app could play the shipped patches and forgot every change to them.
 

@@ -22,6 +22,7 @@ To run it, open `apple/Chromesthesia.xcodeproj` in Xcode 26 or later. A new Swif
 |---|---|
 | `npm run check:native-formula` | The formula language against the web's |
 | `npm run check:native-sound` | Every patch and setting against the web's own modules in Chromium. A name after `--` runs only the cases that have it |
+| `npm run check:native-master` | The reverb and the master bus against the web's, every slider at rest and moving |
 | `npm run check:native-rack` | The Rack's voices, cables and space against the web's, note for note, and `RackSection` for the drone and the sequencer |
 | `npm run check:native-patches` | Patches, ranges, names and parameter ids against the web's |
 | `npm run check:native-files` | The app's copy of the patch format, and the files and links its tests open, against the web's |
