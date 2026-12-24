@@ -33,11 +33,31 @@ final class PlayTests: XCTestCase {
     XCTAssertEqual(play.label, "Play")
     keep("1-opens")
     play.tap()
-    XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 5), "the sound did not start")
+    XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 5), "Play did not answer")
+    let sounds = expectation(for: NSPredicate(format: "label == 'Stop' AND NOT (value == 'Waiting for the speakers')"), evaluatedWith: play)
+    wait(for: [sounds], timeout: 60) // the sound has started
     sleep(2)
     keep("2-plays")
     app.buttons["Stop"].tap()
     XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
+  }
+
+  /// The system's audio service can be slow. The screen must not wait for it, neither while the app
+  /// opens nor on Play. It once did, and the app crashed.
+  func testAnswersWhileTheSpeakersAreSlow() {
+    app.terminate()
+    app.launchArguments = ["-speakersWait", "90"]
+    app.launch()
+    XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 180), "the app did not open")
+    let began = Date()
+    app.buttons["play"].tap()
+    XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 60), "Play did not answer")
+    XCTAssertEqual(app.buttons["play"].value as? String, "Waiting for the speakers", "the speakers were not slow, so this measures nothing")
+    app.buttons["patches"].tap()
+    XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 60), "the list did not open")
+    let took = Date().timeIntervalSince(began)
+    print("with speakers 90 s late, Play and the list answered in \(String(format: "%.1f", took)) s")
+    XCTAssertLessThan(took, 90, "the screen waited for the speakers")
   }
 
   // The long waits are for GitHub's busy Macs: one look at this list has taken a simulator there 34 s.

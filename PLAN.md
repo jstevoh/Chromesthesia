@@ -2644,9 +2644,15 @@ tried there); it now takes over a second. PR 100 merged on the Air's results
 (6 of 6) by the owner's choice, once: GitHub had no free Mac in two tries of about 40 minutes.
 `scripts/native/pictures.mjs` fetches the pictures.
 
-Open: on Intel, one launch in about 50 left the phone on its home screen for four minutes. A failed
-run now prints crash reports and the simulator's log of the app, to tell a crash from a launch
-that got lost. The test runner itself sometimes does not start on a busy Mac; `use-app.sh` opens
+Found by the crash reports a failed run now prints: about one launch in 50 on Intel left the phone
+on its home screen, and that was a crash of the app. It made its `AVAudioEngine` while it opened, on
+the main thread; the system's audio service did not answer for about 20 s, and Apple's own code then
+aborts the app (`_ReportRPCTimeout`). The app now touches the
+system's audio only from the first Play on, on a queue of its own, so the screen never waits for
+it (`testAnswersWhileTheSpeakersAreSlow` makes the speakers 90 s late and uses the app meanwhile).
+What no app can prevent: if that service still says nothing for so long after Play, Apple's code
+aborts then too. Opening is when a phone or a Mac is busiest, so that should be much rarer.
+The test runner itself sometimes does not start on a busy Mac; `use-app.sh` opens
 the app once first, and runs again only when no test ran.
 
 Seen in the first pictures, and fixed: SwiftUI's inspector lay over 31 to 41 % of the iPad's

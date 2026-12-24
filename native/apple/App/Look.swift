@@ -22,5 +22,6 @@ struct PlayButton: View {
     }
     .buttonStyle(.plain)
     .accessibilityLabel(synth.isPlaying ? "Stop" : "Play")
+    .accessibilityValue(synth.isWaiting ? "Waiting for the speakers" : "")
   }
 }
