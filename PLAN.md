@@ -171,7 +171,7 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.53 | The patch browser as on the web, patches saved by name, opened from and shared as files and links, iCloud | | shipped, section 38 |
 | 2.57 | A patch link opens the app itself (universal links): the web page names the app, the app names the page | the owner's Apple team id, with 2.07 | |
 | 2.58 | The app opens on the sound it was left on, as the web does (1.27) | | |
-| 2.59 | On a Mac the app opens with the cursor in the path's formula and the controls scrolled down to it, where a key pressed changes the path; it should open at the top. Seen in every picture of the Mac app since 2.49 | | |
+| 2.59 | On a Mac the app opened with the cursor in the path's formula and the controls scrolled down to it, where a key pressed changes the path. It opens at the top, with the keyboard on the picture | | shipped, section 36 |
 | 2.54 | Record and export: audio, and video of the picture with the points | | | |
 | 2.55 | MIDI in and out, Ableton Link, tempo from a clock | | |
 | 2.56 | The rest of the look: palettes, background filters, visuals, generated art, first visit, the legend, an About screen with `native/THIRD-PARTY.md` | | |
@@ -2730,6 +2730,14 @@ parameters behind them (72 to 75, 77 to 84) could be reached in the app.
 `check:native-patches` holds every control on the app's screen to the engine's numbers and lists
 those that have none: 34 of 130 had one with this page, 72 of 130 with the drone's. Still without: the loudness contour, Auto Level and
 the limiter's ceiling, the Rack, evolution, and what each trait of the picture plays.
+
+**On a Mac the picture has the keyboard as the app opens** (2.59). Nothing in the app asked for it, so
+the system gave it to the first text field, the path's formula, and scrolled the controls down to it.
+Clicking the picture now also leaves a formula. The Apple workflow opens the app, presses a key in it and reads
+where the keyboard is: on nothing before (the window itself), on the picture now, with the path as it was and the controls at
+the top. The fault itself showed in every picture from GitHub's Apple silicon Macs and in none from the
+Intel ones that run the tests now, and no Apple silicon Mac came for a try before and after (two tries, 40 and 80
+minutes). So a look at a real Mac is still owed, with 2.07 at the latest.
 
 **The Rack (2.44)** is `native/core/src/rack*`: the web's four instruments, their bed, strum,
 cables, echo and reverb, number for number. The scanner plays it when a patch has one, and the

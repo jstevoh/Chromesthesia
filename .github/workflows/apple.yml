@@ -38,6 +38,18 @@ jobs:
           pgrep -x Chromesthesia
           screencapture -x shots/Mac-1-opens.png
           pkill -x Chromesthesia
+      # Roadmap 2.59: the path's formula took the keyboard as the app opened. KeyViewProxy is how AppKit sees a
+      # SwiftUI view that has it, here the picture. AppKitWindow would mean nobody has, so that a formula may.
+      - name: Press a key as the Mac app opens
+        if: ${{ !cancelled() && steps.mac.outcome == 'success' }}
+        timeout-minutes: 3
+        run: |
+          open --stdout "$RUNNER_TEMP/opening.txt" build/Build/Products/Debug/Chromesthesia.app --args -checkOpening YES
+          for try in {1..60}; do if grep -q '^opening:' "$RUNNER_TEMP/opening.txt" 2> /dev/null; then break; fi; sleep 1; done
+          screencapture -x shots/Mac-2-key.png
+          pkill -x Chromesthesia
+          cat "$RUNNER_TEMP/opening.txt"
+          grep -q '^opening: a key leaves the path alone; the keyboard is on KeyViewProxy; scrolled \[0\]' "$RUNNER_TEMP/opening.txt"
       - name: Build for the simulator
         id: simulator
         if: ${{ !cancelled() }}
