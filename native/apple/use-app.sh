@@ -27,6 +27,13 @@ use() {
 use
 # Once more only when the runner did not start and so no test ran. A test that fails, fails.
 if [ "$failed" != 0 ] && [ "${ran:-0}" = 0 ]; then echo "no test ran: once more"; use; fi
+# When something failed: did the app crash, or did the system end it or never start it?
+if [ "$failed" != 0 ]; then
+  find ~/Library/Logs/DiagnosticReports -name '*Chromesthesia*' -mmin -60 -print -exec head -c 6000 {} \; 2>/dev/null || true
+  echo "what the simulator says of the app's comings and goings"
+  xcrun simctl spawn "$id" log show --last 25m --style compact --predicate '(process == "SpringBoard" OR process == "runningboardd" OR process == "launchd_sim") AND eventMessage CONTAINS "org.omnibrains.chromesthesia" AND NOT eventMessage CONTAINS "uitests"' 2>/dev/null |
+    grep -iE "launch|exit|terminat|crash|watchdog|kill|foreground|died|denied|fail" | cut -c1-300 | tail -120 || true
+fi
 xcrun simctl shutdown "$id" || true
 xcrun xcresulttool get test-results tests --path "$kind.xcresult" | jq -r '.. | objects | if .nodeType? == "Test Case" then "\(.result): \(.name), \(.duration)" elif .nodeType? == "Failure Message" then "  \(.name)" else empty end' || true
 xcrun xcresulttool export attachments --path "$kind.xcresult" --output-path "$kind-pictures"
