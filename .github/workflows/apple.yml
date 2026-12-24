@@ -23,7 +23,9 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
-      - run: swift test --package-path ChromaKit
+      # One at a time: beside the patches' two minutes of sound on every core, a video's frames came
+      # 0.23 s late, and how late they come is what its test measures.
+      - run: swift test --package-path ChromaKit --no-parallel
       - name: Build the Mac app
         id: mac
         if: ${{ !cancelled() }}

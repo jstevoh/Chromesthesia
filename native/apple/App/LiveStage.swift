@@ -93,6 +93,7 @@ private struct MovieBar: View {
 
   var body: some View {
     HStack(spacing: 4) {
+      if ProcessInfo.processInfo.arguments.contains("--measure-video") { pace }
       Text(words(movie.seconds)).font(.caption.monospacedDigit()).frame(minWidth: 40).accessibilityHidden(true)
       Slider(value: Binding { movie.seconds } set: { movie.go(to: $0) }, in: 0...movie.length).tint(.lilac)
         .accessibilityLabel("Place in the video").accessibilityValue("\(words(movie.seconds)) of \(words(movie.length))").accessibilityIdentifier("movie-place")
@@ -106,6 +107,14 @@ private struct MovieBar: View {
       Button { movie.isMuted.toggle() } label: { icon(movie.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill") }
         .accessibilityLabel(movie.isMuted ? "Turn on the video's own sound" : "Mute the video's own sound").accessibilityIdentifier("movie-sound")
     }
+  }
+  /// For the UI test: the points must play the frame that is on the screen.
+  private var pace: some View {
+    _ = movie.seconds // looked at again as it moves
+    let p = movie.pace
+    return Text(verbatim: String(format: "looks %d new %d refused %d read %d slowest %.0f behind %.3f", p.looks, p.new, p.refused, p.read, p.slowest, p.behind))
+      .font(.system(size: 6)).lineLimit(3).frame(width: 60).accessibilityIdentifier("movie-pace")
+      .onTapGesture { movie.measureAgain() }
   }
   private func icon(_ name: String) -> some View { Image(systemName: name).frame(width: 44, height: 44).contentShape(Rectangle()) }
   private func words(_ seconds: Double) -> String { Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond)) }

@@ -127,6 +127,16 @@ public final class Movie: LivePicture {
 
   // MARK: Its frames
 
+  /// For the checks: how the engine's frames keep up with the screen's.
+  public struct Pace: Sendable {
+    public var looks = 0, new = 0, refused = 0, read = 0
+    /// The slowest reading, in ms, and the furthest the engine was behind while playing, in s.
+    public var slowest = 0.0, behind = 0.0
+  }
+  @ObservationIgnored public private(set) var pace = Pace()
+  @ObservationIgnored private var handedOver = 0.0
+  public func measureAgain() { pace = Pace() }
+
   private func chooseClip() {
     guard let best = clips.indices.max(by: { clips[$0].shows(in: shape) < clips[$1].shows(in: shape) }), best != showing else { return }
     let item = AVPlayerItem(asset: clips[best].asset)
@@ -147,6 +157,8 @@ public final class Movie: LivePicture {
   private func look() async -> Pixels? {
     guard let output, let showing, isSeen else { return nil }
     let now = player.currentTime()
+    pace.looks += 1
+    if player.rate > 0 && !isSeeking && now.seconds >= handedOver { pace.behind = max(pace.behind, now.seconds - handedOver) }
     if !isSeeking && wanted == nil && now.isNumeric {
       if seconds != now.seconds { seconds = now.seconds }
       if player.rate > 0 && (now.seconds >= loop.upperBound - 0.02 || now.seconds < loop.lowerBound - 0.1) { go(to: loop.lowerBound) }
@@ -154,10 +166,14 @@ public final class Movie: LivePicture {
     if output.hasNewPixelBuffer(forItemTime: now), let buffer = output.copyPixelBuffer(forItemTime: now, itemTimeForDisplay: nil) {
       frame = Frame(buffer, turn: clips[showing].turn)
       isNew = true
+      pace.new += 1
     }
     guard isNew, let frame else { return nil }
     isNew = false
-    return await Self.read(frame, shape)
+    let from = ContinuousClock.now, pixels = await Self.read(frame, shape)
+    pace.slowest = max(pace.slowest, (ContinuousClock.now - from) / .milliseconds(1))
+    if pixels == nil { pace.refused += 1 } else { pace.read += 1; handedOver = now.seconds }
+    return pixels
   }
   /// Off the main thread.
   private nonisolated static func read(_ frame: Frame, _ shape: Double) async -> Pixels? { Pixels(frame, filling: shape) }

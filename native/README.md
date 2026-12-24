@@ -25,7 +25,7 @@ To run it, open `apple/Chromesthesia.xcodeproj` in Xcode 26 or later. A new Swif
 | `npm run check:native-master` | The reverb and the master bus against the web's, every slider at rest and moving |
 | `npm run check:native-rack` | The Rack's voices, cables and space against the web's, note for note, and `RackSection` for the drone and the sequencer |
 | `npm run check:native-patches` | Patches, ranges, names and parameter ids against the web's |
-| `.github/workflows/apple.yml` | ChromaKit's tests, the app used on an iPhone and an iPad simulator, the Mac app opened. Pictures of each are kept with the run; `node scripts/native/pictures.mjs <job id> <folder>` fetches them |
+| `.github/workflows/apple.yml` | ChromaKit's tests (`swift test --no-parallel`: one measures how soon a video's frame comes), the app used on an iPhone and an iPad simulator, the Mac app opened. Pictures of each are kept with the run; `node scripts/native/pictures.mjs <job id> <folder>` fetches them |
 
 ## Rules
 

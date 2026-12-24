@@ -7,6 +7,7 @@ final class PlayTests: XCTestCase {
 
   override func setUp() async throws {
     continueAfterFailure = false
+    app.launchArguments = ["--measure-video"] // a line of numbers in a video's bar, for testPlaysAVideo
     app.launch()
     // Until it has opened. That took over 20 s once, on GitHub's Intel Mac.
     if !app.buttons["play"].waitForExistence(timeout: 60) {
@@ -72,8 +73,14 @@ final class PlayTests: XCTestCase {
     app.buttons["play"].tap()
     let moves = expectation(for: NSPredicate(format: "value != %@", start), evaluatedWith: place)
     wait(for: [moves], timeout: 15)
-    sleep(2)
+    let pace = app.staticTexts["movie-pace"]
+    pace.tap() // counts from here: the first moment after Play is not what is measured
+    sleep(4)
+    let told = pace.label
+    print("video pace: \(told)")
     keep("7-video")
+    let behind = Double(told.split(separator: " ").last ?? "") ?? .infinity
+    XCTAssertLessThan(behind, 0.25, "the points play an old frame: \(told)")
     app.buttons["Stop"].tap()
     XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
     sleep(1)

@@ -115,11 +115,11 @@ private func isLike(_ a: RGB, _ b: RGB) -> Bool { abs(Int(a.r) - Int(b.r)) < 40 
   #expect(heard.pixels.count <= 2 && isLike(topLeft(heard.pixels[0].0), red))
   #expect(movie.seconds == 0)
 
-  // Playing: the colour changes a second in, and the engine has it within 0.1 s.
+  // Playing, with no other test beside it (`swift test --no-parallel`): the colour changes a second in, and the engine has it within 0.1 s.
   movie.follow(playing: true, seen: true)
   try await heard.wait { $0.pixels.contains { isLike(topLeft($0.0), blue) } }
   let change = try #require(heard.pixels.first { isLike(topLeft($0.0), blue) })
-  #expect(change.at >= 0.99 && change.at < 1.1, "blue came at \(change.at) s")
+  #expect(change.at >= 0.99 && change.at < 1.1, "blue came at \(change.at) s; frames came at \(heard.pixels.map(\.at))")
 
   // At its end it goes round.
   heard.pixels = []
