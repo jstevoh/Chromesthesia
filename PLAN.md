@@ -2663,13 +2663,32 @@ sample is the same.
 Swift is compiled and tried only on GitHub's Macs (`.github/workflows/apple.yml`): the kit's
 tests, the Mac app opened, and the app used on an iPhone and an iPad simulator, with pictures.
 Macs are few: on 2026-12-23 four of six arm64 jobs waited 20 to 38 minutes and never got
-one, so one job does it all. Intel Macs come at once but have no graphics chip, and the app was
-not open there after two minutes, so it is Apple silicon only. Two UI tests failed now and then
+one, so one job does it all. That Mac is an Intel one: slower, but it comes at once, where Apple
+silicon often never came.
+Two UI tests failed now and then
 on both kinds and were made to act as a person does. Choosing a patch swiped while the list still
 opened (never missed in 16 tries on a MacBook Air); it now waits for the list, and asks that the
 row is marked as chosen. Moving the volume used XCUITest's own drag, over in 0.14 s, of which a
 busy simulator can miss most (asked for 80 %, it reached 51 and 55; the app took all 147 drags
-tried there); it now takes over a second. `scripts/native/pictures.mjs` fetches the pictures.
+tried there); it now takes over a second. PR 100 merged on the Air's results
+(6 of 6) by the owner's choice, once: GitHub had no free Mac in two tries of about 40 minutes.
+`scripts/native/pictures.mjs` fetches the pictures.
+
+Found by the crash reports a failed run now prints: about one launch in 50 on Intel left the phone
+on its home screen, and that was a crash of the app. It made its `AVAudioEngine` while it opened, on
+the main thread; the system's audio service did not answer for about 20 s, and Apple's own code then
+aborts the app (`_ReportRPCTimeout`). The app now touches the
+system's audio only from the first Play on, on a queue of its own, so the screen never waits for
+it (`testAnswersWhileTheSpeakersAreSlow` makes the speakers 90 s late and uses the app meanwhile).
+What no app can prevent: if that service still says nothing for so long after Play, Apple's code
+aborts then too. Opening is when a phone or a Mac is busiest, so that should be much rarer.
+
+The test runner itself sometimes does not start on a busy Mac; `use-app.sh` opens
+the app once first, waits until the Mac has half its time to spare, and runs again only when no
+test ran. Xcode also filmed every UI test, on a Mac without a graphics chip; the scheme now asks for
+screenshots only. Before both changes 3 of 11 runs failed, each in another place (a list or an alert
+that never finished opening, a look at the screen of over 30 s); after them 6 of 6 passed, 36 tests, and
+the patch test took 65 to 122 s where it had taken 95 to 142. A job takes about 55 minutes.
 
 Seen in the first pictures, and fixed: SwiftUI's inspector lay over 31 to 41 % of the iPad's
 picture and hid points that were playing, so the controls now stand beside the picture, and
