@@ -55,6 +55,7 @@
     "check:headroom-app-drone": "node scripts/headroom-app-check.mjs dist --part drone",
     "check:master-bus": "node scripts/master-bus-check.mjs",
     "check:effects": "node scripts/effects-check.mjs",
+    "check:sound-switches": "node scripts/sound-switches-check.mjs",
     "check:sequencer": "node scripts/sequencer-check.mjs",
     "check:synth-switch": "node scripts/synth-switch-check.mjs dist",
     "check:scanner-voices": "node scripts/scanner-voices-check.mjs",

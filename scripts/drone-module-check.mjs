@@ -71,28 +71,35 @@ const res = await pg.evaluate(async () => {
       osc.connect(gain); gain.connect(subEnvGains[i]); subEnvGains[i].connect(droneUnitGain);
       osc.start(); subs.push({ osc, gain });
     }
-    const droneLfo = ctx.createOscillator(), droneLfoGain = ctx.createGain();
-    droneLfo.type = 'sine'; droneLfo.frequency.value = s.lfoFreq; droneLfoGain.gain.value = s.lfoAmount;
-    droneLfo.connect(droneLfoGain); droneLfo.start();
+    // Not as App.tsx had it (roadmap 1.68): a depth of its own for each target, and a floor of
+    // 60 Hz under the filter.
+    const droneLfo = ctx.createOscillator(), depths = {}, listening = {}, goneAt = {};
+    droneLfo.type = 'sine'; droneLfo.frequency.value = s.lfoFreq; droneLfo.start();
+    for (const t of Object.keys(M.LFO_RANGES)) { depths[t] = ctx.createGain(); depths[t].gain.value = 0; droneLfo.connect(depths[t]); }
+    const room = ctx.createConstantSource(), scaled = ctx.createGain(), hold = ctx.createWaveShaper(), floor = ctx.createGain(), back = ctx.createGain();
+    room.offset.value = Math.max(0, s.cutoff - 60); room.start(); scaled.gain.value = 1 / 48000; floor.gain.value = 48000; back.gain.value = -1 / 48000;
+    hold.curve = new Float32Array([0, 0, 1]);
+    depths.cutoff.connect(scaled); room.connect(scaled); scaled.connect(hold); hold.connect(floor); room.connect(back); back.connect(floor);
+    const listeners = (t) => t === 'volume' ? [droneUnitGain.gain] : oscillators.map(v => ({ cutoff: v.filter.frequency, pan: v.panner.pan, spread: v.osc.detune, resonance: v.filter.Q })[t]);
     return { set({ enabled, playing, voices, level, cutoff, resonance, spread, lfoFreq, lfoAmount, lfoTarget, saturation, reverbSend, subAmount, rack }, now) {
       const lfoD = M.lfoDepth(lfoTarget, lfoAmount), trem = M.tremolo(M.DRONE_DRIVE, lfoTarget === 'volume' ? lfoD : 0);
       droneLfo.frequency.setTargetAtTime(lfoFreq, now, 0.1);
-      droneLfoGain.gain.setTargetAtTime(lfoTarget === 'volume' ? trem.swing : lfoD, now, 0.1);
-      try { droneLfoGain.disconnect(); } catch (e) {}
-      if (lfoD > 0 && lfoTarget === 'volume') droneLfoGain.connect(droneUnitGain.gain);
-      else if (lfoD > 0) oscillators.forEach((voice) => {
-        if (lfoTarget === 'cutoff') droneLfoGain.connect(voice.filter.frequency);
-        else if (lfoTarget === 'pan') droneLfoGain.connect(voice.panner.pan);
-        else if (lfoTarget === 'spread') droneLfoGain.connect(voice.osc.detune);
-        else if (lfoTarget === 'resonance') droneLfoGain.connect(voice.filter.Q);
-      });
+      const fresh = oscillators.map((voice, i) => voice.envelope.gate(now, enabled, playing, voices[i].adsr)), silent = fresh.every(Boolean);
+      const reach = (param, value, atOnce) => { if (atOnce) param.setValueAtTime(value, now); else param.setTargetAtTime(value, now, 0.1); };
+      for (const [t, { gain }] of Object.entries(depths)) {
+        const to = t !== lfoTarget ? 0 : t === 'volume' ? trem.swing : lfoD, out = t === 'cutoff' ? floor : depths[t];
+        if (!silent && !listening[t]) gain.setValueAtTime(0, now);
+        reach(gain, to, silent);
+        if (to > 0) { if (!listening[t]) for (const p of listeners(t)) out.connect(p); listening[t] = true; goneAt[t] = null; }
+        else if (listening[t]) { goneAt[t] ??= now + 2; if (now > goneAt[t]) { out.disconnect(); listening[t] = false; } }
+      }
+      reach(room.offset, Math.max(0, cutoff - 60), silent);
       droneOutput.setSaturation(saturation); droneOutput.setVolume(level, now); droneReverb.setSend(reverbSend, now);
       droneRack.set(voices.map(v => v.type), rack); droneRack.bend(lfoFreq, lfoTarget === 'spread' ? lfoD : 0);
       oscillators.forEach((voice, i) => {
         const settings = voices[i], subVoice = subs[i];
-        const fresh = voice.envelope.gate(now, enabled, playing, settings.adsr);
-        const glide = (param, value) => { if (fresh) param.setValueAtTime(value, now); else param.setTargetAtTime(value, now, 0.1); };
-        voice.osc.type = M.oscillatorWave(settings.type);
+        const glide = (param, value) => reach(param, value, fresh[i]);
+        if (fresh[i] || !M.isRackModel(settings.type)) voice.osc.type = M.oscillatorWave(settings.type);
         glide(voice.osc.frequency, settings.freq);
         const cents = settings.detune + (i - 1.5) * spread * 100;
         glide(voice.osc.detune, cents);
@@ -102,7 +109,7 @@ const res = await pg.evaluate(async () => {
         glide(subVoice.osc.frequency, settings.freq / 2);
         glide(subVoice.gain.gain, settings.volume * M.DRONE_DRIVE * subAmount);
       });
-      droneUnitGain.gain.setTargetAtTime(trem.base, now, 0.1);
+      reach(droneUnitGain.gain, trem.base, silent);
     } };
   }
 
