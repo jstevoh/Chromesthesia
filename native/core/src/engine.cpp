@@ -3,7 +3,7 @@
 // exact, the same settings always make the same sound, and nothing waits for the screen.
 #include "chroma_core.h"
 #include "formula.hpp"
-#include "output.hpp"
+#include "master.hpp"
 #include "scanner.hpp"
 #include <algorithm>
 #include <cstring>
@@ -45,7 +45,7 @@ constexpr Sample SCAN_GRID = 128; // scans fall on these, as they do on Web Audi
 using namespace chroma;
 
 struct ChromaEngine {
-  explicit ChromaEngine(double r) : rate(r), scanner(r, std::make_shared<const Waves>(r)), out(r), master(0.5), playGate(0) {
+  explicit ChromaEngine(double r) : rate(r), scanner(r, std::make_shared<const Waves>(r)), master(r, std::make_shared<const Impulse>(Master::room(r), r)) {
     for (int id = 0; id < PARAMS; id++) for (int k = 0; k < INFO[id].count; k++) {
       shared[FIRST[id] + k].store(INFO[id].usual, std::memory_order_relaxed);
       now.values[FIRST[id] + k] = INFO[id].usual;
@@ -69,14 +69,14 @@ struct ChromaEngine {
   Picture picture;
   ScanFormula paths[2]{ScanFormula(START_X), ScanFormula(START_Y)};
   Scanner scanner;
-  OutputStage out;
-  Glide master, playGate;
+  Master master;
   Sample clock = 0;
   bool wasPlaying = false, wasStepping = false;
   uint32_t renewed = 0;
   int64_t scans = 0; Sample scansFrom = 0;
   double nextStep = 0, heardVolume = 1, heardMaster = 0.5;
   bool heardPlay = false;
+  MasterEffects heardEffects{0, 0, 0, 1};
   double scanTime = 0;
   float raw[2][CHROMA_POINTS]{};
   struct { double x = 0, y = 0; } drift[CHROMA_POINTS];
@@ -101,9 +101,10 @@ struct ChromaEngine {
   void levels() {
     const bool heard = wasPlaying && now.on(CHROMA_SYNTH_ENABLED);
     if (const double v = heard ? now.get(CHROMA_SYNTH_VOLUME) : 0; v != heardVolume) { scanner.setVolume(v, clock); heardVolume = v; }
-    if (const double v = wasPlaying ? now.get(CHROMA_MASTER_VOLUME) : 0; v != heardMaster) { master.to(v, static_cast<double>(clock), 0.05 * rate); heardMaster = v; }
-    if (wasPlaying != heardPlay) { playGate.to(wasPlaying ? 1 : 0, static_cast<double>(clock), 0.05 * rate); heardPlay = wasPlaying; }
-    out.setCeiling(now.get(CHROMA_LIMITER_CEILING));
+    if (const double v = now.get(CHROMA_MASTER_VOLUME); v != heardMaster || wasPlaying != heardPlay) { master.setLevel(heardMaster = v, heardPlay = wasPlaying, clock); }
+    const MasterEffects e{now.get(CHROMA_MASTER_REVERB_SEND), now.get(CHROMA_MASTER_COMPRESSION), now.get(CHROMA_MASTER_SATURATION), now.get(CHROMA_MASTER_FILTER_CUTOFF)};
+    if (e != heardEffects) master.setEffects(heardEffects = e, clock);
+    master.setCeiling(now.get(CHROMA_LIMITER_CEILING));
   }
 
   Reading read(double x, double y) const {
@@ -201,7 +202,7 @@ struct ChromaEngine {
   }
 
   void render(float *left, float *right, int frames) {
-    float gain[BLOCK], gate[BLOCK], most = 0;
+    float most = 0;
     while (frames > 0) {
       refresh();
       const Sample until = due();
@@ -210,16 +211,13 @@ struct ChromaEngine {
       const int n = static_cast<int>(std::min<Sample>({static_cast<Sample>(frames), until - clock, block - clock}));
       std::fill(left, left + n, 0.0f);
       std::fill(right, right + n, 0.0f);
-      scanner.render(left, right, clock, n);
-      master.fill(gain, clock, n);
-      playGate.fill(gate, clock, n);
-      for (int k = 0; k < n; k++) { const float g = gain[k] * gate[k]; left[k] *= g; right[k] *= g; }
-      out.process(left, right, n);
+      scanner.render(left, right, now, clock, n);
+      master.render(left, right, clock, n);
       for (int k = 0; k < n; k++) most = std::max({most, std::fabs(left[k]), std::fabs(right[k])});
       clock += n; left += n; right += n; frames -= n;
     }
     if (most > peak.load(std::memory_order_relaxed)) peak.store(most, std::memory_order_relaxed);
-    reduction.store(static_cast<float>(out.reduction()), std::memory_order_relaxed);
+    reduction.store(static_cast<float>(master.reduction()), std::memory_order_relaxed);
   }
 };
 

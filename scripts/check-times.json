@@ -1,6 +1,9 @@
 {
+ "sound-switches": 25,
  "headroom-app": 165,
- "native-sound": 45,
+ "native-sound": 85,
+ "native-master": 27,
+ "native-rack": 28,
  "native-formula": 8,
  "native-patches": 3,
  "safari-phone": 80,

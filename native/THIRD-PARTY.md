@@ -2,9 +2,11 @@
 
 The apps must show this text to the person using them (an "About" screen; roadmap 2.49).
 
-## WebKit and Blink's DynamicsCompressorKernel
+## WebKit and Blink's DynamicsCompressorKernel and Reverb
 
-`native/core/src/compressor.cpp` follows its method and uses its release curve's numbers.
+`native/core/src/compressor.cpp` follows the first's method and uses its release curve's
+numbers. `native/core/src/convolver.cpp` levels an impulse as the second does (Copyright (C)
+2010 Google Inc., the same licence).
 
 Copyright (C) 2011 Google Inc. All rights reserved.
 

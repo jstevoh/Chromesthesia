@@ -44,13 +44,16 @@ const value = (v) => (typeof v === 'boolean' ? +v : v);
 /** The score's lines that load a patch, or some of its fields. What the engine has no parameter for yet is left out. */
 export function scoreOf(patch) {
   const lines = [];
+  // A patch may have no Rack, or no cables: the last one's must not stay.
+  if ('rack' in patch) lines.push('set rack.model 0 none', 'set rack.rate 0 0.45', ...[0, 1, 2, 3].map(i => `set rack.cables.amount ${i} 0`));
+  const put = (key, v, index) => {
+    if (Array.isArray(v)) v.forEach((x, i) => put(key, x, i));
+    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) put(`${key}.${k}`, x, index);
+    else if (KEYS.has(key)) lines.push(`set ${key} ${index} ${value(v)}`);
+  };
   for (const [key, v] of Object.entries(patch)) {
     if (key === 'formulaX' || key === 'formulaY') lines.push(`formula ${+(key === 'formulaY')} ${v}`);
-    else if (Array.isArray(v)) v.forEach((x, i) => {
-      if (typeof x === 'object') { for (const [k, y] of Object.entries(x)) if (KEYS.has(`${key}.${k}`)) lines.push(`set ${key}.${k} ${i} ${y}`); }
-      else if (KEYS.has(key)) lines.push(`set ${key} ${i} ${value(x)}`);
-    });
-    else if (KEYS.has(key)) lines.push(`set ${key} 0 ${value(v)}`);
+    else put(key, v, 0);
   }
   return lines;
 }
