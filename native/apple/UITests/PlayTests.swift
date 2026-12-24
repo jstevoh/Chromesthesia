@@ -8,8 +8,9 @@ final class PlayTests: XCTestCase {
   override func setUp() async throws {
     continueAfterFailure = false
     app.launch()
-    // Until it has opened. That took over 20 s once, on GitHub's Intel Mac.
-    if !app.buttons["play"].waitForExistence(timeout: 60) {
+    // Until it has opened. GitHub's Intel Mac has taken over two minutes, nearly all of it the
+    // simulator loading the system's libraries before the app's own code runs.
+    if !app.buttons["play"].waitForExistence(timeout: 180) {
       keep("0-did-not-open")
       XCTFail("the app did not open")
     }

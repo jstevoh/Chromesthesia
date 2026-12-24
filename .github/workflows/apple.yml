@@ -17,10 +17,14 @@ defaults:
 jobs:
   # Each app is tried even when a step before it failed, so that one run tells everything.
   apps:
-    # Apple silicon, as in every device this ships to. macos-26-intel is given out at once, but has
-    # no graphics chip, and the app was not open there after two minutes (PLAN 36).
-    runs-on: macos-26
-    timeout-minutes: 60
+    # A trial: three copies on Intel, which comes at once, now that the tests drag and swipe as a
+    # person does. On 2026-12-23 Apple silicon Macs were given to about half the jobs (PLAN 36).
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2, 3]
+    runs-on: macos-26-intel
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       - run: swift test --package-path ChromaKit
@@ -53,7 +57,7 @@ jobs:
         run: ./use-app.sh iPad
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
-        with: { name: shots, path: native/apple/shots, retention-days: 7 }
+        with: { name: 'shots-${{ matrix.copy }}', path: native/apple/shots, retention-days: 7 }
       # Read back by scripts/native/pictures.mjs, where the artifact's own host is out of reach.
       - name: Print the pictures
         if: ${{ !cancelled() }}
