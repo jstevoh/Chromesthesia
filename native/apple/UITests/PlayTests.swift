@@ -165,8 +165,8 @@ final class PlayTests: XCTestCase {
     XCTAssertEqual(pitch.value as? String, "60.0 Hz, B1")
     keep("14-drone-voices")
 
-    for _ in 0..<12 where !isOn.isHittable { list.swipeDown(velocity: .slow) }
-    XCTAssertTrue(isOn.isHittable, "the drone's switch is out of reach")
+    for _ in 0..<12 where !isClear(isOn, in: list) { list.swipeDown(velocity: .slow) }
+    XCTAssertTrue(isClear(isOn, in: list), "the drone's switch is out of reach")
     isOn.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() // the switch's own end of the row
     wait(for: [expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: isOn)], timeout: 60)
   }
@@ -187,8 +187,8 @@ final class PlayTests: XCTestCase {
 
     // The kick is on the first step, and the bass is not until it is tapped.
     let list = app.collectionViews.firstMatch, kick = app.buttons["step.0.0"], bass = app.buttons["step.1.0"]
-    for _ in 0..<12 where !bass.isHittable { list.swipeUp(velocity: .slow) }
-    XCTAssertTrue(bass.isHittable, "the steps are out of reach")
+    for _ in 0..<12 where !isClear(bass, in: list) { list.swipeUp(velocity: .slow) }
+    XCTAssertTrue(isClear(bass, in: list), "the steps are out of reach")
     XCTAssertEqual(kick.value as? String, "On")
     XCTAssertEqual(bass.label, "Bass, step 1")
     XCTAssertEqual(bass.value as? String, "Off")
@@ -198,15 +198,21 @@ final class PlayTests: XCTestCase {
 
     // Its own sliders are under the grid.
     let note = app.sliders["droneSequencerVoices.pitch.16"]
-    for _ in 0..<12 where !note.isHittable { list.swipeUp(velocity: .slow) }
-    XCTAssertTrue(note.isHittable, "the step's note is out of reach")
+    for _ in 0..<12 where !isClear(note, in: list) { list.swipeUp(velocity: .slow) }
+    XCTAssertTrue(isClear(note, in: list), "the step's note is out of reach")
     XCTAssertEqual(note.value as? String, "C2")
     drag(note, from: 1.0 / 6)
     keep("16-one-step")
 
-    for _ in 0..<12 where !bass.isHittable { list.swipeDown(velocity: .slow) }
+    for _ in 0..<12 where !isClear(bass, in: list) { list.swipeDown(velocity: .slow) }
     bass.tap() // on and chosen, so it goes off
     wait(for: [expectation(for: NSPredicate(format: "value == 'Off'"), evaluatedWith: bass)], timeout: 60)
+  }
+
+  /// All of it in sight. A row half under the list's edge is hittable to XCUITest too, and a tap on
+  /// its middle then goes to what lies over it.
+  private func isClear(_ element: XCUIElement, in list: XCUIElement) -> Bool {
+    element.isHittable && list.frame.minY <= element.frame.minY && element.frame.maxY <= list.frame.maxY
   }
 
   /// Moves a slider's thumb from where it stands to near the end, as slowly as a finger.
