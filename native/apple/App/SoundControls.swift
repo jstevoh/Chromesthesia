@@ -1,67 +1,89 @@
 import ChromaKit
 import SwiftUI
 
-/// The scanner's controls. Each one's name is the web app's, and its key the saved patch's.
+/// The controls, a page at a time. Each one's name is the web app's, and its key the saved patch's.
 struct SoundControls: View {
+  enum Page: String, CaseIterable { case sound = "Sound", effects = "Effects" }
   @Environment(Synth.self) private var synth
+  @Binding var page: Page
 
   var body: some View {
-    Form {
-      Group {
-        Section("Sound") {
-          Dial("Volume", "volume", 0...1, .percent)
-          Dial("Glide", "glide", 0.005...1, .seconds)
-          Dial("Brightness", "cutoffMod", 0...8000, .hertz)
-          Dial("Resonance", "qMod", 0...30, .plain)
-          Dial("Light needed for a note", "triggerThreshold", 0...1, .percent)
-        }
-        Section("Pitch") {
-          Dial("Lowest", "baseFreq", 20...1000, .hertz)
-          Dial("Range", "freqRange", 0...2000, .hertz)
-          Toggle("Keep to a scale", isOn: synth.toggle("isScaleLocked"))
-          Choice("Scale", "scaleName")
-          Picker("Root", selection: synth.choice("rootNoteIndex")) { ForEach(Note.names.indices, id: \.self) { Text(Note.names[$0]).tag($0) } }.tint(.lilac)
-          Choice("Spacing", "pitchMode")
-        }
-        Section("Voices") {
-          LabeledContent("Points") {
-            Picker("Points", selection: synth.choice("voiceCount")) { Text("4").tag(0); Text("8").tag(1); Text("16").tag(2) }
-              .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 170)
+    VStack(spacing: 0) {
+      Picker("Controls", selection: $page) { ForEach(Page.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+        .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 20).padding(.vertical, 8)
+      Form {
+        Group {
+          switch page {
+          case .sound: scanner
+          case .effects: EffectControls()
           }
-          Choice("Wave", "voiceWaveShapes")
-          Toggle("Play on change", isOn: synth.toggle("playOnChange"))
-          Dial("Attack", "adsr.attack", 0...1, .seconds)
-          Dial("Release", "adsr.release", 0...4, .seconds)
         }
-        Section("Scan") {
-          Dial("Speed", "scanSpeed", 0...5, .times)
-          Dial("Size", "scanScale", 0.1...3, .times)
-          Toggle("On the beat", isOn: synth.toggle("isSequencerEnabled"))
-          Dial("Tempo", "bpm", 40...240, .beats)
-          Path("Across (x)", .x)
-          Path("Down (y)", .y)
-        }
+        .listRowBackground(Color.row)
       }
-      .listRowBackground(Color.row)
+      .formStyle(.grouped)
+      .scrollContentBackground(.hidden)
+      .id(page) // each page opens at its top
     }
-    .formStyle(.grouped)
-    .scrollContentBackground(.hidden).background(Color.panel)
+    .background(Color.panel)
+  }
+
+  @ViewBuilder private var scanner: some View {
+    Section("Sound") {
+      Dial("Volume", "volume", 0...1, .percent)
+      Dial("Glide", "glide", 0.005...1, .seconds)
+      Dial("Brightness", "cutoffMod", 0...8000, .hertz)
+      Dial("Resonance", "qMod", 0...30, .plain)
+      Dial("Light needed for a note", "triggerThreshold", 0...1, .percent)
+    }
+    Section("Pitch") {
+      Dial("Lowest", "baseFreq", 20...1000, .hertz)
+      Dial("Range", "freqRange", 0...2000, .hertz)
+      Toggle("Keep to a scale", isOn: synth.toggle("isScaleLocked"))
+      Choice("Scale", "scaleName")
+      Picker("Root", selection: synth.choice("rootNoteIndex")) { ForEach(Note.names.indices, id: \.self) { Text(Note.names[$0]).tag($0) } }.tint(.lilac)
+      Choice("Spacing", "pitchMode")
+    }
+    Section("Voices") {
+      LabeledContent("Points") {
+        Picker("Points", selection: synth.choice("voiceCount")) { Text("4").tag(0); Text("8").tag(1); Text("16").tag(2) }
+          .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 170)
+      }
+      Choice("Wave", "voiceWaveShapes")
+      Toggle("Play on change", isOn: synth.toggle("playOnChange"))
+      Dial("Attack", "adsr.attack", 0...1, .seconds)
+      Dial("Release", "adsr.release", 0...4, .seconds)
+    }
+    Section("Scan") {
+      Dial("Speed", "scanSpeed", 0...5, .times)
+      Dial("Size", "scanScale", 0.1...3, .times)
+      Toggle("On the beat", isOn: synth.toggle("isSequencerEnabled"))
+      Dial("Tempo", "bpm", 40...240, .beats)
+      Path("Across (x)", .x)
+      Path("Down (y)", .y)
+    }
   }
 }
 
-private struct Dial: View {
-  enum Unit { case percent, seconds, hertz, times, beats, plain }
+struct Dial: View {
+  enum Unit { case percent, seconds, hertz, times, beats, plain, cutoff }
   @Environment(Synth.self) private var synth
   let name: String, key: String, range: ClosedRange<Double>, unit: Unit
+  /// For one of an effect's sliders: which it is, and the slot, because "Mix" alone could be any.
+  var nth: Int?, slot = ""
   init(_ name: String, _ key: String, _ range: ClosedRange<Double>, _ unit: Unit) { self.name = name; self.key = key; self.range = range; self.unit = unit }
+  init(_ name: String, _ nth: Int, of slot: EffectSlot) {
+    self.init(name, slot.sliders.key, 0...1, .percent)
+    self.nth = nth
+    self.slot = slot.name
+  }
 
   var body: some View {
-    let value = synth.binding(key), shown = words(value.wrappedValue)
+    let value = synth.binding(key, nth), shown = words(value.wrappedValue)
     VStack(alignment: .leading, spacing: 4) {
       HStack { Text(name); Spacer(); Text(shown).foregroundStyle(.secondary).monospacedDigit() }.accessibilityHidden(true)
       // A patch may hold more than the slider's end; the slider shows its end then.
-      Slider(value: Binding { min(range.upperBound, max(range.lowerBound, value.wrappedValue)) } set: { value.wrappedValue = $0 }, in: range) { Text(name) }
-        .labelsHidden().accessibilityValue(shown).accessibilityIdentifier(key)
+      Slider(value: Binding { min(range.upperBound, max(range.lowerBound, value.wrappedValue)) } set: { value.wrappedValue = $0 }, in: range) { Text(slot.isEmpty ? name : "\(slot): \(name)") }
+        .labelsHidden().accessibilityValue(shown).accessibilityIdentifier(nth.map { "\(key).\($0)" } ?? key)
     }
   }
   private func words(_ v: Double) -> String {
@@ -72,6 +94,7 @@ private struct Dial: View {
     case .times: String(format: "%.2f×", v)
     case .beats: "\(Int(v.rounded())) BPM"
     case .plain: String(format: "%.1f", v)
+    case .cutoff: v >= 0.99 ? "Open" : "\(Int((200 * pow(100, v)).rounded())) Hz" // as the engine reads it (master.cpp)
     }
   }
 }

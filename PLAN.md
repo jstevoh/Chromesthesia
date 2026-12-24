@@ -163,14 +163,15 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.43 | The scanner's sixteen voices, the picture and its clock, the limiter | | shipped, section 36 |
 | 2.49 | The app for iPhone, iPad and Mac: picture, points and notes, patches, controls, sound in the background and with the silent switch on | | shipped, section 36 |
 | 2.44 | The Rack in the core: its voices, cables, bed, strum and space; its eleven patches appear in the app (`check:native-rack`) | | shipped, section 36 |
-| 2.45 | The twenty-four effects in the core, and each patch's trim (`levels.ts`), which was measured through them | | shipped, section 36; their menus and sliders on the screen are still to come |
+| 2.45 | The twenty-four effects in the core, and each patch's trim (`levels.ts`), which was measured through them | | shipped, section 36, with its menus and sliders on the screen |
 | 2.46 | The drone in the core and its presets: shipped, section 36. Left: its screen, and its effects' menus and sliders on it | | in part |
 | 2.47 | The drone sequencer in the core, its presets and its screen | 2.46 | |
-| 2.48 | The master bus in the core: filter, saturation, glue, reverb | | shipped, section 36; its sliders on the screen are still to come |
+| 2.48 | The master bus in the core: filter, saturation, glue, reverb | | shipped, section 36, with its sliders on the screen |
 | 2.52 | Camera and video as the picture, live | | |
 | 2.53 | The patch browser as on the web, patches saved by name, opened from and shared as files and links, iCloud | | shipped, section 38 |
 | 2.57 | A patch link opens the app itself (universal links): the web page names the app, the app names the page | the owner's Apple team id, with 2.07 | |
 | 2.58 | The app opens on the sound it was left on, as the web does (1.27) | | |
+| 2.59 | On a Mac the app opens with the cursor in the path's formula and the controls scrolled down to it, where a key pressed changes the path; it should open at the top. Seen in every picture of the Mac app since 2.49 | | |
 | 2.54 | Record and export: audio, and video of the picture with the points | | | |
 | 2.55 | MIDI in and out, Ableton Link, tempo from a clock | | |
 | 2.56 | The rest of the look: palettes, background filters, visuals, generated art, first visit, the legend, an About screen with `native/THIRD-PARTY.md` | | |
@@ -2669,6 +2670,15 @@ panels are now solid (5.8). On an iPhone the sound sheet hid Stop, so it has its
 The app read all ten demo pictures before it opened; now each is read when shown. That is worth
 about 0.1 s on a Mac (fastest of 8 launches 0.67 to 0.57 s) and no memory worth naming.
 
+**Their controls** (2.45, 2.48) are a second page, Effects, beside Sound in the sound controls:
+a menu for each of the four slots with the sliders of the effect that is in it, then Output with
+the reverb, glue, saturation and filter. Names and sliders are the web's, out of a file that
+`resources.mjs` makes; a new effect starts at the web's settings. Before, none of the twelve
+parameters behind them (72 to 75, 77 to 84) could be reached in the app.
+`check:native-patches` holds every control on the app's screen to the engine's numbers and lists
+those that have none: 34 of 130 have one now. Still without: the drone, the loudness contour, Auto Level and
+the limiter's ceiling, the Rack, evolution, and what each trait of the picture plays.
+
 **The Rack (2.44)** is `native/core/src/rack*`: the web's four instruments, their bed, strum,
 cables, echo and reverb, number for number. The scanner plays it when a patch has one, and the
 app shows its eleven patches. `RackSection` is the same voices for the drone and the sequencer.
@@ -2688,7 +2698,7 @@ app shows its eleven patches. `RackSection` is the same voices for the drone and
   the held sound's sharpest, 0.13 times now). Measured and fixed on the web since (37). The native
   bank still cuts one instrument off for another; the web's now fades that too.
 
-Not there yet, and said so in the roadmap: the drone's screen, the sequencer, the sliders of the effects and the master bus on the screen,
+Not there yet, and said so in the roadmap: the drone's screen, the sequencer,
 camera, video, recording. Evolution moves the points but doesn't yet
 drift the base pitch and range.
 
