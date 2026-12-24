@@ -4,18 +4,21 @@
 //   parameters  each one of the engine's is a field of the saved format, and takes the values
 //               the format takes: both its ends and what lies past them
 //   choices     every name a menu offers is one the engine knows, and the other way round
+//   effects     the app's menus of them are the web's of today, word for word
+//   controls    every slider and menu in native/apple/App has a number of the engine, and stays in its range
 //   ids         no parameter has moved since the first release (scripts/fixtures/native-params.json)
 //   node scripts/native-patches-check.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { load, root } from './patch-app.mjs';
-import { DRONE_FILE, FILMS, PATCH_FILE, droneFile, patchFile } from './native/resources.mjs';
+import { DRONE_FILE, EFFECTS_FILE, FILMS, PATCH_FILE, droneFile, effectsFile, patchFile } from './native/resources.mjs';
 
 const { PATCH, SETTINGS } = load('patch/patchFormat.ts'), fails = [], need = (ok, what) => { if (!ok) fails.push(what); };
 for (const [from, to] of FILMS) need(fs.existsSync(to) && fs.readFileSync(from).equals(fs.readFileSync(to)), `${to} is not the web's demo video: run node scripts/native/resources.mjs patches`);
 need(fs.readFileSync(PATCH_FILE, 'utf8') === patchFile(), 'the native patches are not today\'s: run node scripts/native/resources.mjs patches');
 need(fs.readFileSync(DRONE_FILE, 'utf8') === droneFile(), 'the native drones are not today\'s: run node scripts/native/resources.mjs patches');
 console.log(`patches     ${JSON.parse(fs.readFileSync(PATCH_FILE)).length}, drones ${JSON.parse(fs.readFileSync(DRONE_FILE)).length}`);
+need(fs.readFileSync(EFFECTS_FILE, 'utf8') === effectsFile(), 'the native menus of the effects are not today\'s: run node scripts/native/resources.mjs patches');
 
 const header = fs.readFileSync(path.join(root, 'native/core/include/chroma_params.h'), 'utf8');
 const params = [...header.matchAll(/ P\((\d+),\s*(\w+),\s*"([\w.]+)",\s*(\d+), ([-\d.]+), ([-\d.]+), ([-\d.]+)\)/g)].map(([, id, NAME, key, count, min, max, usual]) => ({ id: +id, NAME, key, count: +count, min: +min, max: +max, usual: +usual }));
@@ -66,6 +69,18 @@ need(waves.length && waves.every(w => choices.voiceWaveShapes.includes(w)), 'a w
 const { RACK_MODELS } = load('rack/settings.ts'), { CABLE_FROM, CABLE_TO } = load('rack/cables.ts');
 for (const [key, all] of [['rack.model', RACK_MODELS], ['rack.cables.from', CABLE_FROM], ['rack.cables.to', CABLE_TO]]) need(all.every(name => choices[key].includes(name)), `${key} is missing one of ${all}`);
 console.log(`parameters  ${params.length}, choices in ${Object.keys(choices).length + 9}`);
+
+const app = path.join(root, 'native/apple/App'), swift = fs.readdirSync(app).filter(f => f.endsWith('.swift')).map(f => fs.readFileSync(path.join(app, f), 'utf8')).join('\n');
+const shown = new Set();
+for (const [, key, min, max] of swift.matchAll(/\bDial\("[^"]+", "([\w.]+)", ([\d.]+)\.\.\.([\d.]+)/g)) {
+  const p = params.find(p => p.key === key);
+  need(p && +min >= p.min && +max <= p.max && +min < +max, `the app's slider for ${key} is none of the engine's, or runs past its range`);
+  shown.add(key);
+}
+for (const [, key] of swift.matchAll(/(?:\bChoice\("[^"]+", |synth\.(?:toggle|choice|binding)\()"([\w.]+)"/g)) { need(params.some(p => p.key === key), `the app has a control for ${key}, which the engine does not know`); shown.add(key); }
+if (/EffectSlot\.all/.test(swift)) for (const p of params) if (/^(character|movement|diffusion|texture)(Effect|Params)$/.test(p.key)) shown.add(p.key);
+need(shown.size > 20, 'the app\'s controls were not read');
+console.log(`controls    ${shown.size} of ${params.length} are on the app's screen; not yet: ${params.filter(p => !shown.has(p.key)).map(p => p.key).join(' ')}`);
 
 const kept = JSON.parse(fs.readFileSync(path.join(root, 'scripts/fixtures/native-params.json')));
 for (const [key, id] of Object.entries(kept)) need(params.find(p => p.key === key)?.id === id, `${key} was parameter ${id} and has moved: songs saved in a host would load wrong`);

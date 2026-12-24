@@ -145,4 +145,45 @@ final class PlayTests: XCTestCase {
       wait(for: [stopped], timeout: 10)
     }
   }
+
+  func testChangesAnEffectAndTheReverb() {
+    app.buttons["play"].tap()
+    if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
+    XCTAssertTrue(app.sliders["volume"].waitForExistence(timeout: 60), "the controls did not open")
+    app.buttons["Effects"].tap()
+    let slot = app.descendants(matching: .any)["characterEffect"].firstMatch
+    XCTAssertTrue(slot.waitForExistence(timeout: 60), "no menu for the first effect")
+    keep("10-effects")
+    slot.tap()
+    let fuzz = app.buttons["Fuzz"]
+    XCTAssertTrue(fuzz.waitForExistence(timeout: 60), "the menu did not open")
+    fuzz.tap()
+    // First Light has Sweeten there, with 40, 50 and 50 %. Another effect starts where it usually does.
+    for (nth, usual) in ["50 %", "60 %", "80 %"].enumerated() {
+      let there = expectation(for: NSPredicate(format: "value == %@", usual), evaluatedWith: app.sliders["characterParams.\(nth)"])
+      wait(for: [there], timeout: 60)
+    }
+    drag(app.sliders["characterParams.0"], from: 0.5)
+    keep("11-another-effect")
+
+    let reverb = app.sliders["masterReverbSend"]
+    // On the list itself: a swipe from the middle of a phone's screen would start on the picture.
+    let list = app.collectionViews.firstMatch
+    for _ in 0..<12 where !reverb.isHittable { list.swipeUp(velocity: .slow) }
+    list.swipeUp(velocity: .slow) // to the end, clear of the screen's edge
+    XCTAssertTrue(reverb.isHittable, "the reverb is out of reach")
+    XCTAssertEqual(reverb.value as? String, "0 %")
+    drag(reverb, from: 0)
+    keep("12-output")
+  }
+
+  /// Moves a slider's thumb from where it stands to near the end, as slowly as a finger.
+  private func drag(_ slider: XCUIElement, from place: CGFloat) {
+    let before = slider.value as? String ?? ""
+    let thumb = slider.coordinate(withNormalizedOffset: CGVector(dx: min(0.96, max(0.04, place)), dy: 0.5))
+    let end = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
+    thumb.press(forDuration: 0.3, thenDragTo: end, withVelocity: 80, thenHoldForDuration: 0.5)
+    let moved = expectation(for: NSPredicate(format: "value != %@", before), evaluatedWith: slider)
+    wait(for: [moved], timeout: 30)
+  }
 }

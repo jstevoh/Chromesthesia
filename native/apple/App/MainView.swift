@@ -8,6 +8,7 @@ struct MainView: View {
   @Environment(Synth.self) private var synth
   @State private var sheet: Sheet?
   @State private var showsControls = true
+  @State private var page = SoundControls.Page.sound
   #if os(iOS)
   @Environment(\.horizontalSizeClass) private var width
   private var isWide: Bool { width == .regular }
@@ -27,7 +28,7 @@ struct MainView: View {
           }
           .padding(.horizontal, 12).padding(.bottom, 8)
         }
-      if isWide && showsControls { SoundControls().frame(width: 320).transition(.move(edge: .trailing)) }
+      if isWide && showsControls { SoundControls(page: $page).frame(width: 320).transition(.move(edge: .trailing)) }
     }
     .background(Color.panel)
     .sheet(item: $sheet) { which in
@@ -35,7 +36,7 @@ struct MainView: View {
       case .patches: PatchList(isWide: isWide)
       case .sound:
         // The bar with Stop is behind this sheet, so it has its own.
-        SoundControls()
+        SoundControls(page: $page)
           .safeAreaInset(edge: .top, spacing: 0) {
             HStack { Text("Sound controls").font(.headline); Spacer(); PlayButton(size: 44).accessibilityIdentifier("sheet-play") }
               .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 8).background(Color.panel)
