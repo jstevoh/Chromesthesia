@@ -89,11 +89,13 @@ final class MidiTests: XCTestCase {
     output.tap()
     XCTAssertTrue(app.buttons["Other apps"].waitForExistence(timeout: 60), "the menu did not open")
     app.buttons["Other apps"].tap()
-    app.buttons[app.buttons["sheet-play"].exists ? "sheet-play" : "play"].tap()
+    let play = app.buttons[app.buttons["sheet-play"].exists ? "sheet-play" : "play"]
+    play.tap()
     wait(60, until: "the other app hears notes") { other.count(0x90) > 10 }
+    wait(for: [expectation(for: NSPredicate(format: "label == 'Stop'"), evaluatedWith: play)], timeout: 60)
     for note in [UInt8(60), 64, 67] { other.send(0x90, note, 100) } // C E G
     keep("15-midi-out")
-    app.buttons[app.buttons["sheet-play"].exists ? "sheet-play" : "play"].tap()
+    play.tap()
     wait(60, until: "every note is let go of") { other.count(0x90) == other.count(0x80) }
 
     // Its own notes may come back that way, so keys from other apps count once it sends elsewhere.
@@ -103,7 +105,7 @@ final class MidiTests: XCTestCase {
     for note in [UInt8(60), 64, 67] { other.send(0x80, note, 0) }
     sleep(1)
     for note in [UInt8(62), 66, 69] { other.send(0x90, note, 100) } // D F♯ A
-    XCTAssertTrue(app.staticTexts["D Pentatonic Major"].waitForExistence(timeout: 60), "the chord did not pick the key")
+    wait(for: [expectation(for: NSPredicate(format: "label == %@", "Key, D Pentatonic Major"), evaluatedWith: app.staticTexts["midi-key"])], timeout: 60)
 
     let speed = app.buttons["knob-scanSpeed"], list = app.collectionViews.firstMatch
     for _ in 0..<8 where !speed.isHittable { list.swipeUp(velocity: .slow) }
