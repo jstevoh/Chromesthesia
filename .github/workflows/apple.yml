@@ -18,7 +18,7 @@ jobs:
   # Each app is tried even when a step before it failed, so that one run tells everything.
   apps:
     # Apple silicon, as in every device this ships to. macos-26-intel is given out at once, but has
-    # no graphics chip: in 6 runs it failed a different UI test nearly each time (PLAN 36).
+    # no graphics chip, and the app was not open there after two minutes (PLAN 36).
     runs-on: macos-26
     timeout-minutes: 60
     steps:

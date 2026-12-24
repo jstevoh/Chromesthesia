@@ -2593,12 +2593,13 @@ notes (Neon Pulse was -6 dB from the web). The interface takes doubles.
 Swift is compiled and tried only on GitHub's Macs (`.github/workflows/apple.yml`): the kit's
 tests, the Mac app opened, and the app used on an iPhone and an iPad simulator, with pictures.
 Macs are few: on 2026-12-23 four of six arm64 jobs waited 20 to 38 minutes and never got
-one, so one job does it all. Intel Macs come at once but have no graphics chip, and failed a
-different UI test nearly every run: a slider's drag that did not take, an app not open after two
-minutes. So it is Apple silicon only (12 minutes, 6 of 6). There, choosing a patch on the iPad
-did nothing once; it passed 16 times in 16 on a MacBook Air, so the likely cause is the test,
-which swiped while the list still opened. It now waits for the list, and asks that the row is
-marked as chosen before going on. `scripts/native/pictures.mjs` fetches the pictures.
+one, so one job does it all. Intel Macs come at once but have no graphics chip, and the app was
+not open there after two minutes, so it is Apple silicon only. Two UI tests failed now and then
+on both kinds and were made to act as a person does. Choosing a patch swiped while the list still
+opened (never missed in 16 tries on a MacBook Air); it now waits for the list, and asks that the
+row is marked as chosen. Moving the volume used XCUITest's own drag, over in 0.14 s, of which a
+busy simulator can miss most (asked for 80 %, it reached 51 and 55; the app took all 147 drags
+tried there); it now takes over a second. `scripts/native/pictures.mjs` fetches the pictures.
 
 Seen in the first pictures, and fixed: SwiftUI's inspector lay over 31 to 41 % of the iPad's
 picture and hid points that were playing, so the controls now stand beside the picture, and

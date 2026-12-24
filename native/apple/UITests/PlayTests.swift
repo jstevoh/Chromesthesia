@@ -15,6 +15,10 @@ final class PlayTests: XCTestCase {
     }
   }
 
+  override func tearDown() async throws {
+    if testRun?.hasSucceeded == false { keep("6-failed-\(name.filter(\.isLetter))") }
+  }
+
   private func keep(_ name: String) {
     let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
     picture.name = name
@@ -66,7 +70,11 @@ final class PlayTests: XCTestCase {
     let stage = app.descendants(matching: .any)["stage"].firstMatch
     if isWide { XCTAssertLessThanOrEqual(stage.frame.maxX, volume.frame.minX, "the controls lie over the picture") }
     let before = volume.value as? String ?? ""
-    volume.adjust(toNormalizedSliderPosition: 0.8)
+    // As a finger does it, over a second or two, from the thumb (at half) to the end. XCUITest's own
+    // adjust() is over in 0.14 s, and a busy Mac's simulator missed most of that, or all of it.
+    let thumb = volume.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    let end = volume.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
+    thumb.press(forDuration: 0.3, thenDragTo: end, withVelocity: 80, thenHoldForDuration: 0.5)
     let moved = expectation(for: NSPredicate(format: "value != %@", before), evaluatedWith: volume)
     wait(for: [moved], timeout: 10) // a slow Mac's simulator shows it a moment later
     sleep(1)
