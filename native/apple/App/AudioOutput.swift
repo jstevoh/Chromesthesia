@@ -1,5 +1,6 @@
 import AVFoundation
 import ChromaKit
+import Synchronization
 
 /// The way to the speakers. The sound plays with the silent switch on and goes on in the
 /// background; it stops for a call and when headphones are pulled out, as music does.
@@ -13,6 +14,12 @@ final class AudioOutput {
   private var isWanted = false
   private var resting: Task<Void, Never>?
   private var watching: [any NSObjectProtocol] = []
+
+  /// Seconds that the speakers have gone on without the engine since the first Play: a busy device drops
+  /// sound, and what was played while it was stopped is missing too.
+  var missed: Double { speakers.count.missed }
+  /// Seconds of sound the speakers have taken, to ask from any thread.
+  var played: @Sendable () -> Double { { [count = speakers.count] in count.played } }
 
   init(engine: Engine) {
     speakers = Speakers(engine: engine)
@@ -71,6 +78,7 @@ final class AudioOutput {
 /// asked while the app opens, when a phone is busiest.
 final class Speakers: @unchecked Sendable {
   typealias Ear = @Sendable (AVAudioPCMBuffer, AVAudioTime) -> Void
+  let count: Count
   private let engine: Engine
   private let queue = DispatchQueue(label: "org.omnibrains.chromesthesia.speakers", qos: .userInitiated)
   // The queue's own.
@@ -78,7 +86,10 @@ final class Speakers: @unchecked Sendable {
   private var source: AVAudioSourceNode?
   private var ear: Ear?
 
-  init(engine: Engine) { self.engine = engine }
+  init(engine: Engine) {
+    self.engine = engine
+    count = Count(sampleRate: engine.sampleRate)
+  }
 
   func start(_ done: @escaping @Sendable (String?) -> Void) {
     queue.async { [self] in
@@ -124,9 +135,10 @@ final class Speakers: @unchecked Sendable {
   }
 
   private func made() -> AVAudioEngine {
-    let audio = AVAudioEngine(), engine = engine
+    let audio = AVAudioEngine(), engine = engine, count = count
     let format = AVAudioFormat(standardFormatWithSampleRate: engine.sampleRate, channels: 2)!
     let source = AVAudioSourceNode(format: format) { _, _, frames, buffers in
+      count.add(Int(frames))
       let sides = UnsafeMutableAudioBufferListPointer(buffers)
       guard sides.count == 2, let left = sides[0].mData, let right = sides[1].mData else { return kAudioUnitErr_FormatNotSupported }
       engine.render(left: left.assumingMemoryBound(to: Float.self), right: right.assumingMemoryBound(to: Float.self), frames: Int(frames))
@@ -136,5 +148,24 @@ final class Speakers: @unchecked Sendable {
     audio.attach(source)
     audio.connect(source, to: audio.mainMixerNode, format: format)
     return audio
+  }
+}
+
+/// How much sound the speakers have taken, for the UI test. The sound's own thread writes it.
+private final class Count: Sendable {
+  private let sampleRate: Double
+  private let began = Atomic<UInt64>(0), frames = Atomic<Int>(0)
+
+  init(sampleRate: Double) { self.sampleRate = sampleRate }
+
+  func add(_ more: Int) {
+    if began.load(ordering: .relaxed) == 0 { began.store(mach_absolute_time(), ordering: .relaxed) }
+    frames.add(more, ordering: .relaxed)
+  }
+  var played: Double { Double(frames.load(ordering: .relaxed)) / sampleRate }
+  var missed: Double {
+    let first = began.load(ordering: .relaxed)
+    guard first > 0 else { return 0 }
+    return AVAudioTime.seconds(forHostTime: mach_absolute_time() - first) - played
   }
 }

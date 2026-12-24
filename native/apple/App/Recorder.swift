@@ -35,6 +35,8 @@ final class Recorder {
   /// The file being made, which is not in the list yet.
   @ObservationIgnored private var current: URL?
   @ObservationIgnored private var filmSize: (width: Int, height: Int)?
+  /// The video or camera whose frames go into the film.
+  @ObservationIgnored private var filmed: (any LivePicture)?
   @ObservationIgnored private var export: Task<Void, Never>?
   @ObservationIgnored private var ringingOut: Task<Void, Never>?
   @ObservationIgnored private var watching: Task<Void, Never>?
@@ -62,6 +64,7 @@ final class Recorder {
       let engine = synth.engine
       let recording = try Recording(to: url(kind), sampleRate: engine.sampleRate, art: art) { engine.points() }
       self.recording = recording
+      if kind == .film { follow(synth.picture) }
       synth.listen { buffer, time in recording.hear(buffer, at: time.isHostTimeValid ? AVAudioTime.seconds(forHostTime: time.hostTime) : Recording.now) }
       since = .now
       stayAwake(true)
@@ -87,6 +90,7 @@ final class Recorder {
     heard = nil
     isFinishing = true
     synth.listen(nil)
+    follow(nil)
     trouble = recording.state.trouble
     Task {
       do { _ = try await recording.finish() } catch { trouble = error.localizedDescription }
@@ -108,20 +112,33 @@ final class Recorder {
   }
   private func pictureChanged() {
     guard let recording, let filmSize else { return }
+    follow(synth.picture)
     let shape = Double(filmSize.width) / Double(filmSize.height)
-    if let art = FilmArt(synth.picture.image(for: shape), width: filmSize.width, height: filmSize.height) { recording.show(art) }
+    if let image = synth.picture.image(for: shape), let art = FilmArt(image, width: filmSize.width, height: filmSize.height) { recording.show(art) }
+  }
+
+  /// Takes the frames of a picture that moves, and no longer those of the one before.
+  private func follow(_ picture: Picture?) {
+    let live = picture?.live
+    if live === filmed { return }
+    filmed?.film(nil)
+    filmed = live
+    if let recording { live?.film { recording.show($0) } }
   }
 
   // MARK: Without waiting
 
+  /// A video or the camera has no picture of its own to make a file from: it is recorded while it plays.
+  var canExport: Bool { synth.picture.live == nil }
+
   func export(_ kind: Kind, seconds: Int, shape: Shape) {
-    guard recording == nil, done == nil, !isFinishing else { return }
+    guard canExport, recording == nil, done == nil, !isFinishing else { return }
     trouble = nil
     do {
       let art = kind == .film ? try art(shape) : nil
       // Its own engine, so that the one that plays goes on. The points see what the film shows.
       let engine = synth.engine.twin(formulas: [.x: synth.sound.formula(.x), .y: synth.sound.formula(.y)]), across = art.map { Double($0.width) / Double($0.height) } ?? synth.shape
-      guard let pixels = Pixels(synth.picture.image(for: across), filling: across) else { throw CocoaError(.featureUnsupported) }
+      guard let image = synth.picture.image(for: across), let pixels = Pixels(image, filling: across) else { throw CocoaError(.featureUnsupported) }
       engine.setPicture(pixels)
       let url = try url(kind)
       done = 0
@@ -179,7 +196,8 @@ final class Recorder {
     case .wide: (1920, 1080)
     case .screen: synth.shape < 1 ? (Int(1920 * max(0.3, synth.shape)), 1920) : (1920, Int(1920 / min(3.3, synth.shape)))
     }
-    guard let art = FilmArt(synth.picture.image(for: Double(size.0) / Double(size.1)), width: size.0, height: size.1) else { throw CocoaError(.featureUnsupported) }
+    if synth.picture.live != nil { return FilmArt(blackWidth: size.0, height: size.1) }
+    guard let image = synth.picture.image(for: Double(size.0) / Double(size.1)), let art = FilmArt(image, width: size.0, height: size.1) else { throw CocoaError(.featureUnsupported) }
     return art
   }
 

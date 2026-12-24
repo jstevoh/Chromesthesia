@@ -28,10 +28,24 @@ public struct FilmArt: Sendable {
       return true
     }
     guard drawn else { return nil }
-    self.width = w
-    self.height = h
+    self.init(bytes, w, h)
+  }
+
+  /// One frame of a video or the camera, in the size of a film that is being made.
+  init?(_ frame: Frame, width: Int, height: Int) {
+    guard let bytes = Pixels.read(frame, filling: Double(width) / Double(height), w: width, h: height, order: [0, 1, 2, 3]) else { return nil }
+    self.init(bytes, width, height)
+  }
+  /// Black, until the first frame of a video or the camera is there.
+  public init(blackWidth width: Int, height: Int) {
+    let w = max(16, width / 2 * 2), h = max(16, height / 2 * 2)
+    self.init([UInt8](repeating: 0, count: w * h * 4), w, h)
+  }
+  private init(_ picture: [UInt8], _ w: Int, _ h: Int) {
+    width = w
+    height = h
     bytesPerRow = w * 4
-    picture = bytes
+    self.picture = picture
     scale = Double(min(w, h)) / 402
   }
 

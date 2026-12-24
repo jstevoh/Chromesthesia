@@ -20,6 +20,16 @@ final class Synth {
 
   @ObservationIgnored let engine: Engine
   @ObservationIgnored private let output: AudioOutput
+  /// How often the points were drawn, for the UI tests.
+  @ObservationIgnored private(set) var drawings = 0
+  /// Seconds of sound a busy device has dropped, for the UI test.
+  var missed: Double { output.missed }
+  @ObservationIgnored private var drawnAt = 0.0
+  func draws(at time: Double) -> Bool {
+    if time != drawnAt { drawings += 1 }
+    drawnAt = time
+    return true
+  }
   /// Counts changes to the engine's numbers, so that the controls showing them follow.
   private var changes = 0
   /// The shape the picture is shown at, width over height.
@@ -157,17 +167,21 @@ final class Synth {
   // MARK: The picture
 
   func show(_ next: Picture) {
+    if next != picture { picture.live?.end() }
     picture = next
+    (next.live as? Movie)?.counts(played: output.played)
+    next.live?.start(filling: shape) { [engine] in engine.setPicture($0) }
     sample()
   }
   /// The view has a new shape, so other parts of the picture show.
   func shown(at size: CGSize) {
     guard size.width > 0, size.height > 0 else { return }
     shape = size.width / size.height
+    picture.live?.shape = shape
     sample()
   }
   private func sample() {
-    if let pixels = Pixels(picture.image(for: shape), filling: shape) { engine.setPicture(pixels) }
+    if let image = picture.image(for: shape), let pixels = Pixels(image, filling: shape) { engine.setPicture(pixels) }
     onPicture()
   }
 }

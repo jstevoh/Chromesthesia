@@ -1,4 +1,5 @@
 import AVFoundation
+import Synchronization
 
 /// What went wrong with a recording, in words for the person.
 public struct RecordingProblem: LocalizedError, Sendable {
@@ -148,6 +149,9 @@ public final class Recording: @unchecked Sendable { // all that changes belongs 
   private let sampleRate: Double
   private let points: @Sendable () -> [ScanPoint]
   private var art: FilmArt?
+  /// The newest frame of a video or the camera, not drawn yet. Kept apart from the queue: frames come faster
+  /// than a busy device draws them, and only the last one counts.
+  private let next = Mutex<Frame?>(nil)
   private var timer: (any DispatchSourceTimer)?
   /// When the first sound was heard, on the clock of `now`.
   private var began: Double?
@@ -171,7 +175,12 @@ public final class Recording: @unchecked Sendable { // all that changes belongs 
   }
 
   /// Another picture, in the same size.
-  public func show(_ art: FilmArt) { queue.async { self.art = art } }
+  public func show(_ art: FilmArt) {
+    next.withLock { $0 = nil }
+    queue.async { self.art = art }
+  }
+  /// The next frame of a video or the camera. Its middle fills the film.
+  public func show(_ frame: Frame) { next.withLock { $0 = frame } }
 
   /// The next of the sound, and when it is heard. It waits for the file, so not for the audio thread.
   public func hear(_ buffer: AVAudioPCMBuffer, at time: Double) {
@@ -190,7 +199,10 @@ public final class Recording: @unchecked Sendable { // all that changes belongs 
 
   /// A picture of now, once there is sound.
   private func look(at time: Double) {
-    guard !isOver, problem == nil, let art, let began, time >= began else { return }
+    guard !isOver, problem == nil, let last = art, let began, time >= began else { return }
+    let frame = next.withLock { next in defer { next = nil }; return next }
+    let art = frame.flatMap { FilmArt($0, width: last.width, height: last.height) } ?? last
+    self.art = art
     do { try file.add(points(), on: art, at: time - began) } catch { problem = error }
   }
 

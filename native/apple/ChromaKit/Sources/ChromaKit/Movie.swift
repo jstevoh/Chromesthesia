@@ -1,0 +1,179 @@
+import AVFoundation
+import Observation
+import os
+
+/// A picture that changes by itself: a video or the camera. It hands the engine each new frame
+/// as it is shown, so that a point plays the colour under it.
+@MainActor public protocol LivePicture: AnyObject, Sendable {
+  /// The shape of the view it fills, width over height.
+  var shape: Double { get set }
+  /// `onFrame` is called from a thread of the picture's own.
+  func start(filling shape: Double, _ onFrame: @escaping @Sendable (Pixels) -> Void)
+  /// `seen` is false while the app is in the background, where an iPhone lets nothing be drawn.
+  func follow(playing: Bool, seen: Bool)
+  /// Hands each whole frame to a recording too, from a thread of its own, until it is called with nil.
+  func film(_ give: (@Sendable (Frame) -> Void)?)
+  func end()
+}
+
+/// Why a video or a camera can't be the picture, for the person to read.
+public struct LiveTrouble: LocalizedError {
+  public let errorDescription: String?
+  public init(_ why: String) { errorDescription = why }
+}
+
+/// A video as the picture. It moves while the app plays, and goes round and round in its loop.
+@MainActor @Observable
+public final class Movie: LivePicture {
+  /// One file: a scene may have a wide and a tall one.
+  private struct Clip: Sendable {
+    let asset: AVURLAsset, turn: CGImagePropertyOrientation, shape: Double, seconds: Double
+
+    init(_ url: URL) async throws {
+      asset = AVURLAsset(url: url)
+      // The system's media service answers each of these, and one that is busy or just starting takes its time.
+      let log = Logger(subsystem: "org.omnibrains.chromesthesia", category: "movie")
+      log.notice("opens a video")
+      let problem = LiveTrouble("That video could not be opened.")
+      guard let (length, plays) = try? await asset.load(.duration, .isPlayable), plays, length.seconds.isFinite, length.seconds > 0 else { throw problem }
+      log.notice("knows a video's length")
+      guard let track = try? await asset.loadTracks(withMediaType: .video).first,
+        let (size, transform) = try? await track.load(.naturalSize, .preferredTransform),
+        size.width > 0, size.height > 0
+      else { throw problem }
+      log.notice("opened a video")
+      turn = CGImagePropertyOrientation(transform)
+      shape = turn.isOnItsSide ? size.height / size.width : size.width / size.height
+      seconds = length.seconds
+    }
+    /// How much of it shows in a view of this shape.
+    func shows(in view: Double) -> Double { min(shape / view, view / shape) }
+  }
+
+  @ObservationIgnored public let player = AVPlayer()
+  /// Where it is, in seconds from its start.
+  public private(set) var seconds = 0.0
+  public let length: Double
+  /// The part that goes round.
+  public private(set) var loop: ClosedRange<Double>
+  public var isMuted = false { didSet { player.isMuted = isMuted } }
+
+  @ObservationIgnored public var shape = 1.0 { didSet { if shape != oldValue { chooseClip(); feed.fill(shape) } } }
+  @ObservationIgnored private let clips: [Clip]
+  @ObservationIgnored private var showing: Int?
+  /// What the files need while they play, such as leave to read them. Let go with the movie.
+  @ObservationIgnored private let keeping: AnyObject?
+  @ObservationIgnored private let feed = FrameFeed()
+  @ObservationIgnored private var watching: Task<Void, Never>?
+  @ObservationIgnored private var isSeeking = false
+  @ObservationIgnored private var wanted: Double?
+
+  /// Throws a `LiveTrouble` when a file is no video, or of a kind this device can't play.
+  public init(_ files: [URL], keeping: AnyObject? = nil) async throws {
+    var clips: [Clip] = []
+    let opening = files.map { file in Task { try await Clip(file) } } // side by side: each waits for the system
+    for clip in opening { clips.append(try await clip.value) }
+    guard let length = clips.map(\.seconds).min() else { throw LiveTrouble("That video could not be opened.") }
+    self.clips = clips
+    self.length = length
+    self.keeping = keeping
+    loop = 0...length
+    player.actionAtItemEnd = .none
+    player.allowsExternalPlayback = false // on a television the points would have no picture under them
+  }
+
+  public func start(filling shape: Double, _ onFrame: @escaping @Sendable (Pixels) -> Void) {
+    self.shape = shape
+    feed.fill(shape)
+    chooseClip()
+    feed.sink.open(onFrame)
+    feed.start()
+    watching?.cancel()
+    watching = Task { [weak self] in
+      while !Task.isCancelled {
+        guard let self else { return }
+        follow()
+        try? await Task.sleep(for: .milliseconds(16))
+      }
+    }
+  }
+
+  public func follow(playing: Bool, seen: Bool) {
+    feed.follow(playing: playing, seen: seen)
+    if playing && seen { player.play() } else { player.pause() }
+  }
+
+  public func film(_ give: (@Sendable (Frame) -> Void)?) { feed.films(give) }
+
+  public func end() {
+    watching?.cancel()
+    feed.stop()
+    player.pause()
+    player.replaceCurrentItem(with: nil)
+  }
+
+  // MARK: Its place
+
+  public func go(to place: Double) {
+    let to = min(length, max(0, place))
+    wanted = to
+    seconds = to
+    seek()
+  }
+  /// One seek at a time: a finger on the slider asks for more than a file can give.
+  private func seek() {
+    guard !isSeeking, let to = wanted else { return }
+    wanted = nil
+    isSeeking = true
+    Task {
+      _ = await player.seek(to: CMTime(seconds: to, preferredTimescale: 6000), toleranceBefore: .zero, toleranceAfter: .zero)
+      isSeeking = false
+      seek()
+    }
+  }
+
+  /// A loop is at least this long.
+  public static let shortest = 0.25
+  public func loopStartsHere() { loop = min(seconds, max(0, length - Self.shortest))...max(loop.upperBound, min(length, seconds + Self.shortest)) }
+  public func loopEndsHere() { loop = min(loop.lowerBound, max(0, seconds - Self.shortest))...max(seconds, min(length, Self.shortest)) }
+  public func loopsAll() { loop = 0...length }
+
+  // MARK: Its frames
+
+  /// For the checks: how the engine's frames keep up with the screen's.
+  public struct Pace: Sendable {
+    public var looks = 0, new = 0, refused = 0, read = 0
+    /// The slowest reading, in ms, and the most sound that played on an old frame, in s.
+    public var slowest = 0.0, behind = 0.0
+  }
+  public var pace: Pace { feed.measured() }
+  public func measureAgain() { feed.measureAgain() }
+  /// Seconds of sound the speakers have taken. A device that stops for a moment stops the sound too, and
+  /// then nothing plays an old frame.
+  public func counts(played: @escaping @Sendable () -> Double) { feed.counts(played) }
+
+  private func chooseClip() {
+    guard let best = clips.indices.max(by: { clips[$0].shows(in: shape) < clips[$1].shows(in: shape) }), best != showing else { return }
+    let item = AVPlayerItem(asset: clips[best].asset)
+    // Plain colours: a point plays 8 bits of red, green and blue, also of an HDR video.
+    let output = AVPlayerItemVideoOutput(outputSettings: [
+      kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+      AVVideoColorPropertiesKey: [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2, AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2],
+    ])
+    item.add(output)
+    feed.take(from: output, turn: clips[best].turn)
+    let isFirst = showing == nil
+    showing = best
+    player.replaceCurrentItem(with: item)
+    if !isFirst { go(to: seconds) } // the phone was turned: the other drawing of the same moment
+  }
+
+  /// Keeps the slider and the loop.
+  private func follow() {
+    let now = player.currentTime()
+    guard !isSeeking, wanted == nil, now.isNumeric else { return }
+    // Ten times a second is enough for the slider, and each time its bar is drawn again.
+    if abs(seconds - now.seconds) >= 0.1 || (player.rate == 0 && seconds != now.seconds) { seconds = now.seconds }
+    if player.rate > 0 && (now.seconds >= loop.upperBound - 0.02 || now.seconds < loop.lowerBound - 0.1) { go(to: loop.lowerBound) }
+  }
+}

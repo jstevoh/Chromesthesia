@@ -43,7 +43,7 @@ struct RecordView: View {
             Picker("Make", selection: $kind) { ForEach(Recorder.Kind.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden().disabled(isBusy)
           } footer: { Text(kind == .sound ? "The sound as a WAV file, 24 bits." : "The picture with its points and the sound, as an MP4 video.") }
           live
-          export
+          if recorder.canExport { export }
           if let trouble = recorder.trouble { Section { Text(trouble).foregroundStyle(.orange) } }
           if !recorder.takes.isEmpty { Section("Yours") { ForEach(recorder.takes) { row($0) } } }
         }
@@ -77,7 +77,7 @@ struct RecordView: View {
   private var isBusy: Bool { recorder.since != nil || recorder.done != nil || recorder.isFinishing }
 
   private var live: some View {
-    Section("While you play") {
+    Section {
       if recorder.since != nil {
         Button { recorder.finish() } label: {
           HStack {
@@ -91,6 +91,9 @@ struct RecordView: View {
         Button { recorder.start(kind) } label: { Label(recorder.isFinishing ? "Finishing the file" : "Start recording", systemImage: "record.circle") }
           .disabled(isBusy).accessibilityIdentifier("start")
       }
+    } header: { Text("While you play") } footer: {
+      if synth.picture.live is Movie { Text("The video’s own sound is not in the recording yet. Export needs a picture that stands still.") }
+      else if !recorder.canExport { Text("Export needs a picture that stands still.") }
     }
   }
 
