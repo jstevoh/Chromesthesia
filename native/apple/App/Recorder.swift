@@ -20,8 +20,10 @@ final class Recorder {
   }
 
   private(set) var takes: [Take] = []
-  /// While a recording is made: when it began.
+  /// While a recording is made: when it was asked for.
   private(set) var since: Date?
+  /// When its first sound came. The speakers can take seconds to start, and nothing is recorded until then.
+  private(set) var heard: Date?
   /// While an export is made: how much is done, 0 to 1.
   private(set) var done: Double?
   /// While the last of a recording is written.
@@ -66,8 +68,10 @@ final class Recorder {
       if !synth.isPlaying { synth.play() }
       // A full disk is told at once, not when the person has played to the end.
       watching = Task { [weak self] in
-        while (try? await Task.sleep(for: .seconds(1))) != nil {
-          if recording.state.trouble != nil { self?.finish(); return }
+        while (try? await Task.sleep(for: .seconds(0.25))) != nil {
+          let state = recording.state
+          if state.trouble != nil { self?.finish(); return }
+          if state.seconds > 0, self?.heard == nil, self?.since != nil { self?.heard = .now - state.seconds }
         }
       }
     } catch { trouble = error.localizedDescription }
@@ -80,6 +84,7 @@ final class Recorder {
     ringingOut?.cancel()
     watching?.cancel()
     since = nil
+    heard = nil
     isFinishing = true
     synth.listen(nil)
     trouble = recording.state.trouble

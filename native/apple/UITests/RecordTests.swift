@@ -22,7 +22,7 @@ final class RecordTests: XCTestCase {
   }
   private func wait(_ element: XCUIElement, _ what: String, _ rule: String = "hittable == true", _ seconds: Double = 20) {
     let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: rule), object: element)
-    XCTAssertEqual(XCTWaiter().wait(for: [done], timeout: seconds), .completed, what)
+    XCTAssertEqual(XCTWaiter().wait(for: [done], timeout: seconds), .completed, "\(what). On the screen: \(app.staticTexts.allElementsBoundByIndex.map(\.label))")
   }
 
   func testRecordsAndExports() {
@@ -32,6 +32,7 @@ final class RecordTests: XCTestCase {
     app.buttons["Sound"].tap()
     app.buttons["start"].tap() // plays too
     wait(app.buttons["finish"], "it does not record")
+    wait(app.buttons["finish"], "no sound reaches the recording", "NOT label CONTAINS 'Waiting'", 60)
     sleep(4)
     keep("8-records")
     app.buttons["finish"].tap()

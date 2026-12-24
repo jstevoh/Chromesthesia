@@ -26,6 +26,11 @@ struct RecordView: View {
   @AppStorage("exportShape") private var shape = Recorder.Shape.tall
   @State private var seen: URL?
   @State private var deleted: Recorder.Take?
+  #if os(iOS)
+  @State private var height = PresentationDetent.medium
+  /// Something was made since the screen opened.
+  @State private var wasMaking = false
+  #endif
   let isWide: Bool
 
   private static let lengths = [10, 30, 60, 120, 300]
@@ -60,7 +65,11 @@ struct RecordView: View {
     #if os(macOS)
     .frame(width: 460, height: 560)
     #else
-    .presentationDetents(isWide ? [.large] : [.medium, .large])
+    .presentationDetents(isWide ? [.large] : [.medium, .large], selection: isWide ? .constant(.large) : $height)
+    // What was made, or what went wrong, stands below the half of the screen.
+    .onChange(of: recorder.takes.count) { old, new in if new > old, wasMaking { height = .large } }
+    .onChange(of: recorder.trouble) { if recorder.trouble != nil { height = .large } }
+    .onChange(of: isBusy) { if isBusy { wasMaking = true } }
     .presentationBackground(Color.panel)
     #endif
   }
@@ -69,12 +78,12 @@ struct RecordView: View {
 
   private var live: some View {
     Section("While you play") {
-      if let since = recorder.since {
+      if recorder.since != nil {
         Button { recorder.finish() } label: {
           HStack {
             Label("Stop recording", systemImage: "stop.circle.fill")
             Spacer()
-            Text(timerInterval: since...Date.distantFuture, countsDown: false).monospacedDigit()
+            if let heard = recorder.heard { Text(timerInterval: heard...Date.distantFuture, countsDown: false).monospacedDigit() } else { Text("Waiting for the speakers").font(.callout) }
           }
         }
         .foregroundStyle(.red).accessibilityIdentifier("finish")
