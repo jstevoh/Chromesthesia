@@ -74,5 +74,14 @@
  "masterReverbSend": 72,
  "masterCompression": 73,
  "masterSaturation": 74,
- "masterFilterCutoff": 75
+ "masterFilterCutoff": 75,
+ "scannerTrim": 76,
+ "characterEffect": 77,
+ "movementEffect": 78,
+ "diffusionEffect": 79,
+ "textureEffect": 80,
+ "characterParams": 81,
+ "movementParams": 82,
+ "diffusionParams": 83,
+ "textureParams": 84
 }

@@ -2,7 +2,9 @@
 // voices and the way out. It scans on the audio thread, by counting samples, so the timing is
 // exact, the same settings always make the same sound, and nothing waits for the screen.
 #include "chroma_core.h"
+#include "effects.hpp"
 #include "formula.hpp"
+#include "handoff.hpp"
 #include "master.hpp"
 #include "scanner.hpp"
 #include <algorithm>
@@ -11,31 +13,10 @@
 namespace chroma {
 namespace {
 
-/// Hands objects from the control thread to the audio thread, and the ones they replace back,
-/// so that nothing is made or freed on the audio thread and neither waits for the other.
-template <class T> class Handoff {
-public:
-  ~Handoff() { delete next.load(); sweep(); }
-  /// Control thread. One the audio thread never got to is freed here.
-  void give(T x) { sweep(); delete next.exchange(new Held{std::move(x), nullptr}, std::memory_order_acq_rel); }
-  /// Audio thread: calls `use` with what was given, which swaps out what it held.
-  template <class F> void take(F use) {
-    if (!next.load(std::memory_order_relaxed)) return;
-    Held *x = next.exchange(nullptr, std::memory_order_acquire);
-    if (!x) return;
-    use(x->value);
-    x->after = spent.load(std::memory_order_relaxed);
-    while (!spent.compare_exchange_weak(x->after, x, std::memory_order_release, std::memory_order_relaxed)) {}
-  }
-private:
-  struct Held { T value; Held *after; };
-  std::atomic<Held *> next{nullptr}, spent{nullptr};
-  void sweep() { for (Held *x = spent.exchange(nullptr, std::memory_order_acquire); x;) { Held *after = x->after; delete x; x = after; } }
-};
-
 struct Picture { std::vector<uint8_t> rgba; int w = 0, h = 0; };
 
 constexpr const char *START_X = "(t * 500) % w", *START_Y = "(i / n) * h";
+double undb(double db) { return std::pow(10, db / 20); }
 constexpr double SCANS_A_SECOND = 60;
 constexpr Sample SCAN_GRID = 128; // scans fall on these, as they do on Web Audio's blocks
 
@@ -45,7 +26,8 @@ constexpr Sample SCAN_GRID = 128; // scans fall on these, as they do on Web Audi
 using namespace chroma;
 
 struct ChromaEngine {
-  explicit ChromaEngine(double r) : rate(r), scanner(r, std::make_shared<const Waves>(r)), master(r, std::make_shared<const Impulse>(Master::room(r), r)) {
+  explicit ChromaEngine(double r) : ChromaEngine(r, std::make_shared<const Waves>(r)) {}
+  ChromaEngine(double r, std::shared_ptr<const Waves> waves) : rate(r), scanner(r, waves), effects(std::make_shared<const EffectShare>(r, waves)), master(r, std::make_shared<const Impulse>(Master::room(r), r)) {
     for (int id = 0; id < PARAMS; id++) for (int k = 0; k < INFO[id].count; k++) {
       shared[FIRST[id] + k].store(INFO[id].usual, std::memory_order_relaxed);
       now.values[FIRST[id] + k] = INFO[id].usual;
@@ -69,12 +51,14 @@ struct ChromaEngine {
   Picture picture;
   ScanFormula paths[2]{ScanFormula(START_X), ScanFormula(START_Y)};
   Scanner scanner;
+  EffectChain effects;
   Master master;
   Sample clock = 0;
+  Sample quietFrom = 0; // the block from which nothing of what was stopped is heard
   bool wasPlaying = false, wasStepping = false;
   uint32_t renewed = 0;
   int64_t scans = 0; Sample scansFrom = 0;
-  double nextStep = 0, heardVolume = 1, heardMaster = 0.5;
+  double nextStep = 0, heardVolume = 1, heardMaster = 0.5, heardTrim = 0; // dB
   bool heardPlay = false;
   MasterEffects heardEffects{0, 0, 0, 1};
   double scanTime = 0;
@@ -95,13 +79,23 @@ struct ChromaEngine {
     if (const uint32_t r = renewals.load(std::memory_order_acquire); r != renewed) {
       renewed = r;
       scanner.renew();
+      effects.renew();
     }
+  }
+
+  static EffectSettings scannerEffects(const Settings &s) { return EffectSettings::from(s, CHROMA_CHARACTER_EFFECT, CHROMA_CHARACTER_PARAMS); }
+  /// Control thread: what these settings need that takes memory, before they are heard.
+  void prepare() {
+    Settings s;
+    for (int k = 0; k < VALUES; k++) s.values[k] = shared[k].load(std::memory_order_relaxed);
+    effects.prepare(scannerEffects(s));
   }
 
   void levels() {
     const bool heard = wasPlaying && now.on(CHROMA_SYNTH_ENABLED);
     if (const double v = heard ? now.get(CHROMA_SYNTH_VOLUME) : 0; v != heardVolume) { scanner.setVolume(v, clock); heardVolume = v; }
     if (const double v = now.get(CHROMA_MASTER_VOLUME); v != heardMaster || wasPlaying != heardPlay) { master.setLevel(heardMaster = v, heardPlay = wasPlaying, clock); }
+    if (const double v = now.get(CHROMA_SCANNER_TRIM); v != heardTrim) effects.setTrim(undb(heardTrim = v), clock);
     const MasterEffects e{now.get(CHROMA_MASTER_REVERB_SEND), now.get(CHROMA_MASTER_COMPRESSION), now.get(CHROMA_MASTER_SATURATION), now.get(CHROMA_MASTER_FILTER_CUTOFF)};
     if (e != heardEffects) master.setEffects(heardEffects = e, clock);
     master.setCeiling(now.get(CHROMA_LIMITER_CEILING));
@@ -169,11 +163,16 @@ struct ChromaEngine {
 
   /// Does what is due at `clock`. Returns the sample something is next due at.
   Sample due() {
-    const bool play = playing.load(std::memory_order_relaxed);
+    const bool play = playing.load(std::memory_order_acquire);
     if (play != wasPlaying) {
       wasPlaying = play;
-      if (play) { scansFrom = clock; scans = 0; wasStepping = false; }
+      if (play) {
+        scansFrom = clock; scans = 0; wasStepping = false;
+        effects.renew();
+        effects.jumpTrim(undb(heardTrim = now.get(CHROMA_SCANNER_TRIM)));
+      }
       else {
+        quietFrom = (clock + static_cast<Sample>(2 * rate)) / BLOCK;
         scanner.stop(clock);
         sounding.store(0, std::memory_order_relaxed);
         for (Shown &s : shown) s.hz.store(0, std::memory_order_relaxed);
@@ -212,6 +211,11 @@ struct ChromaEngine {
       std::fill(left, left + n, 0.0f);
       std::fill(right, right + n, 0.0f);
       scanner.render(left, right, now, clock, n);
+      if (wasPlaying || clock / BLOCK < quietFrom) {
+        effects.setSounding(scanner.sounding() > 0);
+        effects.set(scannerEffects(now), clock);
+        effects.render(left, right, clock, n);
+      }
       master.render(left, right, clock, n);
       for (int k = 0; k < n; k++) most = std::max({most, std::fabs(left[k]), std::fabs(right[k])});
       clock += n; left += n; right += n; frames -= n;
@@ -240,6 +244,7 @@ void chroma_begin(ChromaEngine *e) {
   std::atomic_thread_fence(std::memory_order_release);
 }
 void chroma_end(ChromaEngine *e, bool fresh) {
+  if (fresh) e->prepare();
   if (fresh) e->renewals.fetch_add(1, std::memory_order_release);
   e->edition.fetch_add(1, std::memory_order_release);
 }
@@ -259,7 +264,10 @@ void chroma_set_picture(ChromaEngine *e, const uint8_t *rgba, int w, int h) {
   e->pictures.give({std::vector<uint8_t>(rgba, rgba + static_cast<size_t>(w) * static_cast<size_t>(h) * 4), w, h});
 }
 
-void chroma_set_playing(ChromaEngine *e, bool playing) { e->playing.store(playing, std::memory_order_relaxed); }
+void chroma_set_playing(ChromaEngine *e, bool playing) {
+  if (playing && !e->playing.load(std::memory_order_relaxed)) e->prepare();
+  e->playing.store(playing, std::memory_order_release);
+}
 void chroma_render(ChromaEngine *e, float *left, float *right, int frames) { e->render(left, right, frames); }
 
 int chroma_read(const ChromaEngine *e, ChromaPoint points[CHROMA_POINTS]) {

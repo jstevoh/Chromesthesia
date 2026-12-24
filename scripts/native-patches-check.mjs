@@ -25,9 +25,13 @@ const choices = {
   'rack.model': listed('RACK_NAMES'), 'rack.bed': listed('RACK_NAMES'), 'rack.cables.from': listed('CABLE_FROM_NAMES'), 'rack.cables.to': listed('CABLE_TO_NAMES'),
   scaleName: [...fs.readFileSync(path.join(root, 'native/core/src/pitch.cpp'), 'utf8').matchAll(/^ {2}\{"([^"]+)", \d+, \{([\d, ]+)\}\}/gm)].map(m => { need(`${SCALES[m[1]]}` === m[2].replaceAll(' ', ''), `the scale ${m[1]} has other notes`); return m[1]; }),
 };
+for (const slot of ['character', 'movement', 'diffusion', 'texture']) choices[`${slot}Effect`] = load('lib/choices.ts')[`${slot.toUpperCase()}_EFFECTS`].map(e => e.id); // check:native-effects has the engine's
+// What the app sets beside a patch, which no saved patch holds: a preset's trim in dB (levels.ts).
+const APPS_OWN = ['scannerTrim'];
 const shipped = JSON.parse(fs.readFileSync(PATCH_FILE)), readable = { ...shipped[0].data, rack: shipped.find(p => p.data.rack?.cables?.length === 4)?.data.rack };
 need(readable.rack, 'no patch with four cables is left to read with');
 for (const p of params) {
+  if (APPS_OWN.includes(p.key)) { need(!(p.key in fields), `${p.key} is in the saved format after all`); continue; }
   const [key, part, last] = p.key.split('.'), field = fields[key];
   need(field, `${p.key} is no field of the saved format`);
   if (!field) continue;
@@ -36,6 +40,7 @@ for (const p of params) {
     if (last) return field({ ...readable[key], [part]: readable[key][part].map(one => ({ ...one, [last]: v })) })?.[part]?.[0][last];
     if (key === 'rack') return p.key === 'rack.model' && v === 'none' ? field(null) ?? 'none' : field({ ...readable[key], [part]: v })?.[part];
     if (part) return field(readable[key].map(one => ({ ...one, [part]: v })))?.[0][part];
+    if (key.endsWith('Params')) return field({ any: v })?.any;
     const out = field(p.count > 1 ? new Array(p.count).fill(v) : v);
     return p.count > 1 ? out?.[0] : out;
   };

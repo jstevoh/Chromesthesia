@@ -1,4 +1,5 @@
 #include "settings.hpp"
+#include "effects.hpp"
 #include "pitch.hpp"
 #include <cstring>
 
@@ -27,6 +28,8 @@ const char *choice(int id, int n) {
     case CHROMA_RACK_MODEL: case CHROMA_RACK_BED: return nthOf(RACK_NAMES, n);
     case CHROMA_RACK_CABLE_FROM: return nthOf(CABLE_FROM_NAMES, n);
     case CHROMA_RACK_CABLE_TO: return nthOf(CABLE_TO_NAMES, n);
+    case CHROMA_CHARACTER_EFFECT: case CHROMA_MOVEMENT_EFFECT: case CHROMA_DIFFUSION_EFFECT: case CHROMA_TEXTURE_EFFECT:
+      return effectName(id - CHROMA_CHARACTER_EFFECT, n);
     default: return id >= CHROMA_MAP_FREQUENCY && id <= CHROMA_MAP_RELEASE ? nthOf(TRAIT_NAMES, n) : nullptr;
   }
 }
@@ -36,6 +39,7 @@ constexpr bool isSwitch(int id) {
     case CHROMA_SEQUENCER_ENABLED: case CHROMA_EVOLVING: case CHROMA_VOICE_ON: case CHROMA_FEW_VOICE_ON: case CHROMA_ROOT_NOTE:
     case CHROMA_PITCH_MODE: case CHROMA_HUE_WHEEL: case CHROMA_COLOUR_MODE: case CHROMA_VOICE_COUNT: case CHROMA_VOICE_WAVE: case CHROMA_SCALE:
     case CHROMA_RACK_MODEL: case CHROMA_RACK_BED: case CHROMA_RACK_CABLE_FROM: case CHROMA_RACK_CABLE_TO:
+    case CHROMA_CHARACTER_EFFECT: case CHROMA_MOVEMENT_EFFECT: case CHROMA_DIFFUSION_EFFECT: case CHROMA_TEXTURE_EFFECT:
       return true;
     default: return id >= CHROMA_MAP_FREQUENCY && id <= CHROMA_MAP_RELEASE;
   }
@@ -76,3 +80,8 @@ constexpr int FIRST[PARAMS + 1] = {CHROMA_PARAMS(CHROMA_FIRST) PLACES.at[PARAMS]
 extern "C" int chroma_param_count(void) { return chroma::PARAMS; }
 extern "C" ChromaParamInfo chroma_param_info(int nth) { return chroma::INFO[nth < 0 || nth >= chroma::PARAMS ? 0 : nth]; }
 extern "C" const char *chroma_param_choice(int id, int nth) { return chroma::choice(id, nth); }
+extern "C" const char *chroma_effect_slider(int params, int effect, int nth, double *usual) {
+  const chroma::EffectSlider *slider = chroma::effectSlider(params - CHROMA_CHARACTER_PARAMS, effect, nth);
+  if (slider && usual) *usual = slider->usual;
+  return slider ? slider->key : nullptr;
+}
