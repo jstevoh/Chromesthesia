@@ -12,8 +12,21 @@ xcrun simctl bootstatus "$id" -b > /dev/null # started and settled before the te
 if [ "$(uname -m)" = x86_64 ]; then # GitHub's Intel Macs draw without a graphics chip: 4 pictures a second will do
   xcrun simctl spawn "$id" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
 fi
-failed=0
-xcodebuild test-without-building -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination "id=$id" -derivedDataPath build -resultBundlePath "$kind.xcresult" -quiet || failed=$?
+# A simulator that has just started still does work of its own, and the test runner gives up on it:
+# "Timed out waiting for AX loaded notification". So the app is opened once first.
+app=build/Build/Products/Debug-iphonesimulator/Chromesthesia.app
+xcrun simctl install "$id" "$app"
+xcrun simctl launch "$id" "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")"
+use() {
+  failed=0
+  rm -rf "$kind.xcresult"
+  xcodebuild test-without-building -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination "id=$id" -derivedDataPath build -resultBundlePath "$kind.xcresult" -quiet || failed=$?
+  # Tests of ours that ran, whatever came of them.
+  ran=$(xcrun xcresulttool get test-results tests --path "$kind.xcresult" | jq '[.. | objects | select(.nodeType? == "Test Case" and (.name | startswith("test")))] | length' || echo 0)
+}
+use
+# Once more only when the runner did not start and so no test ran. A test that fails, fails.
+if [ "$failed" != 0 ] && [ "${ran:-0}" = 0 ]; then echo "no test ran: once more"; use; fi
 xcrun simctl shutdown "$id" || true
 xcrun xcresulttool get test-results tests --path "$kind.xcresult" | jq -r '.. | objects | if .nodeType? == "Test Case" then "\(.result): \(.name), \(.duration)" elif .nodeType? == "Failure Message" then "  \(.name)" else empty end' || true
 xcrun xcresulttool export attachments --path "$kind.xcresult" --output-path "$kind-pictures"
