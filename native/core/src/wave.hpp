@@ -2,6 +2,7 @@
 // under half the sample rate there. Built as the Web Audio specification describes an
 // OscillatorNode, with the table sizes browsers use, so the two sound alike.
 #pragma once
+#include <cmath>
 #include <memory>
 #include <vector>
 
@@ -33,6 +34,9 @@ public:
   explicit Oscillator(double rate) : step(Wave::SIZE / rate) {}
   void set(const Wave *w) { wave = w; }
   void fill(float *out, const float *hz, int n);
+  /// Moves on unheard, so that waves keep their places beside each other: `hz` is the sum of
+  /// the samples' pitches.
+  void skip(double hz) { phase = std::fmod(phase + hz * step, Wave::SIZE); }
 private:
   const Wave *wave = nullptr;
   double phase = 0, step;
