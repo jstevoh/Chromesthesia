@@ -36,10 +36,10 @@ for (const p of PATCHES) for (const f of ['formulaX', 'formulaY']) p.settings[f]
 const first = savedPatch(PATCHES.find(p => p.name === 'First Light')), with_ = (more, then) => ({ patch: { ...first, ...more }, ...then });
 const slow = each({ attack: 0.4, decay: 0.3, sustain: 0.7, release: 0.5 });
 const mapped = (more) => first.voiceMappings.map(m => ({ ...m, ...more }));
+const rackOf = (name) => PATCHES.find(p => p.name === name).settings.rack;
 const moving = { formulaX: 'w * (0.5 + 0.48 * Math.sin(t * 1.5 + i * 0.7))', formulaY: 'h * (0.5 + 0.45 * Math.sin(t * 2.7 + i * 1.3))' };
 const cases = {
-  // The Rack's patches wait for the Rack (roadmap 2.44): the oscillators play them here.
-  ...Object.fromEntries(PATCHES.map(p => [p.name, { patch: { ...savedPatch(p), rack: null } }])),
+  ...Object.fromEntries(PATCHES.map(p => [p.name, { patch: savedPatch(p) }])),
   '4 voices': with_({ ...moving, voiceCount: 4 }), '8 voices, fixed level': with_({ ...moving, voiceCount: 8, autoLevel: false }),
   'linear pitch': with_({ ...moving, pitchMode: 'linear' }), 'picture pitch, long glide': with_({ ...moving, pitchMode: 'picture', glide: 0.4 }),
   'pitch from height': with_({ ...moving, pitchMode: 'picture', voiceMappings: mapped({ frequency: 'height', pan: 'x', cutoff: 'saturation' }) }),
@@ -50,6 +50,8 @@ const cases = {
   'tables': with_({ ...moving, voiceWaveShapes: ['Organ', 'Brass', 'Strings', 'Electric Piano'].flatMap(w => [w, w, w, w]) }),
   'deep and dark': with_({ ...moving, baseFreq: 30, freqRange: 60, isScaleLocked: false }), 'loud, into the limiter': with_({ ...moving, ampMod: 5, voiceWaveShapes: each('square') }, { volume: 1 }),
   'every master slider': with_({ ...moving, masterReverbSend: 0.5, masterCompression: 0.6, masterSaturation: 0.4, masterFilterCutoff: 0.7 }),
+  'the Rack, 4 voices': with_({ ...moving, voiceCount: 4, rack: rackOf('Glass Strings') }), 'the Rack, Play on change': with_({ ...moving, playOnChange: true, rack: rackOf('Krell Garden') }),
+  'the Rack in, then out': { patch: with_({ ...moving, rack: rackOf('Slow Voltage') }).patch, then: [1.5, with_(moving).patch] }, 'the Rack, then Stop': { patch: savedPatch(PATCHES[0]), then: [1, with_({ ...moving, rack: rackOf('Bowed Horizon') }).patch], stop: 2.5 },
   'a new patch, then Stop': { patch: savedPatch(PATCHES[0]), then: [1, savedPatch(PATCHES.find(p => p.name === 'Solar Flare') ?? PATCHES[3])], stop: 2.2 },
 };
 for (const name of Object.keys(cases)) if (only && !name.toLowerCase().includes(only.toLowerCase())) delete cases[name];
@@ -58,9 +60,16 @@ for (const name of Object.keys(cases)) if (only && !name.toLowerCase().includes(
 const worklet = { name: 'worklet', setup(b) {
   b.onResolve({ filter: /\?worker&url$/ }, () => ({ path: 'rack', namespace: 'worklet' }));
   b.onLoad({ filter: /.*/, namespace: 'worklet' }, () => ({ contents: 'export default "";' }));
+  // The Rack's bounce plays a frame ahead of its notes. Here it is played twice: once to
+  // hear the notes, and once with the engine's own sound of them, exact to the block.
+  b.onResolve({ filter: /\/offlineRack$/ }, () => ({ path: 'offline', namespace: 'offline' }));
+  b.onLoad({ filter: /.*/, namespace: 'offline' }, () => ({ contents: `export class OfflineRack {
+    constructor(ctx, out) { this.ctx = ctx; if (window.rackSound) { const s = ctx.createBufferSource(); s.buffer = window.rackSound; s.connect(out); s.start(ctx.currentTime, ctx.currentTime); } }
+    send(m) { window.rackNotes.push({ at: this.ctx.currentTime, m: structuredClone(m) }); }
+  }` }));
 } };
 const code = (await esbuild.build({
-  stdin: { contents: `export * from './audio/scanner'; export * from './audio/masterBus'; export * from './voices/voices'; export { Noise } from './rack/voices'; export * from './lib/perceptual'; export * from './lib/scanFormula';`, resolveDir: path.join(root, 'src'), loader: 'ts' },
+  stdin: { contents: `export * from './audio/scanner'; export * from './audio/masterBus'; export { Noise } from './rack/voices'; export * from './voices/voices'; export * from './lib/perceptual'; export * from './lib/scanFormula'; export * from './rack/engine'; export * from './bounce/offlineClock';`, resolveDir: path.join(root, 'src'), loader: 'ts' },
   plugins: [worklet], bundle: true, write: false, format: 'iife', globalName: 'M', target: 'es2022',
 })).outputFiles[0].text;
 const errs = [];
@@ -72,15 +81,19 @@ async function web(names) {
   await pg.addScriptTag({ content: code });
   const out = {};
   for (const name of names) {
-    const text = await pg.evaluate(async ({ c, picture, W, H, SR, SECONDS }) => {
-      const M = window.M, ctx = new OfflineAudioContext(2, SR * SECONDS, SR);
+    const text = await pg.evaluate(async ({ c: given, picture, W, H, SR, SECONDS }) => {
+      const M = window.M;
+      M.setOfflineClock(new M.OfflineClock());
+      const render = async (c) => {
+      window.rackNotes = [];
+      const ctx = new OfflineAudioContext(2, SR * SECONDS, SR);
       // The room's noise is random on the web: here it gets the engine's own numbers.
       const noise = new M.Noise(1), random = Math.random;
       Math.random = () => (noise.next() + 1) / 2;
       const bus = M.buildMasterBus(ctx, { volume: 0.5, playing: false, ceilingDb: -1, reverb: !!c.patch.masterReverbSend });
       Math.random = random;
       bus.output.connect(ctx.destination);
-      const scanner = M.buildScanner(ctx, { rack: null, to: bus.input, onNote: () => {} });
+      const scanner = M.buildScanner(ctx, { rack: c.patch.rack, to: bus.input, onNote: () => {} });
       bus.setLevel(c.volume ?? 0.5, true, 0);
       bus.setEffects({ reverbSend: c.patch.masterReverbSend ?? 0, compression: c.patch.masterCompression ?? 0, saturation: c.patch.masterSaturation ?? 0, filterCutoff: c.patch.masterFilterCutoff ?? 1 }, 0);
       let s, paths;
@@ -126,15 +139,28 @@ async function web(names) {
       };
       let step = 0.05, stopped = false;
       const frame = (t) => {
-        if (c.then && t >= c.then[0] - 1e-6) { take(c.then[1]); scanner.renew(); c.then = null; step = ctx.currentTime + 0.05; }
-        if (c.stop && t >= c.stop - 1e-6 && !stopped) { stopped = true; scanner.stop(ctx.currentTime); scanner.setVolume(0, false, ctx.currentTime); bus.setLevel(0, false, ctx.currentTime); }
+        if (c.then && t >= c.then[0] - 1e-6) { take(c.then[1]); scanner.setRack(s.rack); scanner.renew(); c.then = null; step = ctx.currentTime + 0.05; }
+        if (c.stop && t >= c.stop - 1e-6 && !stopped) { stopped = true; scanner.releaseRack(); scanner.stop(ctx.currentTime); scanner.setVolume(0, false, ctx.currentTime); bus.setLevel(0, false, ctx.currentTime); }
         if (stopped) return;
         if (!s.isSequencerEnabled) scan(1 / 60);
         else for (const length = 60 / (s.bpm * 4); step < t + 0.05; step += length) scan(length, step);
       };
       for (let k = 1; k / 60 < SECONDS; k++) onBlock(k / 60, () => frame(k / 60));
       frame(0);
-      const buffer = await ctx.startRendering().finally(() => Object.defineProperty(AudioParam.prototype, 'value', { ...rest, set })), both = new Float32Array(buffer.length * 2);
+      return ctx.startRendering().finally(() => Object.defineProperty(AudioParam.prototype, 'value', { ...rest, set }));
+      };
+      window.rackSound = null;
+      let buffer = await render({ ...given });
+      if (window.rackNotes.length) {
+        const rack = new M.RackEngine(SR), sound = window.rackSound = new AudioBuffer({ length: SR * SECONDS, numberOfChannels: 2, sampleRate: SR }), notes = window.rackNotes;
+        const [l, r] = [0, 1].map(side => sound.getChannelData(side));
+        for (let i = 0; i < l.length; i += 128) {
+          while (notes.length && notes[0].at * SR <= i + 0.5) { const { m } = notes.shift(); if ('set' in m) rack.set(m.set); else if ('play' in m) m.play.forEach(e => rack.push(e)); else rack.release(); }
+          rack.process(l.subarray(i, i + 128), r.subarray(i, i + 128), 128, i / SR);
+        }
+        buffer = await render({ ...given });
+      }
+      const both = new Float32Array(buffer.length * 2);
       for (const side of [0, 1]) buffer.getChannelData(side).forEach((x, i) => { both[2 * i + side] = x; });
       const bytes = new Uint8Array(both.buffer); let s64 = '';
       for (let i = 0; i < bytes.length; i += 32768) s64 += String.fromCharCode(...bytes.subarray(i, i + 32768));

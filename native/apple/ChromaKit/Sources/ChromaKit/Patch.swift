@@ -14,9 +14,6 @@ public struct Patch: Identifiable, @unchecked Sendable { // `fields` is JSON, ma
     self.fields = fields
   }
 
-  /// Whether its voices are the Rack's, which the engine doesn't have yet (roadmap 2.44).
-  public var needsRack: Bool { fields["rack"] is [String: Any] }
-
   /// The patches the app ships with, First Light in front.
   public static let shipped: [Patch] = {
     guard let url = Bundle.module.url(forResource: "patches", withExtension: "json"), let data = try? Data(contentsOf: url),
@@ -47,13 +44,14 @@ extension Engine {
   }
 
   private func value(of p: Parameter, voice: Int, in patch: Patch) -> Double? {
-    let path = p.key.split(separator: ".", maxSplits: 1).map(String.init)
-    var found = patch.fields[path[0]]
-    if p.count > 1 {
-      guard let list = found as? [Any], voice < list.count else { return nil }
-      found = list[voice]
+    var found: Any? = patch.fields
+    for part in p.key.split(separator: ".") { // "rack.cables.from" is in each of the Rack's cables
+      found = (found as? [String: Any])?[String(part)]
+      if let list = found as? [Any] {
+        guard p.count > 1, voice < list.count else { return nil }
+        found = list[voice]
+      }
     }
-    if path.count == 2 { found = (found as? [String: Any])?[path[1]] }
     if !p.choices.isEmpty {
       let name = (found as? String) ?? (found as? NSNumber)?.stringValue
       return name.flatMap(p.choices.firstIndex(of:)).map(Double.init)

@@ -211,7 +211,7 @@ struct ChromaEngine {
       const int n = static_cast<int>(std::min<Sample>({static_cast<Sample>(frames), until - clock, block - clock}));
       std::fill(left, left + n, 0.0f);
       std::fill(right, right + n, 0.0f);
-      scanner.render(left, right, clock, n);
+      scanner.render(left, right, now, clock, n);
       master.render(left, right, clock, n);
       for (int k = 0; k < n; k++) most = std::max({most, std::fabs(left[k]), std::fabs(right[k])});
       clock += n; left += n; right += n; frames -= n;

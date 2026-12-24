@@ -160,7 +160,7 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.42 | The formula parser in the core (`check:native-formula`) | | shipped, section 36 |
 | 2.43 | The scanner's sixteen voices, the picture and its clock, the limiter | | shipped, section 36 |
 | 2.49 | The app for iPhone, iPad and Mac: picture, points and notes, patches, controls, sound in the background and with the silent switch on | | shipped, section 36 |
-| 2.44 | The Rack in the core: its voices, cables, bed, strum and space; its eleven patches appear in the app | | |
+| 2.44 | The Rack in the core: its voices, cables, bed, strum and space; its eleven patches appear in the app (`check:native-rack`) | | shipped, section 36 |
 | 2.45 | The twenty-four effects in the core, and each patch's trim (`levels.ts`), which was measured through them | | |
 | 2.46 | The drone in the core, its presets and its screen | 2.45 for its effects | |
 | 2.47 | The drone sequencer in the core, its presets and its screen | 2.46 | |
@@ -2564,7 +2564,7 @@ they say nothing yet about recording, offline use, the camera or the preset brow
 
 ## 36. The Apple app: a native engine and native screens (started 2026-12-23)
 
-Roadmap 2.40 to 2.43, 2.49. Nothing of the web app runs in it: `native/README.md` has the map.
+Roadmap 2.40 to 2.44, 2.49. Nothing of the web app runs in it: `native/README.md` has the map.
 
 - **`native/core`, C++20 behind a C interface** (`chroma_core.h`). C++ and not Rust: Xcode,
   the AUv3 and Android's tools all build it with nothing to install. It scans on the audio
@@ -2584,7 +2584,7 @@ Roadmap 2.40 to 2.43, 2.49. Nothing of the web app runs in it: `native/README.md
   and the limiter, 4 for the master bus, half of that its reverb.
 - **The master bus** (2.48, `core/src/master.*`) is `masterBus.ts` stage for stage, and
   `check:native-master` measures it: every slider at rest and moved, volume, stop and ceiling are
-  44 to 58 dB under the web's sound, within 0.005 dB of its level. The four sliders are parameters 51 to 54.
+  44 to 58 dB under the web's sound, within 0.005 dB of its level. The four sliders are parameters 72 to 75.
 - **The reverb** (`core/src/convolver.*`) adds no delay and is shared with the drone and the
   effects. Given the same impulse as the web's it is 103 dB under it, sample by sample. The web's
   room is random noise at each start; the engine's is seeded, so it is always the same room.
@@ -2621,9 +2621,26 @@ panels are now solid (5.8). On an iPhone the sound sheet hid Stop, so it has its
 The app read all ten demo pictures before it opened; now each is read when shown. That is worth
 about 0.1 s on a Mac (fastest of 8 launches 0.67 to 0.57 s) and no memory worth naming.
 
-Not there yet, and said so in the roadmap: effects, drone, sequencer, Rack, the master bus sliders on the screen,
-camera, video, saving, recording. The Rack's eleven patches are hidden until 2.44, and the
-patches are at their untrimmed levels until 2.45. Evolution moves the points but doesn't yet
+**The Rack (2.44)** is `native/core/src/rack*`: the web's four instruments, their bed, strum,
+cables, echo and reverb, number for number. The scanner plays it when a patch has one, and the
+app shows its eleven patches. `RackSection` is the same voices for the drone and the sequencer.
+
+- `check:native-rack` sets both side by side with no browser. A bank of four voices is the
+  web's to the last digit (-200 dB); one voice in the full Rack is 60 dB or more under the
+  sound; six voices striking over each other are 44 to 61 dB under. A dial 2 % out shows as -36 dB.
+- `check:native-sound` now plays the eleven patches on the Rack: 41 to 96 dB under the web.
+  Before, their oscillators stood in for it.
+- Sixteen held voices take about 7 % of a core of the check's machine.
+- Where they part on purpose: the engine shares the room among its voices from what they were
+  a block (2.7 ms) before, so that it holds no sound back. Stop, wait and Play brings no old
+  echo back. A section's Rack voice fades out where the web's is cut.
+- **Found on the web:** a drone or sequencer voice changed from a Rack instrument back to an
+  oscillator wave is silenced at once, before its 30 ms fade (`bank.ts`, `set`), which should
+  click. Seen in the code and in the engine while it did the same (a bend in the wave 23 times
+  the held sound's sharpest, 0.13 times now); not measured or fixed on the web yet.
+
+Not there yet, and said so in the roadmap: effects, drone, sequencer, the master bus sliders on the screen,
+camera, video, saving, recording. The patches are at their untrimmed levels until 2.45. Evolution moves the points but doesn't yet
 drift the base pitch and range.
 
 ## Beside ChromaGlass

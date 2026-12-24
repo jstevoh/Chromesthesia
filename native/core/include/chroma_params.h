@@ -58,8 +58,29 @@
   P(48, MAP_DECAY,        "voiceMappings.decay",     16, 0, 6, 2) \
   P(49, MAP_SUSTAIN,      "voiceMappings.sustain",   16, 0, 6, 3) \
   P(50, MAP_RELEASE,      "voiceMappings.release",   16, 0, 6, 1) \
-  P(51, MASTER_REVERB_SEND,   "masterReverbSend",   1, 0, 1, 0) \
-  P(52, MASTER_COMPRESSION,   "masterCompression",  1, 0, 1, 0) \
-  P(53, MASTER_SATURATION,    "masterSaturation",   1, 0, 1, 0) \
-  P(54, MASTER_FILTER_CUTOFF, "masterFilterCutoff", 1, 0, 1, 1)
+  P(51, RACK_MODEL,         "rack.model",         1, 0, 4, 0) \
+  P(52, RACK_BED,           "rack.bed",           1, 0, 4, 0) \
+  P(53, RACK_TIMBRE,        "rack.timbre",        1, 0, 1, 0.4) \
+  P(54, RACK_TONE,          "rack.tone",          1, 0, 1, 0.5) \
+  P(55, RACK_ATTACK,        "rack.attack",        1, 0, 1, 0) \
+  P(56, RACK_DECAY,         "rack.decay",         1, 0, 1, 0.5) \
+  P(57, RACK_HOLD,          "rack.hold",          1, 0, 1, 0) \
+  P(58, RACK_BODY,          "rack.body",          1, 0, 1, 0.3) \
+  P(59, RACK_DRIFT,         "rack.drift",         1, 0, 1, 0.3) \
+  P(60, RACK_LEVEL,         "rack.level",         1, 0, 1, 0.5) \
+  P(61, RACK_STRUM,         "rack.strum",         1, 0, 1, 0.3) \
+  P(62, RACK_SPACE,         "rack.space",         1, 0, 1, 0.35) \
+  P(63, RACK_SIZE,          "rack.size",          1, 0, 1, 0.6) \
+  P(64, RACK_SHIMMER,       "rack.shimmer",       1, 0, 1, 0) \
+  P(65, RACK_ECHO,          "rack.echo",          1, 0, 1, 0.2) \
+  P(66, RACK_ECHO_TIME,     "rack.echoTime",      1, 0.03, 1.9, 0.38) \
+  P(67, RACK_ECHO_FEEDBACK, "rack.echoFeedback",  1, 0, 1, 0.4) \
+  P(68, RACK_RATE,          "rack.rate",          1, 0, 1, 0.45) \
+  P(69, RACK_CABLE_FROM,    "rack.cables.from",   4, 0, 3, 0) \
+  P(70, RACK_CABLE_TO,      "rack.cables.to",     4, 0, 7, 0) \
+  P(71, RACK_CABLE_AMOUNT,  "rack.cables.amount", 4, -1, 1, 0) \
+  P(72, MASTER_REVERB_SEND,   "masterReverbSend",   1, 0, 1, 0) \
+  P(73, MASTER_COMPRESSION,   "masterCompression",  1, 0, 1, 0) \
+  P(74, MASTER_SATURATION,    "masterSaturation",   1, 0, 1, 0) \
+  P(75, MASTER_FILTER_CUTOFF, "masterFilterCutoff", 1, 0, 1, 1)
 // clang-format on

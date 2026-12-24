@@ -64,6 +64,19 @@ private func render(_ engine: Engine, seconds: Double) -> (peak: Float, last: Fl
   }
 }
 
+@Test func readsARackPatch() throws {
+  let engine = Engine(sampleRate: 48000)
+  func number(_ key: String, _ nth: Int = 0) -> Double { engine[.named(key), nth] }
+  func chosen(_ key: String, _ nth: Int = 0) -> String { Parameter.named(key).choices[Int(number(key, nth))] }
+  engine.load(try #require(Patch.shipped.first { $0.name == "Wind Harp" }))
+  #expect(chosen("rack.model") == "string" && chosen("rack.bed") == "none")
+  #expect(number("rack.level") == 0.95 && number("rack.rate") == 0.6)
+  #expect(chosen("rack.cables.from", 2) == "note" && chosen("rack.cables.to", 2) == "tone" && number("rack.cables.amount", 2) == -0.25)
+  // The next patch has no Rack, and takes its cables away.
+  engine.load(try #require(Patch.shipped.first))
+  #expect(chosen("rack.model") == "none" && number("rack.cables.amount", 2) == 0)
+}
+
 @Test func saysWhatIsWrongWithAFormula() {
   let engine = Engine(sampleRate: 48000)
   #expect(throws: Engine.FormulaError(why: "Write Math.sin in place of “sin”")) { try engine.setFormula("sin(t)", for: .x) }

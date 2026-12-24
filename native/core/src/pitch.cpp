@@ -204,6 +204,7 @@ Pitch pitchOf(const PitchAsk &p) {
 }
 
 double unisonCents(int i, int n) { return (i * 7 % n - (n - 1) / 2.0) * 16 / (n - 1); }
+int rackVoiceOf(int k, int count) { return count == MAX_VOICES || k < count - 1 ? k : k == count - 1 ? MAX_VOICES - 1 : k - 1; }
 double filterOctaves(int k, int count) {
   constexpr double BRIGHTER[] = {0.2, -0.35, 0.4, -0.15};
   return count == MAX_VOICES ? 0 : BRIGHTER[k % 4];

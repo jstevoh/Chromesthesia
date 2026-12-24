@@ -11,6 +11,9 @@ constexpr const char *COLOUR_MODES[] = {"oklab", "hsl"};
 constexpr const char *VOICE_COUNT_NAMES[] = {"4", "8", "16"};
 constexpr const char *WAVE_NAMES[] = {"auto", "sine", "triangle", "square", "sawtooth", "Organ", "Brass", "Strings", "Electric Piano"};
 constexpr const char *TRAIT_NAMES[] = {"brightness", "hue", "saturation", "lightness", "x", "y", "height"};
+constexpr const char *RACK_NAMES[] = {"none", "fold", "ladder", "string", "bell"}; // none: the oscillators, or no bed
+constexpr const char *CABLE_FROM_NAMES[] = {"light", "slow", "steps", "note"};
+constexpr const char *CABLE_TO_NAMES[] = {"timbre", "tone", "decay", "body", "hold", "space", "shimmer", "echo"};
 template <int N> const char *nthOf(const char *const (&names)[N], int n) { return n >= 0 && n < N ? names[n] : nullptr; }
 
 const char *choice(int id, int n) {
@@ -21,6 +24,9 @@ const char *choice(int id, int n) {
     case CHROMA_VOICE_COUNT: return nthOf(VOICE_COUNT_NAMES, n);
     case CHROMA_VOICE_WAVE: return nthOf(WAVE_NAMES, n);
     case CHROMA_SCALE: return n >= 0 && n < SCALE_COUNT ? SCALES[n].name : nullptr;
+    case CHROMA_RACK_MODEL: case CHROMA_RACK_BED: return nthOf(RACK_NAMES, n);
+    case CHROMA_RACK_CABLE_FROM: return nthOf(CABLE_FROM_NAMES, n);
+    case CHROMA_RACK_CABLE_TO: return nthOf(CABLE_TO_NAMES, n);
     default: return id >= CHROMA_MAP_FREQUENCY && id <= CHROMA_MAP_RELEASE ? nthOf(TRAIT_NAMES, n) : nullptr;
   }
 }
@@ -29,6 +35,7 @@ constexpr bool isSwitch(int id) {
     case CHROMA_SCALE_LOCKED: case CHROMA_SCAN_SPEED_SYNCED: case CHROMA_PLAY_ON_CHANGE: case CHROMA_SYNTH_ENABLED: case CHROMA_AUTO_LEVEL:
     case CHROMA_SEQUENCER_ENABLED: case CHROMA_EVOLVING: case CHROMA_VOICE_ON: case CHROMA_FEW_VOICE_ON: case CHROMA_ROOT_NOTE:
     case CHROMA_PITCH_MODE: case CHROMA_HUE_WHEEL: case CHROMA_COLOUR_MODE: case CHROMA_VOICE_COUNT: case CHROMA_VOICE_WAVE: case CHROMA_SCALE:
+    case CHROMA_RACK_MODEL: case CHROMA_RACK_BED: case CHROMA_RACK_CABLE_FROM: case CHROMA_RACK_CABLE_TO:
       return true;
     default: return id >= CHROMA_MAP_FREQUENCY && id <= CHROMA_MAP_RELEASE;
   }
