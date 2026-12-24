@@ -2810,6 +2810,9 @@ speakers and draws 30 pictures a second on a queue of its own. When the speakers
 headphones), silence is written, so the pictures keep with the sound. A full disk ends a recording at once
 and keeps what was written; so does leaving the app during a video.
 
+*Trap:* the film's encoder weaves sound and pictures together and refuses one until it has more of the
+other. An export that offered them strictly in turn hung on GitHub's Mac; now each gets what it takes.
+
 *Left:* an exported film of a video or the camera (2.52), and turning the phone during a video
 recording: the film keeps its shape while the points follow the screen's.
 
