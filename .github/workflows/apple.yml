@@ -1,6 +1,6 @@
 name: Apple
 # The native app: the kit's tests, the Mac app built and opened, and the app used on an iPhone
-# and an iPad simulator. One job does it all: Macs are few, and each job queues for its own (20
+# and an iPad simulator. One job does all of that: Macs are few, and each job queues for its own (20
 # minutes, or never, on 2026-12-23). It runs only when the native code changes. GitHub's Macs
 # are free while the repository is public, and count ten times over once it is private.
 on:
@@ -15,6 +15,14 @@ defaults:
   run:
     working-directory: native/apple
 jobs:
+  # The archive that will go to TestFlight, short of its signature (roadmap 2.07). A job of its own:
+  # it needs no simulator and is done long before the tests are.
+  release:
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./archive.sh "$RUNNER_TEMP/release" 7.1 ABCDE12345
   # Each app is tried even when a step before it failed, so that one run tells everything.
   apps:
     # Intel comes at once. Apple silicon (macos-26) runs these tests in a third of the time, but for

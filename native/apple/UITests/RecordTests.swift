@@ -29,7 +29,7 @@ final class RecordTests: XCTestCase {
     app.buttons["record"].tap()
     wait(app.buttons["start"], "the screen did not open")
     XCTAssertFalse(app.buttons["take"].exists)
-    app.buttons["Sound"].tap()
+    app.collectionViews.buttons["Sound"].tap() // the sheet's: on an iPad the page of controls beside it has one too
     app.buttons["start"].tap() // plays too
     wait(app.buttons["finish"], "it does not record")
     wait(app.buttons["finish"], "no sound reaches the recording", "NOT label CONTAINS 'Waiting'", 60)

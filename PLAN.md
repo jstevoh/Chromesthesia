@@ -178,7 +178,7 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.50 | AUv3 on Mac and iPad: parameter tree, saved state, MIDI in, host tempo; `auval` passes; tried in GarageBand and Logic | 2.44 to 2.48 | |
 | 2.05 | In-app purchases on the device only (StoreKit 2): the pack list, restore, a locked pack | | |
 | 2.06 | Store listing: name, words, pictures, a preview video, privacy label, age rating | 2.44 to 2.48 | |
-| 2.07 | TestFlight | the owner's sign-in | |
+| 2.07 | TestFlight. The release build is made on every pull request (`native/apple/archive.sh`); the upload is next | the owner's key | in part |
 | 2.51 | Android on the core (Oboe), with a native screen of its own | 2.44 to 2.48 | |
 
 **2B. The packs** (the in-app purchases). Built in the native engine, sold only in the
