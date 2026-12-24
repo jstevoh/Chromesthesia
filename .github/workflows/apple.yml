@@ -21,7 +21,6 @@ jobs:
     # about half the jobs on 2026-12-23 no such Mac came, after 40 to 60 minutes (PLAN 36).
     runs-on: macos-26-intel
     timeout-minutes: 150
-    strategy: { fail-fast: false, matrix: { copy: [1, 2, 3] } } # until the tests are proven steady
     steps:
       - uses: actions/checkout@v7
       - run: swift test --package-path ChromaKit
@@ -54,7 +53,7 @@ jobs:
         run: ./use-app.sh iPad
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
-        with: { name: 'shots-${{ matrix.copy }}', path: native/apple/shots, retention-days: 7 }
+        with: { name: shots, path: native/apple/shots, retention-days: 7 }
       # Read back by scripts/native/pictures.mjs, where the artifact's own host is out of reach.
       - name: Print the pictures
         if: ${{ !cancelled() }}

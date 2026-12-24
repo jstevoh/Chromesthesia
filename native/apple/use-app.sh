@@ -17,7 +17,8 @@ fi
 app=build/Build/Products/Debug-iphonesimulator/Chromesthesia.app
 xcrun simctl install "$id" "$app"
 xcrun simctl launch "$id" "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")"
-# Then until the Mac has half its time to spare, or six minutes. A simulator that says it has started
+# Then until the Mac has half its time to spare, or six minutes, which an Intel Mac there nearly always
+# needs in full. A simulator that says it has started
 # goes on with work of its own, and one look at the screen by the first test then took over 30 s.
 for try in {1..24}; do
   busy=$(top -l 2 -s 10 -n 6 -o cpu -stats command,cpu | awk '/^Processes:/ { sample++ } sample == 2')

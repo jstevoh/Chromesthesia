@@ -2654,7 +2654,7 @@ Swift is compiled and tried only on GitHub's Macs (`.github/workflows/apple.yml`
 tests, the Mac app opened, and the app used on an iPhone and an iPad simulator, with pictures.
 Macs are few: on 2026-12-23 four of six arm64 jobs waited 20 to 38 minutes and never got
 one, so one job does it all. That Mac is an Intel one: slower, but it comes at once, where Apple
-silicon often never came. A job takes 20 to 60 minutes, mostly the simulators starting.
+silicon often never came.
 Two UI tests failed now and then
 on both kinds and were made to act as a person does. Choosing a patch swiped while the list still
 opened (never missed in 16 tries on a MacBook Air); it now waits for the list, and asks that the
@@ -2676,7 +2676,9 @@ aborts then too. Opening is when a phone or a Mac is busiest, so that should be 
 The test runner itself sometimes does not start on a busy Mac; `use-app.sh` opens
 the app once first, waits until the Mac has half its time to spare, and runs again only when no
 test ran. Xcode also filmed every UI test, on a Mac without a graphics chip; the scheme now asks for
-screenshots only.
+screenshots only. Before both changes 3 of 11 runs failed, each in another place (a list or an alert
+that never finished opening, a look at the screen of over 30 s); after them 6 of 6 passed, 36 tests, and
+the patch test took 65 to 122 s where it had taken 95 to 142. A job takes about 55 minutes.
 
 Seen in the first pictures, and fixed: SwiftUI's inspector lay over 31 to 41 % of the iPad's
 picture and hid points that were playing, so the controls now stand beside the picture, and
