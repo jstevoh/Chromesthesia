@@ -166,7 +166,9 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.47 | The drone sequencer in the core, its presets and its screen | 2.46 | |
 | 2.48 | The master bus in the core: filter, saturation, glue, reverb | 2.45 for the reverb | |
 | 2.52 | Camera and video as the picture, live | | |
-| 2.53 | The patch browser as on the web, patches saved by name, opened from and shared as files and links, iCloud | | |
+| 2.53 | The patch browser as on the web, patches saved by name, opened from and shared as files and links, iCloud | | shipped, section 37 |
+| 2.57 | A patch link opens the app itself (universal links): the web page names the app, the app names the page | the owner's Apple team id, with 2.07 | |
+| 2.58 | The app opens on the sound it was left on, as the web does (1.27) | | |
 | 2.54 | Record and export: audio, and video of the picture with the points | 2.45 | |
 | 2.55 | MIDI in and out, Ableton Link, tempo from a clock | | |
 | 2.56 | The rest of the look: palettes, background filters, visuals, generated art, first visit, the legend, an About screen with `native/THIRD-PARTY.md` | | |
@@ -2628,8 +2630,38 @@ app shows its eleven patches. `RackSection` is the same voices for the drone and
   the held sound's sharpest, 0.13 times now); not measured or fixed on the web yet.
 
 Not there yet, and said so in the roadmap: effects, drone, sequencer, master bus sliders,
-camera, video, saving, recording. The patches are at their untrimmed levels until 2.45. Evolution moves the points but doesn't yet
+camera, video, recording. The patches are at their untrimmed levels until 2.45. Evolution moves the points but doesn't yet
 drift the base pitch and range.
+
+## 37. Patches in the Apple app: a browser, saving, files, links and iCloud (2026-12-23)
+
+Roadmap 2.53. The app could play the shipped patches and forgot every change to them.
+
+- **The browser** (`App/PatchList.swift`) has the web's headings and search (names,
+  descriptions, headings, instruments), stars, and All, Favourites and Yours. Drones, scenes
+  and sequences join it with their screens (2.46, 2.47).
+- **Save** keeps every control by name. Saving over a patch and deleting one can be undone.
+- **Files and links are the web's own** (`ChromaKit/PatchFile.swift`). The app has no list of
+  its own to fall behind: `scripts/native/resources.mjs` makes `patch-format.json` from
+  `patchFormat.ts` and `patchLink.ts`. What the engine can't play yet stays in the patch. A file
+  from a stranger is refused or cut down as on the web, and before it replaces a sound that
+  was changed and not saved, that sound is saved as "Before ...".
+- **iCloud** (`ChromaKit/Library.swift`): each patch is a file on the device, with a copy in
+  iCloud's key-value store, which needs no server and costs nothing. The newest change of
+  each patch wins, a deletion is a change too, and two patches made apart with one name both stay.
+  **iCloud itself has never been tried:** only Release builds have its entitlement, because it
+  needs the owner's signing (2.07); a Debug build keeps patches on the device alone. The
+  rules for agreeing are tested with a stand-in.
+- A link opens in the app by pasting it (Share, Open a Link). A tapped one opens the web app until 2.57.
+
+Found on the way: a patch without a path kept the path of the patch before it; it now
+takes the web's. And the web counted settings that a link leaves empty as mistakes: a link from
+the app would have said "56 of its settings made no sense here". It says nothing now.
+
+Check: `check:native-files` holds a fixture to what the web makes of 50 links and 25 good, damaged
+and hostile files and links; ChromaKit's tests hold the app to the same fixture.
+
+RESULTS
 
 ## Beside ChromaGlass
 
