@@ -3,7 +3,9 @@
 // `key` is the name in a saved patch (src/patch/patchFormat.ts), so a patch made on the web
 // opens here. The ids are for good: hosts save them with a song (AUv3), so add at the end,
 // never renumber, and never reuse one. A list of choices holds the place in the list, whose
-// names are in params.cpp.
+// names are in params.cpp. An effect's sliders are numbers 0 to 4 of its slot's `...Params`;
+// chroma_effect_slider has their names. `scannerTrim` is the app's own, not a patch's: the dB
+// that bring a shipped patch to the level of the others (src/audio/levels.ts).
 //
 // clang-format off
 #define CHROMA_PARAMS(P) \
@@ -82,5 +84,14 @@
   P(72, MASTER_REVERB_SEND,   "masterReverbSend",   1, 0, 1, 0) \
   P(73, MASTER_COMPRESSION,   "masterCompression",  1, 0, 1, 0) \
   P(74, MASTER_SATURATION,    "masterSaturation",   1, 0, 1, 0) \
-  P(75, MASTER_FILTER_CUTOFF, "masterFilterCutoff", 1, 0, 1, 1)
+  P(75, MASTER_FILTER_CUTOFF, "masterFilterCutoff", 1, 0, 1, 1) \
+  P(76, SCANNER_TRIM,     "scannerTrim",        1, -60, 18, 0) \
+  P(77, CHARACTER_EFFECT, "characterEffect",    1, 0, 6, 0) \
+  P(78, MOVEMENT_EFFECT,  "movementEffect",     1, 0, 6, 0) \
+  P(79, DIFFUSION_EFFECT, "diffusionEffect",    1, 0, 6, 0) \
+  P(80, TEXTURE_EFFECT,   "textureEffect",      1, 0, 6, 0) \
+  P(81, CHARACTER_PARAMS, "characterParams",    5, 0, 1, 0.5) \
+  P(82, MOVEMENT_PARAMS,  "movementParams",     5, 0, 1, 0.5) \
+  P(83, DIFFUSION_PARAMS, "diffusionParams",    5, 0, 1, 0.5) \
+  P(84, TEXTURE_PARAMS,   "textureParams",      5, 0, 1, 0.5)
 // clang-format on

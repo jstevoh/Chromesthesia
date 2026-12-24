@@ -15,6 +15,8 @@ public:
   struct Settings { double thresholdDb, kneeDb, ratio, attack, release; };
   explicit Compressor(double rate);
   void set(const Settings &s);
+  /// As it was when made, but for its settings.
+  void clear();
   /// In place, both sides by one gain.
   void process(float *left, float *right, int n);
   /// dB being taken away now, 0 or more.

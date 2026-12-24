@@ -10,6 +10,10 @@
 //   models <a> <b> <c> <d>             play <at> <voice> <hz> <level> <bright> <pan> <open> <strike>
 //   bend <hz> <cents>   release   hold <voice> <open> <hz> <after>   step <voice> <at> <hz> <volume> <length>
 //   run and block as above
+//   wait <milliseconds>                   lets the engine's own thread make a reverb
+//   chroma-render effects <score> <in.f32> <out.f32>   a chain of effects alone, over a sound
+//     effect <slot> <name> <slider>=<value>...   prepare   renew   trim <dB>   sounding <0|1>   run   block
+//   chroma-render sliders    every effect's sliders and their usual values, as JSON
 //   chroma-render formulas   one formula a line, each as "text" or "point <t i n w h>" first;
 //                            answers "= value" or "! what is wrong"
 //   chroma-render room <seconds> <decay> <brightness> <seed> <out.f32>      a reverb's impulse
@@ -20,6 +24,7 @@
 // Sounds are 32-bit floats at 48 kHz, left and right in turn.
 #include "chroma_core.h"
 #include "convolver.hpp"
+#include "effects.hpp"
 #include "formula.hpp"
 #include "master.hpp"
 #include "rack.hpp"
@@ -32,9 +37,10 @@
 #include <iostream>
 #include <new>
 #include <sstream>
+#include <thread>
 
 // Counts what is taken and given back, to show that the audio thread does neither.
-static long memory = 0;
+static thread_local long memory = 0; // this thread's, which is the one that renders
 void *operator new(size_t n) { memory++; if (void *p = std::malloc(n ? n : 1)) return p; throw std::bad_alloc(); }
 void operator delete(void *p) noexcept { memory++; std::free(p); }
 void operator delete(void *p, size_t) noexcept { memory++; std::free(p); }
@@ -64,6 +70,22 @@ static int formulas() {
   return 0;
 }
 
+static constexpr const char *SLOT_NAMES[] = {"character", "movement", "diffusion", "texture"};
+
+static int sliders() {
+  for (int s = 0; s < chroma::EFFECT_SLOTS; s++) {
+    std::printf("%s\"%s\":{", s ? "," : "{", SLOT_NAMES[s]);
+    for (int e = 0; e < chroma::EFFECTS; e++) {
+      std::printf("%s\"%s\":[", e ? "," : "", chroma::effectName(s, e));
+      for (int k = 0; const auto *slider = chroma::effectSlider(s, e, k); k++) std::printf("%s[\"%s\",%g]", k ? "," : "", slider->key, slider->usual);
+      std::printf("]");
+    }
+    std::printf("}");
+  }
+  std::printf("}\n");
+  return 0;
+}
+
 static chroma::Stereo readSound(const char *path) {
   std::ifstream in(path, std::ios::binary);
   if (!in) { std::cerr << "no " << path << "\n"; std::exit(2); }
@@ -90,6 +112,63 @@ struct Cost {
   }
   void tell() const { std::printf("{\"load\": %.5f, \"worst\": %.4f, \"memory\": %ld}\n", total ? spent / (static_cast<double>(total) / 48000) : 0, worst, memoryCalls); }
 };
+
+static int effects(char **argv) {
+  using namespace chroma;
+  std::ifstream score(argv[0]), sound(argv[1], std::ios::binary);
+  const std::string bytes((std::istreambuf_iterator<char>(sound)), {});
+  std::vector<float> both(bytes.size() / sizeof(float));
+  if (!score || both.empty()) { std::cerr << "no score or no sound\n"; return 2; }
+  std::memcpy(both.data(), bytes.data(), both.size() * sizeof(float));
+  EffectChain chain(std::make_shared<const EffectShare>(48000, std::make_shared<const Waves>(48000), false));
+  EffectSettings settings;
+  Sample clock = 0;
+  long block = 512;
+  Cost cost;
+  for (std::string line; std::getline(score, line);) {
+    std::istringstream in(line);
+    std::string what, slot, name;
+    in >> what;
+    if (what == "effect") {
+      in >> slot >> name;
+      int s = 0, e = 0;
+      while (s < EFFECT_SLOTS && slot != SLOT_NAMES[s]) s++;
+      while (effectName(s, e) && name != effectName(s, e)) e++;
+      if (!effectName(s, e)) { std::cerr << "no effect " << slot << " " << name << "\n"; return 2; }
+      EffectSettings::Slot &to = settings.slots[s];
+      to = {};
+      to.effect = e;
+      for (int k = 0; const auto *slider = effectSlider(s, e, k); k++) to.sliders[k] = slider->usual;
+      for (std::string given; in >> given;) {
+        const size_t cut = given.find('=');
+        int k = 0;
+        while (effectSlider(s, e, k) && given.substr(0, cut) != effectSlider(s, e, k)->key) k++;
+        if (cut == std::string::npos || !effectSlider(s, e, k)) { std::cerr << "no slider " << given << "\n"; return 2; }
+        to.sliders[k] = std::strtod(given.c_str() + cut + 1, nullptr);
+      }
+    } else if (what == "renew") chain.renew();
+    else if (what == "prepare") chain.prepare(settings); // the reverb for the effects as they are now
+    else if (what == "trim") { double db; in >> db; const double gain = std::pow(10, db / 20); if (clock) chain.setTrim(gain, clock); else chain.jumpTrim(gain); }
+    else if (what == "sounding") { bool on; in >> on; chain.setSounding(on); }
+    else if (what == "block") in >> block;
+    else if (what == "run") {
+      long n; in >> n;
+      for (long left = n; left > 0;) {
+        float l[BLOCK], r[BLOCK];
+        const int m = static_cast<int>(std::min({left, block - (n - left) % block, static_cast<long>(BLOCK - clock % BLOCK)}));
+        float *x = both.data() + 2 * clock;
+        if (static_cast<size_t>(2 * (clock + m)) > both.size()) { std::cerr << "the sound is too short\n"; return 2; }
+        for (int k = 0; k < m; k++) { l[k] = x[2 * k]; r[k] = x[2 * k + 1]; }
+        cost.time(m, [&] { chain.set(settings, clock); chain.render(l, r, clock, m); });
+        for (int k = 0; k < m; k++) { x[2 * k] = l[k]; x[2 * k + 1] = r[k]; }
+        clock += m; left -= m;
+      }
+    } else if (!what.empty()) { std::cerr << "no command " << what << "\n"; return 2; }
+  }
+  std::ofstream(argv[2], std::ios::binary).write(reinterpret_cast<const char *>(both.data()), static_cast<std::streamsize>(static_cast<size_t>(2 * clock) * sizeof(float)));
+  cost.tell();
+  return 0;
+}
 
 static int convolve(const char *in, const char *impulse, int block, const char *out) {
   chroma::Stereo s = readSound(in);
@@ -207,6 +286,8 @@ static int rack(const char *from, const char *to) {
 }
 
 int main(int argc, char **argv) {
+  if (argc == 2 && !std::strcmp(argv[1], "sliders")) return sliders();
+  if (argc == 5 && !std::strcmp(argv[1], "effects")) return effects(argv + 2);
   if (argc == 2 && !std::strcmp(argv[1], "formulas")) return formulas();
   if (argc == 7 && !std::strcmp(argv[1], "room")) { writeSound(argv[6], chroma::roomImpulse(48000, std::atof(argv[2]), std::atof(argv[3]), std::atof(argv[4]), static_cast<uint32_t>(std::strtoul(argv[5], nullptr, 10)))); return 0; }
   if (argc == 6 && !std::strcmp(argv[1], "master")) return master(argv[2], argv[3], static_cast<uint32_t>(std::strtoul(argv[4], nullptr, 10)), argv[5]);
@@ -234,6 +315,7 @@ int main(int argc, char **argv) {
     else if (what == "fresh") chroma_end(engine, true);
     else if (what == "play") chroma_set_playing(engine, true);
     else if (what == "stop") chroma_set_playing(engine, false);
+    else if (what == "wait") { int ms; in >> ms; std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
     else if (what == "block") in >> block;
     else if (what == "run") {
       long n; in >> n;

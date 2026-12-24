@@ -48,12 +48,18 @@ ChromaParamInfo chroma_param_info(int nth);
 // and for a parameter that is a plain number or switch.
 const char *chroma_param_choice(int id, int nth);
 
+// The name a saved patch uses for a slider of an effect, and where the slider is when the patch
+// doesn't say. `params` is the parameter that holds the sliders, such as CHROMA_CHARACTER_PARAMS,
+// `effect` the value of the one that chooses the effect. NULL past the end.
+const char *chroma_effect_slider(int params, int effect, int nth, double *usual);
+
 // Values outside the range go to its nearest end. `index` is the voice, or 0.
 void chroma_set(ChromaEngine *engine, int id, int index, double value);
 double chroma_get(const ChromaEngine *engine, int id, int index);
 
 // Several changes heard together, as when a patch loads: nothing between the two is heard
-// until the end. `fresh` also forgets the pitches and hues of the patch before.
+// until the end. `fresh` also forgets the patch before: its pitches, its hues and its echoes. It
+// can take some milliseconds, to make a reverb.
 void chroma_begin(ChromaEngine *engine);
 void chroma_end(ChromaEngine *engine, bool fresh);
 
