@@ -16,12 +16,19 @@ struct MainView: View {
   private var isWide: Bool { width == .regular }
   #else
   private let isWide = true
+  /// Whether the keyboard is on the picture.
+  @FocusState private var isOnPicture: Bool
   #endif
 
   var body: some View {
     // Side by side, not SwiftUI's inspector: on an iPad that lies over the picture and hides points.
     HStack(spacing: 0) {
       StageView()
+        #if os(macOS)
+        // Something must take the keyboard as the window opens, or the first text field does: the
+        // path's formula, where a key pressed changes the path. A click here leaves the formula.
+        .focusable(interactions: .edit).focusEffectDisabled().focused($isOnPicture)
+        #endif
         .overlay(alignment: .top) { TroubleView() }
         .overlay(alignment: .bottom) {
           Transport(showPatches: { sheet = .patches }, showRecordings: { sheet = .record }, showSound: { if isWide { withAnimation { showsControls.toggle() } } else { sheet = .sound } })
@@ -30,6 +37,9 @@ struct MainView: View {
       if isWide && showsControls { SoundControls(page: $page).frame(width: 320).transition(.move(edge: .trailing)) }
     }
     .background(Color.panel)
+    #if os(macOS)
+    .defaultFocus($isOnPicture, true)
+    #endif
     .sheet(item: $sheet) { which in
       switch which {
       case .patches: PatchList(isWide: isWide)
