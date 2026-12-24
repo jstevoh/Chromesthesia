@@ -27,16 +27,17 @@ extension Library {
   }
 }
 
-/// A patch on its way out as a file. It is written when it is sent, not when the button shows.
-struct SentPatch: Transferable, @unchecked Sendable { // an image is never changed once it is made
+/// A patch on its way out as a file. It is written, and its picture read, when it is sent, not
+/// each time the button is drawn.
+struct SentPatch: Transferable, @unchecked Sendable { // neither is changed once it is made
   let patch: Patch
-  var picture: CGImage?
+  var picture: Picture?
 
-  var file: PatchFile { PatchFile(patch, picture: picture.flatMap(Self.jpeg)) }
+  var fileName: String { PatchFile(patch).fileName }
 
   static var transferRepresentation: some TransferRepresentation {
     FileRepresentation(exportedContentType: .json) { sent in
-      let folder = URL.temporaryDirectory.appending(path: UUID().uuidString), file = sent.file
+      let folder = URL.temporaryDirectory.appending(path: UUID().uuidString), image = await sent.picture?.image(for: 1.6), file = PatchFile(sent.patch, picture: image.flatMap(jpeg))
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
       let url = folder.appending(path: file.fileName)
       try file.data().write(to: url)

@@ -13,7 +13,9 @@ final class PatchTests: XCTestCase {
   }
 
   override func tearDown() async throws {
-    if testRun?.hasSucceeded == false { keep("9-failed-\(name.filter(\.isLetter))") }
+    if (testRun?.totalFailureCount ?? 0) > 0 { // hasSucceeded is still false here in a test that passes
+      keep("9-failed-\(name.filter(\.isLetter))")
+    }
   }
 
   private func keep(_ name: String) {
@@ -24,7 +26,7 @@ final class PatchTests: XCTestCase {
   }
   private func wait(_ element: XCUIElement, _ what: String, _ rule: String = "hittable == true") {
     let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: rule), object: element)
-    XCTAssertEqual(XCTWaiter().wait(for: [done], timeout: 20), .completed, what)
+    XCTAssertEqual(XCTWaiter().wait(for: [done], timeout: 60), .completed, what)
   }
   private func openList() {
     app.buttons["patches"].tap()

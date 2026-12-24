@@ -39,7 +39,7 @@ struct PatchList: View {
         if case .success(let url) = result { said = Said(words: synth.open(url, keepingIn: library)) }
       }
       #if os(macOS)
-      .fileExporter(isPresented: isSet($exported), item: exported, contentTypes: [.json], defaultFilename: exported?.file.fileName) { result in
+      .fileExporter(isPresented: isSet($exported), item: exported, contentTypes: [.json], defaultFilename: exported?.fileName) { result in
         switch result {
         case .success(let url): said = Said(words: "Saved “\(url.lastPathComponent)”.")
         case .failure(let why): said = Said(words: "The file could not be saved: \(why.localizedDescription)")
@@ -161,7 +161,7 @@ struct PatchList: View {
   /// The sound playing now, to send, and a patch from elsewhere, to open.
   private var more: some View {
     Menu {
-      Section("This sound") { send(synth.sound, picture: synth.picture.image(for: 1.6)) }
+      Section("This sound") { send(synth.sound, picture: synth.picture) }
       Section("From elsewhere") {
         Button("Open a File", systemImage: "folder") { choosesFile = true }
         Button("Open a Link", systemImage: "link") { typed = ""; isPasting = true }
@@ -171,7 +171,7 @@ struct PatchList: View {
     .accessibilityLabel("Share or open").accessibilityIdentifier("share")
   }
 
-  @ViewBuilder private func send(_ patch: Patch, picture: CGImage? = nil) -> some View {
+  @ViewBuilder private func send(_ patch: Patch, picture: Picture? = nil) -> some View {
     if let link = PatchFile(patch).link() { ShareLink(item: link, subject: Text(patch.name)) { Label("Share a Link", systemImage: "link") } }
     #if os(macOS)
     Button("Save as a File…", systemImage: "square.and.arrow.down") { exported = SentPatch(patch: patch) }
