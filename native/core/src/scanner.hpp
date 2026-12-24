@@ -1,0 +1,72 @@
+// The scanner's sixteen voices: src/audio/scanner.ts. The engine reads the picture; `scan`
+// turns what it read into pitches, gates and levels, and `render` plays them.
+//
+//   sixteen of: oscillator → lowpass → the picture's level → gate → pan
+//   → level for the voices sounding → volume
+#pragma once
+#include "dsp.hpp"
+#include "envelope.hpp"
+#include "pitch.hpp"
+#include "settings.hpp"
+#include "wave.hpp"
+#include <memory>
+#include <optional>
+#include <vector>
+
+namespace chroma {
+
+/// The colour under a scan point, 0 to 255 a channel, and its place in the picture, 0 to 1.
+struct Reading { double r, g, b, x, y; };
+/// What a voice plays: its pitch, and the hue and brightness it read.
+struct Note { double hz, hue, brightness; };
+
+/// Play on change (src/voices/onChange.ts).
+class ChangeGate {
+public:
+  bool strikes(int i, double at, const Reading &c, double amount) const;
+  void strike(int i, double at, const Reading &c, double hz, double hold);
+  bool holds(int i, double at) const { return heard[i] && at < heard[i]->until; }
+  std::optional<double> pitch(int i) const { return heard[i] ? std::optional(heard[i]->hz) : std::nullopt; }
+  void forget() { for (auto &h : heard) h.reset(); }
+  void forget(int i) { heard[i].reset(); }
+private:
+  struct Heard { Reading colour; double at, until, hz; };
+  std::optional<Heard> heard[MAX_VOICES];
+};
+
+class Scanner {
+public:
+  Scanner(double rate, std::shared_ptr<const Waves> waves);
+  /// One scan at `now`, in samples; the next block rendered is the first to hear it. A step's notes fall on it exactly; between
+  /// steps the gates move 10 ms later, as the web's do.
+  void scan(const std::optional<Reading> readings[MAX_VOICES], const Settings &s, double now, bool step, std::optional<Note> notes[MAX_VOICES]);
+  void setVolume(double volume, Sample now);
+  /// Closes every gate and fades out.
+  void stop(Sample now);
+  /// Nothing of the last patch's pitches and hues carries over.
+  void renew();
+  int sounding() const;
+  /// Adds to left and right. At most BLOCK samples.
+  void render(float *left, float *right, Sample from, int n);
+
+private:
+  struct Voice {
+    explicit Voice(double rate) : osc(rate), hz(440), cutoff(350), q(1), pan(0), level(0), gate(rate) {}
+    Oscillator osc;
+    Glide hz, cutoff, q, pan, level;
+    Gate gate;
+    Lowpass filter;
+    float setHz = 0, setQ = 0, setPan = 2, leftGain = 0, rightGain = 0; // as last worked out
+    bool on = false, heard = false;
+    std::optional<double> hue, offset;
+  };
+  double rate;
+  std::shared_ptr<const Waves> waves;
+  std::vector<Voice> voices;
+  ChangeGate changes;
+  Glide bus, volume;
+  double busLevel = 0;
+  int count = MAX_VOICES;
+};
+
+} // namespace chroma

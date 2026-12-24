@@ -1,0 +1,67 @@
+name: Apple
+# The native app: the kit's tests, the Mac app built and opened, and the app used on an iPhone
+# and an iPad simulator. One job does it all: Macs are few, and each job queues for its own (20
+# minutes, or never, on 2026-12-23). It runs only when the native code changes. GitHub's Macs
+# are free while the repository is public, and count ten times over once it is private.
+on:
+  pull_request:
+    paths: ['native/**', '.github/workflows/apple.yml']
+permissions:
+  contents: read
+concurrency:
+  group: apple-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+defaults:
+  run:
+    working-directory: native/apple
+jobs:
+  # Each app is tried even when a step before it failed, so that one run tells everything.
+  apps:
+    # Apple silicon, as in every device this ships to. macos-26-intel is given out at once, but has
+    # no graphics chip, and the app was not open there after two minutes (PLAN 36).
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift test --package-path ChromaKit
+      - name: Build the Mac app
+        id: mac
+        if: ${{ !cancelled() }}
+        timeout-minutes: 12 # takes 2 to 3; xcodebuild once hung here for 35
+        run: set -o pipefail; xcodebuild build -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet
+      - name: Open the Mac app
+        if: ${{ !cancelled() && steps.mac.outcome == 'success' }}
+        run: |
+          mkdir -p shots
+          open build/Build/Products/Debug/Chromesthesia.app
+          sleep 8
+          pgrep -x Chromesthesia
+          screencapture -x shots/Mac-1-opens.png
+          pkill -x Chromesthesia
+      - name: Build for the simulator
+        id: simulator
+        if: ${{ !cancelled() }}
+        timeout-minutes: 12
+        run: set -o pipefail; xcodebuild build-for-testing -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) -quiet
+      - name: Use it on an iPhone
+        if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
+        timeout-minutes: 30
+        run: ./use-app.sh iPhone
+      - name: Use it on an iPad
+        if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
+        timeout-minutes: 30
+        run: ./use-app.sh iPad
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with: { name: shots, path: native/apple/shots, retention-days: 7 }
+      # Read back by scripts/native/pictures.mjs, where the artifact's own host is out of reach.
+      - name: Print the pictures
+        if: ${{ !cancelled() }}
+        run: |
+          for picture in shots/*.png; do
+            name=$(basename "$picture" .png)
+            sips -s format jpeg -s formatOptions 70 -Z 1600 "$picture" --out "$RUNNER_TEMP/$name.jpg" > /dev/null
+            echo "picture $name of $(stat -f %z "$RUNNER_TEMP/$name.jpg") bytes"
+            base64 -i "$RUNNER_TEMP/$name.jpg" | fold -w 4000 | sed "s/^/picture $name /"
+            echo # a last line without an end
+          done

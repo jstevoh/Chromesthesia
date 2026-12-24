@@ -1,0 +1,41 @@
+# The native apps
+
+Chromesthesia for iPhone, iPad and Mac, with no web view: a C++ engine and SwiftUI screens.
+The order of work is `PLAN.md`, roadmap 2A; what is built and measured is its section 36.
+
+| | |
+|---|---|
+| `core/` | The sound engine, C++20 behind the C interface `include/chroma_core.h`. No Apple code: Android will use it too. `Package.swift` for Xcode, `CMakeLists.txt` for the checks |
+| `core/include/chroma_params.h` | Every number the engine plays by, once: id, name in a saved patch, range, usual value |
+| `core/tools/render.cpp` | The engine from the command line, for the checks |
+| `apple/ChromaKit/` | The engine in Swift's terms, patches, reading a picture. The AUv3 plug-in will share it, so nothing here draws or opens the speakers |
+| `apple/App/` | The app. `Synth.swift` is the one place the screens change anything |
+| `apple/use-app.sh` | Runs the UI tests on an iPhone or iPad simulator |
+| `apple/UITests/` | Opens the app in a simulator, uses it and keeps pictures |
+
+To run it, open `apple/Chromesthesia.xcodeproj` in Xcode 26 or later. A new Swift file in
+`App/` is in the app by being there; the project file needs no change.
+
+## Checks
+
+| | |
+|---|---|
+| `npm run check:native-formula` | The formula language against the web's |
+| `npm run check:native-sound` | Every patch and setting against the web's own modules in Chromium. A name after `--` runs only the cases that have it |
+| `npm run check:native-patches` | Patches, ranges, names and parameter ids against the web's |
+| `.github/workflows/apple.yml` | ChromaKit's tests, the app used on an iPhone and an iPad simulator, the Mac app opened. Pictures of each are kept with the run; `node scripts/native/pictures.mjs <job id> <folder>` fetches them |
+
+## Rules
+
+- **The audio thread** (`chroma_render` and all it calls) takes no lock, no memory and no file.
+- **A new part of the engine** is a class of its own in `core/src`, with the web module it
+  follows named at the top and `render(left, right, from, n)` for its sound. `engine.cpp` only
+  holds it and calls it. It has a check of its own, `scripts/native-<part>-check.mjs`, against
+  that web module, with `scripts/native/engine.mjs` and `scripts/native/compare.mjs`.
+- **A new number** goes at the end of `chroma_params.h` and into
+  `scripts/fixtures/native-params.json`. Once the plug-in has shipped,
+  an id is never moved or reused: songs hold them. Until then, a branch that finds its ids
+  taken on main renumbers its own.
+- **The web's patches or demo pictures changed?** `node scripts/native/resources.mjs` makes the
+  apps' copies again.
+- Code that follows someone else's is credited in `THIRD-PARTY.md`, which the app must show.

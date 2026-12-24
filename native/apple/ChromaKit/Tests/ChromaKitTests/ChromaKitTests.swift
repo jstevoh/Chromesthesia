@@ -1,0 +1,76 @@
+import CoreGraphics
+import Testing
+@testable import ChromaKit
+
+/// A picture with four coloured quarters: red, green over blue, white. `blueGreen` lightens the blue.
+private func quarters(width: Int = 400, height: Int = 200, blueGreen: Double = 0) -> CGImage {
+  let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+  let w = width / 2, h = height / 2 // Core Graphics counts up from the bottom
+  for (r, g, b, x, y) in [(1.0, 0.0, 0.0, 0, h), (0, 1, 0, w, h), (0, blueGreen, 1, 0, 0), (1, 1, 1, w, 0)] {
+    context.setFillColor(red: r, green: g, blue: b, alpha: 1)
+    context.fill(CGRect(x: x, y: y, width: w, height: h))
+  }
+  return context.makeImage()!
+}
+
+private func render(_ engine: Engine, seconds: Double) -> (peak: Float, last: Float) {
+  let frames = 512, blocks = Int(seconds * engine.sampleRate) / frames
+  var left = [Float](repeating: 0, count: frames), right = left, peak: Float = 0, last: Float = 0
+  for _ in 0..<blocks {
+    engine.render(left: &left, right: &right, frames: frames)
+    last = zip(left, right).reduce(0) { max($0, abs($1.0), abs($1.1)) }
+    #expect(last.isFinite)
+    peak = max(peak, last)
+  }
+  return (peak, last)
+}
+
+@Test func readsAPictureTheRightWayUp() throws {
+  let p = try #require(Pixels(quarters(), filling: 2))
+  func at(_ x: Int, _ y: Int) -> [UInt8] { Array(p.rgba[((y * p.width + x) * 4)..<((y * p.width + x) * 4 + 3)]) }
+  #expect(at(40, 40) == [255, 0, 0])
+  #expect(at(280, 40) == [0, 255, 0])
+  #expect(at(40, 140) == [0, 0, 255])
+  #expect(at(280, 140) == [255, 255, 255])
+}
+
+@Test func readsOnlyWhatShows() throws {
+  // A tall view of a wide picture shows its middle: red still ends halfway across.
+  let p = try #require(Pixels(quarters(), filling: 0.5))
+  let row = (0..<p.width).map { p.rgba[(20 * p.width + $0) * 4] }
+  #expect(abs(row.filter { $0 > 127 }.count - p.width / 2) <= 1)
+}
+
+@Test func everyPatchPlays() throws {
+  #expect(Patch.shipped.count >= 50)
+  #expect(Patch.shipped.first?.name == "First Light")
+  // Pure blue is darker (0.07) than what some patches answer to (0.1), here and on the web.
+  let picture = try #require(Pixels(quarters(blueGreen: 0.5), filling: 2))
+  for patch in Patch.shipped {
+    let engine = Engine(sampleRate: 48000)
+    engine[.named("volume")] = 0.25
+    engine.load(patch)
+    #expect(engine[.named("volume")] == 0.25, "a patch leaves the volume alone")
+    #expect(engine[.named("baseFreq")] == (patch.fields["baseFreq"] as? Double), "\(patch.name)")
+    for (key, axis) in [("formulaX", Engine.Axis.x), ("formulaY", .y)] {
+      #expect(throws: Never.self, "\(patch.name) \(key)") { try engine.setFormula(#require(patch.fields[key] as? String), for: axis) }
+    }
+    engine.setPicture(picture)
+    engine.setPlaying(true)
+    let heard = render(engine, seconds: 2)
+    #expect(heard.peak > 0.001 && heard.peak <= 0.892, "\(patch.name) peaks at \(heard.peak)")
+    engine.setPlaying(false)
+    #expect(render(engine, seconds: 2).last < 0.0001, "\(patch.name) goes on after Stop")
+  }
+}
+
+@Test func saysWhatIsWrongWithAFormula() {
+  let engine = Engine(sampleRate: 48000)
+  #expect(throws: Engine.FormulaError(why: "Write Math.sin in place of “sin”")) { try engine.setFormula("sin(t)", for: .x) }
+}
+
+@Test func namesNotes() {
+  #expect(Note.name(hertz: 440) == "A4")
+  #expect(Note.name(hertz: 261.63) == "C4")
+  #expect(Note.name(hertz: 30.87) == "B0")
+}

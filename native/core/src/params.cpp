@@ -1,0 +1,71 @@
+#include "settings.hpp"
+#include "pitch.hpp"
+#include <cstring>
+
+namespace chroma {
+namespace {
+// In the order of the choices' numbers, which saved songs hold: add at the end only.
+constexpr const char *PITCH_MODES[] = {"octaves", "linear", "picture"};
+constexpr const char *HUE_WHEELS[] = {"even", "newton", "scriabin", "harbisson"};
+constexpr const char *COLOUR_MODES[] = {"oklab", "hsl"};
+constexpr const char *VOICE_COUNT_NAMES[] = {"4", "8", "16"};
+constexpr const char *WAVE_NAMES[] = {"auto", "sine", "triangle", "square", "sawtooth", "Organ", "Brass", "Strings", "Electric Piano"};
+constexpr const char *TRAIT_NAMES[] = {"brightness", "hue", "saturation", "lightness", "x", "y", "height"};
+template <int N> const char *nthOf(const char *const (&names)[N], int n) { return n >= 0 && n < N ? names[n] : nullptr; }
+
+const char *choice(int id, int n) {
+  switch (id) {
+    case CHROMA_PITCH_MODE: return nthOf(PITCH_MODES, n);
+    case CHROMA_HUE_WHEEL: return nthOf(HUE_WHEELS, n);
+    case CHROMA_COLOUR_MODE: return nthOf(COLOUR_MODES, n);
+    case CHROMA_VOICE_COUNT: return nthOf(VOICE_COUNT_NAMES, n);
+    case CHROMA_VOICE_WAVE: return nthOf(WAVE_NAMES, n);
+    case CHROMA_SCALE: return n >= 0 && n < SCALE_COUNT ? SCALES[n].name : nullptr;
+    default: return id >= CHROMA_MAP_FREQUENCY && id <= CHROMA_MAP_RELEASE ? nthOf(TRAIT_NAMES, n) : nullptr;
+  }
+}
+constexpr bool isSwitch(int id) {
+  switch (id) {
+    case CHROMA_SCALE_LOCKED: case CHROMA_SCAN_SPEED_SYNCED: case CHROMA_PLAY_ON_CHANGE: case CHROMA_SYNTH_ENABLED: case CHROMA_AUTO_LEVEL:
+    case CHROMA_SEQUENCER_ENABLED: case CHROMA_EVOLVING: case CHROMA_VOICE_ON: case CHROMA_FEW_VOICE_ON: case CHROMA_ROOT_NOTE:
+    case CHROMA_PITCH_MODE: case CHROMA_HUE_WHEEL: case CHROMA_COLOUR_MODE: case CHROMA_VOICE_COUNT: case CHROMA_VOICE_WAVE: case CHROMA_SCALE:
+      return true;
+    default: return id >= CHROMA_MAP_FREQUENCY && id <= CHROMA_MAP_RELEASE;
+  }
+}
+constexpr bool idsRunOn() {
+  int next = 0;
+  bool ok = true;
+#define CHROMA_CHECK(id, NAME, key, count, min, max, usual) ok = ok && id == next++;
+  CHROMA_PARAMS(CHROMA_CHECK)
+#undef CHROMA_CHECK
+  return ok;
+}
+static_assert(idsRunOn(), "a parameter's id has moved, or one is missing");
+} // namespace
+
+const ChromaParamInfo INFO[PARAMS] = {
+#define CHROMA_INFO(id, NAME, key, count, min, max, usual) {id, key, count, min, max, usual, isSwitch(id)},
+  CHROMA_PARAMS(CHROMA_INFO)
+#undef CHROMA_INFO
+};
+namespace {
+struct Places { int at[PARAMS + 1]; };
+constexpr Places places() {
+  Places p{};
+#define CHROMA_PLACE(id, NAME, key, count, min, max, usual) p.at[id + 1] = p.at[id] + count;
+  CHROMA_PARAMS(CHROMA_PLACE)
+#undef CHROMA_PLACE
+  return p;
+}
+constexpr Places PLACES = places();
+} // namespace
+#define CHROMA_FIRST(id, NAME, key, count, min, max, usual) PLACES.at[id],
+constexpr int FIRST[PARAMS + 1] = {CHROMA_PARAMS(CHROMA_FIRST) PLACES.at[PARAMS]};
+#undef CHROMA_FIRST
+
+} // namespace chroma
+
+extern "C" int chroma_param_count(void) { return chroma::PARAMS; }
+extern "C" ChromaParamInfo chroma_param_info(int nth) { return chroma::INFO[nth < 0 || nth >= chroma::PARAMS ? 0 : nth]; }
+extern "C" const char *chroma_param_choice(int id, int nth) { return chroma::choice(id, nth); }

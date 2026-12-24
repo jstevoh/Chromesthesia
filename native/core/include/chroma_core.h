@@ -1,0 +1,79 @@
+// Chromesthesia's sound engine, for the native apps. No Web Audio and no web view: C++ inside,
+// this C interface outside, so Swift, an AUv3 and later Android all drive the same code.
+//
+// Two threads. `chroma_render` runs on the audio thread: it never locks, allocates or waits.
+// Everything else runs on one control thread, usually the main one; `chroma_read` may be
+// called from any. chroma_set may also be called from the audio thread (a host's automation).
+#pragma once
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include "chroma_params.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct ChromaEngine ChromaEngine;
+
+enum { CHROMA_POINTS = 16 };
+
+typedef enum ChromaParam {
+#define CHROMA_ID(id, NAME, key, count, min, max, usual) CHROMA_##NAME = id,
+  CHROMA_PARAMS(CHROMA_ID)
+#undef CHROMA_ID
+} ChromaParam;
+
+typedef struct ChromaParamInfo {
+  int id;
+  const char *key;  // its name in a saved patch
+  int count;        // 1, or one for each voice
+  double min, max, usual;
+  bool stepped;     // whole numbers only: a switch or a choice
+} ChromaParamInfo;
+
+// What the scanner is doing now, for the picture. Places are 0 to 1 across the picture.
+typedef struct ChromaPoint {
+  float x, y;
+  float hz;   // 0 when the voice is quiet
+  bool shown; // false for the points a smaller voice count leaves out
+} ChromaPoint;
+
+ChromaEngine *chroma_create(double sample_rate);
+void chroma_destroy(ChromaEngine *engine);
+
+int chroma_param_count(void);
+ChromaParamInfo chroma_param_info(int nth);
+// The name a saved patch uses for a choice ("oklab", "Pentatonic Minor"), or NULL past the end
+// and for a parameter that is a plain number or switch.
+const char *chroma_param_choice(int id, int nth);
+
+// Values outside the range go to its nearest end. `index` is the voice, or 0.
+void chroma_set(ChromaEngine *engine, int id, int index, double value);
+double chroma_get(const ChromaEngine *engine, int id, int index);
+
+// Several changes heard together, as when a patch loads: nothing between the two is heard
+// until the end. `fresh` also forgets the pitches and hues of the patch before.
+void chroma_begin(ChromaEngine *engine);
+void chroma_end(ChromaEngine *engine, bool fresh);
+
+// The scan path; `axis` is 0 for x, 1 for y. A formula that can't be used is turned down and
+// what is wrong with it written to `why`; the one before plays on.
+bool chroma_set_formula(ChromaEngine *engine, int axis, const char *text, char *why, size_t why_size);
+
+// The picture under the points: RGBA, 8 bits each, rows from the top, no padding. Copied.
+void chroma_set_picture(ChromaEngine *engine, const uint8_t *rgba, int width, int height);
+
+void chroma_set_playing(ChromaEngine *engine, bool playing);
+
+// Adds nothing and keeps nothing: writes `frames` samples to each side.
+void chroma_render(ChromaEngine *engine, float *left, float *right, int frames);
+
+// The points as last scanned. Returns how many voices sound.
+int chroma_read(const ChromaEngine *engine, ChromaPoint points[CHROMA_POINTS]);
+// The loudest sample since the last call, 0 to 1, and how many dB the limiter takes away.
+void chroma_meter(ChromaEngine *engine, float *peak, float *reduction_db);
+
+#ifdef __cplusplus
+}
+#endif

@@ -22,6 +22,24 @@ you add the file, and for anything not made here, name its author, source and li
 | `src/demos/clips/koi-tall.mp4` | Demo video, Koi Pond, upright | `scripts/demo-films.mjs` |
 | `src/demos/clips/lava-wide.mp4` | Demo video, Lava Lamp | `scripts/demo-films.mjs` |
 | `src/demos/clips/lava-tall.mp4` | Demo video, Lava Lamp, upright | `scripts/demo-films.mjs` |
+| `native/apple/App/Pictures/aurora-tall.jpg` | Demo picture in the native apps | `scripts/native/resources.mjs` |
+| `native/apple/App/Pictures/aurora-wide.jpg` | Demo picture in the native apps | `scripts/native/resources.mjs` |
+| `native/apple/App/Pictures/lake-tall.jpg` | Demo picture in the native apps | `scripts/native/resources.mjs` |
+| `native/apple/App/Pictures/lake-wide.jpg` | Demo picture in the native apps | `scripts/native/resources.mjs` |
+| `native/apple/App/Pictures/meadow-tall.jpg` | Demo picture in the native apps | `scripts/native/resources.mjs` |
+| `native/apple/App/Pictures/meadow-wide.jpg` | Demo picture in the native apps | `scripts/native/resources.mjs` |
+| `native/apple/App/Pictures/night-city-tall.jpg` | Demo picture in the native apps | `scripts/native/resources.mjs` |
+| `native/apple/App/Pictures/night-city-wide.jpg` | Demo picture in the native apps | `scripts/native/resources.mjs` |
+| `native/apple/App/Pictures/rose-window-tall.jpg` | Demo picture in the native apps | `scripts/native/resources.mjs` |
+| `native/apple/App/Pictures/rose-window-wide.jpg` | Demo picture in the native apps | `scripts/native/resources.mjs` |
+| `native/apple/App/Assets.xcassets/AppIcon.appiconset/icon-1024.png` | The native apps' icon, on its ground | `scripts/native/resources.mjs` |
+| `native/apple/App/Assets.xcassets/AppIcon.appiconset/mac-1024.png` | The same, in the Mac's shape | `scripts/native/resources.mjs` |
+| `native/apple/App/Assets.xcassets/AppIcon.appiconset/mac-128.png` | The same, in the Mac's shape | `scripts/native/resources.mjs` |
+| `native/apple/App/Assets.xcassets/AppIcon.appiconset/mac-16.png` | The same, in the Mac's shape | `scripts/native/resources.mjs` |
+| `native/apple/App/Assets.xcassets/AppIcon.appiconset/mac-256.png` | The same, in the Mac's shape | `scripts/native/resources.mjs` |
+| `native/apple/App/Assets.xcassets/AppIcon.appiconset/mac-32.png` | The same, in the Mac's shape | `scripts/native/resources.mjs` |
+| `native/apple/App/Assets.xcassets/AppIcon.appiconset/mac-512.png` | The same, in the Mac's shape | `scripts/native/resources.mjs` |
+| `native/apple/App/Assets.xcassets/AppIcon.appiconset/mac-64.png` | The same, in the Mac's shape | `scripts/native/resources.mjs` |
 | `scripts/fixtures/colour-map-640x360.webm` | Test clip, not shipped | made for `scripts/scan-under-points-check.mjs` |
 | `scripts/fixtures/colour-map-360x640.webm` | Test clip, not shipped | made for `scripts/scan-under-points-check.mjs` |
 | `scripts/fixtures/tone-1000.webm` | Test clip, a 1 kHz tone, not shipped | made for `scripts/video-check.mjs` |

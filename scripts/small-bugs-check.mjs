@@ -158,6 +158,7 @@ const parts = {
       await panel('Drone Settings');
     }
 
+    await pg.locator('[role=dialog][aria-label="Drone unit"]').waitFor({ state: 'detached' }); // its sliders count too, until it has slid away
     await panel('Optical Settings');
     ok(await steps() === 'Disabled', `reset ${name}: the Step Sequencer is still on after Reset`);
     const after = await sliders(), n = after.length;

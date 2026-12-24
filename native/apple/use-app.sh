@@ -1,0 +1,37 @@
+#!/bin/bash
+# Runs the UI tests in the newest simulator of a kind (iPhone or iPad), on the build that
+# `xcodebuild build-for-testing` left in build/, and keeps their pictures in shots/.
+set -euo pipefail
+kind=$1
+wanted=$kind
+if [ "$kind" = iPad ]; then wanted="iPad mini"; fi # the fewest pixels to draw without a graphics chip
+id=$(xcrun simctl list devices available -j | jq -r --arg d "$wanted" '[.devices | to_entries | sort_by(.key | capture("iOS-(?<a>[0-9]+)-(?<b>[0-9]+)") // {a:"0",b:"0"} | [(.a|tonumber), (.b|tonumber)]) | reverse | .[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith($d))][0].udid')
+xcrun simctl list devices | grep "$id"
+rm -rf "$kind.xcresult" "$kind-pictures"
+xcrun simctl bootstatus "$id" -b > /dev/null # started and settled before the tests' own clocks run
+if [ "$(uname -m)" = x86_64 ]; then # GitHub's Intel Macs draw without a graphics chip: 4 pictures a second will do
+  xcrun simctl spawn "$id" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+fi
+failed=0
+xcodebuild test-without-building -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination "id=$id" -derivedDataPath build -resultBundlePath "$kind.xcresult" -quiet || failed=$?
+xcrun simctl shutdown "$id" || true
+xcrun xcresulttool get test-results tests --path "$kind.xcresult" | jq -r '.. | objects | if .nodeType? == "Test Case" then "\(.result): \(.name), \(.duration)" elif .nodeType? == "Failure Message" then "  \(.name)" else empty end' || true
+xcrun xcresulttool export attachments --path "$kind.xcresult" --output-path "$kind-pictures"
+mkdir -p shots
+# "1-opens_0_<id>.png" in the manifest becomes iPhone-1-opens.png.
+jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' "$kind-pictures/manifest.json" |
+  while IFS=$'\t' read -r file name; do
+    case $file in *.png) cp "$kind-pictures/$file" "shots/$kind-${name%%_*}.png" ;; esac
+  done
+# When a test failed: each of its steps with the time it began, and what was on the screen at the end.
+if [ "$failed" != 0 ]; then
+  xcrun xcresulttool get test-results tests --path "$kind.xcresult" | jq -r '.. | objects | select(.nodeType? == "Test Case" and .result == "Failed") | .nodeIdentifier' |
+    while read -r test; do
+      echo "steps of $test"
+      xcrun xcresulttool get test-results activities --test-id "$test" --path "$kind.xcresult" |
+        jq -r '.. | objects | select(.title? and .startTime?) | "\(.startTime | todate) \(.title)"' | head -200 || true
+    done
+  last=$(jq -r '[.[].attachments[] | select(.suggestedHumanReadableName | startswith("App UI hierarchy"))] | sort_by(.timestamp) | last | .exportedFileName // empty' "$kind-pictures/manifest.json")
+  if [ -n "$last" ]; then head -c 30000 "$kind-pictures/$last"; fi
+fi
+exit "$failed"

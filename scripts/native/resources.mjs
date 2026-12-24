@@ -1,0 +1,56 @@
+// Makes what the native apps ship from the web app's own source: the patches in the saved
+// format, the demo pictures and the icon. Run after a patch or a demo picture changes:
+//   node scripts/native/resources.mjs            all of it
+//   node scripts/native/resources.mjs patches    the patches alone, no browser
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium, esbuild, load, root } from '../patch-app.mjs';
+import { PATCHES, savedPatch } from './engine.mjs';
+
+const apple = path.join(root, 'native/apple');
+export const PATCH_FILE = path.join(apple, 'ChromaKit/Sources/ChromaKit/Resources/patches.json');
+
+/** Every shipped patch, First Light in front, as the file holds them: one to a line. */
+export function patchFile() {
+  const { PATCH, readFields } = load('patch/patchFormat.ts');
+  const all = [...PATCHES].sort((a, b) => (b.name === 'First Light') - (a.name === 'First Light')).map((p) => {
+    const given = savedPatch(p), data = readFields(PATCH, given);
+    const lost = Object.keys(given).filter(k => !(k in data) && given[k] !== undefined);
+    if (lost.length) throw new Error(`${p.name}: the saved format can't hold ${lost}`);
+    return JSON.stringify({ name: p.name, description: p.description, data });
+  });
+  return `[\n${all.join(',\n')}\n]\n`;
+}
+
+async function pictures() {
+  const code = (await esbuild.build({ stdin: { contents: "export * from './demos/pictures'; export * from './firstRun/demoPicture';", resolveDir: path.join(root, 'src'), loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: 'M' })).outputFiles[0].text;
+  const b = await chromium.launch(), pg = await b.newPage();
+  await pg.setContent('<!doctype html><body style="margin:0">');
+  await pg.addScriptTag({ content: code });
+  const scenes = { lake: 'paintLake', 'rose-window': 'roseWindow', 'night-city': 'nightCity', meadow: 'wildflowers', aurora: 'aurora' };
+  for (const [name, paint] of Object.entries(scenes)) for (const [shape, aspect] of [['wide', 16 / 10], ['tall', 9 / 19.5]]) {
+    const url = await pg.evaluate(([paint, aspect]) => window.M.drawPicture(window.M[paint], aspect), [paint, aspect]);
+    fs.writeFileSync(path.join(apple, `App/Pictures/${name}-${shape}.jpg`), Buffer.from(url.split(',')[1], 'base64'));
+  }
+  // Apple rounds the corners itself and takes no see-through icon.
+  await pg.setViewportSize({ width: 1024, height: 1024 });
+  const svg = fs.readFileSync(path.join(root, 'public/icon.svg'), 'utf8').replace('width="512" height="512"', 'width="820" height="820"');
+  await pg.setContent(`<!doctype html><body style="margin:0;height:100vh;display:grid;place-items:center;background:radial-gradient(circle at 50% 35%, #26262c, #0a0a0b 75%)">${svg}`);
+  const icons = path.join(apple, 'App/Assets.xcassets/AppIcon.appiconset');
+  await pg.screenshot({ path: path.join(icons, 'icon-1024.png') });
+  // The Mac draws an icon as it is given, so its corners and margin are part of the picture.
+  const face = `data:image/png;base64,${fs.readFileSync(path.join(icons, 'icon-1024.png')).toString('base64')}`;
+  for (const px of [16, 32, 64, 128, 256, 512, 1024]) {
+    await pg.setViewportSize({ width: px, height: px });
+    await pg.setContent(`<!doctype html><body style="margin:0"><img src="${face}" style="position:absolute;left:9.8vw;top:9.8vw;width:80.4vw;border-radius:18vw">`);
+    await pg.waitForFunction(() => document.images[0].complete);
+    await pg.screenshot({ path: path.join(icons, `mac-${px}.png`), omitBackground: true });
+  }
+  await b.close();
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  fs.writeFileSync(PATCH_FILE, patchFile());
+  if (process.argv[2] !== 'patches') await pictures();
+}

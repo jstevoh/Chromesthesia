@@ -1,0 +1,57 @@
+// Shared by the checks of the native engine (native/core): builds its command line tool, and
+// writes a patch as the app has it into the tool's score.
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { load, root } from '../patch-app.mjs';
+
+// clang, because it is Apple's compiler.
+export const work = fs.mkdtempSync(path.join(os.tmpdir(), 'chroma-native-'));
+process.on('exit', () => fs.rmSync(work, { recursive: true, force: true }));
+
+/** The tool's path, built from today's source. */
+export function buildEngine() {
+  const from = path.join(root, 'native/core'), to = path.join(work, 'build');
+  try {
+    execFileSync('cmake', ['-S', from, '-B', to, '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_CXX_COMPILER=clang++', '-DCMAKE_COMPILE_WARNING_AS_ERROR=ON'], { stdio: 'pipe' });
+    execFileSync('cmake', ['--build', to, '--parallel', '4'], { stdio: 'pipe' });
+  } catch (e) {
+    console.error(`${e.stdout ?? ''}${e.stderr ?? e}`);
+    throw new Error('the native engine does not build');
+  }
+  return path.join(to, 'chroma-render');
+}
+
+const { PATCHES } = load('presets/index.ts'), { CLASSIC_MAPPING } = load('mapping/presets.ts');
+const each = (x, n = 16) => Array.from({ length: n }, () => x);
+
+/** A shipped patch in the saved format's fields, with what App.tsx's applyPatch fills in. */
+export function savedPatch({ settings: s, mapping }) {
+  const { scaleLock, activePreset: _place, ...same } = s;
+  return {
+    pitchMode: 'octaves', hueWheel: 'even', colourMode: 'oklab', glide: 0.05, pitchModSemis: 12, voiceCount: 16, fewVoicesOn: each(true, 8), playOnChange: false,
+    changeAmount: 0.12, loudnessContour: 0.7, autoLevel: true, triggerThreshold: 0.1, rack: null, scanPointSize: 1, isScanSpeedSynced: false, voiceWaveShapes: each('auto'),
+    ...same,
+    isScaleLocked: scaleLock ?? false, quantizeAmount: s.quantizeAmount || 1, sequenceLength: s.sequenceLength || 32,
+    adsr: each(s.adsr ?? { attack: 0.1, decay: 0.2, sustain: 0.5, release: 0.8 }), voiceMappings: each({ ...CLASSIC_MAPPING, ...mapping }),
+  };
+}
+export { PATCHES };
+
+const KEYS = new Set([...fs.readFileSync(path.join(root, 'native/core/include/chroma_params.h'), 'utf8').matchAll(/ P\(\d+,\s*\w+,\s*"([\w.]+)"/g)].map(m => m[1]));
+const value = (v) => (typeof v === 'boolean' ? +v : v);
+/** The score's lines that load a patch, or some of its fields. What the engine has no parameter for yet is left out. */
+export function scoreOf(patch) {
+  const lines = [];
+  for (const [key, v] of Object.entries(patch)) {
+    if (key === 'formulaX' || key === 'formulaY') lines.push(`formula ${+(key === 'formulaY')} ${v}`);
+    else if (Array.isArray(v)) v.forEach((x, i) => {
+      if (typeof x === 'object') { for (const [k, y] of Object.entries(x)) if (KEYS.has(`${key}.${k}`)) lines.push(`set ${key}.${k} ${i} ${y}`); }
+      else if (KEYS.has(key)) lines.push(`set ${key} ${i} ${value(x)}`);
+    });
+    else if (KEYS.has(key)) lines.push(`set ${key} 0 ${value(v)}`);
+  }
+  return lines;
+}
+export const ENGINE_KEYS = KEYS;
