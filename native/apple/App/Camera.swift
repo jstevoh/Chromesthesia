@@ -83,7 +83,7 @@ final class Camera: LivePicture {
   }
 
   private func use(_ next: AVCaptureDevice) async throws {
-    try await capture.use(next)
+    try await capture.use(next.uniqueID)
     device = next
     name = next.localizedName
     note = nil
@@ -152,14 +152,14 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
     }
   }
 
-  func use(_ device: AVCaptureDevice) async throws {
+  func use(_ id: String) async throws {
     try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
-      queue.async { done.resume(with: Result { try self.connect(device) }) }
+      queue.async { done.resume(with: Result { try self.connect(id) }) }
     }
   }
 
-  private func connect(_ device: AVCaptureDevice) throws {
-    guard let next = try? AVCaptureDeviceInput(device: device) else { throw LiveTrouble("The camera could not be opened.") }
+  private func connect(_ id: String) throws {
+    guard let device = AVCaptureDevice(uniqueID: id), let next = try? AVCaptureDeviceInput(device: device) else { throw LiveTrouble("The camera could not be opened.") }
     session.beginConfiguration()
     if let input { session.removeInput(input) }
     session.sessionPreset = .high // every camera has it

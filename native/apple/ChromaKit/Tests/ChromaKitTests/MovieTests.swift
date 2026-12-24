@@ -159,7 +159,9 @@ private func isLike(_ a: RGB, _ b: RGB) -> Bool { abs(Int(a.r) - Int(b.r)) < 40 
 }
 
 @Test @MainActor func aPassingColourChangesTheNotes() async throws {
-  let url = try await video([red, red, red, red], [blue, blue, blue, blue])
+  // Light ones: First Light keeps silent on anything darker than 0.4.
+  let yellow: RGB = (240, 230, 60), cyan: RGB = (120, 240, 240)
+  let url = try await video([yellow, yellow, yellow, yellow], [cyan, cyan, cyan, cyan])
   defer { try? FileManager.default.removeItem(at: url) }
   let engine = Engine(sampleRate: 48000), movie = try await Movie([url])
   if let patch = Patch.shipped.first { engine.load(patch) }
