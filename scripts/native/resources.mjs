@@ -1,7 +1,7 @@
 // Makes what the native apps ship from the web app's own source: the patches in the saved
 // format, the demo pictures and the icon. Run after a patch or a demo picture changes:
 //   node scripts/native/resources.mjs            all of it
-//   node scripts/native/resources.mjs patches    the patches alone, no browser
+//   node scripts/native/resources.mjs patches    the patches and their format alone, no browser
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +21,19 @@ export function patchFile() {
     return JSON.stringify({ name: p.name, description: p.description, data });
   });
   return `[\n${all.join(',\n')}\n]\n`;
+}
+
+export const FORMAT_FILE = path.join(apple, 'ChromaKit/Sources/ChromaKit/Resources/patch-format.json');
+/** What the app must know of patch files and links: the settings in a link's order, the names
+ *  inside a group, which settings are switches, which may be null, and the path of a patch that has none. */
+export function formatFile() {
+  const { PATCH, FORMAT_VERSION } = load('patch/patchFormat.ts'), { ORDER, NESTED } = load('patch/patchLink.ts'), { SCAN_PRESETS } = load('presets/index.ts');
+  const page = /rel="canonical" href="([^"]+)"/.exec(fs.readFileSync(path.join(root, 'index.html'), 'utf8'))[1];
+  const isSwitch = (k) => PATCH[k](true) === true || [4, 8, 16].some(n => PATCH[k](new Array(n).fill(true))?.[0] === true);
+  return `${JSON.stringify({
+    version: FORMAT_VERSION, page, order: ORDER, nested: NESTED, switches: ORDER.filter(isSwitch), nullable: ORDER.filter(k => PATCH[k](null) === null),
+    start: { formulaX: SCAN_PRESETS[0].formulaX, formulaY: SCAN_PRESETS[0].formulaY },
+  }, null, 1)}\n`;
 }
 
 async function pictures() {
@@ -52,5 +65,6 @@ async function pictures() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   fs.writeFileSync(PATCH_FILE, patchFile());
+  fs.writeFileSync(FORMAT_FILE, formatFile());
   if (process.argv[2] !== 'patches') await pictures();
 }

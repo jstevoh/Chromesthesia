@@ -1,50 +1,212 @@
 import ChromaKit
 import SwiftUI
+import UniformTypeIdentifiers
 
+/// The patch browser: ours and the person's own, to search, star, play, save, open and send.
 struct PatchList: View {
+  private enum Shelf: String, CaseIterable { case all = "All", stars = "Favourites", yours = "Yours" }
+  /// What the last tap did, and how to undo it.
+  private struct Said { var words: String, undo: (() -> Void)? }
+
   @Environment(Synth.self) private var synth
+  @Environment(Library.self) private var library
   @Environment(\.dismiss) private var dismiss
   @State private var search = ""
+  @State private var shelf = Shelf.all
+  @State private var said: Said?
+  @State private var typed = ""
+  @State private var isSaving = false
+  @State private var renamed: Patch?
+  @State private var isPasting = false
+  @State private var choosesFile = false
+  @State private var exported: SentPatch?
   /// On an iPad the sheet is a card, and half of one shows four patches.
   let isWide: Bool
 
-  private var found: [Patch] {
-    search.isEmpty ? Patch.shipped : Patch.shipped.filter { $0.name.localizedStandardContains(search) || $0.about.localizedStandardContains(search) }
+  private func shown(_ patches: [Patch], yours: Bool) -> [Patch] {
+    patches.filter { $0.matches(search) && (shelf != .stars || library.stars.contains(star($0, yours: yours))) }
   }
+  /// As in the web app's favourites, which go by name; a person's own patch has an id.
+  private func star(_ patch: Patch, yours: Bool) -> String { "\(yours ? "yours" : "patch"):\(patch.id)" }
 
   var body: some View {
     NavigationStack {
+      let yours = shown(library.patches, yours: true), ours = shelf == .yours ? [] : Patch.grouped(shown(Patch.shipped, yours: false))
       ScrollViewReader { scroll in
-        List(found) { patch in
-          Button { synth.load(patch) } label: {
-            HStack {
-              VStack(alignment: .leading, spacing: 2) {
-                Text(patch.name).font(.body.weight(.medium))
-                Text(patch.about).font(.caption).foregroundStyle(.secondary)
-              }
-              Spacer()
-              if patch.id == synth.patch.id { Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityHidden(true) }
-            }
-            .contentShape(Rectangle())
-          }
-          .buttonStyle(.plain)
-          .accessibilityAddTraits(patch.id == synth.patch.id ? .isSelected : [])
-          .listRowBackground(Color.row)
+        List {
+          if !yours.isEmpty { Section("Your patches") { ForEach(yours) { row($0, yours: true) } } }
+          ForEach(ours, id: \.group) { group in Section(group.group) { ForEach(group.patches) { row($0, yours: false) } } }
         }
         .scrollContentBackground(.hidden).background(Color.panel)
         .onAppear { scroll.scrollTo(synth.patch.id, anchor: .center) }
-        .overlay { if found.isEmpty { ContentUnavailableView.search(text: search) } }
+        .overlay { if yours.isEmpty && ours.isEmpty { nothing } }
       }
-      .searchable(text: $search, prompt: "Search patches")
+      .safeAreaInset(edge: .top, spacing: 0) {
+        Picker("Show", selection: $shelf) { ForEach(Shelf.allCases, id: \.self) { Text($0.rawValue) } }
+          .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 16).padding(.vertical, 8).background(Color.panel)
+      }
+      .safeAreaInset(edge: .bottom, spacing: 0) { if let said { note(said) } }
+      .searchable(text: $search, prompt: "Search: bells, slow, techno")
       .navigationTitle("Patches")
-      .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+      #if os(iOS)
+      .navigationBarTitleDisplayMode(.inline)
+      #endif
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Save") { typed = isYours ? synth.patch.name : ""; isSaving = true }.accessibilityIdentifier("save") }
+        ToolbarItem(placement: .automatic) { more }
+        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+      }
     }
     .tint(.lilac)
+    .alert("Save this sound", isPresented: $isSaving) {
+      TextField(library.nextName, text: $typed)
+      Button("Save") { save() }
+      Button("Cancel", role: .cancel) {}
+    } message: { Text("Every control as it is now. A patch of yours with the same name is replaced.") }
+    .alert("Rename", isPresented: Binding { renamed != nil } set: { if !$0 { renamed = nil } }, presenting: renamed) { patch in
+      TextField("Name", text: $typed)
+      Button("Rename") { rename(patch) }
+      Button("Cancel", role: .cancel) {}
+    }
+    .alert("Open a link", isPresented: $isPasting) {
+      TextField("Paste the link here", text: $typed)
+        #if os(iOS)
+        .textInputAutocapitalization(.never).keyboardType(.asciiCapable)
+        #endif
+        .autocorrectionDisabled()
+      Button("Open") { openLink() }
+      Button("Cancel", role: .cancel) {}
+    }
+    .fileImporter(isPresented: $choosesFile, allowedContentTypes: [.json]) { result in
+      if case .success(let url) = result { said = Said(words: synth.open(url, keepingIn: library)) }
+    }
     #if os(macOS)
-    .frame(width: 460, height: 520)
+    .fileExporter(isPresented: Binding { exported != nil } set: { if !$0 { exported = nil } }, item: exported, contentTypes: [.json], defaultFilename: exported?.file.fileName) { result in
+      switch result {
+      case .success(let url): said = Said(words: "Saved “\(url.lastPathComponent)”.")
+      case .failure(let why): said = Said(words: "The file could not be saved: \(why.localizedDescription)")
+      }
+    }
+    .frame(width: 460, height: 560)
     #else
     .presentationDetents(isWide ? [.large] : [.medium, .large])
     .presentationBackground(Color.panel)
     #endif
+  }
+
+  // MARK: Parts
+
+  private var isYours: Bool { library.patches.contains { $0.id == synth.patch.id } }
+
+  private func row(_ patch: Patch, yours: Bool) -> some View {
+    let id = star(patch, yours: yours), isStarred = library.stars.contains(id), isOn = patch.id == synth.patch.id
+    return HStack(spacing: 0) {
+      Button { synth.load(patch); said = nil } label: {
+        HStack {
+          VStack(alignment: .leading, spacing: 2) {
+            Text(patch.name).font(.body.weight(.medium))
+            Text(isOn && synth.isMoved ? "Changed since it was \(yours ? "saved" : "opened")" : patch.about).font(.caption).foregroundStyle(.secondary)
+          }
+          Spacer(minLength: 8)
+          if isOn { Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityHidden(true) }
+        }
+        .frame(minHeight: 44).contentShape(Rectangle())
+      }
+      .accessibilityAddTraits(isOn ? .isSelected : [])
+      Button { library.setStar(!isStarred, id) } label: {
+        Image(systemName: isStarred ? "star.fill" : "star").foregroundStyle(isStarred ? AnyShapeStyle(.yellow) : AnyShapeStyle(.secondary)).frame(width: 44, height: 44).contentShape(Rectangle())
+      }
+      .accessibilityLabel("Favourite \(patch.name)").accessibilityAddTraits(isStarred ? .isSelected : [])
+      if yours {
+        Menu {
+          send(patch)
+          Button("Rename", systemImage: "pencil") { typed = patch.name; renamed = patch }
+          Button("Delete", systemImage: "trash", role: .destructive) { delete(patch) }
+        } label: { Image(systemName: "ellipsis").foregroundStyle(.secondary).frame(width: 44, height: 44).contentShape(Rectangle()) }
+        .menuStyle(.button).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel("More for \(patch.name)")
+      }
+    }
+    .buttonStyle(.plain)
+    .id(patch.id)
+    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 4))
+    .listRowBackground(Color.row)
+  }
+
+  /// The sound playing now, to send, and a patch from elsewhere, to open.
+  private var more: some View {
+    Menu {
+      Section("This sound") { send(synth.sound, picture: synth.picture.image(for: 1.6)) }
+      Section("From elsewhere") {
+        Button("Open a File", systemImage: "folder") { choosesFile = true }
+        Button("Open a Link", systemImage: "link") { typed = ""; isPasting = true }
+      }
+    } label: { Image(systemName: "square.and.arrow.up") }
+    .accessibilityLabel("Share or open").accessibilityIdentifier("share")
+  }
+
+  @ViewBuilder private func send(_ patch: Patch, picture: CGImage? = nil) -> some View {
+    if let link = PatchFile(patch).link() { ShareLink(item: link, subject: Text(patch.name)) { Label("Share a Link", systemImage: "link") } }
+    #if os(macOS)
+    Button("Save as a File…", systemImage: "square.and.arrow.down") { exported = SentPatch(patch: patch) }
+    if let picture { Button("Save as a File with the Picture…", systemImage: "photo") { exported = SentPatch(patch: patch, picture: picture) } }
+    #else
+    ShareLink(item: SentPatch(patch: patch), preview: SharePreview(patch.name)) { Label("Share a File", systemImage: "doc") }
+    if let picture { ShareLink(item: SentPatch(patch: patch, picture: picture), preview: SharePreview(patch.name)) { Label("Share a File with the Picture", systemImage: "photo") } }
+    #endif
+  }
+
+  private func note(_ said: Said) -> some View {
+    HStack(spacing: 0) {
+      Text(said.words).font(.callout).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10).accessibilityIdentifier("said")
+      if let undo = said.undo { Button("Undo") { undo() }.font(.callout.weight(.semibold)).padding(.horizontal, 12).frame(minHeight: 44) }
+      Button("Close", systemImage: "xmark") { self.said = nil }.labelStyle(.iconOnly).foregroundStyle(.secondary).frame(width: 44, height: 44)
+    }
+    .buttonStyle(.plain)
+    .padding(.leading, 16).background(Color.row)
+  }
+
+  @ViewBuilder private var nothing: some View {
+    if !search.isEmpty { ContentUnavailableView.search(text: search) }
+    else if shelf == .stars { ContentUnavailableView("No favourites yet", systemImage: "star", description: Text("Tap the star beside a patch to keep it here.")) }
+    else { ContentUnavailableView("Nothing saved yet", systemImage: "square.and.arrow.down", description: Text("Change a sound to your liking, then tap Save.")) }
+  }
+
+  // MARK: What the buttons do
+
+  /// Says what went wrong, or what `act` returns.
+  private func attempt(_ act: () throws(Library.Problem) -> Said) {
+    do { said = try act() } catch { said = Said(words: error.words) }
+  }
+  private func putBack(_ patch: Patch) {
+    attempt { () throws(Library.Problem) in
+      let back = try library.putBack(patch)
+      return Said(words: "“\(back.name)” is back.")
+    }
+  }
+
+  private func save() {
+    attempt { () throws(Library.Problem) in
+      let (saved, replaced) = try library.save(synth.sound, as: typed)
+      synth.saved(as: saved)
+      return Said(words: "\(replaced == nil ? "Saved" : "Replaced") “\(saved.name)”.", undo: replaced.map { old in { putBack(old) } })
+    }
+  }
+  private func rename(_ patch: Patch) {
+    attempt { () throws(Library.Problem) in
+      let now = try library.rename(patch, to: typed)
+      if synth.patch.id == patch.id { synth.saved(as: Patch(id: now.id, name: now.name, about: now.about, fields: synth.patch.fields)) }
+      return Said(words: "It is called “\(now.name)” now.")
+    }
+  }
+  private func delete(_ patch: Patch) {
+    attempt { () throws(Library.Problem) in
+      try library.delete(patch)
+      return Said(words: "Deleted “\(patch.name)”.") { putBack(patch) }
+    }
+  }
+  private func openLink() {
+    do throws(PatchFile.Problem) { said = Said(words: synth.open(try PatchFile(link: typed), keepingIn: library)) }
+    catch { said = Said(words: error.words) }
   }
 }
