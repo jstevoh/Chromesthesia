@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The controls, a page at a time. Each one's name is the web app's, and its key the saved patch's.
 struct SoundControls: View {
-  enum Page: String, CaseIterable { case sound = "Sound", effects = "Effects" }
+  enum Page: String, CaseIterable { case sound = "Sound", effects = "Effects", drone = "Drone" }
   @Environment(Synth.self) private var synth
   @Binding var page: Page
 
@@ -16,6 +16,7 @@ struct SoundControls: View {
           switch page {
           case .sound: scanner
           case .effects: EffectControls()
+          case .drone: DroneControls()
           }
         }
         .listRowBackground(Color.row)
@@ -65,16 +66,23 @@ struct SoundControls: View {
 }
 
 struct Dial: View {
-  enum Unit { case percent, seconds, hertz, times, beats, plain, cutoff }
+  enum Unit { case percent, seconds, hertz, pitch, times, beats, plain, cutoff, said((Double) -> String) }
   @Environment(Synth.self) private var synth
   let name: String, key: String, range: ClosedRange<Double>, unit: Unit
-  /// For one of an effect's sliders: which it is, and the slot, because "Mix" alone could be any.
-  var nth: Int?, slot = ""
-  init(_ name: String, _ key: String, _ range: ClosedRange<Double>, _ unit: Unit) { self.name = name; self.key = key; self.range = range; self.unit = unit }
+  /// For one of an effect's sliders or of a voice's: which it is, and whose, because "Mix" alone could be any.
+  var nth: Int?, owner = ""
+  /// Goes by octaves, not by hertz: as much of the slider for 50 to 100 as for 1000 to 2000.
+  var byEar = false
+  init(_ name: String, _ key: String, _ range: ClosedRange<Double>, _ unit: Unit, byEar: Bool = false) { self.name = name; self.key = key; self.range = range; self.unit = unit; self.byEar = byEar }
+  init(_ name: String, _ key: String, _ range: ClosedRange<Double>, _ unit: Unit, voice: Int, byEar: Bool = false) {
+    self.init(name, key, range, unit, byEar: byEar)
+    nth = voice
+    owner = "Voice \(voice + 1)"
+  }
   init(_ name: String, _ nth: Int, of slot: EffectSlot) {
     self.init(name, slot.sliders.key, 0...1, .percent)
     self.nth = nth
-    self.slot = slot.name
+    owner = slot.name
   }
 
   var body: some View {
@@ -82,24 +90,27 @@ struct Dial: View {
     VStack(alignment: .leading, spacing: 4) {
       HStack { Text(name); Spacer(); Text(shown).foregroundStyle(.secondary).monospacedDigit() }.accessibilityHidden(true)
       // A patch may hold more than the slider's end; the slider shows its end then.
-      Slider(value: Binding { min(range.upperBound, max(range.lowerBound, value.wrappedValue)) } set: { value.wrappedValue = $0 }, in: range) { Text(slot.isEmpty ? name : "\(slot): \(name)") }
+      Slider(value: Binding { place(min(range.upperBound, max(range.lowerBound, value.wrappedValue))) } set: { value.wrappedValue = byEar ? exp2($0) : $0 }, in: place(range.lowerBound)...place(range.upperBound)) { Text(owner.isEmpty ? name : "\(owner): \(name)") }
         .labelsHidden().accessibilityValue(shown).accessibilityIdentifier(nth.map { "\(key).\($0)" } ?? key)
     }
   }
+  private func place(_ v: Double) -> Double { byEar ? log2(v) : v }
   private func words(_ v: Double) -> String {
     switch unit {
     case .percent: "\(Int((v * 100).rounded())) %"
     case .seconds: v < 0.1 ? "\(Int((v * 1000).rounded())) ms" : String(format: "%.2f s", v)
     case .hertz: "\(Int(v.rounded())) Hz"
+    case .pitch: String(format: "%.1f Hz, ", v) + Note.name(hertz: v)
     case .times: String(format: "%.2f×", v)
     case .beats: "\(Int(v.rounded())) BPM"
     case .plain: String(format: "%.1f", v)
     case .cutoff: v >= 0.99 ? "Open" : "\(Int((200 * pow(100, v)).rounded())) Hz" // as the engine reads it (master.cpp)
+    case .said(let words): words(v)
     }
   }
 }
 
-private struct Choice: View {
+struct Choice: View {
   @Environment(Synth.self) private var synth
   let name: String, key: String
   init(_ name: String, _ key: String) { self.name = name; self.key = key }

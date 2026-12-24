@@ -164,7 +164,7 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.49 | The app for iPhone, iPad and Mac: picture, points and notes, patches, controls, sound in the background and with the silent switch on | | shipped, section 36 |
 | 2.44 | The Rack in the core: its voices, cables, bed, strum and space; its eleven patches appear in the app (`check:native-rack`) | | shipped, section 36 |
 | 2.45 | The twenty-four effects in the core, and each patch's trim (`levels.ts`), which was measured through them | | shipped, section 36, with its menus and sliders on the screen |
-| 2.46 | The drone in the core and its presets: shipped, section 36. Left: its screen, and its effects' menus and sliders on it | | in part |
+| 2.46 | The drone in the core and its presets: shipped, section 36. Its screen, with its effects: shipped, section 36 | | shipped |
 | 2.47 | The drone sequencer in the core, its presets and its screen | 2.46 | |
 | 2.48 | The master bus in the core: filter, saturation, glue, reverb | | shipped, section 36, with its sliders on the screen |
 | 2.52 | Camera and video as the picture, live: turned and mirrored as shown, a video's place, loop and sound, the three demo videos | | shipped, section 36 |
@@ -2642,9 +2642,18 @@ the scanner's voices.
 and through the core: the difference is at least 41 dB under the sound. All 24 effects play, four at a time.
 2 cents on one voice show as -14 dB. The presets and scenes are in ChromaKit as `drones.json`,
 each with its trim, for the screen.
-A saved patch keeps its drone, and finds the trim by its `dronePreset` or `dronePatch`. On the web
-a shipped patch leaves the drone that plays as it is; in the app it takes it away until there is a
-screen to switch it off on. `Patch.swift` is what the screen changes then.
+A saved patch keeps its drone, and finds the trim by its `dronePreset` or `dronePatch`. A
+shipped patch switches the drone off and leaves its settings, as the web's `applyPatch` does.
+Its screen is a third page, Drone, in the sound controls (`App/DroneControls.swift`): the switch,
+the 19 presets and 14 scenes in one menu, tone, LFO, the Rack's instruments, each of the four voices, and the four
+effects with the menus of the scanner's. `ChromaKit/Drone.swift` chooses a drone as the web does: what a scene or the
+last preset brought goes, and what was set by hand stays. A drone that nobody chose starts on the
+web's four harmonics (55 to 220 Hz); the app had all four voices on 55 Hz. Cutoff and
+Frequency go by octaves, because on the web's even scale 150 to 1200 Hz, where most drones are,
+is a tenth of the slider.
+`DroneTests.swift` plays all 33 and switches them off, and hears every control. Not on the page:
+the Rack's cables, which come with the Rack's own page, a voice's pan (nor on the web's), and the
+drone's evolution, which the engine doesn't have. A scene's sequence plays once 2.47 is in.
 It follows the web's LFO as 1.68 left it: a depth for each target, and a floor of 60 Hz under a
 cutoff that is swept. The filter is worked out every sample while it moves: every eighth, a fast
 sweep was 23 dB under the sound apart.
@@ -2696,7 +2705,7 @@ the reverb, glue, saturation and filter. Names and sliders are the web's, out of
 `resources.mjs` makes; a new effect starts at the web's settings. Before, none of the twelve
 parameters behind them (72 to 75, 77 to 84) could be reached in the app.
 `check:native-patches` holds every control on the app's screen to the engine's numbers and lists
-those that have none: 34 of 130 have one now. Still without: the drone, the loudness contour, Auto Level and
+those that have none: 34 of 130 had one with this page, 72 of 130 with the drone's. Still without: the loudness contour, Auto Level and
 the limiter's ceiling, the Rack, evolution, and what each trait of the picture plays.
 
 **Camera and video (2.52).** `Movie.swift` in ChromaKit and `Camera.swift` in the app are both a
@@ -2739,7 +2748,7 @@ app shows its eleven patches. `RackSection` is the same voices for the drone and
   the held sound's sharpest, 0.13 times now). Measured and fixed on the web since (37). The native
   bank still cuts one instrument off for another; the web's now fades that too.
 
-Not there yet, and said so in the roadmap: the drone's screen, the sequencer,
+Not there yet, and said so in the roadmap: the sequencer and
 recording. Evolution moves the points but doesn't yet
 drift the base pitch and range.
 
