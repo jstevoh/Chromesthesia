@@ -30,13 +30,14 @@ done
 use() {
   failed=0
   rm -rf "$kind.xcresult"
-  xcodebuild test-without-building -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination "id=$id" -derivedDataPath build -resultBundlePath "$kind.xcresult" -quiet || failed=$?
+  xcodebuild test-without-building -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination "id=$id" -derivedDataPath build -resultBundlePath "$kind.xcresult" -quiet -only-testing:UITests/PlayTests/testPlaysADrone -test-iterations 6 || failed=$?
   # Tests of ours that ran, whatever came of them.
   ran=$(xcrun xcresulttool get test-results tests --path "$kind.xcresult" | jq '[.. | objects | select(.nodeType? == "Test Case" and (.name | startswith("test")))] | length' || echo 0)
 }
 use
 # Once more only when the runner did not start and so no test ran. A test that fails, fails.
 if [ "$failed" != 0 ] && [ "${ran:-0}" = 0 ]; then echo "no test ran: once more"; use; fi
+xcrun simctl spawn "$id" log show --last 25m --style compact --predicate 'eventMessage CONTAINS "TRYING"' | cut -c1-300 || true
 # When something failed: did the app crash, or did the system end it or never start it?
 if [ "$failed" != 0 ]; then
   find ~/Library/Logs/DiagnosticReports -name '*Chromesthesia*' -mmin -60 -print -exec head -c 20000 {} \; 2>/dev/null || true
@@ -52,7 +53,7 @@ mkdir -p shots
 # "1-opens_0_<id>.png" in the manifest becomes iPhone-1-opens.png.
 jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' "$kind-pictures/manifest.json" |
   while IFS=$'\t' read -r file name; do
-    case $file in *.png) cp "$kind-pictures/$file" "shots/$kind-${name%%_*}.png" ;; esac
+    case $file in *.png) cp "$kind-pictures/$file" "shots/$kind-${name%%_*}-$((++shot)).png" ;; esac
   done
 # When a test failed: each of its steps with the time it began, and what was on the screen at the end.
 if [ "$failed" != 0 ]; then

@@ -1,0 +1,1038 @@
+diff --git a/PLAN.md b/PLAN.md
+index 53fe1a7..92f55d3 100644
+--- a/PLAN.md
++++ b/PLAN.md
+@@ -165,7 +165,7 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version
+ | 2.44 | The Rack in the core: its voices, cables, bed, strum and space; its eleven patches appear in the app (`check:native-rack`) | | shipped, section 36 |
+ | 2.45 | The twenty-four effects in the core, and each patch's trim (`levels.ts`), which was measured through them | | shipped, section 36, with its menus and sliders on the screen |
+ | 2.46 | The drone in the core and its presets: shipped, section 36. Its screen, with its effects: shipped, section 36 | | shipped |
+-| 2.47 | The drone sequencer in the core and its presets: shipped, section 36. Left: its screen, with the step grid, and its effects' menus and sliders | 2.46 | in part |
++| 2.47 | The drone sequencer in the core and its presets: shipped, section 36. Its screen, with the step grid and its effects: shipped, section 36 | 2.46 | shipped |
+ | 2.48 | The master bus in the core: filter, saturation, glue, reverb | | shipped, section 36, with its sliders on the screen |
+ | 2.52 | Camera and video as the picture, live | | |
+ | 2.53 | The patch browser as on the web, patches saved by name, opened from and shared as files and links, iCloud | | shipped, section 38 |
+@@ -2652,7 +2652,7 @@ Frequency go by octaves, because on the web's even scale 150 to 1200 Hz, where m
+ is a tenth of the slider.
+ `DroneTests.swift` plays all 33 and switches them off, and hears every control. Not on the page:
+ the Rack's cables, which come with the Rack's own page, a voice's pan (nor on the web's), and the
+-drone's evolution, which the engine doesn't have. A scene's sequence plays once 2.47 is in.
++drone's evolution, which the engine doesn't have. A scene's sequence plays with it.
+ It follows the web's LFO as 1.68 left it: a depth for each target, and a floor of 60 Hz under a
+ cutoff that is swept. The filter is worked out every sample while it moves: every eighth, a fast
+ sweep was 23 dB under the sound apart.
+@@ -2680,6 +2680,17 @@ core of the check's machine, with four effects.
+ - Its settings are saved, sent and opened with a patch (38), a voice's steps as true and false and
+   each voice with a name, without which the web refuses them. `check:native-files` has 13 files
+   more: sequences whole, out of range and damaged.
++- Its screen is a page of the sound controls, Steps (`App/SequencerControls.swift`): the switch, the
++  20 sequences, the grid of 4 × 16 with the step that plays, the chosen step's note, volume, chance
++  and length, tempo, swing, the scale link, Generative mode, the web's Rand button, the Rack's
++  instruments, each voice, and four effects. A tap does what it does on the web: a step that is off
++  comes on, is chosen and is heard; one that is on is chosen; the chosen one goes off.
++  `ChromaKit/StepSequence.swift` chooses a sequence as the web does: a scene's swing goes, one set by
++  hand after a sequence stays. A shipped patch switches the sequencer off and leaves its settings,
++  its effects and the Rack's dials with them. `SequencerTests.swift` plays all 20 and hears every control. Not
++  on the page: the Rack's cables, as with the drone.
++- The sequencer nobody has touched has the web's names (Lead, Bass, Pad, Perc) and its noise in
++  the fourth voice. The app had a sine there, and called them Voice 1 to 4.
+ - Found while comparing: the constant that the web's saturation curves add (above) also keeps the
+   room of its Rack awake, so that under an effect that bends the sound the room sways from
+   another moment than the core's. It can't be heard as such; the check has no such case.
+diff --git a/native/apple/App/DroneControls.swift b/native/apple/App/DroneControls.swift
+index 68219f2..96fa079 100644
+--- a/native/apple/App/DroneControls.swift
++++ b/native/apple/App/DroneControls.swift
+@@ -7,10 +7,6 @@ struct DroneControls: View {
+   @Environment(Synth.self) private var synth
+   @State private var voice = 0
+ 
+-  /// The Rack's instruments, and what each one's Timbre dial does (src/components/RackPanel.tsx).
+-  private static let instruments = ["fold": "Folds", "ladder": "Resonance", "string": "Pick", "bell": "Metal"]
+-  private static let waves = Parameter.named("droneVoices.type").choices
+-
+   var body: some View {
+     Section("Drone") {
+       Toggle("Drone", isOn: synth.isDroneOn).accessibilityIdentifier("isDroneEnabled")
+@@ -37,13 +33,13 @@ struct DroneControls: View {
+       Dial("Speed", "droneLfoFreq", 0.1...20, .said { String(format: "%.1f Hz", $0) })
+       depth
+     }
+-    rack
++    RackVoices(of: "droneVoices", rack: "droneRack", id: "drone")
+     Section("Voices") {
+       LabeledContent("Voice") {
+         Picker("Voice", selection: $voice) { ForEach(0..<4, id: \.self) { Text("\($0 + 1)").tag($0) } }
+           .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 200)
+       }
+-      wave
++      WaveMenu("droneVoices", voice, id: "drone")
+       Dial("Frequency", "droneVoices.freq", 20...2000, .pitch, voice: voice, byEar: true)
+       Dial("Detune", "droneVoices.detune", -50...50, .said { "\(Int($0.rounded())) ct" }, voice: voice)
+       Dial("Volume", "droneVoices.volume", 0...1, .percent, voice: voice)
+@@ -70,51 +66,4 @@ struct DroneControls: View {
+     default: Dial("Depth", "droneLfoAmount", 0...10, .said { String(format: "±%.1f Q", min(10, $0)) })
+     }
+   }
+-
+-  // MARK: Waves and instruments
+-
+-  private func waveNow(_ voice: Int) -> String { Self.waves[Int(synth.binding("droneVoices.type", voice).wrappedValue)] }
+-  /// The wave of one voice, or of all of them, by its name.
+-  private func setWave(_ name: String, _ voice: Int? = nil) {
+-    if let nth = Self.waves.firstIndex(of: name) { synth.binding("droneVoices.type", voice).wrappedValue = Double(nth) }
+-  }
+-  /// The four waves of the web's menu and the Rack's instruments. A patch may have another.
+-  private var wave: some View {
+-    let now = waveNow(voice), plain = ["sine", "triangle", "square", "sawtooth"], rack = Self.waves.filter { Self.instruments[$0] != nil }
+-    return Picker("Wave", selection: Binding { now } set: { setWave($0, voice) }) {
+-      ForEach(plain, id: \.self) { Text($0.capitalized).tag($0) }
+-      if !(plain + rack).contains(now) { Text(now.capitalized).tag(now) }
+-      Section("Rack") { ForEach(rack, id: \.self) { Text($0.capitalized).tag($0) } }
+-    }
+-    .tint(.lilac).accessibilityIdentifier("drone-wave")
+-  }
+-
+-  /// One instrument for all four voices, and the dials of every voice that plays one.
+-  private var rack: some View {
+-    let used = Set((0..<4).map { waveNow($0) }), played = used.filter { Self.instruments[$0] != nil }
+-    // "sine" is what the Classic voices go back to, and "" is some of each.
+-    let now = played.isEmpty ? "sine" : used.count == 1 ? used.first ?? "" : ""
+-    let timbre = played.count == 1 ? played.first.flatMap { Self.instruments[$0] } ?? "Timbre" : "Timbre"
+-    return Section("Rack voices") {
+-      Picker("All four play", selection: Binding { now } set: { setWave($0) }) {
+-        if now.isEmpty { Text("Mixed").tag("") }
+-        Text("Classic").tag("sine")
+-        ForEach(Self.waves.filter { Self.instruments[$0] != nil }, id: \.self) { Text($0.capitalized).tag($0) }
+-      }
+-      .tint(.lilac).accessibilityIdentifier("drone-instrument")
+-      if !played.isEmpty {
+-        Dial(timbre, "droneRack.timbre", 0...1, .percent)
+-        Dial("Tone", "droneRack.tone", 0...1, .percent)
+-        Dial("Decay", "droneRack.decay", 0...1, .percent)
+-        Dial("Body", "droneRack.body", 0...1, .percent)
+-        Dial("Drift", "droneRack.drift", 0...1, .percent)
+-        Dial("Space", "droneRack.space", 0...1, .percent)
+-        Dial("Size", "droneRack.size", 0...1, .percent)
+-        Dial("Shimmer", "droneRack.shimmer", 0...1, .percent)
+-        Dial("Echo", "droneRack.echo", 0...1, .percent)
+-        Dial("Echo time", "droneRack.echoTime", 0.05...1.5, .seconds)
+-        Dial("Repeats", "droneRack.echoFeedback", 0...0.9, .percent)
+-      }
+-    }
+-  }
+ }
+diff --git a/native/apple/App/RackVoices.swift b/native/apple/App/RackVoices.swift
+new file mode 100644
+index 0000000..3eddbf0
+--- /dev/null
++++ b/native/apple/App/RackVoices.swift
+@@ -0,0 +1,75 @@
++import ChromaKit
++import SwiftUI
++
++/// The waves that a voice of the drone or of its sequencer can have, by their names in a patch.
++@MainActor
++private struct Waves {
++  /// The Rack's instruments, and what each one's Timbre dial does (src/components/RackPanel.tsx).
++  static let instruments = ["fold": "Folds", "ladder": "Resonance", "string": "Pick", "bell": "Metal"]
++  static let plain = ["sine", "triangle", "square", "sawtooth"]
++
++  let synth: Synth, key: String
++  private var choices: [String] { Parameter.named(key).choices }
++  var rack: [String] { choices.filter { Self.instruments[$0] != nil } }
++  func now(_ voice: Int) -> String { choices[Int(synth.binding(key, voice).wrappedValue)] }
++  /// The wave of one voice, or of all of them.
++  func set(_ name: String, _ voice: Int? = nil) {
++    if let nth = choices.firstIndex(of: name) { synth.binding(key, voice).wrappedValue = Double(nth) }
++  }
++  static func word(_ name: String) -> String { name == "auto" ? "Noise" : name.capitalized }
++}
++
++/// The four waves of the web's menu and the Rack's instruments. A patch may have another.
++struct WaveMenu: View {
++  @Environment(Synth.self) private var synth
++  let voices: String, voice: Int, id: String, more: [String]
++  init(_ voices: String, _ voice: Int, id: String, and more: [String] = []) { self.voices = voices; self.voice = voice; self.id = id; self.more = more }
++
++  var body: some View {
++    let waves = Waves(synth: synth, key: "\(voices).type"), now = waves.now(voice), plain = Waves.plain + more
++    Picker("Wave", selection: Binding { now } set: { waves.set($0, voice) }) {
++      ForEach(plain, id: \.self) { Text(Waves.word($0)).tag($0) }
++      if !(plain + waves.rack).contains(now) { Text(Waves.word(now)).tag(now) }
++      Section("Rack") { ForEach(waves.rack, id: \.self) { Text(Waves.word($0)).tag($0) } }
++    }
++    .tint(.lilac).accessibilityIdentifier("\(id)-wave")
++  }
++}
++
++/// One instrument for all four voices, and the dials of every voice that plays one.
++struct RackVoices: View {
++  @Environment(Synth.self) private var synth
++  let voices: String, rack: String, id: String
++  init(of voices: String, rack: String, id: String) { self.voices = voices; self.rack = rack; self.id = id }
++
++  var body: some View {
++    let waves = Waves(synth: synth, key: "\(voices).type")
++    let used = Set((0..<4).map { waves.now($0) }), played = used.filter { Waves.instruments[$0] != nil }
++    // "sine" is what the Classic voices go back to, and "" is some of each.
++    let now = played.isEmpty ? "sine" : used.count == 1 ? used.first ?? "" : ""
++    let timbre = played.count == 1 ? played.first.flatMap { Waves.instruments[$0] } ?? "Timbre" : "Timbre"
++    Section("Rack voices") {
++      Picker("All four play", selection: Binding { now } set: { waves.set($0) }) {
++        if now.isEmpty { Text("Mixed").tag("") }
++        Text("Classic").tag("sine")
++        ForEach(waves.rack, id: \.self) { Text(Waves.word($0)).tag($0) }
++      }
++      .tint(.lilac).accessibilityIdentifier("\(id)-instrument")
++      if !played.isEmpty {
++        Dial(timbre, "\(rack).timbre", 0...1, .percent)
++        Dial("Tone", "\(rack).tone", 0...1, .percent)
++        Dial("Decay", "\(rack).decay", 0...1, .percent)
++        // The drone holds its notes, so only the sequencer has this.
++        if rack == "seqRack" { Dial("Hold", "seqRack.hold", 0...1, .percent) }
++        Dial("Body", "\(rack).body", 0...1, .percent)
++        Dial("Drift", "\(rack).drift", 0...1, .percent)
++        Dial("Space", "\(rack).space", 0...1, .percent)
++        Dial("Size", "\(rack).size", 0...1, .percent)
++        Dial("Shimmer", "\(rack).shimmer", 0...1, .percent)
++        Dial("Echo", "\(rack).echo", 0...1, .percent)
++        Dial("Echo time", "\(rack).echoTime", 0.05...1.5, .seconds)
++        Dial("Repeats", "\(rack).echoFeedback", 0...0.9, .percent)
++      }
++    }
++  }
++}
+diff --git a/native/apple/App/SequencerControls.swift b/native/apple/App/SequencerControls.swift
+new file mode 100644
+index 0000000..73f5735
+--- /dev/null
++++ b/native/apple/App/SequencerControls.swift
+@@ -0,0 +1,122 @@
++import ChromaKit
++import SwiftUI
++
++/// The drone sequencer: sixteen steps in four voices, with instruments and effects of their own.
++struct SequencerControls: View {
++  @Environment(Synth.self) private var synth
++  @State private var voice = 0
++  @State private var step = 0
++
++  var body: some View {
++    let names = synth.voiceNames, isSynced = synth.toggle("droneSequencerSyncToGlobal")
++    let place = voice * Parameter.steps + step, owner = "\(names[voice]), step \(step + 1)"
++    let isOn = synth.binding("droneSequencerVoices.steps", place)
++    Section("Sequencer") {
++      Toggle("Sequencer", isOn: synth.toggle("isDroneSequencerEnabled")).accessibilityIdentifier("isDroneSequencerEnabled")
++      Described("Preset", synth.sequence?.about) {
++        Picker("Preset", selection: Binding { synth.sequence } set: { if let next = $0 { synth.play(next) } }) {
++          if synth.sequence == nil { Text("None").tag(StepSequence?.none) }
++          ForEach(StepSequence.shipped) { Text($0.name).tag(StepSequence?.some($0)) }
++        }
++        .accessibilityIdentifier("sequencer-preset")
++      }
++      Dial("Volume", "droneSequencerOverallVolume", 0...1, .percent)
++    }
++    Section("Steps") {
++      StepGrid(voice: $voice, step: $step)
++      Button("New random pattern", systemImage: "dice") { synth.shuffleSteps() }.foregroundStyle(Color.lilac).accessibilityIdentifier("shuffle")
++    }
++    Section(owner) {
++      Toggle("On", isOn: Binding { isOn.wrappedValue >= 0.5 } set: { isOn.wrappedValue = $0 ? 1 : 0 }).accessibilityIdentifier("step-on")
++      Dial("Note", "droneSequencerVoices.pitch", 24...96, .note, at: place, of: owner)
++      Dial("Volume", "droneSequencerVoices.volume", 0...1, .percent, at: place, of: owner)
++      Dial("Chance", "droneSequencerVoices.probability", 0...1, .percent, at: place, of: owner)
++      Dial("Length", "droneSequencerVoices.duration", 0...1, .percent, at: place, of: owner)
++      Button("Hear this step", systemImage: "speaker.wave.2") { synth.engine.playStep(step, voice: voice) }
++        .foregroundStyle(synth.isPlaying ? Color.lilac : .secondary).disabled(!synth.isPlaying)
++    }
++    Section("Time") {
++      Toggle("Keep the scan's tempo", isOn: isSynced)
++      if isSynced.wrappedValue { Dial("Tempo", "bpm", 40...240, .beats) } else { Dial("Tempo", "droneSequencerBpm", 40...240, .beats) }
++      Dial("Swing", "droneSequencerSwing", 0...0.5, .percent)
++      Toggle("Keep to the patch's scale", isOn: synth.toggle("droneSequencerLinkToMatrix"))
++    }
++    Section {
++      Toggle("Generative", isOn: synth.toggle("isSequencerGenerative"))
++      Dial("Evolution", "sequencerMutationRate", 0...0.2, .percent)
++    } footer: { Text("The steps change by themselves as they play.") }
++    RackVoices(of: "droneSequencerVoices", rack: "seqRack", id: "sequencer")
++    Section("Voices") {
++      LabeledContent("Voice") {
++        Picker("Voice", selection: $voice) { ForEach(0..<4, id: \.self) { Text(names[$0]).tag($0) } }.labelsHidden().tint(.lilac)
++      }
++      WaveMenu("droneSequencerVoices", voice, id: "sequencer", and: ["auto"])
++      Dial("Volume", "droneSequencerMasterVolumes", 0...1, .percent, at: voice, of: names[voice])
++      Dial("Attack", "droneSequencerVoices.adsr.attack", 0.01...1, .seconds, at: voice, of: names[voice])
++      Dial("Decay", "droneSequencerVoices.adsr.decay", 0.01...1, .seconds, at: voice, of: names[voice])
++      Dial("Sustain", "droneSequencerVoices.adsr.sustain", 0...1, .percent, at: voice, of: names[voice])
++      Dial("Release", "droneSequencerVoices.adsr.release", 0.01...2, .seconds, at: voice, of: names[voice])
++    }
++    EffectSlots(EffectSlot.sequencer)
++  }
++}
++
++/// Two rows of eight for each voice, as on the web. A tap switches a step on and chooses it, or
++/// chooses one that is on; another tap switches that one off.
++private struct StepGrid: View {
++  @Environment(Synth.self) private var synth
++  @Binding var voice: Int
++  @Binding var step: Int
++  /// The step that is playing.
++  @State private var playing: Int?
++
++  var body: some View {
++    let isRunning = synth.isPlaying && synth.toggle("isDroneSequencerEnabled").wrappedValue
++    VStack(alignment: .leading, spacing: 12) {
++      ForEach(0..<4, id: \.self) { row in
++        VStack(alignment: .leading, spacing: 5) {
++          Text(synth.voiceNames[row]).font(.caption.weight(.semibold)).foregroundStyle(row == voice ? Color.lilac : .secondary)
++          ForEach([0, 8], id: \.self) { first in
++            HStack(spacing: 5) { ForEach(first..<(first + 8), id: \.self) { cell(row, $0) } }
++          }
++        }
++      }
++    }
++    .padding(.vertical, 4)
++    .task(id: isRunning) {
++      playing = nil
++      // Asked for, not told: the audio thread waits for nobody.
++      while isRunning && !Task.isCancelled {
++        if synth.engine.step != playing {
++          playing = synth.engine.step
++          if synth.toggle("isSequencerGenerative").wrappedValue { synth.followSteps() }
++        }
++        try? await Task.sleep(for: .milliseconds(15))
++      }
++    }
++  }
++
++  private func cell(_ row: Int, _ nth: Int) -> some View {
++    let number = synth.binding("droneSequencerVoices.steps", row * Parameter.steps + nth), isOn = number.wrappedValue >= 0.5
++    let isChosen = row == voice && nth == step, isPlaying = nth == playing
++    let shape = RoundedRectangle(cornerRadius: 7)
++    let resting = isPlaying ? 0.32 : nth % 4 == 0 ? 0.15 : 0.08, edge = isChosen ? 1 : isPlaying ? 0.6 : 0.2
++    let colour: Color = isOn ? (isPlaying ? .lilac : .play) : .white.opacity(resting)
++    return Button {
++      if isOn && isChosen { number.wrappedValue = 0; return }
++      number.wrappedValue = 1
++      voice = row
++      step = nth
++      if synth.isPlaying { synth.engine.playStep(nth, voice: row) }
++    } label: {
++      shape.fill(colour)
++        .overlay { shape.strokeBorder(.white.opacity(edge), lineWidth: isChosen ? 2 : 1) }
++        .frame(maxWidth: .infinity).frame(height: 34).contentShape(Rectangle())
++    }
++    .buttonStyle(.plain)
++    .accessibilityLabel("\(synth.voiceNames[row]), step \(nth + 1)")
++    .accessibilityValue(isOn ? "On" : "Off")
++    .accessibilityAddTraits(isChosen ? .isSelected : [])
++    .accessibilityIdentifier("step.\(row).\(nth)")
++  }
++}
+diff --git a/native/apple/App/SoundControls.swift b/native/apple/App/SoundControls.swift
+index 722c432..772e4ad 100644
+--- a/native/apple/App/SoundControls.swift
++++ b/native/apple/App/SoundControls.swift
+@@ -3,7 +3,7 @@ import SwiftUI
+ 
+ /// The controls, a page at a time. Each one's name is the web app's, and its key the saved patch's.
+ struct SoundControls: View {
+-  enum Page: String, CaseIterable { case sound = "Sound", effects = "Effects", drone = "Drone" }
++  enum Page: String, CaseIterable { case sound = "Sound", effects = "Effects", drone = "Drone", steps = "Steps" }
+   @Environment(Synth.self) private var synth
+   @Binding var page: Page
+ 
+@@ -17,6 +17,7 @@ struct SoundControls: View {
+           case .sound: scanner
+           case .effects: EffectControls()
+           case .drone: DroneControls()
++          case .steps: SequencerControls()
+           }
+         }
+         .listRowBackground(Color.row)
+@@ -66,7 +67,7 @@ struct SoundControls: View {
+ }
+ 
+ struct Dial: View {
+-  enum Unit { case percent, seconds, hertz, pitch, times, beats, plain, cutoff, said((Double) -> String) }
++  enum Unit { case percent, seconds, hertz, pitch, times, beats, plain, cutoff, note, said((Double) -> String) }
+   @Environment(Synth.self) private var synth
+   let name: String, key: String, range: ClosedRange<Double>, unit: Unit
+   /// For one of an effect's sliders or of a voice's: which it is, and whose, because "Mix" alone could be any.
+@@ -79,6 +80,12 @@ struct Dial: View {
+     nth = voice
+     owner = "Voice \(voice + 1)"
+   }
++  /// One of many, such as a step of a voice.
++  init(_ name: String, _ key: String, _ range: ClosedRange<Double>, _ unit: Unit, at nth: Int, of owner: String) {
++    self.init(name, key, range, unit)
++    self.nth = nth
++    self.owner = owner
++  }
+   init(_ name: String, _ nth: Int, of slot: EffectSlot) {
+     self.init(name, slot.sliders.key, 0...1, .percent)
+     self.nth = nth
+@@ -90,11 +97,15 @@ struct Dial: View {
+     VStack(alignment: .leading, spacing: 4) {
+       HStack { Text(name); Spacer(); Text(shown).foregroundStyle(.secondary).monospacedDigit() }.accessibilityHidden(true)
+       // A patch may hold more than the slider's end; the slider shows its end then.
+-      Slider(value: Binding { place(min(range.upperBound, max(range.lowerBound, value.wrappedValue))) } set: { value.wrappedValue = byEar ? exp2($0) : $0 }, in: place(range.lowerBound)...place(range.upperBound)) { Text(owner.isEmpty ? name : "\(owner): \(name)") }
++      Slider(value: Binding { place(min(range.upperBound, max(range.lowerBound, value.wrappedValue))) } set: { value.wrappedValue = given($0) }, in: place(range.lowerBound)...place(range.upperBound)) { Text(owner.isEmpty ? name : "\(owner): \(name)") }
+         .labelsHidden().accessibilityValue(shown).accessibilityIdentifier(nth.map { "\(key).\($0)" } ?? key)
+     }
+   }
+   private func place(_ v: Double) -> Double { byEar ? log2(v) : v }
++  private func given(_ place: Double) -> Double {
++    if case .note = unit { return place.rounded() }
++    return byEar ? exp2(place) : place
++  }
+   private func words(_ v: Double) -> String {
+     switch unit {
+     case .percent: "\(Int((v * 100).rounded())) %"
+@@ -105,6 +116,7 @@ struct Dial: View {
+     case .beats: "\(Int(v.rounded())) BPM"
+     case .plain: String(format: "%.1f", v)
+     case .cutoff: v >= 0.99 ? "Open" : "\(Int((200 * pow(100, v)).rounded())) Hz" // as the engine reads it (master.cpp)
++    case .note: Note.name(midi: Int(v.rounded()))
+     case .said(let words): words(v)
+     }
+   }
+diff --git a/native/apple/App/Synth.swift b/native/apple/App/Synth.swift
+index 8441967..fc7532a 100644
+--- a/native/apple/App/Synth.swift
++++ b/native/apple/App/Synth.swift
+@@ -12,6 +12,10 @@ final class Synth {
+   private(set) var isWaiting = false
+   /// The shipped drone that was chosen last, if any.
+   private(set) var drone: Drone?
++  /// The shipped sequence that was chosen last, if any.
++  private(set) var sequence: StepSequence?
++  /// What the sequencer's four voices are called.
++  private(set) var voiceNames: [String] = []
+   /// Something for the person to read: why there is no sound, or what was opened.
+   var trouble: String?
+   private(set) var picture: Picture
+@@ -70,6 +74,8 @@ final class Synth {
+   private func start(_ next: Patch) {
+     patch = next
+     drone = next.drone
++    sequence = next.sequence
++    voiceNames = Patch.voiceNames(in: next.fields)
+     engine.load(next)
+     formulas = [next.formula(.x), next.formula(.y)]
+     formulaTrouble = [nil, nil]
+@@ -81,6 +87,7 @@ final class Synth {
+     _ = changes
+     var now = engine.sound(of: patch)
+     if let drone { now = now.named(after: drone) }
++    if let sequence { now = now.named(after: sequence) }
+     var fields = now.fields
+     for (i, key) in ["formulaX", "formulaY"].enumerated() where formulaTrouble[i] == nil { fields[key] = formulas[i] }
+     return Patch(id: now.id, name: now.name, about: now.about, trim: now.trim, fields: fields)
+@@ -88,7 +95,7 @@ final class Synth {
+   /// Whether a control has moved since the patch was loaded or saved.
+   var isMoved: Bool {
+     _ = changes
+-    return engine.isMoved(from: patch) || drone != patch.drone || formulas != [patch.formula(.x), patch.formula(.y)]
++    return engine.isMoved(from: patch) || drone != patch.drone || sequence != patch.sequence || formulas != [patch.formula(.x), patch.formula(.y)]
+   }
+   /// What is playing was saved, or has another name now. The sound goes on as it is.
+   func saved(as next: Patch) { patch = next }
+@@ -121,8 +128,25 @@ final class Synth {
+   func play(_ next: Drone) {
+     engine.play(next, after: drone)
+     drone = next
++    if next.kind == .scene { // it has a sequence of its own
++      sequence = nil
++      voiceNames = Patch.voiceNames(in: next.fields)
++    }
++    changes += 1
++  }
++  func play(_ next: StepSequence) {
++    engine.play(next, after: sequence)
++    sequence = next
++    voiceNames = Patch.voiceNames(in: next.fields)
++    changes += 1
++  }
++  func shuffleSteps() {
++    var chance = SystemRandomNumberGenerator()
++    engine.shuffleSteps(by: &chance)
+     changes += 1
+   }
++  /// The engine has changed its own steps, as it does in Generative mode.
++  func followSteps() { changes += 1 }
+   var isDroneOn: Binding<Bool> {
+     let number = binding("isDroneEnabled")
+     return Binding { number.wrappedValue >= 0.5 } set: {
+diff --git a/native/apple/ChromaKit/Sources/ChromaKit/Drone.swift b/native/apple/ChromaKit/Sources/ChromaKit/Drone.swift
+index befdfcc..022fcf8 100644
+--- a/native/apple/ChromaKit/Sources/ChromaKit/Drone.swift
++++ b/native/apple/ChromaKit/Sources/ChromaKit/Drone.swift
+@@ -29,6 +29,12 @@ extension Patch {
+   /// The drone's switch and its sequencer's. The rest of what is the drone's has "drone" in its name.
+   static let droneSwitches = ["isDroneEnabled", "isDroneSequencerEnabled"]
+ 
++  /// Whether a setting is the drone's or its sequencer's. "sequenceLength" is the scanner's.
++  static func isDrones(_ key: String) -> Bool {
++    key.localizedCaseInsensitiveContains("drone") || key.hasPrefix("sequencer") || key == "isSequencerGenerative" || key == "seqRack"
++      || EffectSlot.sequencer.contains { key.hasPrefix($0.id) }
++  }
++
+   /// The shipped drone its own was made from: a preset, or else a scene.
+   public var drone: Drone? {
+     let kind = fields["dronePreset"] is String ? Drone.Kind.preset : .scene, name = fields[kind == .preset ? "dronePreset" : "dronePatch"] as? String
+@@ -37,19 +43,22 @@ extension Patch {
+ 
+   /// The patch with the name of another drone, which `Engine.play` has put in it.
+   public func named(after next: Drone) -> Patch {
+-    guard next != drone else { return self }
++    guard next != drone || (next.kind == .scene && sequence != nil) else { return self }
+     var fields = self.fields
+     fields["dronePreset"] = next.kind == .preset ? next.name as Any : NSNull()
+     fields["dronePatch"] = next.kind == .scene ? next.name as Any : NSNull()
+-    if next.kind == .scene { fields["sequencerPreset"] = NSNull() } // it has a sequence of its own
++    if next.kind == .scene { // it has a sequence of its own
++      fields["sequencerPreset"] = NSNull()
++      fields[Engine.sequence] = Self.voices(of: self.fields, namedAsIn: next.fields)
++    }
+     return Patch(id: id, name: name, about: about, trim: trim, fields: fields)
+   }
+ 
+-  /// A shipped patch is the scanner's alone. As on the web, it switches the drone off and leaves
+-  /// its settings, so that one tap brings it back. One saved or opened has a drone of its own.
++  /// A shipped patch is the scanner's alone. As on the web, it switches the drone and its sequencer
++  /// off and leaves their settings, so that one tap brings it back. One saved or opened has a drone of its own.
+   public func keepingDrone(of playing: Patch) -> Patch {
+     guard Self.shipped.contains(where: { $0.id == id }) else { return self }
+-    let drones = playing.fields.filter { $0.key.localizedCaseInsensitiveContains("drone") && !Self.droneSwitches.contains($0.key) }
++    let drones = playing.fields.filter { Self.isDrones($0.key) && !Self.droneSwitches.contains($0.key) }
+     return Patch(id: id, name: name, about: about, trim: trim, fields: fields.merging(drones) { $1 })
+   }
+ }
+diff --git a/native/apple/ChromaKit/Sources/ChromaKit/Effects.swift b/native/apple/ChromaKit/Sources/ChromaKit/Effects.swift
+index ddf8582..4835922 100644
+--- a/native/apple/ChromaKit/Sources/ChromaKit/Effects.swift
++++ b/native/apple/ChromaKit/Sources/ChromaKit/Effects.swift
+@@ -23,6 +23,8 @@ public struct EffectSlot: Identifiable, Decodable, Sendable {
+   }()
+   /// The drone's own, with the same menus.
+   public static let drone = all.map { EffectSlot(id: "drone" + $0.name, name: $0.name, effects: $0.effects) }
++  /// The drone sequencer's.
++  public static let sequencer = all.map { EffectSlot(id: "seq" + $0.name, name: $0.name, effects: $0.effects) }
+ }
+ 
+ extension Engine {
+diff --git a/native/apple/ChromaKit/Sources/ChromaKit/Engine.swift b/native/apple/ChromaKit/Sources/ChromaKit/Engine.swift
+index 08a12a4..4ebf720 100644
+--- a/native/apple/ChromaKit/Sources/ChromaKit/Engine.swift
++++ b/native/apple/ChromaKit/Sources/ChromaKit/Engine.swift
+@@ -105,6 +105,14 @@ public final class Engine: @unchecked Sendable {
+     }
+   }
+ 
++  /// The step the drone sequencer played last, 0 to 15, or nil before its first.
++  public var step: Int? {
++    let step = Int(chroma_step(core))
++    return step < 0 ? nil : step
++  }
++  /// Plays one step of one of the sequencer's voices now, on or not, while the engine plays.
++  public func playStep(_ step: Int, voice: Int) { chroma_play_step(core, Int32(voice), Int32(step)) }
++
+   /// The loudest sample since the last call, 0 to 1.
+   public func peak() -> Double {
+     var peak: Float = 0
+@@ -117,7 +125,10 @@ public enum Note {
+   public static let names = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]
+   /// The nearest note to a pitch, with its octave: 440 is A4.
+   public static func name(hertz: Double) -> String {
+-    let midi = Int((69 + 12 * log2(hertz / 440)).rounded())
+-    return "\(names[((midi % 12) + 12) % 12])\(Int((Double(midi) / 12).rounded(.down)) - 1)"
++    name(midi: Int((69 + 12 * log2(hertz / 440)).rounded()))
++  }
++  /// 60 is C4.
++  public static func name(midi: Int) -> String {
++    "\(names[((midi % 12) + 12) % 12])\(Int((Double(midi) / 12).rounded(.down)) - 1)"
+   }
+ }
+diff --git a/native/apple/ChromaKit/Sources/ChromaKit/Patch.swift b/native/apple/ChromaKit/Sources/ChromaKit/Patch.swift
+index 579d7b0..063702d 100644
+--- a/native/apple/ChromaKit/Sources/ChromaKit/Patch.swift
++++ b/native/apple/ChromaKit/Sources/ChromaKit/Patch.swift
+@@ -93,7 +93,7 @@ extension Engine {
+     }
+   }
+ 
+-  private static let sequence = "droneSequencerVoices"
++  static let sequence = "droneSequencerVoices"
+ 
+   private func written(_ key: String, _ parts: [Parameter], over old: Any?) -> Any {
+     if let p = parts.first, let chooser = p.effect {
+@@ -129,7 +129,7 @@ extension Engine {
+     let all = parts.reduce(old) { put($1, at: $1.key.split(separator: ".").map(String.init).dropFirst(), over: $0) }
+     if key == Self.sequence, let voices = all as? [[String: Any]] {
+       // The web's grid has a name for each voice, and takes none without.
+-      return voices.enumerated().map { nth, voice in voice.merging(["name": "Voice \(nth + 1)"]) { given, _ in given } }
++      return zip(voices, Patch.voiceNames(in: [:])).map { voice, name in voice.merging(["name": name]) { given, _ in given } }
+     }
+     guard key == "rack" || key.hasSuffix("Rack"), var rack = all as? [String: Any] else { return all ?? NSNull() as Any }
+     if rack["model"] as? String == "none" { return NSNull() } // the Classic oscillators
+diff --git a/native/apple/ChromaKit/Sources/ChromaKit/Resources/drones.json b/native/apple/ChromaKit/Sources/ChromaKit/Resources/drones.json
+index 00e579e..a686265 100644
+--- a/native/apple/ChromaKit/Sources/ChromaKit/Resources/drones.json
++++ b/native/apple/ChromaKit/Sources/ChromaKit/Resources/drones.json
+@@ -1,5 +1,5 @@
+ [
+-{"name":"After Reset","description":"","kind":"start","trim":0,"data":{"droneVoices":[{"type":"sine","freq":55,"volume":0.5,"detune":0,"pan":-0.5,"adsr":{"attack":0.1,"decay":0.2,"sustain":0.7,"release":1}},{"type":"sine","freq":110,"volume":0.5,"detune":0,"pan":0.5,"adsr":{"attack":0.1,"decay":0.2,"sustain":0.7,"release":1}},{"type":"sine","freq":165,"volume":0.5,"detune":0,"pan":-0.5,"adsr":{"attack":0.1,"decay":0.2,"sustain":0.7,"release":1}},{"type":"sine","freq":220,"volume":0.5,"detune":0,"pan":0.5,"adsr":{"attack":0.1,"decay":0.2,"sustain":0.7,"release":1}}]}},
++{"name":"After Reset","description":"","kind":"start","trim":0,"data":{"droneVoices":[{"type":"sine","freq":55,"volume":0.5,"detune":0,"pan":-0.5,"adsr":{"attack":0.1,"decay":0.2,"sustain":0.7,"release":1}},{"type":"sine","freq":110,"volume":0.5,"detune":0,"pan":0.5,"adsr":{"attack":0.1,"decay":0.2,"sustain":0.7,"release":1}},{"type":"sine","freq":165,"volume":0.5,"detune":0,"pan":-0.5,"adsr":{"attack":0.1,"decay":0.2,"sustain":0.7,"release":1}},{"type":"sine","freq":220,"volume":0.5,"detune":0,"pan":0.5,"adsr":{"attack":0.1,"decay":0.2,"sustain":0.7,"release":1}}],"droneSequencerVoices":[{"name":"Lead","type":"sine","steps":[false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false],"probability":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"duration":[0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5],"pitch":[60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60],"volume":[0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5],"adsr":{"attack":0.01,"decay":0.1,"sustain":0.5,"release":0.2}},{"name":"Bass","type":"sine","steps":[false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false],"probability":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"duration":[0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5],"pitch":[60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60],"volume":[0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5],"adsr":{"attack":0.01,"decay":0.1,"sustain":0.5,"release":0.2}},{"name":"Pad","type":"sine","steps":[false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false],"probability":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"duration":[0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5],"pitch":[60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60],"volume":[0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5],"adsr":{"attack":0.01,"decay":0.1,"sustain":0.5,"release":0.2}},{"name":"Perc","type":"auto","steps":[false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false],"probability":[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],"duration":[0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5],"pitch":[60,60,60,60,60,60,60,60,60,60,60,60,60,60,60,60],"volume":[0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5,0.5],"adsr":{"attack":0.01,"decay":0.1,"sustain":0.5,"release":0.2}}]}},
+ {"name":"Deep Space","description":"Low-frequency rumbles and ethereal high-frequency sparkles.","kind":"preset","trim":5.5,"data":{"droneFilterCutoff":400,"droneFilterResonance":4,"droneSpread":0.8,"droneVoices":[{"type":"sine","freq":55,"volume":0.6,"detune":2,"pan":-0.4,"adsr":{"attack":1,"decay":0.5,"sustain":0.8,"release":2}},{"type":"sine","freq":110,"volume":0.4,"detune":-2,"pan":0.4,"adsr":{"attack":1.5,"decay":0.8,"sustain":0.7,"release":2.5}},{"type":"sine","freq":164.81,"volume":0.3,"detune":0,"pan":-0.2,"adsr":{"attack":2,"decay":1,"sustain":0.6,"release":3}},{"type":"sine","freq":220,"volume":0.2,"detune":4,"pan":0.2,"adsr":{"attack":2.5,"decay":1.2,"sustain":0.5,"release":3.5}}]}},
+ {"name":"Industrial Hum","description":"Gritty, resonant textures with a mechanical feel.","kind":"preset","trim":5.5,"data":{"droneFilterCutoff":1200,"droneFilterResonance":8,"droneSpread":0.3,"droneVoices":[{"type":"square","freq":60,"volume":0.5,"detune":10,"pan":-0.2,"adsr":{"attack":0.1,"decay":0.2,"sustain":0.9,"release":0.5}},{"type":"sawtooth","freq":120,"volume":0.3,"detune":-10,"pan":0.2,"adsr":{"attack":0.2,"decay":0.3,"sustain":0.8,"release":0.6}},{"type":"square","freq":180,"volume":0.2,"detune":5,"pan":-0.5,"adsr":{"attack":0.3,"decay":0.4,"sustain":0.7,"release":0.7}},{"type":"sawtooth","freq":240,"volume":0.1,"detune":-5,"pan":0.5,"adsr":{"attack":0.4,"decay":0.5,"sustain":0.6,"release":0.8}}]}},
+ {"name":"Angelic Choir","description":"Soft, harmonic sine waves creating a peaceful atmosphere.","kind":"preset","trim":6,"data":{"droneFilterCutoff":2500,"droneFilterResonance":1,"droneSpread":0.9,"droneVoices":[{"type":"sine","freq":220,"volume":0.4,"detune":1,"pan":-0.6,"adsr":{"attack":2,"decay":1,"sustain":1,"release":4}},{"type":"sine","freq":330,"volume":0.3,"detune":-1,"pan":0.6,"adsr":{"attack":2.5,"decay":1.5,"sustain":0.9,"release":4.5}},{"type":"sine","freq":440,"volume":0.2,"detune":2,"pan":-0.3,"adsr":{"attack":3,"decay":2,"sustain":0.8,"release":5}},{"type":"sine","freq":660,"volume":0.1,"detune":-2,"pan":0.3,"adsr":{"attack":3.5,"decay":2.5,"sustain":0.7,"release":5.5}}]}},
+diff --git a/native/apple/ChromaKit/Sources/ChromaKit/StepSequence.swift b/native/apple/ChromaKit/Sources/ChromaKit/StepSequence.swift
+new file mode 100644
+index 0000000..721083e
+--- /dev/null
++++ b/native/apple/ChromaKit/Sources/ChromaKit/StepSequence.swift
+@@ -0,0 +1,77 @@
++import ChromaCore
++import Foundation
++
++/// A sequence of the drone sequencer that the app ships with. `fields` are the settings of a
++/// patch that it changes: its tempo, its four voices, and the Rack's dials if they play it.
++public struct StepSequence: Identifiable, Hashable, @unchecked Sendable { // `fields` is JSON, made once and never changed
++  public let name: String
++  public let about: String
++  public let fields: [String: Any]
++
++  public var id: String { name }
++  public static func == (a: StepSequence, b: StepSequence) -> Bool { a.id == b.id }
++  public func hash(into hasher: inout Hasher) { hasher.combine(id) }
++
++  public static let shipped: [StepSequence] = contents(of: "sequences").compactMap { one in
++    guard let name = one["name"] as? String, let fields = one["data"] as? [String: Any] else { return nil }
++    return StepSequence(name: name, about: one["description"] as? String ?? "", fields: fields)
++  }
++}
++
++extension Patch {
++  /// The shipped sequence its own was made from.
++  public var sequence: StepSequence? {
++    let name = fields["sequencerPreset"] as? String
++    return StepSequence.shipped.first { $0.name == name }
++  }
++
++  /// The patch with the name of another sequence and its voices, which `Engine.play` has put in it.
++  public func named(after next: StepSequence) -> Patch {
++    guard next != sequence else { return self }
++    var fields = self.fields
++    fields["sequencerPreset"] = next.name
++    fields[Engine.sequence] = Self.voices(of: fields, namedAsIn: next.fields)
++    return Patch(id: id, name: name, about: about, trim: trim, fields: fields)
++  }
++
++  /// The names of the sequencer's four voices, or the web's own where the settings have none.
++  public static func voiceNames(in fields: [String: Any]) -> [String] {
++    let start = Drone.start.fields[Engine.sequence] as? [[String: Any]] ?? [], voices = fields[Engine.sequence] as? [[String: Any]] ?? []
++    return (0..<4).map { nth in
++      let given = nth < voices.count ? voices[nth]["name"] as? String : nil, usual = nth < start.count ? start[nth]["name"] as? String : nil
++      return given ?? usual ?? "Voice \(nth + 1)"
++    }
++  }
++  static func voices(of fields: [String: Any], namedAsIn other: [String: Any]) -> Any? {
++    guard let voices = fields[Engine.sequence] as? [[String: Any]] else { return fields[Engine.sequence] }
++    return zip(voices, voiceNames(in: other)).map { voice, name in voice.merging(["name": name]) { $1 } }
++  }
++}
++
++extension Engine {
++  /// Plays a shipped sequence, as the web's applySequencerPreset does. `last` is the one before:
++  /// without one, the swing is a scene's, and goes.
++  public func play(_ sequence: StepSequence, after last: StepSequence?) {
++    together {
++      for p in Parameter.all where sequence.fields[String(p.key.prefix { $0 != "." })] != nil {
++        for place in 0..<p.count { self[p, place] = Self.given(p, place, by: sequence.fields) }
++      }
++      if last == nil { self[.named("droneSequencerSwing")] = 0 }
++      self[.named("isDroneSequencerEnabled")] = 1
++    }
++  }
++
++  /// A new pattern by chance, in the patch's scale from its root, as the web's Rand button makes it.
++  public func shuffleSteps(by chance: inout some RandomNumberGenerator) {
++    var notes = [Int32](repeating: 0, count: 12)
++    let count = Int(chroma_scale_notes(Int32(self[.named("scaleName")]), &notes)), root = self[.named("rootNoteIndex")]
++    let isOn = Parameter.named("droneSequencerVoices.steps"), odds = Parameter.named("droneSequencerVoices.probability"), pitch = Parameter.named("droneSequencerVoices.pitch")
++    together {
++      for place in 0..<isOn.count {
++        self[isOn, place] = Double.random(in: 0..<1, using: &chance) > 0.7 ? 1 : 0
++        self[odds, place] = Double.random(in: 0.5..<1, using: &chance)
++        self[pitch, place] = root + Double(notes[Int.random(in: 0..<count, using: &chance)]) + Double(Int.random(in: 2...4, using: &chance) * 12)
++      }
++    }
++  }
++}
+diff --git a/native/apple/ChromaKit/Tests/ChromaKitTests/FilesTests.swift b/native/apple/ChromaKit/Tests/ChromaKitTests/FilesTests.swift
+index b471884..76a2dc5 100644
+--- a/native/apple/ChromaKit/Tests/ChromaKitTests/FilesTests.swift
++++ b/native/apple/ChromaKit/Tests/ChromaKitTests/FilesTests.swift
+@@ -161,7 +161,7 @@ private func isThere(_ p: Parameter, _ nth: Int, in engine: Engine) -> Bool {
+   let parts = Set(PatchFormat.web.nested["droneSequencerVoices"] ?? [])
+   #expect(voices.count == 4)
+   for voice in voices { #expect(Set(voice.keys) == parts) }
+-  #expect(voices.compactMap { $0["name"] as? String } == ["Voice 1", "Voice 2", "Voice 3", "Voice 4"])
++  #expect(voices.compactMap { $0["name"] as? String } == ["Lead", "Bass", "Pad", "Perc"], "the web's own names")
+   let steps = try #require(voices[2]["steps"] as? [Any])
+   #expect(steps.count == 16 && steps[5] as? Bool == true && steps[4] as? Bool == false)
+   for step in steps { #expect((step as? NSNumber)?.isSwitch == true, "a step is a switch, not a number") }
+diff --git a/native/apple/ChromaKit/Tests/ChromaKitTests/SequencerTests.swift b/native/apple/ChromaKit/Tests/ChromaKitTests/SequencerTests.swift
+new file mode 100644
+index 0000000..eeb0660
+--- /dev/null
++++ b/native/apple/ChromaKit/Tests/ChromaKitTests/SequencerTests.swift
+@@ -0,0 +1,157 @@
++import Foundation
++import Testing
++@testable import ChromaKit
++
++private func shipped(_ name: String) throws -> StepSequence { try #require(StepSequence.shipped.first { $0.name == name }) }
++private func drone(_ name: String) throws -> Drone { try #require(Drone.shipped.first { $0.name == name }) }
++
++/// Two and a half seconds of the sequencer, one side, with the scanner silent. `after` comes once it plays.
++private func play(_ change: (Engine) -> Void, after: (Engine) -> Void = { _ in }) -> [Float] {
++  let engine = Engine(sampleRate: 48000)
++  engine.load(Patch(name: "Sequencer alone", fields: ["isSynthMatrixEnabled": false]))
++  change(engine)
++  engine.setPlaying(true)
++  after(engine)
++  var left = [Float](repeating: 0, count: 512), right = left, heard: [Float] = []
++  for _ in 0..<235 {
++    engine.render(left: &left, right: &right, frames: 512)
++    heard += left
++  }
++  return heard
++}
++private func most(_ sound: [Float]) -> Float { sound.reduce(0) { max($0, abs($1)) } }
++
++@Test func theSequencerHasTheSameMenusOfEffects() {
++  #expect(EffectSlot.sequencer.map(\.id) == ["seqCharacter", "seqMovement", "seqDiffusion", "seqTexture"])
++  for (its, scanners) in zip(EffectSlot.sequencer, EffectSlot.all) {
++    #expect(its.effects.map(\.id) == its.chooser.choices && its.sliders.effect == its.chooser && its.name == scanners.name)
++  }
++}
++
++@Test func everySequenceIsHeardAndSwitchesOff() {
++  #expect(StepSequence.shipped.count == 20)
++  for sequence in StepSequence.shipped {
++    #expect(most(play { $0.play(sequence, after: nil) }) > 0.005, "\(sequence.name) is silent")
++    let off = play { $0.play(sequence, after: nil); $0[.named("isDroneSequencerEnabled")] = 0 }
++    #expect(most(off) == 0, "\(sequence.name) plays on")
++  }
++}
++
++/// As the web starts it: no step on, the fourth voice noise, and names of its own.
++@Test func theSequencerStartsAsTheWebs() {
++  let engine = Engine(sampleRate: 48000), wave = Parameter.named("droneSequencerVoices.type")
++  engine.load(Patch(name: "Plain", fields: [:]))
++  #expect((0..<4).map { wave.choices[Int(engine[wave, $0])] } == ["sine", "sine", "sine", "auto"])
++  #expect(Patch.voiceNames(in: [:]) == ["Lead", "Bass", "Pad", "Perc"])
++  #expect(engine.step == nil)
++}
++
++@Test func aSequenceLeavesTheRest() throws {
++  let engine = Engine(sampleRate: 48000), swing = Parameter.named("droneSequencerSwing"), timbre = Parameter.named("seqRack.timbre")
++  let first = Patch.shipped[0], pulse = try shipped("Minimal Pulse"), coast = try shipped("West Coast"), scene = try drone("Deep Space Drone")
++  engine.load(first)
++  engine[swing] = 0.3
++  engine[timbre] = 0.9
++  engine.play(pulse, after: nil) // a scene's swing goes
++  #expect(engine[swing] == 0 && engine[.named("droneSequencerBpm")] == 124 && engine[timbre] == 0.9 && engine[.named("isDroneSequencerEnabled")] == 1)
++  engine[swing] = 0.3
++  engine.play(coast, after: pulse) // one set by hand stays, and this one brings the Rack's dials
++  #expect(engine[swing] == 0.3 && engine[timbre] == 0.5)
++
++  let sound = engine.sound(of: first).named(after: coast)
++  #expect(sound.sequence == coast && Patch.voiceNames(in: sound.fields) == ["Ping", "Answer", "Bass", "Glint"])
++  #expect(PatchFile(sound).patch.sequence == coast)
++  // A scene has a sequence of its own, also when it is the scene that was there before.
++  let scened = sound.named(after: scene), again = scened.named(after: coast).named(after: scene)
++  #expect(scened.sequence == nil && again.sequence == nil)
++  #expect(Patch.voiceNames(in: again.fields) == Patch.voiceNames(in: scene.fields))
++}
++
++@Test func aShippedPatchSwitchesTheSequencerOffAndKeepsIt() throws {
++  let engine = Engine(sampleRate: 48000), first = Patch.shipped[0], next = Patch.shipped[1], coast = try shipped("West Coast")
++  engine.load(first)
++  engine.play(coast, after: nil)
++  engine.choose(2, in: EffectSlot.sequencer[1])
++  engine[.named("isSequencerGenerative")] = 1
++  engine[.named("sequencerMutationRate")] = 0.11
++  let sound = engine.sound(of: first).named(after: coast), kept = next.keepingDrone(of: sound)
++  engine.load(kept)
++  func value(_ key: String) -> Double { engine[.named(key)] }
++  #expect(value("isDroneSequencerEnabled") == 0 && value("droneSequencerBpm") == 92 && value("seqRack.timbre") == 0.5)
++  #expect(value("seqMovementEffect") == 2 && value("isSequencerGenerative") == 1 && value("sequencerMutationRate") == 0.11)
++  #expect(kept.sequence == coast && !engine.isMoved(from: kept))
++  // What is the scanner's is the new patch's.
++  for key in ["bpm", "sequenceLength", "isSequencerEnabled"] { #expect(kept.fields[key] as? NSNumber == next.fields[key] as? NSNumber, "\(key)") }
++}
++
++@Test func aTappedStepIsHeardAndTheStepIsTold() {
++  #expect(most(play { _ in }) == 0)
++  #expect(most(play({ _ in }) { $0.playStep(3, voice: 1) }) > 0.005, "a tapped step is silent")
++  let engine = Engine(sampleRate: 48000)
++  engine[.named("isDroneSequencerEnabled")] = 1 // 120 beats a minute, so a step each eighth of a second
++  engine.setPlaying(true)
++  var left = [Float](repeating: 0, count: 480), right = left, seen: [Int] = []
++  for _ in 0..<100 {
++    engine.render(left: &left, right: &right, frames: 480)
++    if let step = engine.step, step != seen.last { seen.append(step) }
++  }
++  #expect(seen == Array(0..<8))
++}
++
++private struct Seeded: RandomNumberGenerator {
++  var state: UInt64 = 7
++  mutating func next() -> UInt64 { // SplitMix64
++    state &+= 0x9E37_79B9_7F4A_7C15
++    var z = state
++    z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
++    z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
++    return z ^ (z >> 31)
++  }
++}
++
++@Test func aRandomPatternKeepsToTheScale() throws {
++  let engine = Engine(sampleRate: 48000), scale = Parameter.named("scaleName"), pitch = Parameter.named("droneSequencerVoices.pitch"), isOn = Parameter.named("droneSequencerVoices.steps")
++  engine[scale] = Double(try #require(scale.choices.firstIndex(of: "Pentatonic Minor")))
++  engine[.named("rootNoteIndex")] = 2
++  var chance = Seeded()
++  engine.shuffleSteps(by: &chance)
++  let notes = (0..<64).map { Int(engine[pitch, $0]) }
++  #expect(Set(notes.map { ($0 - 2) % 12 }) == [0, 3, 5, 7, 10])
++  #expect(notes.allSatisfy { (26...60).contains($0) } && Set(notes).count > 10)
++  #expect((8...32).contains((0..<64).filter { engine[isOn, $0] == 1 }.count), "about three in ten are on")
++}
++
++@Test func everySequencerControlIsHeard() {
++  // Three plain voices and one of the Rack, on every other step or, for the swing, on each.
++  // Nothing here rests.
++  func start(_ engine: Engine) {
++    let types = Parameter.named("droneSequencerVoices.type")
++    for (voice, name) in ["sine", "triangle", "square", "bell"].enumerated() { engine[types, voice] = Double(types.choices.firstIndex(of: name) ?? 0) }
++    for place in 0..<64 where place % 2 == 0 || place > 48 { engine[.named("droneSequencerVoices.steps"), place] = 1 }
++    engine[.named("scaleName")] = 1
++    for place in 0..<64 { engine[.named("droneSequencerVoices.pitch"), place] = 61 } // out of the scale, which only the link brings it to
++    engine[.named("seqRack.shimmer")] = 0.3
++    engine[.named("isDroneSequencerEnabled")] = 1
++  }
++  let plain = play(start)
++  #expect(most(plain) > 0.01, "nothing plays, so this measures nothing")
++  func isHeard(_ name: String, _ change: (Engine) -> Void) {
++    let apart = most(zip(plain, play { start($0); change($0) }).map { $0 - $1 })
++    #expect(apart > 0.0005, "\(name) changes nothing")
++  }
++  let moves: [(String, Double)] = [
++    ("droneSequencerOverallVolume", 0.4), ("droneSequencerBpm", 90), ("droneSequencerSwing", 0.4), ("droneSequencerLinkToMatrix", 1),
++    ("seqRack.timbre", 0.9), ("seqRack.tone", 0.1), ("seqRack.decay", 0.1), ("seqRack.hold", 1), ("seqRack.body", 1), ("seqRack.drift", 1), ("seqRack.space", 1), ("seqRack.size", 0.1),
++    ("seqRack.shimmer", 1), ("seqRack.echo", 1), ("seqRack.echoTime", 0.1), ("seqRack.echoFeedback", 0.9),
++  ]
++  for (key, value) in moves { isHeard(key) { $0[.named(key)] = value } }
++  isHeard("the scan's tempo") { $0[.named("droneSequencerSyncToGlobal")] = 1; $0[.named("bpm")] = 77 }
++  isHeard("Generative") { $0[.named("isSequencerGenerative")] = 1; $0[.named("sequencerMutationRate")] = 1 }
++  for voice in 0..<3 {
++    let own: [(String, Double)] = [("Voices.type", 4), ("MasterVolumes", 0.2), ("Voices.adsr.attack", 0.05), ("Voices.adsr.decay", 0.5), ("Voices.adsr.sustain", 0), ("Voices.adsr.release", 1)]
++    for (part, value) in own { isHeard("\(part) of voice \(voice + 1)") { $0[.named("droneSequencer\(part)"), voice] = value } }
++    let steps: [(String, Double)] = [("steps", 0), ("pitch", 72), ("volume", 0.1), ("duration", 1), ("probability", 0)]
++    for (part, value) in steps { isHeard("\(part) of a step of voice \(voice + 1)") { $0[.named("droneSequencerVoices.\(part)"), voice * Parameter.steps + 2] = value } }
++  }
++  for slot in EffectSlot.sequencer { isHeard(slot.id) { $0.choose(1, in: slot) } }
++}
+diff --git a/native/apple/UITests/PlayTests.swift b/native/apple/UITests/PlayTests.swift
+index ab75866..a327103 100644
+--- a/native/apple/UITests/PlayTests.swift
++++ b/native/apple/UITests/PlayTests.swift
+@@ -171,6 +171,44 @@ final class PlayTests: XCTestCase {
+     wait(for: [expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: isOn)], timeout: 60)
+   }
+ 
++  func testPlaysASequence() {
++    app.buttons["play"].tap()
++    if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
++    XCTAssertTrue(app.sliders["volume"].waitForExistence(timeout: 60), "the controls did not open")
++    app.buttons["Steps"].tap()
++    let preset = app.descendants(matching: .any)["sequencer-preset"].firstMatch, isOn = app.switches["isDroneSequencerEnabled"].firstMatch
++    XCTAssertTrue(preset.waitForExistence(timeout: 60), "no menu of the sequences")
++    XCTAssertEqual(isOn.value as? String, "0")
++    preset.tap()
++    let pulse = app.buttons["Minimal Pulse"]
++    XCTAssertTrue(pulse.waitForExistence(timeout: 60), "the menu did not open")
++    pulse.tap()
++    wait(for: [expectation(for: NSPredicate(format: "value == '1'"), evaluatedWith: isOn)], timeout: 60)
++
++    // The kick is on the first step, and the bass is not until it is tapped.
++    let list = app.collectionViews.firstMatch, kick = app.buttons["step.0.0"], bass = app.buttons["step.1.0"]
++    for _ in 0..<12 where !isClear(bass, in: list) { list.swipeUp(velocity: .slow) }
++    XCTAssertTrue(isClear(bass, in: list), "the steps are out of reach")
++    XCTAssertEqual(kick.value as? String, "On")
++    XCTAssertEqual(bass.label, "Bass, step 1")
++    XCTAssertEqual(bass.value as? String, "Off")
++    bass.tap()
++    wait(for: [expectation(for: NSPredicate(format: "value == 'On' AND selected == true"), evaluatedWith: bass)], timeout: 60)
++    keep("15-steps")
++
++    // Its own sliders are under the grid.
++    let note = app.sliders["droneSequencerVoices.pitch.16"]
++    for _ in 0..<12 where !isClear(note, in: list) { list.swipeUp(velocity: .slow) }
++    XCTAssertTrue(isClear(note, in: list), "the step's note is out of reach")
++    XCTAssertEqual(note.value as? String, "C2")
++    drag(note, from: 1.0 / 6)
++    keep("16-one-step")
++
++    for _ in 0..<12 where !isClear(bass, in: list) { list.swipeDown(velocity: .slow) }
++    bass.tap() // on and chosen, so it goes off
++    wait(for: [expectation(for: NSPredicate(format: "value == 'Off'"), evaluatedWith: bass)], timeout: 60)
++  }
++
+   /// All of it in sight. A row half under the list's edge is hittable to XCUITest too, and a tap on
+   /// its middle then goes to what lies over it.
+   private func isClear(_ element: XCUIElement, in list: XCUIElement) -> Bool {
+diff --git a/native/core/include/chroma_core.h b/native/core/include/chroma_core.h
+index c1925de..ab1a430 100644
+--- a/native/core/include/chroma_core.h
++++ b/native/core/include/chroma_core.h
+@@ -48,6 +48,9 @@ ChromaParamInfo chroma_param_info(int nth);
+ // and for a parameter that is a plain number or switch.
+ const char *chroma_param_choice(int id, int nth);
+ 
++// The notes of the scale that is choice `nth` of CHROMA_SCALE, in semitones over its root. Returns how many.
++int chroma_scale_notes(int nth, int notes[12]);
++
+ // The name a saved patch uses for a slider of an effect, and where the slider is when the patch
+ // doesn't say. `params` is the parameter that holds the sliders, such as CHROMA_CHARACTER_PARAMS,
+ // `effect` the value of the one that chooses the effect. NULL past the end.
+diff --git a/native/core/src/params.cpp b/native/core/src/params.cpp
+index e6af57e..8a3b5f0 100644
+--- a/native/core/src/params.cpp
++++ b/native/core/src/params.cpp
+@@ -1,6 +1,7 @@
+ #include "settings.hpp"
+ #include "effects.hpp"
+ #include "pitch.hpp"
++#include <algorithm>
+ #include <cstring>
+ 
+ namespace chroma {
+@@ -93,6 +94,11 @@ constexpr int FIRST[PARAMS + 1] = {CHROMA_PARAMS(CHROMA_FIRST) PLACES.at[PARAMS]
+ extern "C" int chroma_param_count(void) { return chroma::PARAMS; }
+ extern "C" ChromaParamInfo chroma_param_info(int nth) { return chroma::INFO[nth < 0 || nth >= chroma::PARAMS ? 0 : nth]; }
+ extern "C" const char *chroma_param_choice(int id, int nth) { return chroma::choice(id, nth); }
++extern "C" int chroma_scale_notes(int nth, int notes[12]) {
++  const chroma::Scale &scale = chroma::SCALES[std::clamp(nth, 0, chroma::SCALE_COUNT - 1)];
++  std::copy_n(scale.notes, scale.count, notes);
++  return scale.count;
++}
+ extern "C" const char *chroma_effect_slider(int params, int effect, int nth, double *usual) {
+   const int first = params < CHROMA_DRONE_CHARACTER_PARAMS ? CHROMA_CHARACTER_PARAMS : params < CHROMA_SEQ_CHARACTER_PARAMS ? CHROMA_DRONE_CHARACTER_PARAMS : CHROMA_SEQ_CHARACTER_PARAMS;
+   const chroma::EffectSlider *slider = chroma::effectSlider(params - first, effect, nth);
+diff --git a/scripts/native-patches-check.mjs b/scripts/native-patches-check.mjs
+index b924d66..1f50bec 100644
+--- a/scripts/native-patches-check.mjs
++++ b/scripts/native-patches-check.mjs
+@@ -73,7 +73,12 @@ console.log(`parameters  ${params.length}, choices in ${Object.keys(choices).len
+ 
+ const app = path.join(root, 'native/apple/App'), swift = fs.readdirSync(app).filter(f => f.endsWith('.swift')).map(f => fs.readFileSync(path.join(app, f), 'utf8')).join('\n');
+ const shown = new Set();
+-for (const [, key, min, max] of swift.matchAll(/\bDial\((?:"[^"]+"|timbre), "([\w.]+)", (-?[\d.]+)\.\.\.([\d.]+)/g)) {
++// The drone and its sequencer share the Rack's dials and the menu of waves, each with its own keys.
++const racks = [...swift.matchAll(/\bRackVoices\(of: "(\w+)", rack: "(\w+)"/g)], sliders = [...swift.matchAll(/\bDial\((?:"[^"]+"|timbre), "([\w.]+)", (-?[\d.]+)\.\.\.([\d.]+)/g)];
++need(racks.length === 2, `the app has ${racks.length} sections with the Rack's voices, not the drone's and the sequencer's`);
++for (const [, part, min, max] of swift.matchAll(/\bDial\((?:"[^"]+"|timbre), "\\\(rack\)\.(\w+)", (-?[\d.]+)\.\.\.([\d.]+)/g)) for (const [, , rack] of racks) sliders.push([null, `${rack}.${part}`, min, max]);
++for (const [, voices] of [...racks, ...swift.matchAll(/\bWaveMenu\("(\w+)"/g)]) { need(params.some(p => p.key === `${voices}.type`), `the app has a menu of waves for ${voices}, which the engine does not know`); shown.add(`${voices}.type`); }
++for (const [, key, min, max] of sliders) {
+   const p = params.find(p => p.key === key);
+   need(p && +min >= p.min && +max <= p.max && +min < +max, `the app's slider for ${key} is none of the engine's, or runs past its range`);
+   shown.add(key);
+@@ -82,6 +87,7 @@ for (const [, key] of swift.matchAll(/(?:\bChoice\("[^"]+", |synth\.(?:toggle|ch
+ for (const p of params) {
+   if (/EffectSlots\(EffectSlot\.all\)/.test(swift) && /^(character|movement|diffusion|texture)(Effect|Params)$/.test(p.key)) shown.add(p.key);
+   if (/EffectSlots\(EffectSlot\.drone\)/.test(swift) && /^drone(Character|Movement|Diffusion|Texture)(Effect|Params)$/.test(p.key)) shown.add(p.key);
++  if (/EffectSlots\(EffectSlot\.sequencer\)/.test(swift) && /^seq(Character|Movement|Diffusion|Texture)(Effect|Params)$/.test(p.key)) shown.add(p.key);
+ }
+ if (/isOn: synth\.isDroneOn/.test(swift)) shown.add('isDroneEnabled');
+ need(shown.size > 20, 'the app\'s controls were not read');
+@@ -90,7 +96,8 @@ const depths = [...swift.matchAll(/\bDial\("Depth", "droneLfoAmount", 0\.\.\.([\
+ need(depths.join() === choices.droneLfoTarget.map(t => LFO_RANGES[t].max).join(), `the LFO's depth goes to ${depths} in the app, and to ${choices.droneLfoTarget.map(t => LFO_RANGES[t].max)} on the web`);
+ // Its waves and instruments are looked up by name: one that isn't there would do nothing.
+ const named = [...(/instruments = \[(.+)\]/.exec(swift)?.[1] ?? '').matchAll(/"(\w+)":/g), ...(/plain = \[([^\]]+)\]/.exec(swift)?.[1] ?? '').matchAll(/"(\w+)"/g)].map(m => m[1]);
+-need(named.length === 8 && named.every(w => choices['droneVoices.type'].includes(w)), `the drone's waves in the app are ${named}`);
++named.push(...(/\band: \[([^\]]+)\]/.exec(swift)?.[1] ?? '').matchAll(/"(\w+)"/g).map(m => m[1])); // the sequencer's noise
++need(named.length === 9 && named.every(w => choices['droneVoices.type'].includes(w)), `the drone's and the sequencer's waves in the app are ${named}`);
+ console.log(`controls    ${shown.size} of ${params.length} are on the app's screen; not yet: ${params.filter(p => !shown.has(p.key)).map(p => p.key).join(' ')}`);
+ 
+ const kept = JSON.parse(fs.readFileSync(path.join(root, 'scripts/fixtures/native-params.json')));
+diff --git a/scripts/native/resources.mjs b/scripts/native/resources.mjs
+index c38c1aa..386d86f 100644
+--- a/scripts/native/resources.mjs
++++ b/scripts/native/resources.mjs
+@@ -40,7 +40,7 @@ export function droneFile() {
+     return JSON.stringify({ name, description, kind, trim: DRONE_TRIM[name], data });
+   };
+   const all = [
+-    line('start', { name: AFTER_RESET, description: '' }, { droneVoices: load('audio/droneDefaults.ts').defaultDroneVoices() }),
++    line('start', { name: AFTER_RESET, description: '' }, { droneVoices: load('audio/droneDefaults.ts').defaultDroneVoices(), droneSequencerVoices: load('audio/droneDefaults.ts').defaultSequencerVoices() }),
+     ...DRONES.map(p => line('preset', p, {
+       droneFilterCutoff: p.cutoff, droneFilterResonance: p.resonance, droneSpread: p.spread, droneVoices: p.voices, droneSaturation: p.saturation, droneRack: p.rack,
+       ...(p.lfo && { droneLfoFreq: p.lfo.freq, droneLfoAmount: p.lfo.amount, droneLfoTarget: p.lfo.target }),
+diff --git a/src/App.tsx b/src/App.tsx
+index 1c54670..0aa1425 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -28,7 +28,7 @@ import VoicesPanel from './components/VoicesPanel';
+ import { FEW_MAX, bandSemis, pathPlace, type VoiceCount } from './voices/voices';
+ import { CHANGE_RANGE } from './voices/onChange';
+ import { buildDrone, type Drone, type DroneSettings } from './audio/drone';
+-import { DRONE_DEFAULTS, defaultDroneVoices } from './audio/droneDefaults';
++import { DRONE_DEFAULTS, defaultDroneVoices, defaultSequencerVoices } from './audio/droneDefaults';
+ import { buildMasterBus, type MasterBus } from './audio/masterBus';
+ import { lfoDepth, LFO_RANGES, CEILING_DB_DEFAULT, LOUDNESS_CONTOUR_DEFAULT, type LfoTarget } from './audio/headroom';
+ import { SCALES, voiceSpacingSemis, evolveBaseFreq, evolveFreqRange, type PitchMode, type ColourMode } from './lib/perceptual';
+@@ -493,18 +493,7 @@ export default function App() {
+   const [droneSequencerBpm, setDroneSequencerBpm] = useState(120);
+   const [droneSequencerSwing, setDroneSequencerSwing] = useState(0);
+   const [droneSequencerLinkToMatrix, setDroneSequencerLinkToMatrix] = useState(false);
+-  const [droneSequencerVoices, setDroneSequencerVoices] = useState<SeqVoice[]>(
+-    ['Lead', 'Bass', 'Pad', 'Perc'].map((name, i) => ({
+-      name,
+-      type: i === 3 ? 'auto' : 'sine',
+-      steps: new Array(16).fill(false),
+-      probability: new Array(16).fill(1.0),
+-      duration: new Array(16).fill(0.5),
+-      pitch: new Array(16).fill(60), // MIDI note
+-      volume: new Array(16).fill(0.5),
+-      adsr: { attack: 0.01, decay: 0.1, sustain: 0.5, release: 0.2 }
+-    }))
+-  );
++  const [droneSequencerVoices, setDroneSequencerVoices] = useState<SeqVoice[]>(defaultSequencerVoices);
+   const droneSequencerVoicesRefState = useRef(droneSequencerVoices);
+   useEffect(() => {
+     droneSequencerVoicesRefState.current = droneSequencerVoices;
+diff --git a/src/audio/droneDefaults.ts b/src/audio/droneDefaults.ts
+index 98e7177..fb10bf6 100644
+--- a/src/audio/droneDefaults.ts
++++ b/src/audio/droneDefaults.ts
+@@ -23,3 +23,15 @@ export const defaultDroneVoices = () => Array.from({ length: 4 }, (_, i) => ({
+   pan: i % 2 === 0 ? -0.5 : 0.5,
+   adsr: { attack: 0.1, decay: 0.2, sustain: 0.7, release: 1.0 },
+ }));
++
++/** The drone sequencer's four voices with no step on. The last is noise. */
++export const defaultSequencerVoices = () => ['Lead', 'Bass', 'Pad', 'Perc'].map((name, i) => ({
++  name,
++  type: i === 3 ? 'auto' as const : 'sine' as const,
++  steps: new Array<boolean>(16).fill(false),
++  probability: new Array<number>(16).fill(1),
++  duration: new Array<number>(16).fill(0.5),
++  pitch: new Array<number>(16).fill(60), // MIDI note
++  volume: new Array<number>(16).fill(0.5),
++  adsr: { attack: 0.01, decay: 0.1, sustain: 0.5, release: 0.2 },
++}));

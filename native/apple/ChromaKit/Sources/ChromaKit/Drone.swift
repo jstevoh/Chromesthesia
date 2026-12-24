@@ -57,6 +57,7 @@ extension Patch {
 extension Engine {
   /// Switches the drone on, or off with its sequencer.
   public func setDrone(_ isOn: Bool) {
+    NSLog("TRYING setDrone %d", isOn ? 1 : 0)
     together {
       for key in isOn ? ["isDroneEnabled"] : Patch.droneSwitches { if let p = Parameter.find(key) { self[p] = isOn ? 1 : 0 } }
     }
@@ -67,6 +68,7 @@ extension Engine {
   /// saturation. What was set by hand stays.
   public func play(_ drone: Drone, after last: Drone?) {
     var gone: Set<String> = []
+    NSLog("TRYING play %@", drone.name)
     if drone.kind == .preset {
       let wasScene = last?.kind == .scene
       if wasScene { gone.insert("droneMasterVolume") }

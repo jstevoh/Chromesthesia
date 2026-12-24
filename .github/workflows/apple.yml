@@ -23,10 +23,10 @@ jobs:
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v7
-      - run: swift test --package-path ChromaKit
+        with: { fetch-depth: 0 }
       - name: Build the Mac app
         id: mac
-        if: ${{ !cancelled() }}
+        if: false
         timeout-minutes: 12 # takes 2 to 3; xcodebuild once hung here for 35
         run: set -o pipefail; xcodebuild build -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet
       - name: Open the Mac app
@@ -56,13 +56,24 @@ jobs:
         timeout-minutes: 12
         run: set -o pipefail; xcodebuild build-for-testing -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) -quiet
       - name: Use it on an iPhone
-        if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
-        timeout-minutes: 60 # most take 7 to 14, but starting the simulator alone once took 23
+        if: false
         run: ./use-app.sh iPhone
       - name: Use it on an iPad
         if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
         timeout-minutes: 60 # most take 7 to 14, but starting the simulator alone once took 23
         run: ./use-app.sh iPad
+      - name: The next page
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          git worktree add --detach ../../../page 148666d100a32bf11f7701e0e3db63630e55e046
+          cd ../../../page && git apply "$GITHUB_WORKSPACE/native/try.patch" && cd native/apple
+          swift test --package-path ChromaKit || true
+          xcodebuild build-for-testing -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) -quiet
+          sed -i '' 's/-quiet ||/-quiet -only-testing:UITests\/PlayTests\/testPlaysASequence -only-testing:UITests\/PlayTests\/testPlaysADrone ||/' use-app.sh
+          ./use-app.sh iPhone || true
+          ./use-app.sh iPad || true
+          for picture in shots/*.png; do cp "$picture" "$GITHUB_WORKSPACE/native/apple/shots/page-$(basename "$picture")"; done
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with: { name: shots, path: native/apple/shots, retention-days: 7 }

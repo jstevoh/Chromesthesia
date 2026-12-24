@@ -167,7 +167,12 @@ final class PlayTests: XCTestCase {
 
     for _ in 0..<12 where !isClear(isOn, in: list) { list.swipeDown(velocity: .slow) }
     XCTAssertTrue(isClear(isOn, in: list), "the drone's switch is out of reach")
+    NSLog("TRYING before %@ in %@ value %@", "\(isOn.frame)", "\(list.frame)", "\(isOn.value ?? "")")
+    keep("20-before")
     isOn.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() // the switch's own end of the row
+    keep("21-after")
+    for _ in 0..<4 { NSLog("TRYING after %@ value %@", "\(isOn.frame)", "\(isOn.value ?? "")"); sleep(1) }
+    keep("22-later")
     wait(for: [expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: isOn)], timeout: 60)
   }
 
