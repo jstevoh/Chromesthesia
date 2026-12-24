@@ -78,5 +78,9 @@
   P(68, RACK_RATE,          "rack.rate",          1, 0, 1, 0.45) \
   P(69, RACK_CABLE_FROM,    "rack.cables.from",   4, 0, 3, 0) \
   P(70, RACK_CABLE_TO,      "rack.cables.to",     4, 0, 7, 0) \
-  P(71, RACK_CABLE_AMOUNT,  "rack.cables.amount", 4, -1, 1, 0)
+  P(71, RACK_CABLE_AMOUNT,  "rack.cables.amount", 4, -1, 1, 0) \
+  P(72, MASTER_REVERB_SEND,   "masterReverbSend",   1, 0, 1, 0) \
+  P(73, MASTER_COMPRESSION,   "masterCompression",  1, 0, 1, 0) \
+  P(74, MASTER_SATURATION,    "masterSaturation",   1, 0, 1, 0) \
+  P(75, MASTER_FILTER_CUTOFF, "masterFilterCutoff", 1, 0, 1, 1)
 // clang-format on
