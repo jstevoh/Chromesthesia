@@ -33,8 +33,14 @@ final class PlayTests: XCTestCase {
     keep("1-opens")
     play.tap()
     XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 5), "the sound did not start")
-    sleep(2)
+    let points = app.staticTexts["points-drawn"]
+    XCTAssertTrue(points.waitForExistence(timeout: 10))
+    let first = points.label
+    sleep(4)
+    let told = points.label
     keep("2-plays")
+    print("points: \(first) | \(told)")
+    XCTAssertGreaterThan(number("drawn", in: told) - number("drawn", in: first), 20, "the points stand still on the screen: \(first) | \(told)")
     app.buttons["Stop"].tap()
     XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
   }

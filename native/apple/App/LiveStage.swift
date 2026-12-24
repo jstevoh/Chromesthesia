@@ -82,6 +82,12 @@ struct LiveBar: View {
   var body: some View {
     if let movie = synth.picture.live as? Movie { bar(MovieBar(movie: movie)) }
     else if let camera = synth.picture.live as? Camera, camera.hasOthers || camera.note != nil { bar(CameraBar(camera: camera)) }
+    else if synth.isPlaying, ProcessInfo.processInfo.arguments.contains("--measure-video") {
+      // For the UI test: do the points still move?
+      TimelineView(.periodic(from: .now, by: 0.5)) { now in
+        Text(verbatim: "at \(now.date.timeIntervalSinceReferenceDate) drawn \(synth.drawings)").font(.system(size: 6)).foregroundStyle(.white).accessibilityIdentifier("points-drawn")
+      }
+    }
   }
   private func bar(_ content: some View) -> some View {
     content.buttonStyle(.plain).foregroundStyle(.white).padding(.horizontal, 8).frame(maxWidth: 560).modifier(Glass())
