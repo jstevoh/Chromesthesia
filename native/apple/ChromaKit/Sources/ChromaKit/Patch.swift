@@ -33,14 +33,6 @@ public struct Patch: Identifiable, @unchecked Sendable { // `fields` is JSON, ma
     return shipped.first { $0.name == from as? String }?.trim ?? PatchFormat.web.plainTrim
   }
 
-  /// The same for its drone, which was made from a drone preset or else from a scene.
-  var droneTrim: Double {
-    func trim(_ key: String, _ kind: Drone.Kind) -> Double? {
-      (fields[key] as? String).map { name in Drone.shipped.first { $0.kind == kind && $0.name == name }?.trim ?? 0 }
-    }
-    return trim("dronePreset", .preset) ?? trim("dronePatch", .scene) ?? 0
-  }
-
   /// The patches the app ships with, First Light in front.
   public static let shipped: [Patch] = contents(of: "patches").compactMap { one in
     guard let name = one["name"] as? String, let fields = one["data"] as? [String: Any] else { return nil }
@@ -49,26 +41,9 @@ public struct Patch: Identifiable, @unchecked Sendable { // `fields` is JSON, ma
 }
 
 /// The list in one of the kit's files.
-private func contents(of file: String) -> [[String: Any]] {
+func contents(of file: String) -> [[String: Any]] {
   guard let url = Bundle.module.url(forResource: file, withExtension: "json"), let data = try? Data(contentsOf: url) else { return [] }
   return (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] ?? []
-}
-
-/// A drone the app ships with. `fields` are the settings of a patch that it changes.
-public struct Drone: @unchecked Sendable { // `fields` is JSON, made once and never changed
-  /// A preset is the drone's sound alone; a scene brings its volume, effects and sequence too.
-  public enum Kind: String, Sendable { case preset, scene }
-  public let kind: Kind
-  public let name: String
-  public let about: String
-  /// What brings it to the level of the others, in dB.
-  public let trim: Double
-  public let fields: [String: Any]
-
-  public static let shipped: [Drone] = contents(of: "drones").compactMap { one in
-    guard let kind = (one["kind"] as? String).flatMap(Kind.init), let name = one["name"] as? String, let fields = one["data"] as? [String: Any] else { return nil }
-    return Drone(kind: kind, name: name, about: one["description"] as? String ?? "", trim: (one["trim"] as? NSNumber)?.doubleValue ?? 0, fields: fields)
-  }
 }
 
 extension Engine {
@@ -77,15 +52,15 @@ extension Engine {
   /// What a saved patch has no place for.
   static let unsavedKeys = deviceKeys.union(["scannerTrim", "droneTrim"])
 
-  /// Plays a patch. What it doesn't say goes back to its usual value; what makes no sense is
+  /// Plays a patch. What it doesn't say goes back to where it starts; what makes no sense is
   /// left out and the rest still loads, as on the web.
   public func load(_ patch: Patch) {
     together(fresh: true) {
       for p in Parameter.all where !Self.deviceKeys.contains(p.key) {
-        for voice in 0..<p.count { self[p, voice] = Self.value(of: p, voice: voice, in: patch.fields) ?? p.usual }
+        for voice in 0..<p.count { self[p, voice] = Self.given(p, voice, by: patch.fields) }
       }
       self[.named("scannerTrim")] = patch.trim
-      self[.named("droneTrim")] = patch.droneTrim
+      self[.named("droneTrim")] = patch.drone?.trim ?? 0
       let plain = Patch(name: "", fields: [:])
       for axis in [Axis.x, .y] where (try? setFormula(patch.formula(axis), for: axis)) == nil { try? setFormula(plain.formula(axis), for: axis) }
     }
@@ -113,8 +88,7 @@ extension Engine {
   private func isMoved(_ parts: [Parameter], from patch: Patch) -> Bool {
     hasOtherEffect(parts, than: patch) || parts.contains { p in
       (0..<p.count).contains { voice in
-        let given = Self.value(of: p, voice: voice, in: patch.fields) ?? p.usual
-        return self[p, voice] != min(p.range.upperBound, max(p.range.lowerBound, given))
+        self[p, voice] != min(p.range.upperBound, max(p.range.lowerBound, Self.given(p, voice, by: patch.fields)))
       }
     }
   }
@@ -184,6 +158,10 @@ extension Engine {
       }
     }
     return found
+  }
+  /// Where a patch, or a drone, puts a number: where the web starts it if they don't say.
+  static func given(_ p: Parameter, _ voice: Int, by fields: [String: Any]) -> Double {
+    value(of: p, voice: voice, in: fields) ?? value(of: p, voice: voice, in: Drone.start.fields) ?? p.usual
   }
   private static func value(of p: Parameter, voice: Int, in fields: [String: Any]) -> Double? {
     if let chooser = p.effect {
