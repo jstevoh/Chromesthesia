@@ -92,7 +92,7 @@ final class MidiTests: XCTestCase {
     app.buttons[app.buttons["sheet-play"].exists ? "sheet-play" : "play"].tap()
     wait(60, until: "the other app hears notes") { other.count(0x90) > 10 }
     for note in [UInt8(60), 64, 67] { other.send(0x90, note, 100) } // C E G
-    keep("13-midi-out")
+    keep("15-midi-out")
     app.buttons[app.buttons["sheet-play"].exists ? "sheet-play" : "play"].tap()
     wait(60, until: "every note is let go of") { other.count(0x90) == other.count(0x80) }
 
@@ -112,6 +112,6 @@ final class MidiTests: XCTestCase {
     has("Move it", speed)
     other.send(0xb0, 21, 64)
     has("CC 21", speed)
-    keep("14-midi-knobs")
+    keep("16-midi-knobs")
   }
 }
