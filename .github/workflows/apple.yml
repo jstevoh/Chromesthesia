@@ -1,5 +1,8 @@
 name: Apple
-# TEMPORARY, never to be merged: finds out why `swift test` took GitHub's Mac down twice on this branch.
+# The native app: the kit's tests, the Mac app built and opened, and the app used on an iPhone
+# and an iPad simulator. One job does it all: Macs are few, and each job queues for its own (20
+# minutes, or never, on 2026-12-23). It runs only when the native code changes. GitHub's Macs
+# are free while the repository is public, and count ten times over once it is private.
 on:
   pull_request:
     paths: ['native/**', '.github/workflows/apple.yml']
@@ -12,42 +15,53 @@ defaults:
   run:
     working-directory: native/apple
 jobs:
+  # Each app is tried even when a step before it failed, so that one run tells everything.
   apps:
+    # Intel comes at once. Apple silicon (macos-26) runs these tests in a third of the time, but for
+    # about half the jobs on 2026-12-23 no such Mac came, after 40 to 60 minutes (PLAN 36).
     runs-on: macos-26-intel
-    timeout-minutes: 50
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v7
-      - name: watched runs
-        timeout-minutes: 45
+      - run: swift test --package-path ChromaKit
+      - name: Build the Mac app
+        id: mac
+        if: ${{ !cancelled() }}
+        timeout-minutes: 12 # takes 2 to 3; xcodebuild once hung here for 35
+        run: set -o pipefail; xcodebuild build -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet
+      - name: Open the Mac app
+        if: ${{ !cancelled() && steps.mac.outcome == 'success' }}
         run: |
-          cat > watch.sh <<'W'
-          # Notes what the Mac does every 5 s; at 5 minutes, or with little memory left, says where the tests stand and ends them.
-          t=0
-          while sleep 5; do
-            t=$((t + 5))
-            free=$(memory_pressure -Q | awk '/free percentage/ { print int($NF) }')
-            echo "  $t s, load $(sysctl -n vm.loadavg), memory free ${free} %, $(ps -Aro %cpu,rss,comm | sed -n '2,6p' | awk '{ n = split($3, p, "/"); printf "%s %s%% %dMB, ", p[n], $1, $2 / 1024 }')"
-            if [ $t -ge 300 ] || [ "${free:-100}" -lt 12 ]; then
-              pid=$(pgrep -f 'ChromaKitPackageTests|swiftpm-testing-helper' | tail -1)
-              echo "ENDED at $t s"; ps -Ao pid,%cpu,rss,etime,command -r | head -15 | cut -c1-200
-              [ -n "$pid" ] && sample "$pid" 2 -mayDie 2>&1 | head -300
-              pgrep MIDIServer && sample MIDIServer 2 -mayDie 2>&1 | head -120
-              pkill -9 -f 'ChromaKitPackageTests|swiftpm-testing-helper|swift-test|swift-build'
-              exit
-            fi
+          mkdir -p shots
+          open build/Build/Products/Debug/Chromesthesia.app
+          sleep 8
+          pgrep -x Chromesthesia
+          screencapture -x shots/Mac-1-opens.png
+          pkill -x Chromesthesia
+      - name: Build for the simulator
+        id: simulator
+        if: ${{ !cancelled() }}
+        timeout-minutes: 12
+        run: set -o pipefail; xcodebuild build-for-testing -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) -quiet
+      - name: Use it on an iPhone
+        if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
+        timeout-minutes: 60 # most take 7 to 14, but starting the simulator alone once took 23
+        run: ./use-app.sh iPhone
+      - name: Use it on an iPad
+        if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
+        timeout-minutes: 60 # most take 7 to 14, but starting the simulator alone once took 23
+        run: ./use-app.sh iPad
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with: { name: shots, path: native/apple/shots, retention-days: 7 }
+      # Read back by scripts/native/pictures.mjs, where the artifact's own host is out of reach.
+      - name: Print the pictures
+        if: ${{ !cancelled() }}
+        run: |
+          for picture in shots/*.png; do
+            name=$(basename "$picture" .png)
+            sips -s format jpeg -s formatOptions 70 -Z 1600 "$picture" --out "$RUNNER_TEMP/$name.jpg" > /dev/null
+            echo "picture $name of $(stat -f %z "$RUNNER_TEMP/$name.jpg") bytes"
+            base64 -i "$RUNNER_TEMP/$name.jpg" | fold -w 4000 | sed "s/^/picture $name /"
+            echo # a last line without an end
           done
-          W
-          failed=0
-          watched() {
-            echo "=== $* $(date +%T)"
-            sudo nice -n -20 bash watch.sh > watch.txt 2>&1 & w=$!
-            "$@" > run.txt 2>&1; e=$?
-            sudo pkill -f watch.sh; wait $w 2>/dev/null
-            grep -E "✘|✔ Test run|Build complete|error:" run.txt | head -20
-            if [ $e != 0 ]; then failed=1; tail -40 run.txt; cat watch.txt; else awk 'NR % 4 == 1' watch.txt; fi
-          }
-          set +e
-          watched swift test --package-path ChromaKit
-          for n in 1 2 3 4 5 6 7 8 9 10 11 12; do watched swift test --skip-build --package-path ChromaKit --filter MIDITests; done
-          for n in 1 2 3 4 5 6; do watched swift test --skip-build --package-path ChromaKit; done
-          exit $failed
