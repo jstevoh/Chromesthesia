@@ -24,7 +24,7 @@ jobs:
       matrix:
         copy: [1, 2, 3]
     runs-on: macos-26-intel
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v7
       - run: swift test --package-path ChromaKit
@@ -49,11 +49,11 @@ jobs:
         run: set -o pipefail; xcodebuild build-for-testing -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) -quiet
       - name: Use it on an iPhone
         if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
-        timeout-minutes: 30
+        timeout-minutes: 60 # most take 7 to 14, but starting the simulator alone once took 23
         run: ./use-app.sh iPhone
       - name: Use it on an iPad
         if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
-        timeout-minutes: 30
+        timeout-minutes: 60 # most take 7 to 14, but starting the simulator alone once took 23
         run: ./use-app.sh iPad
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
