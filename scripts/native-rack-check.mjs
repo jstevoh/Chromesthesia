@@ -1,8 +1,9 @@
 // The native Rack (native/core/src/rack*) against the web's (src/rack), roadmap 2.44, no
 // browser: both take the same notes and settings and their samples are set side by side.
 //   engine    each instrument, the eleven patches, cables, bed, a change of patch, release
-//   bank      the four voices the drone and the sequencer will use, under an LFO
-//   section   a voice changing between its oscillator and the Rack: no click, and it ends silent
+//   bank      the four voices the drone and the sequencer use, under an LFO, and changed as they sound
+//   section   a voice changing between its oscillator and the Rack: no click, and it ends silent;
+//             and from one instrument to another: no click
 //   again     Stop and Play: nothing of the last notes comes back
 //   buffers   the parts asked for 64, 471 or 4096 samples at a time: the same samples
 //   notices   a wander seeded differently, a dial 2 % out, a note 5 ms late, a cable left out
@@ -100,6 +101,9 @@ const banks = {
   ...Object.fromEntries(MODELS.map(model => [`${model}, held, bent`, [[0, { models: four(model), dials: DRONE_DIALS }], [0, { bend: { hz: 0.7, cents: 40 } }], ...[0, 1, 2, 3].map(voice => [0, note({ voice, hz: 82.41 * 1.5 ** voice, bright: 0.7 })]), [1.5, note({ voice: 1, at: 1.5, hz: 98, strike: false })]]])),
   ...Object.fromEntries(MODELS.map(model => [`${model}, struck`, [[0, { models: four(model), dials: SEQ_DIALS }], ...busy(4)]])),
   'mixed, one silent': [[0, { models: ['bell', null, 'string', 'fold'], dials: { ...SEQ_DIALS, cables: [{ from: 'steps', to: 'timbre', amount: 0.5 }] } }], ...struck, ...busy(4), [2, { models: ['ladder', 'fold', null, 'fold'], dials: DRONE_DIALS }]],
+  // What sounds fades out first, and notes meanwhile wait.
+  'changed as they sound': [[0, { models: MODELS, dials: DRONE_DIALS }], ...busy(4), [1, { models: [...MODELS].reverse(), dials: SEQ_DIALS }], [1.005, note({ voice: 1, at: 1.01, hz: 330 })], [1.5, { models: [null, 'fold', 'bell', 'bell'], dials: DRONE_DIALS }],
+    [2, { models: MODELS, dials: DRONE_DIALS }], [2.01, { models: [null, 'fold', 'bell', 'bell'], dials: SEQ_DIALS }], [2.5, { models: MODELS, dials: SEQ_DIALS }], [2.51, { release: true }]],
 };
 for (const [name, story] of Object.entries(banks)) {
   const ref = web('bank', story), own = native('bank', story).x, d = gap(own, ref);
@@ -119,6 +123,11 @@ for (const [name, story] of Object.entries(banks)) {
   need(Math.abs(before - after) < 0.1, 'section: the oscillators come back at another level');
   need(rack > -30 && rack < 0, `section: the Rack plays at ${rack.toFixed(1)} dB`);
   need(Math.max(...at) < steady * 2, 'section: a click where the voices change');
+  // From one instrument to the next: each fades for 20 ms, and the held note starts afresh.
+  const dry = [[0, dialsLine({ ...RACK_DEFAULT, ...DRONE_DIALS, space: 0 })], [0, `models ${nth('ladder')} ${nth('ladder')} ${nth('ladder')} ${nth('ladder')}`], [0, hold(1)]], swap = native('section', [...dry, [2, `models ${nth('bell')} ${nth('bell')} ${nth('bell')} ${nth('bell')}`]]).x;
+  const held = jump(swap.slice(1.5 * SR * 2, 1.95 * SR * 2)), swapped = jump(swap.slice(1.98 * SR * 2, 2.019 * SR * 2));
+  console.log(`section  from one instrument to another: sharpest jump ${swapped.toExponential(1)}, ${held.toExponential(1)} in the first held`);
+  need(held > 1e-5 && swapped < held * 2, 'section: a click from one instrument to another');
   const step = native('section', [[0, dialsLine({ ...RACK_DEFAULT, ...SEQ_DIALS, space: 0, echo: 0 })], [0, 'models 0 0 0 0'], [0, 'step 2 0.5 440 1 0.1']]).x.filter((_, i) => i % 2 === 0), first = 0.4 + step.slice(0.4 * SR).findIndex(v => Math.abs(v) > 1e-4) / SR; // the oscillators have faded by 0.4 s
   need(Math.abs(first - 0.5) < 0.001, `section: a step asked for at 0.5 s starts at ${first}`);
   need(db(rms(step.slice(-SR))) < -80, 'section: a step goes on for ever');
@@ -136,7 +145,7 @@ for (const [name, story] of Object.entries(banks)) {
 }
 
 const krell = engines['Krell Garden'], held = engines['every dial patched'], mixed = banks['mixed, one silent'];
-for (const [part, story] of [['engine', krell], ['engine', held], ['bank', mixed], ['section', [[0, dialsLine({ ...RACK_DEFAULT, ...DRONE_DIALS })], [0, 'models 0 4 2 3'], [0, 'hold 0 1 110 0.1'], [0, 'step 2 0.301 330 0.6 0.2']]]]) {
+for (const [part, story] of [['engine', krell], ['engine', held], ['bank', mixed], ['bank', banks['changed as they sound']], ['section', [[0, dialsLine({ ...RACK_DEFAULT, ...DRONE_DIALS })], [0, 'models 0 4 2 3'], [0, 'hold 0 1 110 0.1'], [0, 'step 2 0.301 330 0.6 0.2']]]]) {
   const plain = native(part, story).x;
   for (const block of [64, 471, 4096]) { const y = native(part, story, { block }).x; let d = 0; for (let i = 0; i < y.length; i++) d = Math.max(d, Math.abs(y[i] - plain[i])); need(d === 0, `${part}: buffers of ${block} change the sound by ${d}`); }
 }

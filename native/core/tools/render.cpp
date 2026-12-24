@@ -237,11 +237,16 @@ static int rack(const char *from, const char *to) {
   Sample clock = 0;
   long block = BLOCK;
   double spent = 0;
-  const auto changed = [&] { if (part == "engine") engine.set(dials); else if (part == "bank") bank.set(models, dials); else section.set(models, dials, clock); };
+  bool changed = false;
   for (std::string line; std::getline(score, line);) {
     std::istringstream in(line);
     std::string what;
     in >> what;
+    // Dials and models in a row are one change.
+    if (changed && what != "dials" && what != "models") {
+      changed = false;
+      if (part == "engine") engine.set(dials); else if (part == "bank") bank.set(models, dials); else section.set(models, dials, clock);
+    }
     if (what == "engine" || what == "bank" || what == "section") part = what;
     else if (what == "dials") {
       int model, bed, a, b;
@@ -251,8 +256,8 @@ static int rack(const char *from, const char *to) {
       for (double *d : {&dials.timbre, &dials.tone, &dials.attack, &dials.decay, &dials.hold, &dials.body, &dials.drift, &dials.level, &dials.strum, &dials.space,
              &dials.size, &dials.shimmer, &dials.echo, &dials.echoTime, &dials.echoFeedback, &dials.rate}) in >> *d;
       for (Cable &c : dials.cables) if (in >> a >> b >> c.amount) { c.from = static_cast<CableFrom>(a); c.to = static_cast<CableTo>(b); }
-      changed();
-    } else if (what == "models") { for (RackModel &m : models) { int x; in >> x; m = static_cast<RackModel>(x); } changed(); }
+      changed = true;
+    } else if (what == "models") { for (RackModel &m : models) { int x; in >> x; m = static_cast<RackModel>(x); } changed = true; }
     else if (what == "play") { RackEvent e; in >> e.at >> e.voice >> e.hz >> e.level >> e.bright >> e.pan >> e.open >> e.strike; if (part == "engine") engine.push(e); else bank.push(e); }
     else if (what == "bend") { double hz, cents; in >> hz >> cents; bank.bend(hz, cents); section.bend(hz, cents); }
     else if (what == "release") { engine.release(); bank.release(); section.release(); }

@@ -6,6 +6,7 @@ namespace {
 constexpr double STRUCK[] = {1.5, 2, 1.8, 1.6}, HELD[] = {1.5, 1.8, 3, 0.55};
 constexpr double STRIKE = 0.7; // how hard the notes are struck: the bank is levelled for this
 constexpr double FADE = 0.03;
+constexpr double HANDOVER = 0.02; // s a sounding voice takes to fade before it gives way to another instrument or to none
 constexpr RackBank::Models NONE = {RackModel::none, RackModel::none, RackModel::none, RackModel::none};
 } // namespace
 
@@ -23,20 +24,36 @@ RackSettings sectionDials(const Settings &s, int first) {
 
 // ---------- Four voices ----------
 
-RackBank::RackBank(double r) : rate(r), models(NONE), bay(r, VOICES, 211) {
+RackBank::RackBank(double r) : rate(r), models(NONE), asked(NONE), full(static_cast<int>(std::ceil(r * HANDOVER))), bay(r, VOICES, 211) {
+  share.fill(full);
   voices.reserve(VOICES);
   for (int i = 0; i < VOICES; i++) { voices.emplace_back(rate, i + 31); voices.back().follow = true; }
 }
 
-void RackBank::set(const Models &next, const RackSettings &dials) {
+void RackBank::set(const Models &to, const RackSettings &dials) {
   for (size_t k = 0; k < VOICES; k++) {
-    if (next[k] != models[k]) voices[k].silence();
-    settings[k] = dials;
-    settings[k].model = next[k];
-    settings[k].attack = 0;
+    const bool told = to[k] != asked[k];
+    asked[k] = to[k];
+    next[k] = dials;
+    next[k].model = to[k];
+    next[k].attack = 0;
+    if (!leaving(k)) { settings[k] = next[k]; play(k); }
+    // A silent one has nothing to fade. Asked only once, or how often this is called would count.
+    else if (models[k] == RackModel::none || (told && voices[k].quiet())) handOver(k);
   }
-  models = next;
 }
+
+/// The voice has faded: it takes up what it was asked for.
+void RackBank::handOver(size_t k) {
+  voices[k].silence();
+  models[k] = asked[k];
+  settings[k] = next[k];
+  now[k] = bay.voice(settings[k], static_cast<int>(k));
+  share[k] = full;
+  play(k);
+}
+
+void RackBank::play(size_t k) { while (waiting[k].next()) apply(waiting[k].pop()); }
 
 void RackBank::push(const RackEvent &e) {
   if (e.strike) events.drop(e.voice, e.at);
@@ -46,11 +63,17 @@ void RackBank::push(const RackEvent &e) {
 
 void RackBank::release() {
   events.clear();
+  for (auto &w : waiting) w.clear();
   for (RackVoice &v : voices) v.open = false;
 }
 
 void RackBank::apply(const RackEvent &e) {
   const size_t k = static_cast<size_t>(e.voice);
+  if (leaving(k)) {
+    if (waiting[k].full()) waiting[k].pop();
+    waiting[k].insert(e);
+    return;
+  }
   RackVoice &v = voices[k];
   v.hz = std::clamp(e.hz, 28.0, rate * 0.2); v.level = e.level; v.bright = e.bright; v.open = e.open;
   bay.hear(e.voice, e.bright, v.hz);
@@ -71,12 +94,19 @@ void RackBank::process(float *const out[VOICES], Sample from, int n) {
     while (events.due((static_cast<double>(from + at) + 0.5) / rate)) apply(events.pop());
     int to = n;
     if (const RackEvent *e = events.next()) to = static_cast<int>(std::clamp(std::ceil(e->at * rate - static_cast<double>(from) - 0.5), at + 1.0, static_cast<double>(n)));
+    for (size_t k = 0; k < VOICES; k++) if (leaving(k)) to = std::min(to, at + std::max(1, share[k]));
     for (size_t k = 0; k < VOICES; k++) {
       if (models[k] == RackModel::none) continue;
       const int model = static_cast<int>(models[k]);
       const double trim = STRUCK[model] + (HELD[model] - STRUCK[model]) * now[k].hold;
       voices[k].render(out[k] + at, to - at, now[k]);
       for (int i = at; i < to; i++) out[k][i] = static_cast<float>(soft(out[k][i] * trim));
+      if (!leaving(k) && share[k] == full) continue;
+      for (int i = at; i < to; i++) {
+        share[k] = std::clamp(share[k] + (leaving(k) ? -1 : 1), 0, full);
+        out[k][i] = static_cast<float>(out[k][i] * (static_cast<double>(share[k]) / full));
+      }
+      if (leaving(k) && !share[k]) handOver(k);
     }
     at = to;
   }
@@ -85,15 +115,13 @@ void RackBank::process(float *const out[VOICES], Sample from, int n) {
 
 // ---------- The section ----------
 
-RackSection::RackSection(double r) : rate(r), bank(r), room(r), bay(r, 0, 307), models(NONE), fading(NONE), oscillators(VOICES, Glide(1)), racks(VOICES, Glide(0)) {}
+RackSection::RackSection(double r) : rate(r), bank(r), room(r), bay(r, 0, 307), models(NONE), oscillators(VOICES, Glide(1)), racks(VOICES, Glide(0)) {}
 
 void RackSection::set(const Models &next, const RackSettings &d, Sample now) {
   const Models before = models;
   models = next;
   dials = d;
-  // The web cuts a voice short here, with a click. This one goes on until it has faded.
-  for (size_t k = 0; k < VOICES; k++) if (models[k] != RackModel::none) fading[k] = models[k];
-  bank.set(fading, dials);
+  bank.set(models, dials);
   const double t = static_cast<double>(now);
   for (int i = 0; i < VOICES; i++) {
     const size_t k = static_cast<size_t>(i);
@@ -129,11 +157,6 @@ void RackSection::step(int i, double at, double hz, double volume, double length
 
 void RackSection::voices(Sample from, int n) {
   float *out[VOICES], gain[BLOCK];
-  if (from % BLOCK == 0) {
-    const Models before = fading;
-    for (size_t k = 0; k < VOICES; k++) if (models[k] == RackModel::none && racks[k].still() && racks[k].now() == 0) fading[k] = RackModel::none;
-    if (fading != before) bank.set(fading, dials);
-  }
   for (size_t k = 0; k < VOICES; k++) out[k] = sounds[k].data();
   bank.process(out, from, n);
   for (size_t k = 0; k < VOICES; k++) {

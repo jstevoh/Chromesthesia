@@ -2702,12 +2702,11 @@ app shows its eleven patches. `RackSection` is the same voices for the drone and
 - Sixteen held voices take about 7 % of a core of the check's machine.
 - Where they part on purpose: the engine shares the room among its voices from what they were
   a block (2.7 ms) before, so that it holds no sound back. Stop, wait and Play brings no old
-  echo back. A section's Rack voice fades out where the web's is cut.
-- **Found on the web:** a drone or sequencer voice changed from a Rack instrument back to an
-  oscillator wave is silenced at once, before its 30 ms fade (`bank.ts`, `set`), which should
-  click. Seen in the code and in the engine while it did the same (a bend in the wave 23 times
-  the held sound's sharpest, 0.13 times now). Measured and fixed on the web since (37). The native
-  bank still cuts one instrument off for another; the web's now fades that too.
+  echo back.
+- A drone or sequencer voice that changes instrument as it sounds fades out over 20 ms, and the
+  new one's notes wait for it, as section 37 has the web do: the same but for rounding
+  (-184 dB, four voices changed five times). Before, it was cut: a bend in the wave 15 times the
+  held sound's sharpest, 0.7 times now.
 
 Not there yet, and said so in the roadmap: the screens of the drone and its sequencer, the sliders of the effects and the master bus on the screen,
 camera, video, recording. Evolution moves the points but doesn't yet
@@ -2742,8 +2741,7 @@ sound, and fails on the build before in 37 places.
 | Sequencer, Fold to Bell | 712 × | 0.87 × | 1.5 × |
 | Sequencer, String to a wave | 32 × | 0.94 × | 1.5 × |
 
-The bank fades only when its section asks (`fade`), because `check:native-rack` compares it with the
-native bank, which cuts. Once that fades too, take `fade` out. Not touched: one plain wave changed
+The native bank fades in the same way (36). Not touched: one plain wave changed
 for another is still swapped at once.
 
 ## 38. Patches in the Apple app: a browser, saving, files, links and iCloud (2026-12-23)

@@ -47,7 +47,8 @@ public:
   static constexpr int VOICES = 4;
   using Models = std::array<RackModel, VOICES>;
   explicit RackBank(double rate);
-  /// `none` is silent.
+  /// `none` is silent. A voice that changes as it sounds fades out first, over
+  /// HANDOVER, and its notes wait for that.
   void set(const Models &models, const RackSettings &dials);
   /// A strike takes its voice over: what an earlier note still had to come is dropped.
   void push(const RackEvent &e);
@@ -58,11 +59,18 @@ public:
 private:
   double rate;
   std::vector<RackVoice> voices;
-  Models models;
-  std::array<RackSettings, VOICES> settings{}, now{};
+  Models models, asked; // what each voice plays, and what it was last told: they differ while it fades
+  std::array<RackSettings, VOICES> settings{}, next{}, now{};
   RackEvents<256> events;
+  // Each voice's level in a handover, in samples of it: full outside one. And the notes that wait for its end.
+  int full;
+  std::array<int, VOICES> share;
+  std::array<RackEvents<16>, VOICES> waiting;
   Patchbay bay;
   double lfoHz = 0, lfoCents = 0, phase = 0, swing = 0;
+  bool leaving(size_t k) const { return asked[k] != models[k]; }
+  void handOver(size_t k);
+  void play(size_t k);
   void apply(const RackEvent &e);
 };
 
@@ -96,7 +104,7 @@ private:
   RackSpace room;
   Patchbay bay;
   RackSettings dials, roomNow;
-  Models models, fading; // what each voice was told, and what it plays until it has faded
+  Models models;
   struct Held { double hz = 0; bool open = false; } held[VOICES];
   std::vector<Glide> oscillators, racks;
   Glide dry{1}, wet{0};
