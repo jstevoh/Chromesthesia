@@ -28,9 +28,10 @@ export function patchFile() {
 /**
  * Every drone the web's list and its scenes offer, one to a line: the saved format's fields
  * that it sets, and its trim in dB. A preset leaves the volume, subs and reverb as they are.
+ * In front is the one the web starts with, before any is chosen.
  */
 export function droneFile() {
-  const { PATCH, readFields } = load('patch/patchFormat.ts'), { DRONES, DRONE_PATCHES } = load('presets/index.ts'), { DRONE_TRIM } = load('audio/levels.ts');
+  const { PATCH, readFields } = load('patch/patchFormat.ts'), { DRONES, DRONE_PATCHES } = load('presets/index.ts'), { AFTER_RESET, DRONE_TRIM } = load('audio/levels.ts');
   const line = (kind, { name, description }, given) => {
     const data = readFields(PATCH, given), lost = Object.keys(given).filter(k => !(k in data) && given[k] !== undefined);
     if (lost.length) throw new Error(`${name}: the saved format can't hold ${lost}`);
@@ -38,6 +39,7 @@ export function droneFile() {
     return JSON.stringify({ name, description, kind, trim: DRONE_TRIM[name], data });
   };
   const all = [
+    line('start', { name: AFTER_RESET, description: '' }, { droneVoices: load('audio/droneDefaults.ts').defaultDroneVoices() }),
     ...DRONES.map(p => line('preset', p, {
       droneFilterCutoff: p.cutoff, droneFilterResonance: p.resonance, droneSpread: p.spread, droneVoices: p.voices, droneSaturation: p.saturation, droneRack: p.rack,
       ...(p.lfo && { droneLfoFreq: p.lfo.freq, droneLfoAmount: p.lfo.amount, droneLfoTarget: p.lfo.target }),
