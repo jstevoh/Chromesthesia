@@ -1,4 +1,4 @@
-// The Rack: src/rack/rack.ts, striker.ts and engine.ts. Sixteen modular-style voices that take
+// The Rack: src/rack/rack.ts, striker.ts and engine.ts. Modular-style voices, as many as the scanner has, that take
 // the scanner's oscillators' place when a patch asks for them, and the space they share.
 //
 // Sound is worked out in blocks of BLOCK samples counted from the engine's start, in as many
@@ -15,7 +15,7 @@ namespace chroma {
 /// The voices, their notes and their space.
 class RackEngine {
 public:
-  static constexpr int VOICES = 16;
+  static constexpr int VOICES = 32, SIXTEEN = 16; // the web's sixteen come first and never change
   explicit RackEngine(double rate);
   void set(const RackSettings &s);
   void push(const RackEvent &e);
@@ -31,12 +31,13 @@ private:
   RackSettings settings, bed, now[VOICES], spaceNow;
   std::vector<RackVoice> voices;
   RackSpace space;
-  Patchbay bay;
+  Patchbay bay, more; // the web's voices and the space; the voices past them
   // Struck up to 0.7 s ahead by Strum, and an open point says how it is sixty times a second.
-  RackEvents<1024> events;
+  RackEvents<2048> events;
   struct Pan { double at = 0, left = 0, right = 0, leftStep = 0, rightStep = 0, trim = 1; } pans[VOICES];
   double crowd = 1, crowdStep = 0, gain = RackSettings{}.level;
-  const RackSettings &of(int voice) const { return voice < BED_FROM ? settings : bed; }
+  const RackSettings &of(int voice) const { return playsBed(voice) ? bed : settings; }
+  RackSettings dialsOf(int voice) const { return (voice < SIXTEEN ? bay : more).voice(of(voice), voice % SIXTEEN); }
   void apply(const RackEvent &e);
   void startBlock();
 };

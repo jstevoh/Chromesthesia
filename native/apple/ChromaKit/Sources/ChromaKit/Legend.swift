@@ -34,7 +34,7 @@ public struct Legend: Equatable, Sendable {
     }
     let web = Self.web
     trait = mostUsed(frequency)
-    loud = web.louder[mostUsed(amplitude)] ?? ""
+    loud = Self.says(mostUsed(amplitude), "louder", web.louder)
     let reach = pitchMode == "octaves" ? semis : pitchMode == "linear" ? freqMod : freqRange
     if trait == "hue" && pitchMode != "linear" {
       kind = .wheel
@@ -44,9 +44,13 @@ public struct Legend: Equatable, Sendable {
       pitch = web.still
     } else {
       kind = .ramp
-      pitch = first + (web.higher[trait] ?? "")
+      pitch = first + Self.says(trait, "higher", web.higher)
     }
   }
+
+  /// In the web's words, or in ours for the traits that only the app has.
+  private static func says(_ trait: String, _ more: String, _ web: [String: String]) -> String { web[trait] ?? own[trait].map { "\($0) is \(more)" } ?? "" }
+  private static let own = ["edges": "A sharper edge", "texture": "Rougher", "size": "A larger area"]
 
   // MARK: The colour circle
 
@@ -143,16 +147,16 @@ extension Engine {
   private func pictureLegend() -> Legend {
     // A score's rows: high at the top, and louder where it is brighter, whatever the points are set to.
     if mode == "score" { return Legend(frequency: ["height"], amplitude: ["brightness"], enabled: [true], pitchMode: "linear", semis: 0, freqMod: 1, freqRange: 0, wheel: "") }
-    let count = Int(chosen("voiceCount")) ?? 16, voices = Array(0..<count)
+    let count = Int(self[.named("voiceCount")]), voices = Array(0..<min(count, 16)) // points past the 16th have the settings of the first 16
     // In Color the hue has the instrument, so the height picks the note where the hue did, always within an octave.
     if mode == "colour" {
       return Legend(
         frequency: voices.map { chosen("voiceMappings.frequency", $0) }.map { $0 == "hue" ? "height" : $0 }, amplitude: voices.map { chosen("voiceMappings.amplitude", $0) },
-        enabled: voices.map { isOn(count == 16 ? "enabledVoices" : "fewVoicesOn", $0) }, pitchMode: "linear", semis: 0, freqMod: 1, freqRange: 0, wheel: "", first: "Colour picks the instrument. ")
+        enabled: voices.map { isOn(count < 16 ? "fewVoicesOn" : "enabledVoices", $0) }, pitchMode: "linear", semis: 0, freqMod: 1, freqRange: 0, wheel: "", first: "Colour picks the instrument. ")
     }
     return Legend(
       frequency: voices.map { chosen("voiceMappings.frequency", $0) }, amplitude: voices.map { chosen("voiceMappings.amplitude", $0) },
-      enabled: voices.map { isOn(count == 16 ? "enabledVoices" : "fewVoicesOn", $0) },
+      enabled: voices.map { isOn(count < 16 ? "fewVoicesOn" : "enabledVoices", $0) },
       pitchMode: chosen("pitchMode"), semis: self[.named("pitchModSemis")], freqMod: self[.named("freqMod")], freqRange: self[.named("freqRange")], wheel: chosen("hueWheel"))
   }
   /// The notes round the colour circle, and whether it is the points' own circle or the one of the screen's colours.

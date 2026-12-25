@@ -32,7 +32,7 @@ const fields = { ...PATCH, ...SETTINGS }, source = fs.readFileSync(path.join(roo
 const listed = (name) => [...(new RegExp(`${name}\\[\\] = \\{([^}]*)\\}`).exec(source)?.[1] ?? '').matchAll(/"([^"]*)"/g)].map(m => m[1]);
 const { SCALES } = load('lib/perceptual.ts');
 const choices = {
-  pitchMode: listed('PITCH_MODES'), hueWheel: listed('HUE_WHEELS'), colourMode: listed('COLOUR_MODES'), voiceCount: listed('VOICE_COUNT_NAMES').map(Number), voiceWaveShapes: listed('WAVE_NAMES'),
+  pitchMode: listed('PITCH_MODES'), hueWheel: listed('HUE_WHEELS'), colourMode: listed('COLOUR_MODES'), voiceWaveShapes: listed('WAVE_NAMES'),
   'rack.model': listed('RACK_NAMES'), 'rack.bed': listed('RACK_NAMES'), 'rack.cables.from': listed('CABLE_FROM_NAMES'), 'rack.cables.to': listed('CABLE_TO_NAMES'),
   scaleName: [...fs.readFileSync(path.join(root, 'native/core/src/pitch.cpp'), 'utf8').matchAll(/^ {2}\{"([^"]+)", \d+, \{([\d, ]+)\}\}/gm)].map(m => { need(`${SCALES[m[1]]}` === m[2].replaceAll(' ', ''), `the scale ${m[1]} has other notes`); return m[1]; }),
 };
@@ -73,6 +73,8 @@ for (const p of params) {
     need(names.length === p.max + 1, `${p.key} has ${names.length} names for 0 to ${p.max}`);
     for (const n of names) need(APPS_TRAITS.includes(n) ? read(n) === undefined : read(n) === n, `${p.key}: the saved format ${APPS_TRAITS.includes(n) ? 'knows' : 'doesn\'t know'} "${n}"`);
   } else if (read(true) === true) need(p.min === 0 && p.max === 1, `${p.key} is a switch`);
+  // More than the web's 16 points are the app's own: the web opens such a patch with its most.
+  else if (p.key === 'voiceCount') need(p.max === 32 && read(p.min) === p.min && [16, 24, 32].every(n => read(n) === 16), 'the web does not open a patch with more points than it has');
   else { need(read(p.min) === p.min && read(p.max) === p.max, `${p.key} runs past the saved format's range`); need(read(p.min - 1e4) === p.min && read(p.max + 1e5) === p.max, `${p.key} stops short of the saved format's range`); }
 }
 need(Object.keys(SCALES).length === choices.scaleName.length, 'a scale is missing');
@@ -114,6 +116,7 @@ for (const p of params) {
   if (/EffectSlots\(EffectSlot\.sequencer\)/.test(swift) && /^seq(Character|Movement|Diffusion|Texture)(Effect|Params)$/.test(p.key)) shown.add(p.key);
 }
 if (/isOn: synth\.isDroneOn/.test(swift)) shown.add('isDroneEnabled');
+if (/^ +Points\(\)$/m.test(swift)) shown.add('voiceCount');
 need(shown.size > 20, 'the app\'s controls were not read');
 // The LFO's depth has a slider for each of its targets, as far as the web's.
 const depths = [...swift.matchAll(/\bDial\("Depth", "droneLfoAmount", 0\.\.\.([\d.]+)/g)].map(m => +m[1]), { LFO_RANGES } = load('audio/headroom.ts');

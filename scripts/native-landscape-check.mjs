@@ -6,6 +6,7 @@
 //   slope     a circle over an even slope is a sine: how far under it all else is
 //   photo     a figure of eight over soft hills, at three sizes of Reach and with Smooth: each
 //             partial's level against the sums
+//   points    5 to 32 points: one of them alone, against the sums over the loop of its own place on the path
 //   level     flat ground, white or black, is silent
 //   high      a high note over sharp stripes: what sounds between its partials, in dB under it;
 //             also 25 ms after a jump up of five octaves
@@ -47,7 +48,7 @@ let files = 0;
 async function play(picture, lines) {
   const n = ++files, score = path.join(work, `${n}.txt`), out = path.join(work, `${n}.f32`);
   fs.writeFileSync(score, lines.join('\n'));
-  const told = JSON.parse((await run(tool, ['sound', score, picture.file, `${picture.w}`, `${picture.h}`, out])).stdout);
+  const told = Object.assign({}, ...(await run(tool, ['sound', score, picture.file, `${picture.w}`, `${picture.h}`, out])).stdout.trim().split('\n').map(JSON.parse));
   const d = fs.readFileSync(out), both = new Float32Array(d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength));
   fs.rmSync(out);
   return { both, x: both.filter((_, i) => i % 2 === 0), ...told };
@@ -143,6 +144,23 @@ for (const [reach, smooth] of [[1, 0], [0.5, 0], [0.15, 0], [1, 0.6]]) jobs.push
   console.log(`notices   Reach 0.52 for 0.5: ${wide.toFixed(1)} dB; 2 cents: ${sharp.toFixed(2)}`);
   need(wide > -36, 'would miss another Reach');
   need(Math.abs(sharp - 2) < 0.2, 'would miss 2 cents');
+});
+
+// ---------- Any number of points ----------
+// Each point's loop is another, by `i`. One point plays; the rest stand in a black corner.
+const corner = paint('corner', 320, 180, (x, y) => x < 6 && y < 6 ? 0 : 0.5 + 0.17 * Math.sin(x / 11 + y / 23) + 0.16 * Math.cos(y / 9 - x / 31) + 0.12 * Math.sin((x + 2 * y) / 17));
+// `place` as voices.ts has it, of sixteen; over 16 points it is between two of them.
+for (const [count, voice, place] of [[4, 2, 8], [5, 3, 11], [11, 6, 9], [16, 9, 9], [24, 9, 6], [32, 9, 4.5], [32, 18, 9], [32, 31, 15.5]]) jobs.push(async () => {
+  const path = (u) => [160 + Math.sin(2 * Math.PI * u) * 110, 90 + Math.sin(4 * Math.PI * u + place * 0.35) * 55], own = `Math.abs(i - ${place}) < 0.01`;
+  const moving = { formulaX: `${own} ? w/2 + Math.sin(t) * 110 : 0`, formulaY: `${own} ? h/2 + Math.sin(t * 2 + i * 0.35) * 55 : 0` };
+  const { x, points } = await play(corner, [...score({ ...plain(110), enabledVoices: each(true), fewVoicesOn: each(true, 15), voiceCount: count, ...moving }, landscape(0.5)), 'points']);
+  const on = points.map((p, k) => p.hz > 0 ? k : -1).filter(k => k >= 0), hz = points[voice]?.hz ?? 0, at = path(0), light = corner.data[(Math.floor(at[1]) * 320 + Math.floor(at[0])) * 4] / 255;
+  const wanted = partials(corner, path, at, 0.5, 0, Math.min(60, Math.floor(9000 / Math.max(hz, 1))));
+  const octaves = count < 16 ? [0.2, -0.35, 0.4, -0.15][voice % 4] : 0; // fewer than 16 have a tone each, on the filter (voices.ts)
+  const off = offBy(x, hz, wanted, (800 + 20000 * light) * 2 ** octaves);
+  console.log(`points    ${`${voice + 1}`.padStart(2)} of ${`${count}`.padEnd(2)}, at ${hz.toFixed(1)} Hz: ${off.toFixed(1)} dB from the sums`);
+  need(points.length === count && `${on}` === `${voice}`, `${count} points: ${points.length} are shown and ${on} sound, not ${voice}`);
+  need(off < -30, `point ${voice + 1} of ${count}: ${off.toFixed(1)} dB from the sums`);
 });
 
 // ---------- Level ground ----------

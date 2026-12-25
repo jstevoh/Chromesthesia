@@ -207,11 +207,11 @@ struct ChromaEngine {
   void scan(double seconds, bool step, double when) {
     const int w = picture.w, h = picture.h;
     if (w < 1 || h < 1) return;
+    const int voices = now.choice(CHROMA_VOICE_COUNT);
     const double speed = now.get(CHROMA_SCAN_SPEED);
     scanTime += seconds * (now.on(CHROMA_SCAN_SPEED_SYNCED) ? now.get(CHROMA_BPM) / 60 * 0.25 * speed : speed * 0.6);
-    for (int axis = 0; axis < 2; axis++) paths[axis].positions(scanTime, w, h, raw[axis]);
+    for (int axis = 0; axis < 2; axis++) paths[axis].positions(scanTime, w, h, raw[axis], voices);
 
-    const int voices = VOICE_COUNTS[now.choice(CHROMA_VOICE_COUNT)], every = MAX_VOICES / voices;
     const bool evolving = now.on(CHROMA_EVOLVING);
     const double mutation = now.get(CHROMA_MUTATION_AMOUNT), scale = now.get(CHROMA_SCAN_SCALE);
     std::optional<Reading> readings[MAX_VOICES];
@@ -219,8 +219,8 @@ struct ChromaEngine {
     double at[MAX_VOICES][2]{};
     const bool around = Scanner::hearsSurface(now);
     for (int i = 0; i < voices; i++) {
-      // Fewer voices take every fourth or second place on the path.
-      double x = raw[0][i * every], y = raw[1][i * every];
+      const int place = voices >= FULL ? i : static_cast<int>(pathPlace(i, voices)); // `raw` has more voices' own places
+      double x = raw[0][place], y = raw[1][place];
       if (evolving) { x += drift[i].x * w * mutation; y += drift[i].y * h * mutation; }
       x = (x - w / 2.0) * scale + w * now.get(CHROMA_SCAN_CENTER_X);
       y = (y - h / 2.0) * scale + h * now.get(CHROMA_SCAN_CENTER_Y);
@@ -491,13 +491,13 @@ int chroma_loop(ChromaEngine *e, int point, float *xy, int count) {
   if (point < 0 || point >= CHROMA_POINTS || chroma_get(e, CHROMA_SOUND_MODE, 0) != static_cast<double>(SoundMode::landscape)) return 0;
   Settings s;
   for (int k = 0; k < VALUES; k++) s.values[k] = e->shared[k].load(std::memory_order_relaxed);
-  const int voices = VOICE_COUNTS[s.choice(CHROMA_VOICE_COUNT)];
+  const int voices = s.choice(CHROMA_VOICE_COUNT);
   std::shared_ptr<const Loops> loops;
   int w, h;
   { const std::lock_guard lock(e->drawing); loops = e->drawn; w = e->pictureW; h = e->pictureH; }
   if (!loops || point >= voices) return 0;
   const LoopView view = ChromaEngine::viewOf(s, w, h);
-  const Loops::Place at{e->shown[point].x.load(std::memory_order_relaxed) * static_cast<float>(w), e->shown[point].y.load(std::memory_order_relaxed) * static_cast<float>(h)}, *loop = loops->of(point * (MAX_VOICES / voices));
+  const Loops::Place at{e->shown[point].x.load(std::memory_order_relaxed) * static_cast<float>(w), e->shown[point].y.load(std::memory_order_relaxed) * static_cast<float>(h)}, *loop = loops->of(pathPlace(point, voices));
   for (int k = 0; k < count; k++) {
     const auto [x, y] = view.place(loop[static_cast<ptrdiff_t>(k) * Loops::LENGTH / count], at);
     xy[2 * k] = x / static_cast<float>(w); xy[2 * k + 1] = y / static_cast<float>(h);

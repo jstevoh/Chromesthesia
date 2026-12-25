@@ -25,13 +25,15 @@ std::vector<float> heightsOf(const std::vector<uint8_t> &rgba, int w, int h);
 
 /// One round of the path for each of its points, in a picture's pixels. A path that repeats gives
 /// one repeat; one that never does, the round that comes nearest to where it began, closed; a
-/// point that stands still, a circle.
+/// point that stands still, a circle. For the sixteen places on the path and halfway between them.
 class Loops {
 public:
   static constexpr int LENGTH = 2048;
   Loops(const Formula &x, const Formula &y, int w, int h);
   struct Place { float x, y; };
-  const Place *of(int point) const { return &places[static_cast<size_t>(point) * LENGTH]; }
+  /// The one nearest to `place`, which is 0 to 15.5 as pathPlace has it. With 17 to 31 points it is up to a quarter
+  /// of a place beside the point's own; making them anew for each number would take a lock on the audio thread.
+  const Place *of(double place) const { const auto half = static_cast<size_t>(2 * place + 0.5); return &places[(half / 2 + (half % 2 ? ScanFormula::POINTS : 0)) * LENGTH]; }
 private:
   std::vector<Place> places;
 };

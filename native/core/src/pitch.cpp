@@ -1,4 +1,5 @@
 #include "pitch.hpp"
+#include "rack_settings.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -96,12 +97,14 @@ double noteOffset(double note, double hz, std::optional<double> previous) {
 }
 constexpr double LOWEST = 65, HIGHEST = 2100, HUE_REACH = 7;
 double bandSemis(int count, double base, double range) {
-  const double top = restingPitch(PitchMode::octaves, 0, MAX_VOICES, base, range), bottom = restingPitch(PitchMode::octaves, MAX_VOICES - 1, MAX_VOICES, base, range);
+  if (count < 2) return 12 * std::log2(HIGHEST / LOWEST); // one voice has it all
+  const double top = restingPitch(PitchMode::octaves, 0, FULL, base, range), bottom = restingPitch(PitchMode::octaves, FULL - 1, FULL, base, range);
   const double widest = 12 * std::log2(HIGHEST / LOWEST) / (count - 1);
-  return std::min(widest, std::max(count == 4 ? 12.0 : 7.0, 12 * std::log2(top / bottom) / (count - 1)));
+  const double band = count < 4 ? 18 : count <= 8 ? (36 + (count - 4) * 13 / 4.0) / (count - 1) : 49.0 / (count - 1);
+  return std::min(widest, std::max(band, 12 * std::log2(top / bottom) / (count - 1)));
 }
 double bandCentre(int k, int count, double base, double range) {
-  const double top = restingPitch(PitchMode::octaves, 0, MAX_VOICES, base, range), bottom = restingPitch(PitchMode::octaves, MAX_VOICES - 1, MAX_VOICES, base, range);
+  const double top = restingPitch(PitchMode::octaves, 0, FULL, base, range), bottom = restingPitch(PitchMode::octaves, FULL - 1, FULL, base, range);
   const double step = bandSemis(count, base, range), reach = std::pow(2, step * (count - 1) / 24);
   const double middle = std::max(LOWEST * reach, std::min(HIGHEST / reach, std::sqrt(top * bottom)));
   return middle * std::pow(2, ((count - 1) / 2.0 - k) * step / 12);
@@ -190,7 +193,7 @@ Colour readColour(double r, double g, double b, ColourMode mode, std::optional<d
 Pitch pitchOf(const PitchAsk &p) {
   const auto hueNote = [&] { return p.wheel == HueWheel::even ? p.root + p.trait * 12 : wheelNote(p.wheel, p.trait, p.colours); };
   const auto at = [](double f0, double semis) { return f0 * std::pow(2, semis / 12); };
-  if (p.count == MAX_VOICES || (p.mode == PitchMode::picture && !p.traitIsHue)) {
+  if (p.count >= FULL || (p.mode == PitchMode::picture && !p.traitIsHue)) {
     const double f0 = restingPitch(p.mode, p.voice, p.count, p.baseFreq, p.freqRange);
     if (p.mode == PitchMode::linear) return {f0 + p.trait * p.freqMod, {}};
     if (p.mode == PitchMode::picture && !p.traitIsHue) return {p.baseFreq * std::pow((p.baseFreq + p.freqRange) / p.baseFreq, p.trait), {}};
@@ -210,15 +213,31 @@ Pitch pitchOf(const PitchAsk &p) {
   return {at(f0, offset), offset};
 }
 
-double unisonCents(int i, int n) { return (i * 7 % n - (n - 1) / 2.0) * 16 / (n - 1); }
-int rackVoiceOf(int k, int count) { return count == MAX_VOICES || k < count - 1 ? k : k == count - 1 ? MAX_VOICES - 1 : k - 1; }
+double pathPlace(int k, int count) {
+  if (count >= FULL) return static_cast<double>(k) * FULL / count;
+  return count == 4 || count == 8 ? k * FULL / count : std::ceil((k + 0.5) * FULL / count) - 1;
+}
+double unisonCents(int i, int n) { return n < 2 ? 0 : (i * (n % 7 ? 7 : 5) % n - (n - 1) / 2.0) * 16 / (n - 1); }
+int rackVoiceOf(int k, int count) {
+  if (count <= FULL) {
+    if (k >= FULL) return k;
+    const int bass = count < 2 ? 0 : std::max(1, count - BED_FROM);
+    return k >= count ? k - bass : k < count - bass ? k : FULL - count + k;
+  }
+  // A quarter of them play the bass. The instrument has 0 to 11 and 16 to 27.
+  const int bass = count / 4, lead = count - bass, more = MAX_VOICES - FULL + BED_FROM - 4;
+  if (k < lead) return k < BED_FROM ? k : k + 4;
+  if (k < count) return k - lead < 4 ? BED_FROM + k - lead : more + k - lead;
+  const int left = k - count, room = more - lead;
+  return left < room ? lead + 4 + left : more + bass + left - room;
+}
 double filterOctaves(int k, int count) {
   constexpr double BRIGHTER[] = {0.2, -0.35, 0.4, -0.15};
-  return count == MAX_VOICES ? 0 : BRIGHTER[k % 4];
+  return count >= FULL ? 0 : BRIGHTER[k % 4];
 }
 
 double loudnessWeight(double hz, double amount) { return std::pow(10, std::clamp(contourDb(hz) * amount, -6.0, 12.0) / 20); }
 double voiceCountGain(int sounding, bool autoLevel) { return autoLevel ? 0.6 / std::sqrt(std::max(1, sounding)) : 2.5 / 16; }
-double fixedLevelLift(int count) { return std::sqrt(static_cast<double>(MAX_VOICES) / count); }
+double fixedLevelLift(int count) { return std::sqrt(static_cast<double>(FULL) / count); }
 
 } // namespace chroma
