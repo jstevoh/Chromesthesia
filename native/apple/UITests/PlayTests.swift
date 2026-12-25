@@ -106,11 +106,15 @@ final class PlayTests: XCTestCase {
     XCTAssertLessThanOrEqual(place.frame.maxY, app.buttons["play"].frame.minY, "the video's bar lies over the bar with Play")
     let start = place.value as? String ?? ""
     XCTAssertTrue(start.hasPrefix("0:00"), "it moves before Play: \(start)")
+    let pace = app.staticTexts["movie-pace"]
+    // Told by its frames, which only add up. Its place is at 0:00 again after 12 s, and a busy Mac that looked only
+    // once in 15 s saw just that.
+    let moving = NSPredicate(format: "label MATCHES %@", ".* new [0-9]{2,} .*")
+    XCTAssertFalse(moving.evaluate(with: pace), "its frames move before Play: \(pace.label)")
     app.buttons["play"].tap()
-    let moves = expectation(for: NSPredicate(format: "value != %@", start), evaluatedWith: place)
+    let moves = expectation(for: moving, evaluatedWith: pace)
     wait(for: [moves], timeout: 15)
     waitForSound()
-    let pace = app.staticTexts["movie-pace"]
     pace.tap() // counts from here: the first moment after Play is not what is measured
     sleep(1)
     let first = pace.label
@@ -142,6 +146,9 @@ final class PlayTests: XCTestCase {
     XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
     sleep(1)
     let stopped = place.value as? String
+    let shown = (stopped ?? "").prefix { $0 != " " }.split(separator: ":").compactMap { Double($0) }
+    XCTAssertEqual(shown.count, 2, "the slider says no time: \(stopped ?? "nothing")")
+    XCTAssertEqual(shown.reduce(0) { $0 * 60 + $1 }, number("video", in: pace.label), accuracy: 1.1, "the slider is not where the video is")
     sleep(3)
     XCTAssertEqual(place.value as? String, stopped, "it goes on after Stop")
     // A simulator has no camera, so what is tried is that the app says so and keeps its picture.
@@ -252,8 +259,10 @@ final class PlayTests: XCTestCase {
     XCTAssertEqual(pitch.value as? String, "60.0 Hz, B1")
     keep("14-drone-voices")
 
-    for _ in 0..<12 where !isOn.isHittable { list.swipeDown(velocity: .slow) }
-    XCTAssertTrue(isOn.isHittable, "the drone's switch is out of reach")
+    // All of its row: one that is half under the page's top can be hit, but not in its middle.
+    func isShown() -> Bool { isOn.isHittable && isOn.frame.minY >= list.frame.minY }
+    for _ in 0..<12 where !isShown() { list.swipeDown(velocity: .slow) }
+    XCTAssertTrue(isShown(), "the drone's switch is out of reach")
     isOn.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() // the switch's own end of the row
     wait(for: [expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: isOn)], timeout: 60)
   }

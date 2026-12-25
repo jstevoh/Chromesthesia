@@ -11,6 +11,8 @@ import os
   func start(filling shape: Double, _ onFrame: @escaping @Sendable (Pixels) -> Void)
   /// `seen` is false while the app is in the background, where an iPhone lets nothing be drawn.
   func follow(playing: Bool, seen: Bool)
+  /// Hands each whole frame to a recording too, from a thread of its own, until it is called with nil.
+  func film(_ give: (@Sendable (Frame) -> Void)?)
   func end()
 }
 
@@ -100,6 +102,8 @@ public final class Movie: LivePicture {
     feed.follow(playing: playing, seen: seen)
     if playing && seen { player.play() } else { player.pause() }
   }
+
+  public func film(_ give: (@Sendable (Frame) -> Void)?) { feed.films(give) }
 
   public func end() {
     watching?.cancel()

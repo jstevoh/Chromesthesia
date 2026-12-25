@@ -3,7 +3,7 @@ import SwiftUI
 /// The picture fills the screen. On a phone the bar at the bottom opens each menu as a sheet;
 /// with more room the controls stay open beside it.
 struct MainView: View {
-  enum Sheet: String, Identifiable { case patches, sound; var id: String { rawValue } }
+  enum Sheet: String, Identifiable { case patches, sound, record; var id: String { rawValue } }
 
   @Environment(Synth.self) private var synth
   @State private var sheet: Sheet?
@@ -31,7 +31,7 @@ struct MainView: View {
         .overlay(alignment: .bottom) {
           VStack(spacing: 8) {
             LiveBar()
-            Transport(showPatches: { sheet = .patches }, showSound: { if isWide { withAnimation { showsControls.toggle() } } else { sheet = .sound } })
+            Transport(showPatches: { sheet = .patches }, showRecordings: { sheet = .record }, showSound: { if isWide { withAnimation { showsControls.toggle() } } else { sheet = .sound } })
           }
           .padding(.horizontal, 12).padding(.bottom, 8)
         }
@@ -44,6 +44,7 @@ struct MainView: View {
     .sheet(item: $sheet) { which in
       switch which {
       case .patches: PatchList(isWide: isWide)
+      case .record: RecordView(isWide: isWide)
       case .sound:
         // The bar with Stop is behind this sheet, so it has its own.
         SoundControls(page: $page)
@@ -61,7 +62,7 @@ struct MainView: View {
 /// Play, the patch, the picture and the controls.
 private struct Transport: View {
   @Environment(Synth.self) private var synth
-  let showPatches: () -> Void, showSound: () -> Void
+  let showPatches: () -> Void, showRecordings: () -> Void, showSound: () -> Void
 
   var body: some View {
     HStack(spacing: 6) {
@@ -75,6 +76,7 @@ private struct Transport: View {
       }
       .accessibilityLabel("Patch: \(synth.patch.name)").accessibilityIdentifier("patches")
       PictureMenu()
+      RecordButton(show: showRecordings)
       Button(action: showSound) { Image(systemName: "slider.horizontal.3").font(.title3).frame(width: 48, height: 48).contentShape(Rectangle()) }
         .accessibilityLabel("Sound controls").accessibilityIdentifier("sound")
     }
