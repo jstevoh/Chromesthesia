@@ -37,14 +37,12 @@ jobs:
             pid=$(pgrep -x Chromesthesia | tail -1)
             echo "@@@ $(date +%T), $t s after the tap, app $pid: $(ps -o %cpu=,rss=,etime= -p "$pid")"
             ps -Ao %cpu,pid,comm -r | head -9 | cut -c1-140
-            sample "$pid" 2 -mayDie 2>&1 | sed -n '/^Call graph/,/^Total number/p' | head -330
+            sample "$pid" 2 -mayDie 2>&1 | sed -n '/^Call graph/,/^Total number/p' | head -330 | cut -c1-260
             sleep 6
-          done) > watch.txt 2>&1 & w=$!
+          done) 2>&1 & w=$!
+          tail -f /tmp/chromesthesia-times & echo "settled enough at $(date +%T)"
           e=0
           xcodebuild test-without-building -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination "id=$id" -derivedDataPath build -resultBundlePath r.xcresult -only-testing:UITests/MidiTests/testStall -quiet > run.txt 2>&1 || e=$?
-          kill $w || true; pkill -x yes || true
-          cat /tmp/chromesthesia-times
+          echo "ended $e at $(date +%T)"; kill $w || true; pkill -x yes || true; pkill -x tail || true
           if [ $e != 0 ]; then grep -E "error:" run.txt | head -20 || true; fi
-          grep -n '^@@@' watch.txt || true
-          cut -c1-260 watch.txt | head -2200
           exit $e

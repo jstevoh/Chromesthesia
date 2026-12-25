@@ -69,9 +69,9 @@ final class MidiTests: XCTestCase {
     wait(for: [expectation(for: NSPredicate(format: "value == %@", value), evaluatedWith: element)], timeout: 60)
   }
 
-  /// TEMPORARY. Opens the app and its MIDI page until the page takes long, or for 38 minutes.
+  /// TEMPORARY. Opens the app and its MIDI page until the page takes long, or for 26 minutes.
   func testStall() throws {
-    let other = OtherApp(), end = Date(timeIntervalSinceNow: 38 * 60), mark = URL(filePath: "/tmp/chromesthesia-tapped")
+    let other = OtherApp(), end = Date(timeIntervalSinceNow: 26 * 60), mark = URL(filePath: "/tmp/chromesthesia-tapped")
     var times: [Double] = []
     while Date() < end {
       app.launch()
