@@ -293,6 +293,13 @@ void chroma_end(ChromaEngine *e, bool fresh) {
   e->edition.fetch_add(1, std::memory_order_release);
 }
 
+bool chroma_is_formula(const char *text) {
+  try {
+    ScanFormula::tried(text);
+    return true;
+  } catch (const std::exception &) { return false; }
+}
+
 bool chroma_set_formula(ChromaEngine *e, int axis, const char *text, char *why, size_t why_size) {
   const auto tell = [&](const char *what) { if (why && why_size) { std::strncpy(why, what, why_size - 1); why[why_size - 1] = '\0'; } };
   tell("");
