@@ -5,7 +5,7 @@ import { CHARACTER_EFFECTS, DIFFUSION_EFFECTS, MOVEMENT_EFFECTS, TEXTURE_EFFECTS
 import type { RackDials } from '../rack/bank';
 import { CABLE_FROM, CABLE_TO, MAX_CABLES, type Cable } from '../rack/cables';
 import { CHANGE_RANGE } from '../voices/onChange';
-import { FEW_MAX, VOICE_COUNTS, type VoiceCount } from '../voices/voices';
+import { FEW_MAX, FEW_SAVED, MAX_VOICES } from '../voices/voices';
 import { RACK_MODELS, type RackModel, type RackSettings } from '../rack/settings';
 import { HUE_WHEELS } from '../mapping/wheels';
 
@@ -101,7 +101,7 @@ export const PATCH = {
   voiceWaveShapes: list(wave, VOICES), formulaX: text(2000), formulaY: text(2000),
   scanCenterX: unit, scanCenterY: unit, scanScale: num(0.05, 5), scanPointSize: num(1, 30),
   triggerThreshold: unit, adsr: list(adsr, VOICES), voiceMappings: list(mapping, VOICES), enabledVoices: list(flag, VOICES),
-  voiceCount: oneOf<VoiceCount>(VOICE_COUNTS), fewVoicesOn: list(flag, FEW_MAX), // the switches of 4 or 8 voices
+  voiceCount: int(1, MAX_VOICES), fewVoicesOn: list(flag, FEW_SAVED, FEW_MAX), // the switches of fewer than 16 voices
   playOnChange: flag, changeAmount: num(CHANGE_RANGE.min, CHANGE_RANGE.max),
   isSynthMatrixEnabled: flag, synthMatrixVolume: unit, loudnessContour: unit, autoLevel: flag, mouseInfluence: unit,
   rack, // null plays the Classic oscillators
