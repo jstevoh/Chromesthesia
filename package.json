@@ -71,6 +71,7 @@
     "check:rack": "node scripts/rack-check.mjs",
     "check:rack-app": "node scripts/rack-app-check.mjs dist",
     "check:rack-sections-app": "node scripts/rack-sections-app-check.mjs dist",
+    "check:rack-drones-peak": "node scripts/rack-drones-peak-check.mjs",
     "check:drone": "node scripts/drone-saturation-check.mjs",
     "check:drone-module": "node scripts/drone-module-check.mjs",
     "check:drone-app": "node scripts/drone-app-check.mjs dist",
