@@ -1,3 +1,4 @@
+import ImageIO
 import XCTest
 
 /// Opens the app as a person does, and keeps a picture of each screen for the pull request.
@@ -99,7 +100,8 @@ final class PlayTests: XCTestCase {
   func testTellsAboutItself() {
     app.buttons["picture"].tap()
     let about = app.buttons["About Chromesthesia"]
-    for _ in 0..<4 where !about.isHittable { app.swipeUp() } // the menu's last, and it may be longer than the screen
+    XCTAssertTrue(about.waitForExistence(timeout: 60), "About is not in sight as the menu opens")
+    XCTAssertTrue(about.isHittable, "About is out of reach as the menu opens") // no swipe: a person would not look for it
     about.tap()
     XCTAssertTrue(app.staticTexts["version"].waitForExistence(timeout: 20), "About did not open")
     XCTAssertTrue(app.staticTexts["version"].label.hasPrefix("Version 1"))
@@ -133,12 +135,15 @@ final class PlayTests: XCTestCase {
     app.buttons["Done"].tap()
     XCTAssertTrue(app.buttons["Patch: Crystal Lattice"].waitForExistence(timeout: 5))
     app.buttons["picture"].tap()
-    app.buttons["Night City"].tap()
+    let city = app.buttons["Night City"] // far up in a phone's menu, which grows from the bar and makes a row only when it is near
+    XCTAssertTrue(app.buttons["Colours and Filters"].waitForExistence(timeout: 60), "the menu did not open")
+    for _ in 0..<4 where !city.exists { app.swipeDown() }
+    city.tap()
     sleep(2)
     keep("4-another-picture")
   }
 
-  func testPlaysAVideo() {
+  func testPlaysAVideo() throws {
     app.buttons["picture"].tap()
     app.buttons["Koi Pond"].tap()
     let place = app.sliders["movie-place"]
@@ -202,6 +207,45 @@ final class PlayTests: XCTestCase {
     XCTAssertTrue(app.staticTexts["There is no camera on this device."].waitForExistence(timeout: 10))
     XCTAssertTrue(place.exists, "the video is gone")
     keep("8-no-camera")
+    // A filter colours a video too, which the system draws and not the app. The pond is a dark blue-green. Psychedelic makes
+    // it blue: 71 to 100 % of this part in every second of the video, against 0 to 6 % without.
+    let without = try blue()
+    XCTAssertLessThan(without, 0.15, "the pond is blue before the filter, so this measures nothing")
+    app.buttons["picture"].tap()
+    let look = app.buttons["Colours and Filters"]
+    XCTAssertTrue(look.waitForExistence(timeout: 60), "the menu did not open")
+    look.tap()
+    let filter = app.buttons["filter-trippy"], list = app.collectionViews.firstMatch
+    XCTAssertTrue(app.buttons["palette-Sunset"].waitForExistence(timeout: 60), "the look did not open")
+    XCTAssertTrue(reach(filter, in: list) { list.swipeUp(velocity: .slow) }, "the filters are out of reach")
+    filter.tap()
+    wait(for: [expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: filter)], timeout: 60)
+    if app.frame.width < 500 { // on a phone the look covers the video
+      app.staticTexts["Colours and filters"].firstMatch.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+    }
+    sleep(3)
+    keep("22-filtered-video")
+    let with = try blue()
+    measured("video filter: \(without) of the pond is blue without, \(with) with")
+    XCTAssertGreaterThan(with, 0.5, "the filter does not reach the video")
+  }
+
+  /// How much of the picture is blue, clearly more than it is green, a little above its middle, where no control lies.
+  private func blue() throws -> Double {
+    let shot = XCUIScreen.main.screenshot().pngRepresentation, stage = app.descendants(matching: .any)["stage"].firstMatch.frame
+    let source = try XCTUnwrap(CGImageSourceCreateWithData(shot as CFData, nil)), screen = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+    let scale = CGFloat(screen.width) / app.frame.width
+    let band = CGRect(x: stage.minX + stage.width * 0.05, y: stage.minY + stage.height * 0.25, width: stage.width * 0.9, height: stage.height * 0.2)
+    let part = band.applying(CGAffineTransform(scaleX: scale, y: scale))
+    let cut = try XCTUnwrap(screen.cropping(to: part)), width = 90, height = 40
+    var pixels = [UInt8](repeating: 0, count: width * height * 4)
+    let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+    try pixels.withUnsafeMutableBytes { place in
+      let context = try XCTUnwrap(CGContext(data: place.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+      context.draw(cut, in: CGRect(x: 0, y: 0, width: width, height: height))
+    }
+    let count = stride(from: 0, to: pixels.count, by: 4).filter { Double(pixels[$0 + 2]) > 1.5 * Double(pixels[$0 + 1]) + 3 }.count
+    return Double(count) / Double(width * height)
   }
 
   /// Numbers for the log, where use-app.sh prints them.

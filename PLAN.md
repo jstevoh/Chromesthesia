@@ -3051,7 +3051,7 @@ The second half of roadmap 2.56, and the app's half of 2.64.
   button. Its words, scales and wheels come out of the web's code (`legend.json`), and the wheel is painted as Chromium paints the web's.
 - **Note names** go where the web's do: a side that is free, kept while it fits, never on the legend, the bars or another name.
   Before, they stood above their points and over each other. A film has them the same way.
-- **About**, last in the picture's menu and in the Mac's own menu: the version, `/privacy.html`, `/support.html`, and `native/THIRD-PARTY.md` in full.
+- **About**, in the picture's menu above the lists of videos and pictures, where an iPhone shows it without a scroll, and in the Mac's own menu: the version, `/privacy.html`, `/support.html`, and `native/THIRD-PARTY.md` in full.
 
 Checks: `check:native-legend` holds 112 colour circles, 60 mappings and 310 placed names to today's web, and ChromaKit's
 `LegendTests.swift` holds the app to the same, on Linux too. `check:native-patches` fails when the notices in the app are not the repository's.
