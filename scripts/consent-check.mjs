@@ -10,7 +10,8 @@
 //   gpc  - a browser that sends Global Privacy Control is not asked
 //   blocked - with storage refused, no question and no counting
 //   page - the privacy page is linked from the app, fits, says who makes the app and
-//          how to reach them, and holds no other address
+//          how to reach them, and holds no other address; it covers the Apple app too
+//   support - the page the App Store links to: the same address, on a phone and a desktop
 // The same script runs on a build of main for the "before" numbers.
 //   node scripts/consent-check.mjs [distDir] [--shots dir]        (about 30 s)
 import { createRequire } from 'node:module';
@@ -160,7 +161,22 @@ jobs.push(async () => { // The privacy page itself, on a phone and a desktop.
     ok(m.words < 500, `privacy page is ${m.words} words, not short`);
     const addresses = new Set(m.text.match(/[\w.+-]+@[\w-]+(\.\w+)+/g));
     ok([...addresses].join() === 'support@chromaglass.art' && /href="mailto:support@chromaglass\.art"/.test(m.text) && m.text.includes('Plum Tree Art LLC'), `privacy page: maker or contact missing, or another address: ${[...addresses].join() || 'none'}`);
+    ok(/The app collects nothing/.test(m.text) && m.text.includes('href="/support.html"'), 'privacy page: nothing on the iPhone, iPad and Mac app, or no link to support');
     if (name === 'phone') console.log(`page     ${m.h1 === 'Privacy' ? `${m.words} words` : 'none'}`);
+    await ctx.close();
+  }
+});
+
+jobs.push(async () => { // The support page. Where there is none, hosting answers with the app.
+  for (const name of ['phone', 'desktop']) {
+    const ctx = await b.newContext({ ...screens[name], deviceScaleFactor: shots ? 2 : 1 }), pg = await ctx.newPage();
+    await pg.goto(url + 'support.html'); await pg.waitForTimeout(300);
+    if (shots) await pg.screenshot({ path: path.join(shots, `${name}-support.png`), fullPage: true });
+    const m = await pg.evaluate(() => ({ h1: document.querySelector('h1')?.textContent, text: document.documentElement.innerHTML, wide: document.documentElement.scrollWidth > innerWidth, dark: getComputedStyle(document.body).backgroundColor }));
+    const addresses = new Set(m.text.match(/[\w.+-]+@[\w-]+(\.\w+)+/g));
+    ok(m.h1 === 'Support' && !m.wide && m.dark === 'rgb(10, 10, 11)', `support page, ${name}: heading ${m.h1}, sideways ${m.wide}, background ${m.dark}`);
+    ok([...addresses].join() === 'support@chromaglass.art' && m.text.includes('href="mailto:support@chromaglass.art"') && m.text.includes('href="/privacy.html"'), `support page, ${name}: contact or privacy link missing, or another address: ${[...addresses].join() || 'none'}`);
+    if (name === 'phone') console.log(`support  ${m.h1 === 'Support' ? [...addresses].join() : 'none'}`);
     await ctx.close();
   }
 });

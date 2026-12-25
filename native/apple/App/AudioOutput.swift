@@ -109,6 +109,7 @@ final class Speakers: @unchecked Sendable {
         }
         guard let audio = self.audio else { return }
         if !audio.isRunning { try audio.start() }
+        engine.latency = audio.outputNode.presentationLatency // another pair of headphones comes this way too
         done(nil)
       } catch { done(error.localizedDescription) }
     }
@@ -137,11 +138,12 @@ final class Speakers: @unchecked Sendable {
   private func made() -> AVAudioEngine {
     let audio = AVAudioEngine(), engine = engine, count = count
     let format = AVAudioFormat(standardFormatWithSampleRate: engine.sampleRate, channels: 2)!
-    let source = AVAudioSourceNode(format: format) { _, _, frames, buffers in
+    let source = AVAudioSourceNode(format: format) { _, time, frames, buffers in
       count.add(Int(frames))
       let sides = UnsafeMutableAudioBufferListPointer(buffers)
       guard sides.count == 2, let left = sides[0].mData, let right = sides[1].mData else { return kAudioUnitErr_FormatNotSupported }
-      engine.render(left: left.assumingMemoryBound(to: Float.self), right: right.assumingMemoryBound(to: Float.self), frames: Int(frames))
+      let given = time.pointee.mFlags.contains(.hostTimeValid) ? HostClock.seconds(time.pointee.mHostTime) : HostClock.now
+      engine.render(left: left.assumingMemoryBound(to: Float.self), right: right.assumingMemoryBound(to: Float.self), frames: Int(frames), heardAt: given + engine.latency)
       return noErr
     }
     self.source = source

@@ -1,0 +1,41 @@
+{
+ "targets":[
+  {"id":"scanSpeed","name":"Scan speed","key":"scanSpeed","nth":0,"min":0.1,"max":5,"step":0.01,"log":true,"usual":16},
+  {"id":"scanCenterX","name":"Centre across","key":"scanCenterX","nth":0,"min":0,"max":1,"step":0.001,"log":false,"usual":17},
+  {"id":"scanCenterY","name":"Centre down","key":"scanCenterY","nth":0,"min":0,"max":1,"step":0.001,"log":false,"usual":18},
+  {"id":"scanScale","name":"Scan scale","key":"scanScale","nth":0,"min":0.1,"max":3,"step":0.01,"log":true,"usual":1},
+  {"id":"triggerThreshold","name":"Trigger threshold","key":"triggerThreshold","nth":0,"min":0,"max":0.5,"step":0.005,"log":false},
+  {"id":"bpm","name":"Tempo","key":"bpm","nth":0,"min":40,"max":240,"step":1,"log":false},
+  {"id":"volume","name":"Master volume","key":"volume","nth":0,"min":0,"max":1,"step":0.001,"log":false,"usual":7},
+  {"id":"synthVolume","name":"Scanner volume","key":"synthMatrixVolume","nth":0,"min":0,"max":1,"step":0.001,"log":false},
+  {"id":"droneVolume","name":"Drone volume","key":"droneMasterVolume","nth":0,"min":0,"max":1,"step":0.001,"log":false},
+  {"id":"seqVolume","name":"Sequencer volume","key":"droneSequencerOverallVolume","nth":0,"min":0,"max":1,"step":0.001,"log":false},
+  {"id":"reverb","name":"Reverb","key":"masterReverbSend","nth":0,"min":0,"max":1,"step":0.001,"log":false,"usual":91},
+  {"id":"compression","name":"Glue compression","key":"masterCompression","nth":0,"min":0,"max":1,"step":0.001,"log":false},
+  {"id":"saturation","name":"Saturation","key":"masterSaturation","nth":0,"min":0,"max":1,"step":0.001,"log":false},
+  {"id":"filter","name":"Master filter","key":"masterFilterCutoff","nth":0,"min":0,"max":1,"step":0.001,"log":false,"usual":74},
+  {"id":"character1","name":"Character 1","key":"characterParams","nth":0,"min":0,"max":1,"step":0.001,"log":false},
+  {"id":"character2","name":"Character 2","key":"characterParams","nth":1,"min":0,"max":1,"step":0.001,"log":false},
+  {"id":"movement1","name":"Movement 1","key":"movementParams","nth":0,"min":0,"max":1,"step":0.001,"log":false},
+  {"id":"movement2","name":"Movement 2","key":"movementParams","nth":1,"min":0,"max":1,"step":0.001,"log":false},
+  {"id":"diffusion1","name":"Diffusion 1","key":"diffusionParams","nth":0,"min":0,"max":1,"step":0.001,"log":false},
+  {"id":"diffusion2","name":"Diffusion 2","key":"diffusionParams","nth":1,"min":0,"max":1,"step":0.001,"log":false},
+  {"id":"texture1","name":"Texture 1","key":"textureParams","nth":0,"min":0,"max":1,"step":0.001,"log":false},
+  {"id":"texture2","name":"Texture 2","key":"textureParams","nth":1,"min":0,"max":1,"step":0.001,"log":false}
+ ],
+ "scales":[
+  {"name":"Chromatic","notes":[0,1,2,3,4,5,6,7,8,9,10,11]},
+  {"name":"Major","notes":[0,2,4,5,7,9,11]},
+  {"name":"Minor","notes":[0,2,3,5,7,8,10]},
+  {"name":"Pentatonic Major","notes":[0,2,4,7,9]},
+  {"name":"Pentatonic Minor","notes":[0,3,5,7,10]},
+  {"name":"Blues","notes":[0,3,5,6,7,10]},
+  {"name":"Dorian","notes":[0,2,3,5,7,9,10]},
+  {"name":"Phrygian","notes":[0,1,3,5,7,8,10]},
+  {"name":"Lydian","notes":[0,2,4,6,7,9,11]},
+  {"name":"Mixolydian","notes":[0,2,4,5,7,9,10]},
+  {"name":"Aeolian","notes":[0,2,3,5,7,8,10]},
+  {"name":"Locrian","notes":[0,1,3,5,6,8,10]},
+  {"name":"Diminished","notes":[0,2,3,5,6,8,9,11]}
+ ]
+}
