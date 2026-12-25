@@ -12,17 +12,15 @@ xcrun simctl bootstatus "$id" -b > /dev/null # started and settled before the te
 if [ "$(uname -m)" = x86_64 ]; then # GitHub's Intel Macs draw without a graphics chip: 4 pictures a second will do
   xcrun simctl spawn "$id" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
 fi
-# The simulator's own services that the app doesn't use: they took 200 to 250 of an Intel Mac's 400 % all through the
-# tests, one looking for faces in the photos, one asking for Apple's push service again and again. A look at the
-# screen then took 30 s, and tests failed on it by turns.
-ps -Ao %cpu,command -r | grep -E "mediaanalysisd|/apsd|photoanalysisd|diagnosticd" | grep -v grep | cut -c1-220 || true
-for service in com.apple.mediaanalysisd com.apple.photoanalysisd com.apple.apsd; do
-  label=$(xcrun simctl spawn "$id" launchctl list | awk -v s="$service" 'index($3, s) == 1 { print $3; exit }')
-  if [ -z "$label" ]; then echo "no $service in the simulator"; continue; fi
-  xcrun simctl spawn "$id" launchctl disable "user/$(id -u)/$label" || true
-  xcrun simctl spawn "$id" launchctl bootout "user/$(id -u)/$label" || xcrun simctl spawn "$id" launchctl remove "$label" || true
-  if xcrun simctl spawn "$id" launchctl list | grep -qF "$label"; then echo "$label goes on"; else echo "$label is stopped"; fi
+# The simulator's own services that the app doesn't use: they and the log they filled took 200 to 250 of an Intel
+# Mac's 400 % all through the tests, one looking for faces in the photos, one asking for Apple's push service again
+# and again. A look at the screen then took 30 s, and tests failed on it by turns.
+running() { xcrun simctl spawn "$id" launchctl list | awk '$3 ~ /^com\.apple\.(mediaanalysisd|photoanalysisd|apsd)/ { print $3 }'; }
+for service in $(running); do
+  xcrun simctl spawn "$id" launchctl disable "user/$(id -u)/$service" || true
+  xcrun simctl spawn "$id" launchctl bootout "user/$(id -u)/$service" || xcrun simctl spawn "$id" launchctl remove "$service" || true
 done
+echo "services that would not stop: $(running | xargs)"
 # A simulator that has just started still does work of its own, and the test runner gives up on it:
 # "Timed out waiting for AX loaded notification". So the app is opened once first.
 app=build/Build/Products/Debug-iphonesimulator/Chromesthesia.app
