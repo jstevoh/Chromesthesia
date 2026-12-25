@@ -16,7 +16,7 @@ extern "C" {
 
 typedef struct ChromaEngine ChromaEngine;
 
-enum { CHROMA_POINTS = 16 };
+enum { CHROMA_POINTS = 16, CHROMA_STEPS = 16 }; // steps of the drone sequencer's round
 
 typedef enum ChromaParam {
 #define CHROMA_ID(id, NAME, key, count, min, max, usual) CHROMA_##NAME = id,
@@ -27,7 +27,7 @@ typedef enum ChromaParam {
 typedef struct ChromaParamInfo {
   int id;
   const char *key;  // its name in a saved patch
-  int count;        // 1, or one for each voice
+  int count;        // 1, one for each voice, or one for each voice's steps: voice × CHROMA_STEPS + step
   double min, max, usual;
   bool stepped;     // whole numbers only: a switch or a choice
 } ChromaParamInfo;
@@ -39,6 +39,16 @@ typedef struct ChromaPoint {
   bool shown; // false for the points a smaller voice count leaves out
 } ChromaPoint;
 
+// A message of the scanner's notes, and the second it is heard at, on the clock chroma_render_at
+// was given.
+typedef struct ChromaMidi {
+  double at;
+  uint8_t bytes[3];
+} ChromaMidi;
+// Every point on one channel, each pitch rounded to its nearest note, or a channel for each point,
+// with pitch bend (2 semitones) for what lies between the notes.
+typedef enum ChromaMidiMode { CHROMA_MIDI_OFF = 0, CHROMA_MIDI_ONE = 1, CHROMA_MIDI_EACH = 2 } ChromaMidiMode;
+
 ChromaEngine *chroma_create(double sample_rate);
 void chroma_destroy(ChromaEngine *engine);
 
@@ -47,6 +57,9 @@ ChromaParamInfo chroma_param_info(int nth);
 // The name a saved patch uses for a choice ("oklab", "Pentatonic Minor"), or NULL past the end
 // and for a parameter that is a plain number or switch.
 const char *chroma_param_choice(int id, int nth);
+
+// The notes of the scale that is choice `nth` of CHROMA_SCALE, in semitones over its root. Returns how many.
+int chroma_scale_notes(int nth, int notes[12]);
 
 // The name a saved patch uses for a slider of an effect, and where the slider is when the patch
 // doesn't say. `params` is the parameter that holds the sliders, such as CHROMA_CHARACTER_PARAMS,
@@ -77,11 +90,26 @@ void chroma_set_playing(ChromaEngine *engine, bool playing);
 // Adds nothing and keeps nothing: writes `frames` samples to each side.
 void chroma_render(ChromaEngine *engine, float *left, float *right, int frames);
 
+// The same, told at which second the first of the samples is heard.
+void chroma_render_at(ChromaEngine *engine, float *left, float *right, int frames, double seconds);
+
+// Turns the scanner's voices into MIDI notes, on `channel` 0 to 15. Each call first lets go of the
+// notes that sound, so call it too when they are to go somewhere else.
+void chroma_send_midi(ChromaEngine *engine, ChromaMidiMode mode, int channel);
+// Takes the messages that wait, in the order they were made; some are dated up to 0.7 s ahead, by
+// the Rack's strum. Returns how many. Any one thread may call it, while the others go on.
+int chroma_take_midi(ChromaEngine *engine, ChromaMidi *messages, int most);
+
 // The points as last scanned. Returns how many voices sound.
 int chroma_read(const ChromaEngine *engine, ChromaPoint points[CHROMA_POINTS]);
 // In landscape mode, the loop over the picture that is a point's wave: `count` places on it, x and y in
 // turn, 0 to 1. Returns 0 in another mode, or for a point that isn't shown. Not for the audio thread.
 int chroma_loop(ChromaEngine *engine, int point, float *xy, int count);
+// The step the drone sequencer played last, 0 to 15, or -1 before its first. In Generative mode it
+// changes its own steps as it plays: chroma_get has them as they are now.
+int chroma_step(const ChromaEngine *engine);
+// Plays one step of one of its voices now, on or not, as when it is tapped. Heard while playing.
+void chroma_play_step(ChromaEngine *engine, int voice, int step);
 // The loudest sample since the last call, 0 to 1, and how many dB the limiter takes away.
 void chroma_meter(ChromaEngine *engine, float *peak, float *reduction_db);
 
