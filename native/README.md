@@ -28,6 +28,7 @@ To run it, open `apple/Chromesthesia.xcodeproj` in Xcode 26 or later. A new Swif
 | `npm run check:native-rack` | The Rack's voices, cables and space against the web's, note for note, and `RackSection` for the drone and the sequencer |
 | `npm run check:native-drone` | Every drone and drone setting against the web's own drone, the same way |
 | `npm run check:native-colour` | Color as an instrument, which only the apps have: pictures with known colours, and what is heard of them. A name after `--` runs only the cases that have it |
+| `npm run check:native-landscape` | Landscape mode against the method itself: stripes, a slope and hills whose sound is known, levels, loops, buffer sizes, load. The web has no such mode |
 | `npm run check:native-patches` | Patches, ranges, names, the effects' menus and parameter ids against the web's; every control in `App/` against the engine's numbers, and which numbers have none yet |
 | `npm run check:native-files` | The app's copy of the patch format, and the files and links its tests open, against the web's |
 | `.github/workflows/apple.yml` | ChromaKit's tests (`swift test --no-parallel`: one measures how soon a video's frame comes), the app used on an iPhone and an iPad simulator, the Mac app opened and a key pressed in it. Pictures of each are kept with the run; `node scripts/native/pictures.mjs <job id> <folder>` fetches them |
@@ -43,6 +44,10 @@ To run it, open `apple/Chromesthesia.xcodeproj` in Xcode 26 or later. A new Swif
   `scripts/fixtures/native-params.json`. Once the plug-in has shipped,
   an id is never moved or reused: songs hold them. Until then, a branch that finds its ids
   taken on main renumbers its own.
+- **A new sound mode** is one more name in `SOUND_MODES` (`params.cpp`), never a parameter of its
+  own; its sliders come at the end of `chroma_params.h`. In the app: a line in `ModeControls.swift`
+  and a section in a file of its own. The web's format doesn't know it, so `Engine.ownKeys` keeps
+  its settings in patches, files and links. Its presets go in `ChromaKit/…/app-patches.json`.
 - **What takes time or memory** (a formula, a picture, a reverb) is made on another thread and
   handed over with `handoff.hpp`.
 - **A part that starts to read more of a patch** (the sequencer) checks it as the web's
