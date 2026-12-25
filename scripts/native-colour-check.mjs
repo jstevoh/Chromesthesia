@@ -11,6 +11,7 @@
 //   video        noise and a slow drift change no colour's place; a cut is as if new
 //   order        what was shown or played before makes no difference to a new picture
 //   points       every colour dial moved, and in the mode that has none: sample for sample the same
+//   patches      the app's own ones for this mode: as loud as they should be, with every colour heard
 //   buffers, memory, load   as in check:native-sound
 //   node scripts/native-colour-check.mjs [part of a name]
 import { execFileSync } from 'node:child_process';
@@ -223,6 +224,20 @@ const cases = {
     const run = play(card, moving, ['play', 'run 24000', ...COLOUR, 'run 24000', 'set soundMode 0 points', 'run 48000']).sound;
     need(run.every(Number.isFinite) && rms(mono(run, 1.5, 2)) > 1e-3, 'Points is silent after Color');
     return 'not one sample moved';
+  },
+  patches() {
+    const own = JSON.parse(fs.readFileSync(new URL('../native/apple/ChromaKit/Sources/ChromaKit/Resources/app-patches.json', import.meta.url))).filter(p => p.data.soundMode === 'colour'), out = [];
+    need(own.length === 3, `${own.length} patches play colours`);
+    // A checked card, so that every point meets every colour.
+    const names = ['navy', 'red', 'green', 'blue', 'violet', 'yellow'], card = paint((x, y) => PAINTS[names[(Math.floor(x / 24) + 2 * Math.floor(y / 24)) % 6]]);
+    for (const { name, trim, data } of own) {
+      const run = (more) => play(card, { enabledVoices: each(true) }, [`set scannerTrim 0 ${trim}`, 'begin', ...scoreOf(data), ...more, 'fresh', 'play', 'run 288000']).sound, whole = run([]), level = db(rms(whole)), alone = [];
+      for (let k = 0; k < data.colourCount; k++) alone.push(db(rms(run(each(0, 6).map((_, n) => `set colourOn ${n} ${+(n === k)}`)))));
+      need(level > -32 && level < -14, `${name} plays at ${level.toFixed(1)} dB`);
+      need(Math.min(...alone) > level - 22, `${name}: its colours alone are ${alone.map(v => v.toFixed(1))} dB, all of them ${level.toFixed(1)}`);
+      out.push(`${name} ${level.toFixed(0)} dB, its colours alone ${alone.map(v => v.toFixed(0)).join(' ')}`);
+    }
+    return out.join('; ');
   },
   buffers() {
     const moving = { formulaX: 'w * (0.5 + 0.48 * Math.sin(t * 1.5 + i * 0.7))', formulaY: 'h * (0.5 + 0.45 * Math.sin(t * 2.7 + i * 1.3))', scanSpeed: 1, enabledVoices: each(true) }, card = bands(Object.keys(PAINTS)), next = file(bands(['red', 'blue', 'green']));

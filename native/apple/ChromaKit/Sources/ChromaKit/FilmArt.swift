@@ -63,7 +63,20 @@ public struct FilmArt: Sendable {
     context.translateBy(x: 0, y: Double(height))
     context.scaleBy(x: scale, y: -scale)
     let size = CGSize(width: Double(width) / scale, height: Double(height) / scale)
+    for point in points { draw(point.loop, in: context, size) } // under them all
     for point in points { draw(point, in: context, size) }
+  }
+
+  /// The loop that is a point's wave, in landscape mode.
+  private func draw(_ loop: [SIMD2<Double>], in context: CGContext, _ size: CGSize) {
+    guard let path = LoopArt.path(loop, size) else { return }
+    for line in LoopArt.lines {
+      context.addPath(path)
+      context.setStrokeColor(CGColor(srgbRed: line.light, green: line.light, blue: line.light, alpha: line.alpha))
+      context.setLineWidth(line.width)
+      context.setLineJoin(.round)
+      context.strokePath()
+    }
   }
 
   private func draw(_ point: ScanPoint, in context: CGContext, _ size: CGSize) {

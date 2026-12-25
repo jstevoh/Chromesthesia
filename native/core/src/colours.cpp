@@ -231,7 +231,7 @@ double colourPitch(int place, int count, double spread, double base, double rang
 }
 
 void Tone::fill(float *out, const float *hz, Sample from, int n) {
-  constexpr double LEVEL = 1.25; // 2 dB: as loud as Points, over five patches and the demo pictures
+  constexpr double LEVEL = 1.25; // about as loud as Points
   const float share = static_cast<float>((1 - std::exp(-STEP / (0.015 * rate))) / STEP);
   for (int k = 0; k < n; k++) {
     if ((from + k) % STEP == 0) for (int p = 0; p < TONE_PARTIALS; p++) move[p] = (to.of[p] * fits(p, hz[k]) - now[p]) * share;

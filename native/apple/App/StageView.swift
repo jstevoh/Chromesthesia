@@ -67,7 +67,12 @@ private struct PointsView: View {
       let time = now.date.timeIntervalSinceReferenceDate
       Canvas { context, size in
         guard synth.isPlaying, synth.draws(at: time) else { return }
-        for point in synth.engine.points() { draw(point, in: &context, size) }
+        let points = synth.engine.points()
+        for point in points { // the loops of landscape mode, under all the points
+          guard let path = LoopArt.path(point.loop, size) else { continue }
+          for line in LoopArt.lines { context.stroke(Path(path), with: .color(Color(white: line.light).opacity(line.alpha)), style: StrokeStyle(lineWidth: line.width, lineJoin: .round)) }
+        }
+        for point in points { draw(point, in: &context, size) }
       }
     }
     .allowsHitTesting(false)

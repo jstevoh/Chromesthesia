@@ -53,6 +53,7 @@
     "check:native-patches": "node scripts/native-patches-check.mjs",
     "check:native-rack": "node scripts/native-rack-check.mjs",
     "check:native-drone": "node scripts/native-drone-check.mjs",
+    "check:native-landscape": "node scripts/native-landscape-check.mjs",
     "check:native-sound": "node scripts/native-sound-check.mjs",
     "check:levels": "node scripts/levels-check.mjs dist",
     "check:headroom": "node scripts/headroom-check.mjs",

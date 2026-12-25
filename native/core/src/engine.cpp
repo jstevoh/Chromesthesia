@@ -7,6 +7,7 @@
 #include "effects.hpp"
 #include "formula.hpp"
 #include "handoff.hpp"
+#include "landscape.hpp"
 #include "master.hpp"
 #include "scanner.hpp"
 #include <algorithm>
@@ -16,7 +17,7 @@
 namespace chroma {
 namespace {
 
-struct Picture { std::vector<uint8_t> rgba; int w = 0, h = 0; Palettes palettes; };
+struct Picture { std::vector<uint8_t> rgba; int w = 0, h = 0; std::vector<float> heights; Palettes palettes; };
 
 constexpr const char *START_X = "(t * 500) % w", *START_Y = "(i / n) * h";
 double undb(double db) { return std::pow(10, db / 20); }
@@ -44,13 +45,26 @@ struct ChromaEngine {
   std::atomic<bool> playing{false};
   Handoff<Formula> formulas[2];
   Handoff<Picture> pictures;
+  Handoff<std::shared_ptr<const Loops>> loops;
   struct Shown { std::atomic<float> x{0.5f}, y{0.5f}, hz{0}; std::atomic<bool> shown{false}; } shown[CHROMA_POINTS];
   std::atomic<int> sounding{0};
   std::atomic<float> peak{0}, reduction{0};
 
-  // ---------- Any thread but the audio one ----------
-  std::mutex paletteLock;
+  // ---------- Every thread but the audio one ----------
+  std::mutex drawing; // of what follows
+  Formula path[2]{Formula::parse(START_X), Formula::parse(START_Y)};
+  int pictureW = 0, pictureH = 0;
+  bool loading = false, stale = false; // between begin and end: the loops wait for both formulas
+  std::shared_ptr<const Loops> drawn;
   PaletteMaker palettes;
+  /// After a change to what the loops are made from. `drawing` is held.
+  void redraw() {
+    stale = true;
+    if (loading || pictureW < 1) return;
+    stale = false;
+    drawn = std::make_shared<const Loops>(path[0], path[1], pictureW, pictureH);
+    loops.give(drawn);
+  }
 
   // ---------- The audio thread ----------
   double rate;
@@ -71,6 +85,8 @@ struct ChromaEngine {
   MasterEffects heardEffects{0, 0, 0, 1};
   double scanTime = 0;
   float raw[2][CHROMA_POINTS]{};
+  std::shared_ptr<const Loops> rounds;
+  Loops::Place places[MAX_VOICES]{}; // where the points are, in pixels
   struct { double x = 0, y = 0; } drift[CHROMA_POINTS];
 
   /// The settings, whole: never half of one patch and half of the next.
@@ -84,12 +100,20 @@ struct ChromaEngine {
     now = next;
     for (int axis = 0; axis < 2; axis++) formulas[axis].take([&](Formula &f) { paths[axis].set(f); });
     pictures.take([&](Picture &p) { std::swap(p, picture); });
+    loops.take([&](std::shared_ptr<const Loops> &l) { std::swap(l, rounds); });
     if (const uint32_t r = renewals.load(std::memory_order_acquire); r != renewed) {
       renewed = r;
       scanner.renew();
       effects.renew();
       drone.renew();
     }
+  }
+
+  /// Whether the scan points play in this mode. One that reads the picture in another way says no
+  /// here: the scanner then lets its notes go, and the mode's class renders beside it in `render`.
+  static bool scansPoints(SoundMode mode) {
+    switch (mode) { case SoundMode::points: case SoundMode::landscape: case SoundMode::colour: return true; }
+    return false;
   }
 
   static EffectSettings scannerEffects(const Settings &s) { return EffectSettings::from(s, CHROMA_CHARACTER_EFFECT, CHROMA_CHARACTER_PARAMS); }
@@ -149,6 +173,7 @@ struct ChromaEngine {
       at[i][0] = x = std::clamp(x, 0.0, w - 1.0);
       at[i][1] = y = std::clamp(y, 0.0, h - 1.0);
       if (std::isnan(x) || std::isnan(y)) continue;
+      places[i] = {static_cast<float>(x), static_cast<float>(y)};
       readings[i] = read(x, y);
     }
     scanner.scan(readings, now, when, step, notes, picture.palettes);
@@ -190,7 +215,7 @@ struct ChromaEngine {
         for (Shown &s : shown) s.hz.store(0, std::memory_order_relaxed);
       }
     }
-    const bool stepping = now.on(CHROMA_SEQUENCER_ENABLED), scanning = play && now.on(CHROMA_SYNTH_ENABLED);
+    const bool stepping = now.on(CHROMA_SEQUENCER_ENABLED), scanning = play && now.on(CHROMA_SYNTH_ENABLED) && scansPoints(now.mode());
     if (!scanning && scanner.sounding()) scanner.stop(clock);
     if (stepping != wasStepping) {
       wasStepping = stepping;
@@ -212,6 +237,10 @@ struct ChromaEngine {
     return nextFrame();
   }
 
+  static LoopView viewOf(const Settings &s, int w, int h) {
+    return {static_cast<double>(w), static_cast<double>(h), s.get(CHROMA_SCAN_SCALE), s.get(CHROMA_SCAN_CENTER_X), s.get(CHROMA_SCAN_CENTER_Y), s.get(CHROMA_LANDSCAPE_REACH), s.get(CHROMA_LANDSCAPE_SMOOTH)};
+  }
+
   void render(float *left, float *right, int frames) {
     float most = 0;
     while (frames > 0) {
@@ -222,6 +251,7 @@ struct ChromaEngine {
       const int n = static_cast<int>(std::min<Sample>({static_cast<Sample>(frames), until - clock, block - clock}));
       std::fill(left, left + n, 0.0f);
       std::fill(right, right + n, 0.0f);
+      if (clock % BLOCK == 0 && rounds && !picture.heights.empty() && scanner.usesLandscape(now)) scanner.see(clock, picture.heights.data(), *rounds, viewOf(now, picture.w, picture.h), places);
       scanner.render(left, right, now, clock, n);
       const bool scanning = scanner.sounding() > 0, heard = wasPlaying || clock / BLOCK < quietFrom;
       if (heard) {
@@ -254,10 +284,12 @@ void chroma_set(ChromaEngine *e, int id, int index, double value) {
 double chroma_get(const ChromaEngine *e, int id, int index) { return known(id, index) ? e->shared[FIRST[id] + index].load(std::memory_order_relaxed) : 0; }
 
 void chroma_begin(ChromaEngine *e) {
+  { const std::lock_guard lock(e->drawing); e->loading = true; }
   e->edition.fetch_add(1, std::memory_order_relaxed);
   std::atomic_thread_fence(std::memory_order_release);
 }
 void chroma_end(ChromaEngine *e, bool fresh) {
+  { const std::lock_guard lock(e->drawing); e->loading = false; if (e->stale) e->redraw(); }
   if (fresh) e->prepare();
   if (fresh) e->renewals.fetch_add(1, std::memory_order_release);
   e->edition.fetch_add(1, std::memory_order_release);
@@ -268,18 +300,28 @@ bool chroma_set_formula(ChromaEngine *e, int axis, const char *text, char *why, 
   tell("");
   if (axis < 0 || axis > 1) return false;
   try {
-    e->formulas[axis].give(ScanFormula::tried(text));
+    Formula f = ScanFormula::tried(text);
+    const std::lock_guard lock(e->drawing);
+    e->path[axis] = f;
+    e->formulas[axis].give(std::move(f));
+    e->redraw();
     return true;
   } catch (const std::exception &x) { tell(x.what()); return false; }
 }
 
 void chroma_set_picture(ChromaEngine *e, const uint8_t *rgba, int w, int h) {
   if (!rgba || w < 1 || h < 1) return;
-  const std::lock_guard lock(e->paletteLock);
-  e->pictures.give({std::vector<uint8_t>(rgba, rgba + static_cast<size_t>(w) * static_cast<size_t>(h) * 4), w, h, e->palettes.read(rgba, w, h)});
+  Picture p{std::vector<uint8_t>(rgba, rgba + static_cast<size_t>(w) * static_cast<size_t>(h) * 4), w, h, {}, {}};
+  p.heights = heightsOf(p.rgba, w, h);
+  const std::lock_guard lock(e->drawing);
+  p.palettes = e->palettes.read(rgba, w, h);
+  e->pictures.give(std::move(p));
+  if (w == e->pictureW && h == e->pictureH) return;
+  e->pictureW = w; e->pictureH = h;
+  e->redraw();
 }
 int chroma_read_colours(ChromaEngine *e, ChromaColour out[CHROMA_COLOURS]) {
-  const std::lock_guard lock(e->paletteLock);
+  const std::lock_guard lock(e->drawing);
   const Palette &p = e->palettes.last().with(static_cast<int>(chroma_get(e, CHROMA_COLOUR_COUNT, 0)));
   const auto byte = [](double v) { return static_cast<uint8_t>(std::clamp(v + 0.5, 0.0, 255.0)); };
   for (int k = 0; k < p.count; k++) out[k] = {byte(p.of[k].r), byte(p.of[k].g), byte(p.of[k].b), static_cast<float>(p.of[k].share), INSTRUMENT_NAMES[p.of[k].instrument]};
@@ -298,6 +340,23 @@ int chroma_read(const ChromaEngine *e, ChromaPoint points[CHROMA_POINTS]) {
     points[i] = {s.x.load(std::memory_order_relaxed), s.y.load(std::memory_order_relaxed), s.hz.load(std::memory_order_relaxed), s.shown.load(std::memory_order_relaxed)};
   }
   return e->sounding.load(std::memory_order_relaxed);
+}
+int chroma_loop(ChromaEngine *e, int point, float *xy, int count) {
+  if (point < 0 || point >= CHROMA_POINTS || chroma_get(e, CHROMA_SOUND_MODE, 0) != static_cast<double>(SoundMode::landscape)) return 0;
+  Settings s;
+  for (int k = 0; k < VALUES; k++) s.values[k] = e->shared[k].load(std::memory_order_relaxed);
+  const int voices = VOICE_COUNTS[s.choice(CHROMA_VOICE_COUNT)];
+  std::shared_ptr<const Loops> loops;
+  int w, h;
+  { const std::lock_guard lock(e->drawing); loops = e->drawn; w = e->pictureW; h = e->pictureH; }
+  if (!loops || point >= voices) return 0;
+  const LoopView view = ChromaEngine::viewOf(s, w, h);
+  const Loops::Place at{e->shown[point].x.load(std::memory_order_relaxed) * static_cast<float>(w), e->shown[point].y.load(std::memory_order_relaxed) * static_cast<float>(h)}, *loop = loops->of(point * (MAX_VOICES / voices));
+  for (int k = 0; k < count; k++) {
+    const auto [x, y] = view.place(loop[static_cast<ptrdiff_t>(k) * Loops::LENGTH / count], at);
+    xy[2 * k] = x / static_cast<float>(w); xy[2 * k + 1] = y / static_cast<float>(h);
+  }
+  return count;
 }
 void chroma_meter(ChromaEngine *e, float *peak, float *reduction_db) {
   if (peak) *peak = e->peak.exchange(0, std::memory_order_relaxed);

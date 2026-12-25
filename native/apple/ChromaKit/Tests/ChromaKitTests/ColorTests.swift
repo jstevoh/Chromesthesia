@@ -20,16 +20,37 @@ struct ColorTests {
     let engine = Engine(sampleRate: 48000)
     engine.load(Patch.shipped[0])
     #expect(engine[.named("soundMode")] == 0)
-    let set: [(String, Int, Double)] = [("soundMode", 0, 3), ("colourCount", 0, 5), ("colourSpread", 0, 1.5), ("colourTone", 0, 0.25), ("colourOn", 2, 0)]
+    let set: [(String, Int, Double)] = [("soundMode", 0, 2), ("colourCount", 0, 5), ("colourSpread", 0, 1.5), ("colourTone", 0, 0.25), ("colourOn", 2, 0)]
     for (key, nth, value) in set { engine[.named(key), nth] = value }
-    let kept = try PatchFile(data: PatchFile(engine.sound(of: Patch.shipped[0])).data())
-    #expect(kept.leftOut == 0)
-    let other = Engine(sampleRate: 48000)
-    other.load(kept.patch)
-    for (key, nth, value) in set { #expect(other[.named(key), nth] == value, "\(key)") }
-    #expect(other[.named("colourOn"), 1] == 1)
+    let sent = PatchFile(engine.sound(of: Patch.shipped[0])), other = Engine(sampleRate: 48000)
+    #expect(sent.fields["colourOn"] as? [Bool] == [true, true, false, true, true, true])
+    for kept in [try PatchFile(data: sent.data()), try PatchFile(link: #require(sent.link()).absoluteString)] {
+      #expect(kept.leftOut == 0)
+      other.load(kept.patch)
+      for (key, nth, value) in set { #expect(other[.named(key), nth] == value, "\(key)") }
+      #expect(other[.named("colourOn"), 1] == 1)
+    }
     // A patch from before the mode plays as it did.
     other.load(Patch.shipped[1])
-    for p in Parameter.all where p.key == "soundMode" || p.key.hasPrefix("colour") { for nth in 0..<p.count { #expect(other[p, nth] == p.usual, "\(p.key)") } }
+    for p in Parameter.all where p.key == "soundMode" || p.key.hasPrefix("colour") && p.key != "colourMode" { for nth in 0..<p.count { #expect(other[p, nth] == p.usual, "\(p.key)") } }
+  }
+
+  @Test func showsItOffInPatchesOfItsOwn() {
+    let own = Patch.shipped.filter { $0.fields["soundMode"] as? String == "colour" }, engine = Engine(sampleRate: 48000)
+    #expect(own.count == 3 && own.allSatisfy { $0.group == "Color patches, only in the app" })
+    for patch in own {
+      engine.load(patch)
+      #expect(engine.mode == "colour" && !engine.isMoved(from: patch), "\(patch.name)")
+    }
+  }
+
+  @Test func aStrangersColorsAreReadWithCare() throws {
+    for bad in [#""colourOn":[true]"#, #""colourOn":[1,1,1,1,1,1]"#, #""colourCount":"four""#, #""colourTone":true"#] {
+      let file = try PatchFile(data: Data(#"{"app":"chromesthesia","version":1,"name":"x","data":{"bpm":90,\#(bad)}}"#.utf8))
+      #expect(file.leftOut == 1, "\(bad)")
+    }
+    let engine = Engine(sampleRate: 48000)
+    engine.load(Patch(name: "x", fields: ["soundMode": "colour", "colourCount": 1e9]))
+    #expect(engine[.named("colourCount")] == 6)
   }
 }

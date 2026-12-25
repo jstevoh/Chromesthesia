@@ -3,10 +3,13 @@ import Foundation
 /// Where a patch stands in the browser, as on the web (src/browser/catalogue.ts).
 extension Patch {
   private static let instruments = [("fold", "Fold"), ("ladder", "Ladder"), ("string", "String"), ("bell", "Bell")]
+  private static let landscape = "Landscape patches, only in the app", color = "Color patches, only in the app"
   private static let free = "Classic patches, free-flowing", steps = "Classic patches, in steps"
 
   /// The heading it stands under.
   public var group: String {
+    if fields["soundMode"] as? String == "landscape" { return Self.landscape }
+    if fields["soundMode"] as? String == "colour" { return Self.color }
     if let model = (fields["rack"] as? [String: Any])?["model"] as? String, let name = Self.instruments.first(where: { $0.0 == model })?.1 { return "Rack patches, \(name)" }
     return fields["isSequencerEnabled"] as? Bool == true ? Self.steps : Self.free
   }
@@ -24,9 +27,9 @@ extension Patch {
     return search.split(whereSeparator: \.isWhitespace).allSatisfy { text.localizedStandardContains($0) }
   }
 
-  /// Patches under their headings, in the web's order.
+  /// Patches under their headings: the app's own, then the web's in its order.
   public static func grouped(_ patches: [Patch]) -> [(group: String, patches: [Patch])] {
-    let order = instruments.map { "Rack patches, \($0.1)" } + [free, steps], all = Dictionary(grouping: patches, by: \.group)
+    let order = [landscape, color] + instruments.map { "Rack patches, \($0.1)" } + [free, steps], all = Dictionary(grouping: patches, by: \.group)
     return order.compactMap { name in all[name].map { (name, $0) } }
   }
 }

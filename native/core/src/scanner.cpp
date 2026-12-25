@@ -3,9 +3,8 @@
 namespace chroma {
 namespace {
 std::optional<RackSettings> rackOf(const Settings &s) {
-  if (s.choice<SoundMode>(CHROMA_SOUND_MODE) != SoundMode::points) return std::nullopt;
   const int model = s.choice(CHROMA_RACK_MODEL), bed = s.choice(CHROMA_RACK_BED); // 0 is none in both
-  if (!model) return std::nullopt;
+  if (!model || s.mode() != SoundMode::points) return std::nullopt;
   RackSettings r;
   r.model = static_cast<RackModel>(model - 1);
   r.bed = bed ? static_cast<RackModel>(bed - 1) : RackModel::none;
@@ -29,13 +28,18 @@ void ChangeGate::strike(int i, double at, const Reading &c, double hz, double ho
   heard[i] = Heard{c, at, at + std::max(0.15, hold), hz};
 }
 
-Scanner::Scanner(double r, std::shared_ptr<const Waves> w) : rate(r), waves(std::move(w)), bus(voiceCountGain(1, true)), volume(1), rack(r) {
+Scanner::Scanner(double r, std::shared_ptr<const Waves> w) : rate(r), waves(std::move(w)), bus(voiceCountGain(1, true)), volume(1), rack(r), landscape(r) {
   voices.reserve(MAX_VOICES);
   for (int i = 0; i < MAX_VOICES; i++) { voices.emplace_back(rate); voices.back().osc.set(&waves->sine); }
 }
 
 int Scanner::sounding() const { int n = 0; for (const Voice &v : voices) n += v.on; return n; }
 void Scanner::renew() { for (Voice &v : voices) { v.hue.reset(); v.offset.reset(); } }
+void Scanner::see(Sample from, const float *heights, const Loops &loops, const LoopView &view, const Loops::Place *at) {
+  double hz[MAX_VOICES];
+  for (int i = 0; i < MAX_VOICES; i++) hz[i] = voices[static_cast<size_t>(i)].hz.highest();
+  landscape.look(from, heights, loops, view, at, hz, count);
+}
 void Scanner::setVolume(double v, Sample now) { volume.to(v, static_cast<double>(now), 0.05 * rate); }
 void Scanner::stop(Sample now) {
   for (Voice &v : voices) { v.on = false; v.gate.fade(static_cast<double>(now) + 0.01 * rate, 0.1); }
@@ -43,7 +47,7 @@ void Scanner::stop(Sample now) {
 }
 
 void Scanner::scan(const std::optional<Reading> readings[], const Settings &s, double now, bool step, std::optional<Note> notes[], const Palettes &palettes) {
-  const bool byColour = s.choice<SoundMode>(CHROMA_SOUND_MODE) == SoundMode::colour;
+  const bool byColour = s.mode() == SoundMode::colour;
   const Palette &palette = palettes.with(s.choice(CHROMA_COLOUR_COUNT));
   const int voiceCount = VOICE_COUNTS[s.choice(CHROMA_VOICE_COUNT)];
   const bool onChange = s.on(CHROMA_PLAY_ON_CHANGE);
@@ -159,7 +163,18 @@ void Scanner::scan(const std::optional<Reading> readings[], const Settings &s, d
 
 void Scanner::render(float *left, float *right, const Settings &s, Sample from, int n) {
   float l[BLOCK]{}, r[BLOCK]{}, gain[BLOCK];
-  if (from % BLOCK == 0) rack.set(rackOf(s), from);
+  if (from % BLOCK == 0) {
+    rack.set(rackOf(s), from);
+    if (const double share = s.mode() == SoundMode::landscape; share != landscapeWanted) {
+      landscapeWanted = share;
+      const auto now = static_cast<double>(from);
+      const bool quiet = std::all_of(voices.begin(), voices.end(), [&](const Voice &v) { return v.gate.levelAt(now) < 0.001; });
+      if (quiet) landscapeShare.jump(share, now); else landscapeShare.to(share, now, 0.01 * rate);
+    }
+    mixes = !landscapeShare.still(); // for the whole block, or a host's buffers would be heard
+    seen = mixes || landscapeShare.now() > 0;
+    if (!seen) landscape.clear();
+  }
   renderOscillators(l, r, from, n);
   rack.render(l, r, from, n);
   volume.fill(gain, from, n);
@@ -189,10 +204,14 @@ void Scanner::source(Voice &v, float *out, const float *hz, Sample from, int n) 
 
 void Scanner::renderOscillators(float *l, float *r, Sample from, int n) {
   constexpr int STEP = 8; // a moving filter or pan is worked out every so many samples
-  float sound[BLOCK], hz[BLOCK], cutoff[BLOCK], q[BLOCK], level[BLOCK], pan[BLOCK];
-  for (Voice &v : voices) {
+  float sound[BLOCK], hz[BLOCK], picture[BLOCK], share[BLOCK], cutoff[BLOCK], q[BLOCK], level[BLOCK], pan[BLOCK];
+  if (seen) landscapeShare.fill(share, from, n);
+  for (int i = 0; i < MAX_VOICES; i++) {
+    Voice &v = voices[static_cast<size_t>(i)];
     v.hz.fill(hz, from, n); v.cutoff.fill(cutoff, from, n); v.q.fill(q, from, n); v.pan.fill(pan, from, n); v.level.fill(level, from, n);
-    source(v, sound, hz, from, n);
+    if (!seen || mixes) source(v, sound, hz, from, n);
+    if (seen) landscape.fill(i, mixes ? picture : sound, hz, n);
+    if (mixes) for (int k = 0; k < n; k++) sound[k] += (picture[k] - sound[k]) * share[k];
     v.gate.apply(level, from, n);
     for (int k = 0; k < n; k++) {
       if ((from + k) % STEP == 0) {

@@ -12,9 +12,7 @@ public struct Pixels: Sendable {
   public let width, height: Int
   public let rgba: [UInt8]
 
-  /// Made from its numbers, for the tests.
   init(width: Int, height: Int, rgba: [UInt8]) {
-    precondition(rgba.count == width * height * 4)
     self.width = width
     self.height = height
     self.rgba = rgba

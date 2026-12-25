@@ -146,6 +146,11 @@ final class Synth {
       self.changes += 1
     }
   }
+  /// What makes the sound from the picture, by its name in a patch.
+  var mode: String {
+    _ = changes
+    return engine.mode
+  }
   /// The picture's main colors, as the engine found them.
   var colors: [PictureColor] {
     _ = changes
