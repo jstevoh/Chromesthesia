@@ -14,7 +14,7 @@ struct ShowView: View {
   private var id: UUID { given ?? own }
 
   var body: some View {
-    let show = synth.show
+    let show = synth.showing
     GeometryReader { space in
       let size = ShowPlace.fit(shape: show.shape ?? space.size.width / max(1, space.size.height), in: space.size).size
       ZStack {

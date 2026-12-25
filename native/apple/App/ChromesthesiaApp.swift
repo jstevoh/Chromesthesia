@@ -42,7 +42,7 @@ struct ChromesthesiaApp: App {
           Button("Next Patch") { synth.step(1) }.keyboardShortcut(.rightArrow)
           Button("Previous Patch") { synth.step(-1) }.keyboardShortcut(.leftArrow)
         }
-        CommandMenu("Show") { ShowCommands(show: synth.show, projector: projector) }
+        CommandMenu("Show") { ShowCommands(show: synth.showing, projector: projector) }
       }
     // For a screen that the app doesn't fill by itself, and for software that films a window.
     Window("Chromesthesia Picture", id: ShowView.window) { ShowView(name: "Window").environment(synth).preferredColorScheme(.dark) }

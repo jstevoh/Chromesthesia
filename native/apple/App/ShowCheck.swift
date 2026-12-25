@@ -16,7 +16,7 @@ enum ShowCheck {
     projector.chosen = screen.id
     await wait(4)
     let place = projector.window?.frame ?? .zero, whole = projector.window?.screen?.frame ?? .zero
-    let shape = synth.show.shape ?? 0, keys = NSApp.keyWindow?.title ?? "nothing"
+    let shape = synth.showing.shape ?? 0, keys = NSApp.keyWindow?.title ?? "nothing"
     let isRight = place == whole && whole.width > 0 && abs(synth.shape - shape) < 0.01 && keys == "Chromesthesia"
     say("show picture: \(await pace(synth)) on \(screen.name), \(words(place.size)) of \(words(whole.size)); the points read a shape of \(two(synth.shape)), the wall's is \(two(shape)), it was \(two(before)); the keyboard is on \(keys)\(isRight ? "" : ", WRONG")")
     await wait(8)
@@ -34,21 +34,21 @@ enum ShowCheck {
     say("show filter: \(synth.look.filter.name)")
     await wait(8)
 
-    synth.show.isBlack = true
+    synth.showing.isBlack = true
     await wait(2)
     say("show black: the sound goes on: \(synth.isPlaying ? "yes" : "no, WRONG")")
     await wait(8)
 
     projector.chosen = nil
     await wait(2)
-    let isOver = !synth.show.isShowing && !synth.show.isBlack && abs(synth.shape - before) < 0.01
+    let isOver = !synth.showing.isShowing && !synth.showing.isBlack && abs(synth.shape - before) < 0.01
     say("show ended: the points read a shape of \(two(synth.shape)) again\(isOver ? "" : ", WRONG")")
   }
 
   private static func pace(_ synth: Synth) async -> String {
-    let from = synth.show.drawings
+    let from = synth.showing.drawings
     await wait(2)
-    let drawn = synth.show.drawings - from
+    let drawn = synth.showing.drawings - from
     return "\(drawn) drawings of the points in 2 s\(drawn > 6 ? "" : ", WRONG")" // four a second with Reduce Motion
   }
   private static func wait(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }

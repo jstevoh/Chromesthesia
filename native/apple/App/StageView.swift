@@ -11,7 +11,7 @@ struct StageView: View {
   var body: some View {
     GeometryReader { space in
       // With the picture on another screen too, this is the same part of it, so that a point plays what is seen under it on both.
-      let place = synth.show.shape.map { ShowPlace.besideControls(shape: $0, in: space.size) } ?? CGRect(origin: .zero, size: space.size), size = place.size
+      let place = synth.showing.shape.map { ShowPlace.besideControls(shape: $0, in: space.size) } ?? CGRect(origin: .zero, size: space.size), size = place.size
       ZStack {
         if let live = synth.picture.live {
           LiveStage(live: live).id(synth.picture.id)

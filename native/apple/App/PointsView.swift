@@ -20,10 +20,10 @@ struct PointsView: View {
       // which then left the first one standing while the sound went on.
       let time = now.date.timeIntervalSinceReferenceDate
       Canvas { context, whole in
-        guard synth.isPlaying, isOnWall ? synth.show.draws() : synth.draws(at: time) else { return }
+        guard synth.isPlaying, isOnWall ? synth.showing.draws() : synth.draws(at: time) else { return }
         let scale = isOnWall ? ShowPlace.scale(of: whole) : 1, size = CGSize(width: whole.width / scale, height: whole.height / scale)
         context.scaleBy(x: scale, y: scale)
-        let points = synth.engine.points(), style = isOnWall ? synth.show.style(from: synth.style) : synth.style
+        let points = synth.engine.points(), style = isOnWall ? synth.showing.style(from: synth.style) : synth.style
         for mark in trails.art.marks(points, in: size, at: time, style) { draw(mark, in: &context) }
         func words(_ name: String) -> GraphicsContext.ResolvedText { context.resolve(Text(name).font(.caption2.monospaced().weight(.semibold)).foregroundStyle(.white)) }
         let clear = isOnWall ? [] : synth.clear.values.map { $0.offsetBy(dx: -corner.x, dy: -corner.y).insetBy(dx: -4, dy: -4) }

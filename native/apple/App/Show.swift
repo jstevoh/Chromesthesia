@@ -81,7 +81,7 @@ struct ShowBar: View {
   let open: () -> Void
 
   var body: some View {
-    let show = synth.show
+    let show = synth.showing
     if let wall = show.walls.first {
       HStack(spacing: 4) {
         Button(action: open) {
@@ -111,7 +111,7 @@ struct ShowControls: View {
   let isWide: Bool
 
   var body: some View {
-    @Bindable var show = synth.show
+    @Bindable var show = synth.showing
     NavigationStack {
       Form {
         Group {

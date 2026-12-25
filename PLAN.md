@@ -2929,7 +2929,7 @@ was mirrored there, bars and all. Now, only in the Apple app:
 
 **One picture, one shape.** A point plays the colour under it, and a wall is wide where a phone is tall. So while
 a screen shows the picture, the device shows the same part of it, in the wall's shape, and the engine reads that part
-(`ShowPlace`, `Show.shape`). What is heard is what the audience sees under the points. Everything is drawn
+(`ShowPlace`, `Show.shape` in `Synth.showing`). What is heard is what the audience sees under the points. Everything is drawn
 larger by the wall's shorter side over 402, as in a film.
 
 **A video or the camera there** is not a second layer of the player's or the camera's own, because Apple promises a picture in one only.

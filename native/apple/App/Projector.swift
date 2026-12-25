@@ -24,7 +24,7 @@ final class ProjectorScene: UIResponder, UIWindowSceneDelegate {
 
   func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
     self.scene = scene as? UIWindowScene
-    ProjectorFinder.synth?.show.onFill = { [weak self] in self?.follow() }
+    ProjectorFinder.synth?.showing.onFill = { [weak self] in self?.follow() }
     follow()
   }
   func sceneDidDisconnect(_ scene: UIScene) {
@@ -34,10 +34,10 @@ final class ProjectorScene: UIResponder, UIWindowSceneDelegate {
 
   private func follow() {
     guard let synth = ProjectorFinder.synth else { return }
-    guard let scene, synth.show.fillsScreen else {
+    guard let scene, synth.showing.fillsScreen else {
       window?.isHidden = true
       window = nil
-      return synth.show.gone(id)
+      return synth.showing.gone(id)
     }
     guard window == nil else { return }
     let window = UIWindow(windowScene: scene)
@@ -129,7 +129,7 @@ final class Projector {
     self.window = nil
     window.contentView = nil
     window.close()
-    synth.show.gone(id)
+    synth.showing.gone(id)
   }
 
   /// Never takes the keyboard from the controls.
