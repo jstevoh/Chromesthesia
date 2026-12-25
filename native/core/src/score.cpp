@@ -4,7 +4,8 @@
 namespace chroma {
 namespace {
 constexpr double TURN = 6.283185307179586;
-constexpr double LOUDEST = 0.3; // of one sine alone: what puts score mode at the level of the patches (check:native-score)
+constexpr double LOUDEST = 0.205; // of one sine alone: what puts score mode at the level of the patches (check:native-score)
+constexpr double STAND_OUT = 0.75; // with Detail all the way up, a row brighter than those around by the rest of this, a quarter, is at its loudest
 enum Direction { RIGHT, LEFT, BOTH };
 /// How far a value goes towards another in one block, two thirds of the way in `seconds`.
 double part(double seconds, double rate) { return 1 - std::exp(-BLOCK / (seconds * rate)); }
@@ -82,7 +83,8 @@ void Score::read(const Settings &s, const Sheet &sheet, double to[MAX_ROWS]) {
     // An even sky would be a wall of sound: detail takes away what the rows around have too.
     const int a = std::max(0, row - near), b = std::min(rows, row + near + 1);
     const double around = (sum[b] - sum[a] - bright[row]) / (b - a - 1);
-    const double left = std::max(0.0, (bright[row] - detail * around - threshold) / (1 - threshold)), loud = left * left;
+    const double apart = std::min(1.0, (bright[row] - detail * around) / (1 - STAND_OUT * detail));
+    const double left = std::max(0.0, (apart - threshold) / (1 - threshold)), loud = left * left;
     const int i = sineOf[row];
     if (loud > most[i]) { most[i] = loud; brightest[i] = row; }
   }

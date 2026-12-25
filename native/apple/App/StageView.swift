@@ -70,7 +70,7 @@ private struct PointsView: View {
         guard synth.isPlaying, synth.draws(at: time) else { return }
         let scan = synth.engine.scan()
         if let playhead = scan.playhead { draw(playhead: playhead * size.width, in: context, size) }
-        for point in scan.points { draw(point, in: &context, size) }
+        for point in scan.points { draw(point, beside: scan.playhead != nil, in: &context, size) }
       }
     }
     .allowsHitTesting(false)
@@ -81,7 +81,8 @@ private struct PointsView: View {
     context.fill(Path(CGRect(x: x - 2, y: 0, width: 4, height: size.height)), with: .color(.black.opacity(0.35)))
     context.fill(Path(CGRect(x: x - 1, y: 0, width: 2, height: size.height)), with: .color(.white.opacity(0.9)))
   }
-  private func draw(_ point: ScanPoint, in context: inout GraphicsContext, _ size: CGSize) {
+  /// `beside`: its name stands to the right of it, clear of the line that a score is read by.
+  private func draw(_ point: ScanPoint, beside: Bool, in context: inout GraphicsContext, _ size: CGSize) {
     let at = CGPoint(x: point.x * size.width, y: point.y * size.height)
     func circle(_ r: Double) -> Path { Path(ellipseIn: CGRect(x: at.x - r, y: at.y - r, width: 2 * r, height: 2 * r)) }
     guard let hertz = point.hertz else {
@@ -93,7 +94,9 @@ private struct PointsView: View {
     context.stroke(circle(6), with: .color(.black.opacity(0.35)), lineWidth: 1)
     let name = context.resolve(Text(Note.name(hertz: hertz)).font(.caption2.monospaced().weight(.semibold)).foregroundStyle(.white))
     let words = name.measure(in: size), above = at.y > 40
-    let box = CGRect(x: min(size.width - words.width - 14, max(2, at.x - words.width / 2 - 6)), y: above ? at.y - 32 : at.y + 14, width: words.width + 12, height: 18)
+    let box = beside
+      ? CGRect(x: at.x + words.width + 26 > size.width ? at.x - words.width - 24 : at.x + 12, y: at.y - 9, width: words.width + 12, height: 18)
+      : CGRect(x: min(size.width - words.width - 14, max(2, at.x - words.width / 2 - 6)), y: above ? at.y - 32 : at.y + 14, width: words.width + 12, height: 18)
     context.fill(Path(roundedRect: box, cornerRadius: 6), with: .color(.black.opacity(0.7)))
     context.draw(name, at: CGPoint(x: box.midX, y: box.midY))
   }
