@@ -25,3 +25,23 @@ repair(${vst3} "  if (!state)
     _os_attached.off()")
 repair(${vst3} "  vst3HostApplication.reset()" "  if (!_plugin) return kResultFalse;
   vst3HostApplication.reset()")
+
+# A host may open a VST3's window before it asks how large it is. The wrapper then took 0 x 0 for its size, and the
+# window opened at the smallest it can be.
+set(view external/clap-wrapper/src/detail/vst3/plugview.cpp)
+repair(${view} "  ensure_ui();
+  _extgui->set_parent(" "  ensure_ui();
+  if (_rect.getWidth() <= 0 || _rect.getHeight() <= 0) getSize(&_rect);
+  _extgui->set_parent(")
+# `removed` must take the plug-in's view out of the host's window. The wrapper left it there until the host let go of
+# its last reference. (Not by drop_ui: that also makes the wrapper forget a view the host still holds.)
+repair(${view} "  _attached = false;
+  _window.ptr = nullptr;" "  _attached = false;
+#if MAC
+  if (_created)
+  {
+    _extgui->destroy(_plugin);
+    _created = false;
+  }
+#endif
+  _window.ptr = nullptr;")
