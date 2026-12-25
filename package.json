@@ -13,6 +13,7 @@
     "deploy:static": "vite build && echo 'Static build ready in dist/ — deploy to any static host (Vercel, Netlify, GitHub Pages, etc.)'",
     "check": "node scripts/check-all.mjs",
     "check:deploy": "node scripts/deploy-check.mjs",
+    "check:testflight": "node scripts/testflight-check.mjs",
     "check:shards": "node scripts/shards-check.mjs",
     "check:ui": "node scripts/ui-check.mjs dist",
     "check:first-run": "node scripts/first-run-check.mjs dist",

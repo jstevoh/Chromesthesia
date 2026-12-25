@@ -1,0 +1,60 @@
+name: TestFlight
+# Builds the iPhone and iPad app, signs it and sends it to TestFlight (PLAN 40). Started by hand:
+# Actions > TestFlight > Run workflow.
+#
+# The repository is public, and the App Store Connect key can do anything in the owner's Apple
+# account. So the three secrets live in the `testflight` environment, which only the main branch
+# may use: no pull request, fork or other branch can read them, whatever its workflows say. The
+# job looks at that rule itself and stops when it is missing. `check:testflight` holds the rest.
+# The log is public too: Apple's tools write names in it, so app-store.mjs prints only what it
+# has cleaned.
+on: workflow_dispatch
+permissions:
+  contents: read
+  actions: read # to read the environment's rule
+concurrency:
+  group: testflight
+  cancel-in-progress: false
+jobs:
+  upload:
+    if: github.ref == 'refs/heads/main'
+    environment: testflight
+    runs-on: macos-26-intel
+    timeout-minutes: 75
+    env:
+      OUT: ${{ github.workspace }}/build
+      BUILD: ${{ github.run_number }}.${{ github.run_attempt }}
+    steps:
+      # By its commit: a tag can be moved to other code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Only main can reach the key
+        run: node scripts/native/app-store.mjs guard
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Ready the app's place at Apple
+        id: apple
+        run: node scripts/native/app-store.mjs prepare
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY: ${{ secrets.ASC_KEY }}
+      - name: Build
+        timeout-minutes: 25
+        run: native/apple/archive.sh "$OUT" "$BUILD" "$TEAM"
+        env:
+          TEAM: ${{ steps.apple.outputs.team }}
+      - name: Sign and send
+        timeout-minutes: 25
+        run: node scripts/native/app-store.mjs send "$OUT" "$TEAM"
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY: ${{ secrets.ASC_KEY }}
+          TEAM: ${{ steps.apple.outputs.team }}
+      - name: Wait until TestFlight has it
+        run: node scripts/native/app-store.mjs wait "$BUILD"
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY: ${{ secrets.ASC_KEY }}
