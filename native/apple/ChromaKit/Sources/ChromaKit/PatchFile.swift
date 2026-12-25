@@ -1,3 +1,4 @@
+import ChromaCore
 import Compression
 import Foundation
 
@@ -77,7 +78,7 @@ public struct PatchFile: @unchecked Sendable { // `fields` is JSON, made once an
     try self.init(json: try? JSONSerialization.jsonObject(with: data))
   }
 
-  private init(json: Any?) throws(Problem) {
+  init(json: Any?) throws(Problem) {
     let format = PatchFormat.web
     guard let file = json as? [String: Any], file["app"] as? String == "chromesthesia", let given = file["data"] as? [String: Any] else { throw .notAPatch }
     guard (file["version"] as? NSNumber)?.doubleValue == Double(format.version) else { throw .otherVersion }
@@ -101,7 +102,7 @@ public struct PatchFile: @unchecked Sendable { // `fields` is JSON, made once an
 
   private static func isFormula(_ value: Any) -> Bool {
     guard let text = value as? String, text.utf16.count <= 2000 else { return false }
-    return (try? Engine(sampleRate: 48000).setFormula(text, for: .x)) != nil
+    return chroma_is_formula(text)
   }
 
   /// The file, spaced out so that a person can read it.

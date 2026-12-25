@@ -149,8 +149,8 @@ The owner chose on 2026-11-29 to sell native apps, and on 2026-12-23 started pha
 full native rebuild on Apple first: **no web view**, SwiftUI over a C++ engine (section 36).
 That replaces the plan of the time, wrapped web apps first (the old 2A) and the web UI kept
 inside each app. "Apple" is read as iPhone, iPad and Mac from one project, iPhone first, then
-the AUv3 plug-in. Android follows on the same engine. Pricing ideas: iOS $9.99, Mac with the
-AU $29 to $49, Android $4.99 to $6.99. The app's code lives in this repository while it is
+the AUv3 plug-in. Android follows on the same engine. Price, settled by the owner on 2026-12-24:
+$4.99 at launch, then $7.99, paid once for iPhone, iPad and Mac. The app's code lives in this repository while it is
 public (the owner's choice, 2026-12-23); the paid packs do not. The web version stays free.
 
 **2A. The Apple app.** Parts with nothing unshipped under "Needs" can be built side by side.
@@ -170,20 +170,22 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.52 | Camera and video as the picture, live: turned and mirrored as shown, a video's place, loop and sound, the three demo videos | | shipped, section 36 |
 | 2.53 | The patch browser as on the web, patches saved by name, opened from and shared as files and links, iCloud | | shipped, section 38 |
 | 2.57 | A patch link opens the app itself (universal links): the web page names the app, the app names the page | the owner's Apple team id, with 2.07 | |
-| 2.58 | The app opens on the sound it was left on, as the web does (1.27) | | |
+| 2.58 | The app opens on the sound it was left on, as the web does (1.27) | | shipped, section 36 |
 | 2.59 | On a Mac the app opened with the cursor in the path's formula and the controls scrolled down to it, where a key pressed changes the path. It opens at the top, with the keyboard on the picture | | shipped, section 36 |
-| 2.54 | Record and export: audio, and video of the picture with the points | | | |
+| 2.54 | Record and export: audio, and video of the picture with the points: shipped, section 39. Left: exporting a film of a video without playing it, and a video's own sound in a recording (after 2.62) | | in part |
 | 2.55 | MIDI in and out, Ableton Link, tempo from a clock | | |
 | 2.56 | The rest of the look: palettes, background filters, visuals, generated art, first visit, the legend, an About screen with `native/THIRD-PARTY.md` | | |
 | 2.62 | A video's own sound through the engine: the scanner's effects when asked, the master bus, the limiter, as on the web | | |
-| 2.50 | AUv3 on Mac and iPad: parameter tree, saved state, MIDI in, host tempo; `auval` passes; tried in GarageBand and Logic | 2.44 to 2.48 | |
-| 2.05 | In-app purchases on the device only (StoreKit 2): the pack list, restore, a locked pack | | |
-| 2.06 | Store listing: name, words, pictures, a preview video, privacy label, age rating | 2.44 to 2.48 | |
-| 2.07 | TestFlight | the owner's sign-in | |
+| 2.50 | AUv3 on Mac and iPad: parameter tree, saved state, MIDI in, host tempo; `auval` passes; tried in GarageBand and Logic. Planned for version 1.1, as a free update; the app then goes from $7.99 to $9.99 for new buyers (a suggestion, not settled) | 2.44 to 2.48 | |
+| 2.05 | In-app purchases on the device only (StoreKit 2): the pack list, restore, a locked pack. *On hold with the packs* (the owner, 2026-12-24) | 2B | on hold |
+| 2.06 | Store listing: name, words, pictures, a preview video, privacy label, age rating, and the price ($4.99 at launch, then $7.99, one purchase for iPhone, iPad and Mac) | 2.44 to 2.48 | |
+| 2.07 | TestFlight: the job that builds, signs and uploads is written, section 40. Left: the owner's key, and the first build | the owner's key | in part |
 | 2.51 | Android on the core (Oboe), with a native screen of its own | 2.44 to 2.48 | |
 
 **2B. The packs** (the in-app purchases). Built in the native engine, sold only in the
 apps; the free web version shows a short preview of each (the owner's decision, 2026-11-29).
+**On hold since 2026-12-24: the owner set the paid packs aside for now, so 2.08 to 2.12 and the
+lines under them wait, and version 1.0 ships without them.**
 
 | | PR | From |
 |---|---|---|
@@ -194,6 +196,18 @@ apps; the free web version shows a short preview of each (the owner's decision, 
 | 2.12 onward | **Illusions pack:** S18 first, then the order in section 19, one illusion a PR, each with its paired picture as its showcase preset | 19 |
 | | **Preset and scan-art packs:** patches with pictures drawn for them | new |
 | | **Pro I/O:** MIDI out to a DAW (1.43), a mixer with stems (14g), tempo and MIDI clock (14f) | 14b, 14f, 14g |
+
+**2D. Ideas for after launch.** Not scheduled; the owner asked on 2026-12-24 to keep them here.
+The $4.99 app stays complete, and who buys it says which comes first: musicians the first,
+performers or video people the others. The prices are first guesses, not checked against
+similar products.
+
+- **A desktop plug-in for Mac and Windows** (VST3 and AU, for Ableton, Logic, FL Studio), sold
+  from our own site, about $29 to $49. The most work: Windows is new.
+- **A live show upgrade**, about $9.99 once: the visuals full screen on a projector or into VJ
+  software, with MIDI control of everything on stage.
+- **A video maker upgrade**, about $4.99 once: long, high-resolution videos in the shapes that
+  TikTok, Reels and YouTube want. The least work, on top of the export in section 39.
 
 ### Phase 3: marketing and sharing
 
@@ -2724,7 +2738,9 @@ the app once first, waits until the Mac has half its time to spare, and runs aga
 test ran. Xcode also filmed every UI test, on a Mac without a graphics chip; the scheme now asks for
 screenshots only. Before both changes 3 of 11 runs failed, each in another place (a list or an alert
 that never finished opening, a look at the screen of over 30 s); after them 6 of 6 passed, 36 tests, and
-the patch test took 65 to 122 s where it had taken 95 to 142. A job takes about 55 minutes.
+the patch test took 65 to 122 s where it had taken 95 to 142. A job takes about 55 minutes. Since 2026-12-25 the
+simulator's media analysis and push services are stopped first: they had taken over half of the Mac, which now has
+61 to 82 % to spare where it had 0 %, and the ten tests of an iPhone took 7 min 54 s instead of 16 min 28 s.
 
 Seen in the first pictures, and fixed: SwiftUI's inspector lay over 31 to 41 % of the iPad's
 picture and hid points that were playing, so the controls now stand beside the picture, and
@@ -2757,6 +2773,10 @@ and changes between the device's cameras.
   Eight of GitHub's fourteen pictures of a playing app had them where they are half a second after
   Play or sooner (First Light's places tell the time). Their drawing took no notice of the time it was
   given, so SwiftUI could take each for the one before. The UI test now counts the drawings.
+- A video that goes round late goes on where it would have been. It went back to its very start, however long
+  the screen had hung at its end, and fell behind the sound: by 0.55 s on a busy Mac at GitHub (2026-12-25).
+  The kit's tests hang the screen there for 0.3 and 0.5 s: it lost 0.22 and 0.39 s, and loses 0.03 and 0.04 s
+  now (0.1 s allowed).
 - Not as on the web, on purpose: the camera that faces the person is mirrored, as in every
   other app on the device, and an app in the background keeps the last frame, because an iPhone
   lets nothing be drawn there. The sound goes on.
@@ -2768,9 +2788,19 @@ and changes between the device's cameras.
 the system gave it to the first text field, the path's formula, and scrolled the controls down to it.
 Clicking the picture now also leaves a formula. The Apple workflow opens the app, presses a key in it and reads
 where the keyboard is: on nothing before (the window itself), on the picture now, with the path as it was and the controls at
-the top. The fault itself showed in every picture from GitHub's Apple silicon Macs and in none from the
-Intel ones that run the tests now, and no Apple silicon Mac came for a try before and after (two tries, 40 and 80
-minutes). So a look at a real Mac is still owed, with 2.07 at the latest.
+the top. On an Apple silicon Mac, three openings each: before, the key replaced the path across with "9", with the controls
+scrolled down 655 points; now the path stays and they are at 0. The Intel Macs that run the tests never
+showed the fault itself, only that nothing had the keyboard, so the check asks that the picture has it.
+
+**It opens as it was left** (2.58), stopped: the patch with every control as it was, the drone,
+the paths, the volume and the limiter's ceiling. Before, each opening was First Light with the volume at its
+usual place. `ChromaKit/LastSound.swift` keeps the patch as it was loaded beside the sound as it was left, so the
+list still says "Changed since", and a patch opened from a link still saves the changed sound first.
+`Synth.keep` writes it once a second if something changed, and when the app is left. A first visit
+writes nothing until something is changed. It is read with a patch file's care. Not remembered, as on
+the web: the picture, and that it was playing.
+Checks: `opensOnTheSoundItWasLeftOn` (all fifty patches, each with a drone, every number to
+a part in a million million, which is how exactly Apple's JSON reads back what it wrote) and `testOpensAsItWasLeft` (the app is ended without a word and opened again).
 
 **The Rack (2.44)** is `native/core/src/rack*`: the web's four instruments, their bed, strum,
 cables, echo and reverb, number for number. The scanner plays it when a patch has one, and the
@@ -2790,7 +2820,7 @@ app shows its eleven patches. `RackSection` is the same voices for the drone and
   (-184 dB, four voices changed five times). Before, it was cut: a bend in the wave 15 times the
   held sound's sharpest, 0.7 times now.
 
-Not there yet, and said so in the roadmap: recording. Evolution moves the points but doesn't yet
+Not there yet: Evolution moves the points but doesn't yet
 drift the base pitch and range.
 
 ## 37. Clicks and bursts while the drone plays (shipped 2026-12-23)
@@ -2870,6 +2900,59 @@ and hostile files and links; ChromaKit's tests hold the app to the same fixture.
 
 Seen in the first pictures, and fixed: the search field floated see-through over the list on an
 iPhone, and the share menu ran backwards. Not tried on a real iPhone, nor between two devices.
+
+## 39. Recording and export in the Apple app (2026-12-24)
+
+Roadmap 2.54. The record button in the bar opens one screen: record what is played, or export the
+sound from its start without waiting, 10 seconds to 5 minutes. Either makes a WAV (24 bits, 48 kHz, as on
+the web) or an MP4 (H.264 and AAC) of the picture with its points and note names. An exported video can be
+upright, square, wide or as on the screen, 1920 on its long side. The files are in the app's
+Documents, which the iPhone's Files app shows; a tap plays one, and it can be sent or deleted.
+
+`Recording.swift` and `FilmArt.swift` in ChromaKit do it, without the app. An export plays an engine of
+its own, set as the live one is, so playing goes on. Recording takes the sound on its way to the
+speakers and draws 30 pictures a second on a queue of its own. When the speakers pause (other
+headphones), silence is written, so the pictures keep with the sound. A full disk ends a recording at once
+and keeps what was written; so does leaving the app during a video.
+
+*Trap:* the film's encoder weaves sound and pictures together and refuses one until it has more of the
+other, or is told that no more comes. With all the sound in but not declared finished, it took 109 of 120
+pictures and then none, for ever. So each side is ended as soon as its last piece is in.
+
+*Trap:* the system puts off an ordinary `DispatchSource` timer by up to 0.1 s. Six films then had 19.9 to 22.1
+pictures a second instead of 30, though the encoder refused none. A timer that keeps a beat needs `.strict`.
+
+**A video or the camera as the picture** (2.52) is recorded while it plays: the recording takes the whole
+frames that the engine reads the points' colours from, turned and mirrored the same way. Export is
+not offered then, and the screen says so.
+
+*Left:* a film of a video made without playing it, a video's own sound in a recording (it goes
+past the engine until 2.62), and turning the phone during a video recording: the film keeps its shape while the points follow the screen's.
+
+## 40. The way to TestFlight (2026-12-24)
+
+`.github/workflows/testflight.yml`, started by hand, builds the iPhone and iPad app on GitHub's
+Mac, signs it and sends it to TestFlight. Its build number is the run's own, so none comes twice.
+
+**The key.** The repository is public and Apple gives cloud signing only to a key with the Admin
+role, which can do anything in the account. So: the key is in a GitHub environment that only
+`main` may use, which shuts out pull requests, forks and every other branch, whatever their
+workflows say; the job reads that rule first and stops when it is missing or wider; it starts
+only by hand; only `scripts/native/app-store.mjs` ever holds the key, and the build itself runs
+without it. The log is public as well, so names, addresses and the team id are taken out of what
+Apple's tools say, and neither the build nor its log is kept as a download.
+`check:testflight` tries each rule on a workflow with that mistake planted in it, and runs the
+script against stand-ins for Apple, GitHub and Xcode.
+
+**The release build** (`native/apple/archive.sh`) needs no key, so the Apple workflow makes one on
+every pull request and reads back what is in it: id, build number, iCloud, background sound, icon.
+
+**What the job does at Apple:** registers the app's id with iCloud if it is not there, checks that
+the app has its page in App Store Connect (Apple lets only a person make one), uploads, waits
+until the build is processed, and makes a group of our own testers that gets every build.
+
+**Not done:** the Mac app to TestFlight; the store page (2.06). If the repository goes private,
+GitHub's free plan ignores environments and their secrets: move the key first.
 
 ## Beside ChromaGlass
 
