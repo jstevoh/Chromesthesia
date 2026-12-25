@@ -93,7 +93,7 @@ extension Engine {
     }
   }
 
-  private static let sequence = "droneSequencerVoices"
+  static let sequence = "droneSequencerVoices"
 
   private func written(_ key: String, _ parts: [Parameter], over old: Any?) -> Any {
     if let p = parts.first, let chooser = p.effect {
@@ -129,7 +129,7 @@ extension Engine {
     let all = parts.reduce(old) { put($1, at: $1.key.split(separator: ".").map(String.init).dropFirst(), over: $0) }
     if key == Self.sequence, let voices = all as? [[String: Any]] {
       // The web's grid has a name for each voice, and takes none without.
-      return voices.enumerated().map { nth, voice in voice.merging(["name": "Voice \(nth + 1)"]) { given, _ in given } }
+      return zip(voices, Patch.voiceNames(in: [:])).map { voice, name in voice.merging(["name": name]) { given, _ in given } }
     }
     guard key == "rack" || key.hasSuffix("Rack"), var rack = all as? [String: Any] else { return all ?? NSNull() as Any }
     if rack["model"] as? String == "none" { return NSNull() } // the Classic oscillators

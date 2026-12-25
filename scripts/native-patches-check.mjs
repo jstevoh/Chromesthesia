@@ -74,7 +74,12 @@ console.log(`parameters  ${params.length}, choices in ${Object.keys(choices).len
 
 const app = path.join(root, 'native/apple/App'), swift = fs.readdirSync(app).filter(f => f.endsWith('.swift')).map(f => fs.readFileSync(path.join(app, f), 'utf8')).join('\n');
 const shown = new Set();
-for (const [, key, min, max] of swift.matchAll(/\bDial\((?:"[^"]+"|timbre), "([\w.]+)", (-?[\d.]+)\.\.\.([\d.]+)/g)) {
+// The drone and its sequencer share the Rack's dials and the menu of waves, each with its own keys.
+const racks = [...swift.matchAll(/\bRackVoices\(of: "(\w+)", rack: "(\w+)"/g)], sliders = [...swift.matchAll(/\bDial\((?:"[^"]+"|timbre), "([\w.]+)", (-?[\d.]+)\.\.\.([\d.]+)/g)];
+need(racks.length === 2, `the app has ${racks.length} sections with the Rack's voices, not the drone's and the sequencer's`);
+for (const [, part, min, max] of swift.matchAll(/\bDial\((?:"[^"]+"|timbre), "\\\(rack\)\.(\w+)", (-?[\d.]+)\.\.\.([\d.]+)/g)) for (const [, , rack] of racks) sliders.push([null, `${rack}.${part}`, min, max]);
+for (const [, voices] of [...racks, ...swift.matchAll(/\bWaveMenu\("(\w+)"/g)]) { need(params.some(p => p.key === `${voices}.type`), `the app has a menu of waves for ${voices}, which the engine does not know`); shown.add(`${voices}.type`); }
+for (const [, key, min, max] of sliders) {
   const p = params.find(p => p.key === key);
   need(p && +min >= p.min && +max <= p.max && +min < +max, `the app's slider for ${key} is none of the engine's, or runs past its range`);
   shown.add(key);
@@ -83,6 +88,7 @@ for (const [, key] of swift.matchAll(/(?:\bChoice\("[^"]+", |synth\.(?:toggle|ch
 for (const p of params) {
   if (/EffectSlots\(EffectSlot\.all\)/.test(swift) && /^(character|movement|diffusion|texture)(Effect|Params)$/.test(p.key)) shown.add(p.key);
   if (/EffectSlots\(EffectSlot\.drone\)/.test(swift) && /^drone(Character|Movement|Diffusion|Texture)(Effect|Params)$/.test(p.key)) shown.add(p.key);
+  if (/EffectSlots\(EffectSlot\.sequencer\)/.test(swift) && /^seq(Character|Movement|Diffusion|Texture)(Effect|Params)$/.test(p.key)) shown.add(p.key);
 }
 if (/isOn: synth\.isDroneOn/.test(swift)) shown.add('isDroneEnabled');
 need(shown.size > 20, 'the app\'s controls were not read');
@@ -91,7 +97,8 @@ const depths = [...swift.matchAll(/\bDial\("Depth", "droneLfoAmount", 0\.\.\.([\
 need(depths.join() === choices.droneLfoTarget.map(t => LFO_RANGES[t].max).join(), `the LFO's depth goes to ${depths} in the app, and to ${choices.droneLfoTarget.map(t => LFO_RANGES[t].max)} on the web`);
 // Its waves and instruments are looked up by name: one that isn't there would do nothing.
 const named = [...(/instruments = \[(.+)\]/.exec(swift)?.[1] ?? '').matchAll(/"(\w+)":/g), ...(/plain = \[([^\]]+)\]/.exec(swift)?.[1] ?? '').matchAll(/"(\w+)"/g)].map(m => m[1]);
-need(named.length === 8 && named.every(w => choices['droneVoices.type'].includes(w)), `the drone's waves in the app are ${named}`);
+named.push(...(/\band: \[([^\]]+)\]/.exec(swift)?.[1] ?? '').matchAll(/"(\w+)"/g).map(m => m[1])); // the sequencer's noise
+need(named.length === 9 && named.every(w => choices['droneVoices.type'].includes(w)), `the drone's and the sequencer's waves in the app are ${named}`);
 console.log(`controls    ${shown.size} of ${params.length} are on the app's screen; not yet: ${params.filter(p => !shown.has(p.key)).map(p => p.key).join(' ')}`);
 
 const kept = JSON.parse(fs.readFileSync(path.join(root, 'scripts/fixtures/native-params.json')));

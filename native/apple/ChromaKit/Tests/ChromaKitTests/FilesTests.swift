@@ -166,7 +166,7 @@ private func moveEveryControl(of engine: Engine, rack: Bool) -> Int {
   let parts = Set(PatchFormat.web.nested["droneSequencerVoices"] ?? [])
   #expect(voices.count == 4)
   for voice in voices { #expect(Set(voice.keys) == parts) }
-  #expect(voices.compactMap { $0["name"] as? String } == ["Voice 1", "Voice 2", "Voice 3", "Voice 4"])
+  #expect(voices.compactMap { $0["name"] as? String } == ["Lead", "Bass", "Pad", "Perc"], "the web's own names")
   let steps = try #require(voices[2]["steps"] as? [Any])
   #expect(steps.count == 16 && steps[5] as? Bool == true && steps[4] as? Bool == false)
   for step in steps { #expect((step as? NSNumber)?.isSwitch == true, "a step is a switch, not a number") }

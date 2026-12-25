@@ -165,7 +165,7 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.44 | The Rack in the core: its voices, cables, bed, strum and space; its eleven patches appear in the app (`check:native-rack`) | | shipped, section 36 |
 | 2.45 | The twenty-four effects in the core, and each patch's trim (`levels.ts`), which was measured through them | | shipped, section 36, with its menus and sliders on the screen |
 | 2.46 | The drone in the core and its presets: shipped, section 36. Its screen, with its effects: shipped, section 36 | | shipped |
-| 2.47 | The drone sequencer in the core and its presets: shipped, section 36. Left: its screen, with the step grid, and its effects' menus and sliders | 2.46 | in part |
+| 2.47 | The drone sequencer in the core and its presets: shipped, section 36. Its screen, with the step grid and its effects: shipped, section 36 | 2.46 | shipped |
 | 2.48 | The master bus in the core: filter, saturation, glue, reverb | | shipped, section 36, with its sliders on the screen |
 | 2.52 | Camera and video as the picture, live: turned and mirrored as shown, a video's place, loop and sound, the three demo videos | | shipped, section 36 |
 | 2.53 | The patch browser as on the web, patches saved by name, opened from and shared as files and links, iCloud | | shipped, section 38 |
@@ -181,7 +181,9 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.50 | AUv3 on Mac and iPad: parameter tree, saved state, MIDI in, host tempo; `auval` passes; tried in GarageBand and Logic. Planned for version 1.1, as a free update; the app then goes from $7.99 to $9.99 for new buyers (a suggestion, not settled) | 2.44 to 2.48 | |
 | 2.05 | In-app purchases on the device only (StoreKit 2): the pack list, restore, a locked pack. *On hold with the packs* (the owner, 2026-12-24) | 2B | on hold |
 | 2.06 | Store listing: name, words, pictures, a preview video, privacy label, age rating, and the price ($4.99 at launch, then $7.99, one purchase for iPhone, iPad and Mac) | 2.44 to 2.48 | |
+| 2.63 | A privacy manifest (`PrivacyInfo.xcprivacy`) for the app: why it uses its settings, the free disk space, file dates and the system clock. Apple refuses an upload without one | | shipped, section 40 |
 | 2.07 | TestFlight: the job that builds, signs and uploads is written, section 40. Left: the owner's key, and the first build | the owner's key | in part |
+| 2.79 | Move the Apple jobs to Xcode 27, which Apple wants for uploads from April 2027 and which runs only on Apple silicon; ours use GitHub's Intel Macs. The plan is in section 40 | 2.07 | |
 | 2.51 | Android on the core (Oboe), with a native screen of its own | 2.44 to 2.48 | |
 
 **2B. The packs** (the in-app purchases). Built in the native engine, sold only in the
@@ -2669,7 +2671,7 @@ Frequency go by octaves, because on the web's even scale 150 to 1200 Hz, where m
 is a tenth of the slider.
 `DroneTests.swift` plays all 33 and switches them off, and hears every control. Not on the page:
 the Rack's cables, which come with the Rack's own page, a voice's pan (nor on the web's), and the
-drone's evolution, which the engine doesn't have. A scene's sequence plays once 2.47 is in.
+drone's evolution, which the engine doesn't have. A scene's sequence plays with it.
 It follows the web's LFO as 1.68 left it: a depth for each target, and a floor of 60 Hz under a
 cutoff that is swept. The filter is worked out every sample while it moves: every eighth, a fast
 sweep was 23 dB under the sound apart.
@@ -2697,6 +2699,17 @@ core of the check's machine, with four effects.
 - Its settings are saved, sent and opened with a patch (38), a voice's steps as true and false and
   each voice with a name, without which the web refuses them. `check:native-files` has 13 files
   more: sequences whole, out of range and damaged.
+- Its screen is a page of the sound controls, Steps (`App/SequencerControls.swift`): the switch, the
+  20 sequences, the grid of 4 × 16 with the step that plays, the chosen step's note, volume, chance
+  and length, tempo, swing, the scale link, Generative mode, the web's Rand button, the Rack's
+  instruments, each voice, and four effects. A tap does what it does on the web: a step that is off
+  comes on, is chosen and is heard; one that is on is chosen; the chosen one goes off.
+  `ChromaKit/StepSequence.swift` chooses a sequence as the web does: a scene's swing goes, one set by
+  hand after a sequence stays. A shipped patch switches the sequencer off and leaves its settings,
+  its effects and the Rack's dials with them. `SequencerTests.swift` plays all 20 and hears every control. Not
+  on the page: the Rack's cables, as with the drone.
+- The sequencer nobody has touched has the web's names (Lead, Bass, Pad, Perc) and its noise in
+  the fourth voice. The app had a sine there, and called them Voice 1 to 4.
 - Found while comparing: the constant that the web's saturation curves add (above) also keeps the
   room of its Rack awake, so that under an effect that bends the sound the room sways from
   another moment than the core's. It can't be heard as such; the check has no such case.
@@ -2811,7 +2824,7 @@ app shows its eleven patches. `RackSection` is the same voices for the drone and
   (-184 dB, four voices changed five times). Before, it was cut: a bend in the wave 15 times the
   held sound's sharpest, 0.7 times now.
 
-Not there yet, and said so in the roadmap: the sequencer's screen. Evolution moves the points but doesn't yet
+Not there yet: Evolution moves the points but doesn't yet
 drift the base pitch and range.
 
 ## 37. Clicks and bursts while the drone plays (shipped 2026-12-23)
@@ -2941,6 +2954,19 @@ every pull request and reads back what is in it: id, build number, iCloud, backg
 **What the job does at Apple:** registers the app's id with iCloud if it is not there, checks that
 the app has its page in App Store Connect (Apple lets only a person make one), uploads, waits
 until the build is processed, and makes a group of our own testers that gets every build.
+
+**The privacy manifest** (2.63), `native/apple/App/PrivacyInfo.xcprivacy`: no tracking, nothing collected, and a
+reason for each of the four kinds of system call that Apple wants one for. `check:testflight` holds it
+against the code both ways, so a new kind of call without a reason fails, and so does a reason no code needs;
+`archive.sh` checks that the file is in the build. Using a new kind means adding its reason there.
+
+**Xcode 27** (2.79). Apple's page on submitting apps names April 2027, without a day, and Xcode 27; until then
+Xcode 26 is taken, so the first builds go from today's job. The plan, after the first TestFlight build:
+1. The release build and the upload move to GitHub's `xcode-27` Mac: they need no simulator and take minutes.
+2. The iPhone, iPad and Mac tests follow when that Mac has shown it comes promptly; GitHub's Apple silicon Macs
+   often never came on 2026-12-23. Both by the end of February 2027.
+An app built with the iOS 27 SDK is said to get no scene for a second screen unless it registers one: try it
+with the projector (2.70 to 2.72).
 
 **Not done:** the Mac app to TestFlight; the store page (2.06). If the repository goes private,
 GitHub's free plan ignores environments and their secrets: move the key first.

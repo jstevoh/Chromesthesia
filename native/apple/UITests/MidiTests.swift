@@ -94,7 +94,7 @@ final class MidiTests: XCTestCase {
     wait(60, until: "the other app hears notes") { other.count(0x90) > 10 }
     wait(for: [expectation(for: NSPredicate(format: "label == 'Stop'"), evaluatedWith: play)], timeout: 60)
     for note in [UInt8(60), 64, 67] { other.send(0x90, note, 100) } // C E G
-    keep("15-midi-out")
+    keep("18-midi-out")
     play.tap()
     wait(60, until: "every note is let go of") { other.count(0x90) == other.count(0x80) }
 
@@ -114,6 +114,6 @@ final class MidiTests: XCTestCase {
     has("Move it", speed)
     other.send(0xb0, 21, 64)
     has("CC 21", speed)
-    keep("16-midi-knobs")
+    keep("19-midi-knobs")
   }
 }
