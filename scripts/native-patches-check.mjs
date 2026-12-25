@@ -1,5 +1,5 @@
 // The native apps' patches and parameters against the web's, no browser, seconds:
-//   patches     native/apple's file is what scripts/native/resources.mjs makes of src today
+//   patches     native/apple's file (and its demo videos) is what scripts/native/resources.mjs makes of src today
 //   drones      the same for its drone presets and scenes
 //   parameters  each one of the engine's is a field of the saved format, and takes the values
 //               the format takes: both its ends and what lies past them
@@ -11,9 +11,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { load, root } from './patch-app.mjs';
-import { DRONE_FILE, EFFECTS_FILE, PATCH_FILE, droneFile, effectsFile, patchFile } from './native/resources.mjs';
+import { DRONE_FILE, EFFECTS_FILE, FILMS, PATCH_FILE, droneFile, effectsFile, patchFile } from './native/resources.mjs';
 
 const { PATCH, SETTINGS } = load('patch/patchFormat.ts'), fails = [], need = (ok, what) => { if (!ok) fails.push(what); };
+for (const [from, to] of FILMS) need(fs.existsSync(to) && fs.readFileSync(from).equals(fs.readFileSync(to)), `${to} is not the web's demo video: run node scripts/native/resources.mjs patches`);
 need(fs.readFileSync(PATCH_FILE, 'utf8') === patchFile(), 'the native patches are not today\'s: run node scripts/native/resources.mjs patches');
 need(fs.readFileSync(DRONE_FILE, 'utf8') === droneFile(), 'the native drones are not today\'s: run node scripts/native/resources.mjs patches');
 console.log(`patches     ${JSON.parse(fs.readFileSync(PATCH_FILE)).length}, drones ${JSON.parse(fs.readFileSync(DRONE_FILE)).length}`);

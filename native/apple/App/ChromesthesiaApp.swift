@@ -3,9 +3,16 @@ import SwiftUI
 
 @main
 struct ChromesthesiaApp: App {
-  @State private var synth = Synth()
-  @State private var library = Library.own()
+  @State private var synth: Synth
+  @State private var recorder: Recorder
   @Environment(\.scenePhase) private var phase
+  @State private var library = Library.own()
+
+  init() {
+    let synth = Synth()
+    _synth = State(initialValue: synth)
+    _recorder = State(initialValue: Recorder(synth))
+  }
 
   var body: some Scene {
     #if os(macOS)
@@ -24,12 +31,12 @@ struct ChromesthesiaApp: App {
         }
       }
     #else
-    WindowGroup { root }
+    WindowGroup { root.onChange(of: phase) { if phase == .background { recorder.outOfSight() } } }
     #endif
   }
 
   private var root: some View {
-    MainView().environment(synth).environment(library).preferredColorScheme(.dark).tint(.accentColor)
+    MainView().environment(synth).environment(library).environment(recorder).preferredColorScheme(.dark).tint(.accentColor)
       // Left at any moment, it opens again on what was playing. Once a second, because a phone may
       // close an app that is not in front without a word.
       .task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(1)); synth.keep() } }

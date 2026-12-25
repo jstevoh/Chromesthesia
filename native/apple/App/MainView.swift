@@ -1,11 +1,9 @@
-import PhotosUI
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// The picture fills the screen. On a phone the bar at the bottom opens each menu as a sheet;
 /// with more room the controls stay open beside it.
 struct MainView: View {
-  enum Sheet: String, Identifiable { case patches, sound; var id: String { rawValue } }
+  enum Sheet: String, Identifiable { case patches, sound, record; var id: String { rawValue } }
 
   @Environment(Synth.self) private var synth
   @State private var sheet: Sheet?
@@ -31,8 +29,11 @@ struct MainView: View {
         #endif
         .overlay(alignment: .top) { TroubleView() }
         .overlay(alignment: .bottom) {
-          Transport(showPatches: { sheet = .patches }, showSound: { if isWide { withAnimation { showsControls.toggle() } } else { sheet = .sound } })
-            .padding(.horizontal, 12).padding(.bottom, 8)
+          VStack(spacing: 8) {
+            LiveBar()
+            Transport(showPatches: { sheet = .patches }, showRecordings: { sheet = .record }, showSound: { if isWide { withAnimation { showsControls.toggle() } } else { sheet = .sound } })
+          }
+          .padding(.horizontal, 12).padding(.bottom, 8)
         }
       if isWide && showsControls { SoundControls(page: $page).frame(width: 320).transition(.move(edge: .trailing)) }
     }
@@ -43,6 +44,7 @@ struct MainView: View {
     .sheet(item: $sheet) { which in
       switch which {
       case .patches: PatchList(isWide: isWide)
+      case .record: RecordView(isWide: isWide)
       case .sound:
         // The bar with Stop is behind this sheet, so it has its own.
         SoundControls(page: $page)
@@ -60,7 +62,7 @@ struct MainView: View {
 /// Play, the patch, the picture and the controls.
 private struct Transport: View {
   @Environment(Synth.self) private var synth
-  let showPatches: () -> Void, showSound: () -> Void
+  let showPatches: () -> Void, showRecordings: () -> Void, showSound: () -> Void
 
   var body: some View {
     HStack(spacing: 6) {
@@ -74,6 +76,7 @@ private struct Transport: View {
       }
       .accessibilityLabel("Patch: \(synth.patch.name)").accessibilityIdentifier("patches")
       PictureMenu()
+      RecordButton(show: showRecordings)
       Button(action: showSound) { Image(systemName: "slider.horizontal.3").font(.title3).frame(width: 48, height: 48).contentShape(Rectangle()) }
         .accessibilityLabel("Sound controls").accessibilityIdentifier("sound")
     }
@@ -86,46 +89,10 @@ private struct Transport: View {
 }
 
 /// The system's glass where there is one, its older blur elsewhere.
-private struct Glass: ViewModifier {
+struct Glass: ViewModifier {
   func body(content: Content) -> some View {
     if #available(iOS 26, macOS 26, *) { content.glassEffect(.regular.tint(.black.opacity(0.45)), in: .capsule) }
     else { content.background(.black.opacity(0.35), in: Capsule()).background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().strokeBorder(.white.opacity(0.14))) }
-  }
-}
-
-/// A photo, a file, or one of ours.
-private struct PictureMenu: View {
-  @Environment(Synth.self) private var synth
-  @State private var choosesPhoto = false
-  @State private var choosesFile = false
-  @State private var photo: PhotosPickerItem?
-
-  var body: some View {
-    Menu {
-      Button("Choose a Photo", systemImage: "photo.on.rectangle") { choosesPhoto = true }
-      Button("Open a File", systemImage: "folder") { choosesFile = true }
-      Section("Pictures to try") { ForEach(Picture.demos) { demo in Button(demo.name) { synth.show(demo) } } }
-    } label: { Image(systemName: "photo").font(.title3).frame(width: 48, height: 48).contentShape(Rectangle()) }
-    .menuStyle(.button).menuIndicator(.hidden)
-    .fixedSize()
-    .accessibilityLabel("Picture").accessibilityIdentifier("picture")
-    .photosPicker(isPresented: $choosesPhoto, selection: $photo, matching: .images)
-    .fileImporter(isPresented: $choosesFile, allowedContentTypes: [.image]) { result in
-      guard case .success(let url) = result else { return }
-      let allowed = url.startAccessingSecurityScopedResource()
-      defer { if allowed { url.stopAccessingSecurityScopedResource() } }
-      open(try? Data(contentsOf: url), name: url.deletingPathExtension().lastPathComponent)
-    }
-    .onChange(of: photo) { _, picked in
-      guard let picked else { return }
-      photo = nil
-      Task { open(try? await picked.loadTransferable(type: Data.self), name: "Your photo") }
-    }
-  }
-
-  private func open(_ data: Data?, name: String) {
-    if let picture = data.flatMap({ Picture(name: name, data: $0) }) { synth.show(picture) }
-    else { synth.trouble = "That picture could not be opened." }
   }
 }
 

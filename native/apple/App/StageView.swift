@@ -12,9 +12,13 @@ struct StageView: View {
     GeometryReader { space in
       let size = space.size
       ZStack {
-        Image(decorative: synth.picture.image(for: size.width / max(1, size.height)), scale: 1)
-          .resizable().scaledToFill()
-          .frame(width: size.width, height: size.height).clipped()
+        if let live = synth.picture.live {
+          LiveStage(live: live).id(synth.picture.id)
+        } else if let image = synth.picture.image(for: size.width / max(1, size.height)) {
+          Image(decorative: image, scale: 1)
+            .resizable().scaledToFill()
+            .frame(width: size.width, height: size.height).clipped()
+        }
         Color.black.opacity(synth.isPlaying ? 0 : 0.25).animation(.easeInOut(duration: 0.4), value: synth.isPlaying)
         PointsView()
       }
@@ -57,9 +61,12 @@ private struct PointsView: View {
   @Environment(\.accessibilityReduceMotion) private var still
 
   var body: some View {
-    TimelineView(.animation(minimumInterval: still ? 0.25 : nil, paused: !synth.isPlaying)) { _ in
+    TimelineView(.animation(minimumInterval: still ? 0.25 : nil, paused: !synth.isPlaying)) { now in
+      // The time is part of what it draws by. Without it every drawing looks the same to SwiftUI,
+      // which then left the first one standing while the sound went on.
+      let time = now.date.timeIntervalSinceReferenceDate
       Canvas { context, size in
-        guard synth.isPlaying else { return }
+        guard synth.isPlaying, synth.draws(at: time) else { return }
         for point in synth.engine.points() { draw(point, in: &context, size) }
       }
     }
