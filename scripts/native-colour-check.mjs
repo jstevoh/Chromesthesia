@@ -7,6 +7,7 @@
 //   tone         each instrument's partials are its recipe's; a row of stripes gives its own partial
 //   off          a colour switched off is silent, and the others play on
 //   black        silent and none of the colours; every other colour about as loud as the next
+//   loudness     the web's patches on the app's pictures, in Points and in Color: as loud, at the median
 //   border       a point goes from one colour to the next: no click, against a cut without the fade
 //   video        noise and a slow drift change no colour's place; a cut is as if new
 //   order        what was shown or played before makes no difference to a new picture
@@ -14,10 +15,12 @@
 //   patches      the app's own ones for this mode: as loud as they should be, with every colour heard
 //   buffers, memory, load   as in check:native-sound
 //   node scripts/native-colour-check.mjs [part of a name]
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { PATCHES, buildEngine, savedPatch, scoreOf, work } from './native/engine.mjs';
+import { promisify } from 'node:util';
+import { chromium } from './patch-app.mjs';
+import { PATCHES, buildEngine, savedPatch, scoreOf, trimOf, work } from './native/engine.mjs';
 import { db, rms } from './native/compare.mjs';
 
 const SR = 48000, W = 192, H = 144, only = process.argv[2], fails = [];
@@ -57,6 +60,19 @@ function strength(x, hz) {
   let c = 0, s = 0;
   for (let k = 0; k < x.length; k++) { const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * k / x.length), a = 2 * Math.PI * hz * k / SR; c += w * x[k] * Math.cos(a); s += w * x[k] * Math.sin(a); }
   return Math.hypot(c, s) * 4 / x.length;
+}
+/** K-weighted loudness (BS.1770, without its gate) of a stereo sound at 48 kHz. */
+function loudness(x) {
+  let sum = 0;
+  for (const side of [0, 1]) {
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0, z1 = 0, z2 = 0;
+    for (let k = side; k < x.length; k += 2) {
+      const y = 1.53512485958697 * x[k] - 2.69169618940638 * x1 + 1.19839281085285 * x2 + 1.69065929318241 * y1 - 0.73248077421585 * y2;
+      const z = y - 2 * y1 + y2 + 1.99004745483398 * z1 - 0.99007225036621 * z2;
+      x2 = x1; x1 = x[k]; y2 = y1; y1 = y; z2 = z1; z1 = z; sum += z * z;
+    }
+  }
+  return -0.691 + 10 * Math.log10(sum / (x.length / 2) + 1e-12);
 }
 const cents = (a, b) => 1200 * Math.log2(a / b);
 /** The pitch near `hz` that is strongest, to a tenth of a cent. */
@@ -225,6 +241,40 @@ const cases = {
     need(run.every(Number.isFinite) && rms(mono(run, 1.5, 2)) > 1e-3, 'Points is silent after Color');
     return 'not one sample moved';
   },
+  async loudness() {
+    // The app's own pictures, since how light a picture is decides how loud Points plays it.
+    const folder = new URL('../native/apple/App/Pictures/', import.meta.url), browser = await chromium.launch(), page = await browser.newPage(), views = [], w = 640, h = 360;
+    for (const name of fs.readdirSync(folder).filter(f => f.endsWith('-wide.jpg'))) {
+      const pixels = await page.evaluate(async ([src, w, h]) => {
+        const picture = new Image(); picture.src = src; await picture.decode();
+        const c = new OffscreenCanvas(w, h).getContext('2d'); c.drawImage(picture, 0, 0, w, h);
+        let s = ''; for (const v of c.getImageData(0, 0, w, h).data) s += String.fromCharCode(v);
+        return btoa(s);
+      }, [`data:image/jpeg;base64,${fs.readFileSync(new URL(name, folder), 'base64')}`, w, h]);
+      fs.writeFileSync(at(`${name}.rgba`), Buffer.from(pixels, 'base64')); views.push(at(`${name}.rgba`));
+    }
+    await browser.close();
+    need(views.length === 5, `${views.length} pictures`);
+    // Every patch made for Points, each on the next picture, both ways.
+    const ones = PATCHES.filter(p => !p.settings.rack), jobs = ones.map((p, k) => [p, k]), more = [];
+    await Promise.all([0, 1, 2, 3].map(async () => {
+      for (let job; (job = jobs.pop());) {
+        const [p, k] = job, heard = [];
+        for (const mode of [[], COLOUR]) {
+          const score = at(`l${k}.txt`), out = at(`l${k}.f32`);
+          fs.writeFileSync(score, ['begin', ...scoreOf(savedPatch(p)), `set scannerTrim 0 ${trimOf(p.name)}`, ...mode, 'fresh', 'play', 'run 288000'].join('\n'));
+          await promisify(execFile)(tool, ['sound', score, views[k % views.length], w, h, out]);
+          const bytes = fs.readFileSync(out);
+          heard.push(loudness(new Float32Array(bytes.buffer, bytes.byteOffset, bytes.length / 4)));
+        }
+        more.push(heard[1] - heard[0]);
+      }
+    }));
+    more.sort((a, b) => a - b);
+    const middle = more[more.length >> 1];
+    need(Math.abs(middle) < 1.5, `Color plays the patches ${middle.toFixed(1)} dB louder than Points`);
+    return `${ones.length} patches: ${middle.toFixed(1)} dB louder at the median, half of them from ${more[more.length >> 2].toFixed(1)} to ${more[(3 * more.length) >> 2].toFixed(1)}`;
+  },
   patches() {
     const own = JSON.parse(fs.readFileSync(new URL('../native/apple/ChromaKit/Sources/ChromaKit/Resources/app-patches.json', import.meta.url))).filter(p => p.data.soundMode === 'colour'), out = [];
     need(own.length === 3, `${own.length} patches play colours`);
@@ -255,6 +305,6 @@ const cases = {
     return `64, 471 and 4096 the same, no memory taken, ${(100 * load).toFixed(1)} % of a core at most`;
   },
 };
-for (const [name, run] of Object.entries(cases)) if (!only || name.includes(only)) console.log(`${name.padEnd(9)} ${run()}`);
+for (const [name, run] of Object.entries(cases)) if (!only || name.includes(only)) console.log(`${name.padEnd(9)} ${await run()}`);
 if (fails.length) { console.error(`\nFAIL\n- ${fails.join('\n- ')}`); process.exit(1); }
 console.log('\nOK: each colour is an instrument of its own');

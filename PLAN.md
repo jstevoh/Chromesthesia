@@ -1585,16 +1585,20 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
 
   | | Points | Color |
   |---|---|---|
-  | Two paints, one after the other: how far apart their spectral centroids are, least of 36 pairs | 0.00 octaves | 1.07 |
+  | Two paints, one after the other: how far apart their spectral centroids are, least of 36 pairs | 0.00 octaves | 1.14 |
   | A colour's note against where it belongs, 27 notes | | 0.00 cents off |
   | Bend in the sound as a point crosses over, times the notes' own | a plain cut: 36 | 1.5 |
   | Navy, red, green and yellow alone, loudest against quietest | | 1.1 dB apart |
+  | The web's patches switched to Color, on the app's five pictures: louder at the median by | first try: 3.6 dB | 0 dB |
   | 60 video frames with grain, sway and drift: colours that changed place | | 0 |
 
   All fifty patches made the same samples, bit for bit, before and after.
   *Found on the way:* register and tone pull against each other. With a dark flute and bright
   strings, a low orange and a cyan two octaves above it were only 0.78 octaves apart to the ear,
-  so the six recipes are kept to about the same brightness.
+  so the six recipes are kept to about the same brightness. And one picture is not enough to set
+  a level by: Points plays a dark picture quietly, Color does not, so the two are matched over all
+  five of the app's pictures. Patches of short notes (Digital Rain, Stardust Memory) stay louder in
+  Color, because every crossing strikes a note.
   *Check of S3:* a vertical gradient rises in pitch under Score and Default; a two-colour card
   gives two spectral centroids at least an octave apart.
   **S3 shipped 2026-12-22 (roadmap 1.30); colour as instrument (S7) is 2.11.** "Picture to
