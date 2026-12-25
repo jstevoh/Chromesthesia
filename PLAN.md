@@ -170,7 +170,7 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.52 | Camera and video as the picture, live: turned and mirrored as shown, a video's place, loop and sound, the three demo videos | | shipped, section 36 |
 | 2.53 | The patch browser as on the web, patches saved by name, opened from and shared as files and links, iCloud | | shipped, section 38 |
 | 2.57 | A patch link opens the app itself (universal links): the web page names the app, the app names the page | the owner's Apple team id, with 2.07 | |
-| 2.58 | The app opens on the sound it was left on, as the web does (1.27) | | |
+| 2.58 | The app opens on the sound it was left on, as the web does (1.27) | | shipped, section 36 |
 | 2.59 | On a Mac the app opened with the cursor in the path's formula and the controls scrolled down to it, where a key pressed changes the path. It opens at the top, with the keyboard on the picture | | shipped, section 36 |
 | 2.54 | Record and export: audio, and video of the picture with the points: shipped, section 39. Left: exporting a film of a video without playing it, and a video's own sound in a recording (after 2.62) | | in part |
 | 2.55 | MIDI in and out, Ableton Link, tempo from a clock | | |
@@ -2753,9 +2753,19 @@ and changes between the device's cameras.
 the system gave it to the first text field, the path's formula, and scrolled the controls down to it.
 Clicking the picture now also leaves a formula. The Apple workflow opens the app, presses a key in it and reads
 where the keyboard is: on nothing before (the window itself), on the picture now, with the path as it was and the controls at
-the top. The fault itself showed in every picture from GitHub's Apple silicon Macs and in none from the
-Intel ones that run the tests now, and no Apple silicon Mac came for a try before and after (two tries, 40 and 80
-minutes). So a look at a real Mac is still owed, with 2.07 at the latest.
+the top. On an Apple silicon Mac, three openings each: before, the key replaced the path across with "9", with the controls
+scrolled down 655 points; now the path stays and they are at 0. The Intel Macs that run the tests never
+showed the fault itself, only that nothing had the keyboard, so the check asks that the picture has it.
+
+**It opens as it was left** (2.58), stopped: the patch with every control as it was, the drone,
+the paths, the volume and the limiter's ceiling. Before, each opening was First Light with the volume at its
+usual place. `ChromaKit/LastSound.swift` keeps the patch as it was loaded beside the sound as it was left, so the
+list still says "Changed since", and a patch opened from a link still saves the changed sound first.
+`Synth.keep` writes it once a second if something changed, and when the app is left. A first visit
+writes nothing until something is changed. It is read with a patch file's care. Not remembered, as on
+the web: the picture, and that it was playing.
+Checks: `opensOnTheSoundItWasLeftOn` (all fifty patches, each with a drone, every number to
+a part in a million million, which is how exactly Apple's JSON reads back what it wrote) and `testOpensAsItWasLeft` (the app is ended without a word and opened again).
 
 **The Rack (2.44)** is `native/core/src/rack*`: the web's four instruments, their bed, strum,
 cables, echo and reverb, number for number. The scanner plays it when a patch has one, and the
