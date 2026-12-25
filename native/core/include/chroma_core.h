@@ -66,6 +66,8 @@ void chroma_end(ChromaEngine *engine, bool fresh);
 // The scan path; `axis` is 0 for x, 1 for y. A formula that can't be used is turned down and
 // what is wrong with it written to `why`; the one before plays on.
 bool chroma_set_formula(ChromaEngine *engine, int axis, const char *text, char *why, size_t why_size);
+// The same question with no engine, which takes 50 ms to make.
+bool chroma_is_formula(const char *text);
 
 // The picture under the points: RGBA, 8 bits each, rows from the top, no padding. Copied.
 void chroma_set_picture(ChromaEngine *engine, const uint8_t *rgba, int width, int height);

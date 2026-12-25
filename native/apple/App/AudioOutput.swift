@@ -44,6 +44,9 @@ final class AudioOutput {
     }
   }
 
+  /// Gives all that goes to the speakers to `ear` too, until it is called with nil.
+  func listen(_ ear: Speakers.Ear?) { speakers.listen(ear) }
+
   private func watch() {
     let center = NotificationCenter.default
     func on(_ name: Notification.Name, _ object: Any?, _ act: @escaping @MainActor (AudioOutput, [String: UInt]) -> Void) {
@@ -73,11 +76,15 @@ final class AudioOutput {
 /// asks the system's audio service, which can take seconds to answer. Asked on the main thread the
 /// screen stood still. After about 20 s without an answer Apple's code aborts the app, so it is not
 /// asked while the app opens, when a phone is busiest.
-private final class Speakers: @unchecked Sendable {
-  let count: Count
+final class Speakers: @unchecked Sendable {
+  typealias Ear = @Sendable (AVAudioPCMBuffer, AVAudioTime) -> Void
+  fileprivate let count: Count
   private let engine: Engine
   private let queue = DispatchQueue(label: "org.omnibrains.chromesthesia.speakers", qos: .userInitiated)
-  private var audio: AVAudioEngine? // the queue's own
+  // The queue's own.
+  private var audio: AVAudioEngine?
+  private var source: AVAudioSourceNode?
+  private var ear: Ear?
 
   init(engine: Engine) {
     self.engine = engine
@@ -96,8 +103,11 @@ private final class Speakers: @unchecked Sendable {
         try session.setPreferredIOBufferDuration(0.01)
         try session.setActive(true)
         #endif
-        let audio = self.audio ?? made()
-        self.audio = audio
+        if self.audio == nil {
+          self.audio = made()
+          hear()
+        }
+        guard let audio = self.audio else { return }
         if !audio.isRunning { try audio.start() }
         done(nil)
       } catch { done(error.localizedDescription) }
@@ -113,6 +123,17 @@ private final class Speakers: @unchecked Sendable {
     }
   }
 
+  func listen(_ ear: Ear?) {
+    queue.async { [self] in
+      if self.ear != nil { source?.removeTap(onBus: 0) }
+      self.ear = ear
+      hear()
+    }
+  }
+  private func hear() {
+    if let ear { source?.installTap(onBus: 0, bufferSize: 4096, format: nil, block: ear) }
+  }
+
   private func made() -> AVAudioEngine {
     let audio = AVAudioEngine(), engine = engine, count = count
     let format = AVAudioFormat(standardFormatWithSampleRate: engine.sampleRate, channels: 2)!
@@ -123,6 +144,7 @@ private final class Speakers: @unchecked Sendable {
       engine.render(left: left.assumingMemoryBound(to: Float.self), right: right.assumingMemoryBound(to: Float.self), frames: Int(frames))
       return noErr
     }
+    self.source = source
     audio.attach(source)
     audio.connect(source, to: audio.mainMixerNode, format: format)
     return audio
