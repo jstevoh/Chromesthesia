@@ -31,8 +31,11 @@ mkdir -p "$(dirname "$home")"
 cp -R "$out/$name.component" "$home"
 [ -z "${CI:-}" ] || killall -9 AudioComponentRegistrar 2> /dev/null || true # so that it looks again
 isListed=
-for try in {1..15}; do if auval -a 2> /dev/null | grep -q 'aumu ChrD OmBr'; then isListed=1; break; fi; sleep 1; done # auval -a itself takes 2 s
-[ -n "$isListed" ] || echo "note  macOS doesn't list the Audio Unit, so auval and window-au will fail. AudioComponentRegistrar may not see a Components folder that was made after it began: log out and in, or restart it, and try again"
+for try in {1..15}; do # auval -a itself takes 2 s. Not into grep -q: that hangs up at a match, and pipefail calls it a failure
+  if [[ "$(auval -a 2> /dev/null || true)" == *'aumu ChrD OmBr'* ]]; then isListed=1; break; fi
+  sleep 1
+done
+[ -n "$isListed" ] || echo "note  macOS doesn't list the Audio Unit, so auval and window-au will fail. AudioComponentRegistrar may not see a Components folder that was made after it began: log out and in, and try again (it ignores a plain killall)"
 
 # try <what> <command>: all at once, each to a file of its own.
 names=() ids=()
@@ -45,7 +48,7 @@ try window-vst3 "$out/chroma-window-test" "$out/$name.vst3" "$shots"
 try window-au "$out/chroma-window-test" au "$shots"
 bad=0
 for k in "${!ids[@]}"; do
-  if wait "${ids[$k]}"; then echo "ok    ${names[$k]}: $(tail -1 "$out/${names[$k]}.txt")"; else bad=1; echo "FAIL  ${names[$k]}"; grep -E -B3 -A6 'FAIL|ERROR' "$out/${names[$k]}.txt" | head -60; tail -25 "$out/${names[$k]}.txt"; fi
+  if wait "${ids[$k]}"; then echo "ok    ${names[$k]}: $(grep -v '^-*$' "$out/${names[$k]}.txt" | tail -1)"; else bad=1; echo "FAIL  ${names[$k]}"; grep -E -B3 -A6 'FAIL|ERROR' "$out/${names[$k]}.txt" | head -60; tail -25 "$out/${names[$k]}.txt"; fi
 done
 grep -i warning "$out/auval.txt" || true
 exit $bad
