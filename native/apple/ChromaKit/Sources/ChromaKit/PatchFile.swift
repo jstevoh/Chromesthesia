@@ -1,3 +1,4 @@
+import ChromaCore
 import Compression
 import Foundation
 
@@ -10,6 +11,7 @@ struct PatchFormat: Decodable, Sendable {
   let order: [String]
   /// The names inside a setting that is a group, or a list of groups, in a link's order.
   let nested: [String: [String]]
+  /// By the engine's name for them: a voice's steps are "droneSequencerVoices.steps".
   let switches: Set<String>
   /// The settings that may be null: "no Rack", "no preset chosen".
   let nullable: Set<String>
@@ -76,7 +78,7 @@ public struct PatchFile: @unchecked Sendable { // `fields` is JSON, made once an
     try self.init(json: try? JSONSerialization.jsonObject(with: data))
   }
 
-  private init(json: Any?) throws(Problem) {
+  init(json: Any?) throws(Problem) {
     let format = PatchFormat.web
     guard let file = json as? [String: Any], file["app"] as? String == "chromesthesia", let given = file["data"] as? [String: Any] else { throw .notAPatch }
     guard (file["version"] as? NSNumber)?.doubleValue == Double(format.version) else { throw .otherVersion }
@@ -85,7 +87,8 @@ public struct PatchFile: @unchecked Sendable { // `fields` is JSON, made once an
       guard known.contains(key) else { return false }
       if value is NSNull { return format.nullable.contains(key) }
       if format.start[key] != nil { return Self.isFormula(value) }
-      if key == "patchName" { return (value as? String).map { $0.utf16.count <= 80 } ?? false }
+      // What the menus show as chosen, "patchName" and the like, is a name or nothing.
+      if key != "rack", format.nullable.contains(key) { return (value as? String).map { $0.utf16.count <= 80 } ?? false }
       return Engine.canRead(key, value)
     }
     guard !kept.isEmpty else { throw .nothingToUse }
@@ -99,7 +102,7 @@ public struct PatchFile: @unchecked Sendable { // `fields` is JSON, made once an
 
   private static func isFormula(_ value: Any) -> Bool {
     guard let text = value as? String, text.utf16.count <= 2000 else { return false }
-    return (try? Engine(sampleRate: 48000).setFormula(text, for: .x)) != nil
+    return chroma_is_formula(text)
   }
 
   /// The file, spaced out so that a person can read it.

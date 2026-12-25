@@ -7,7 +7,7 @@ final class PlayTests: XCTestCase {
 
   override func setUp() async throws {
     continueAfterFailure = false
-    app.launchArguments = ["--measure-video"] // a line of numbers in a video's bar, for testPlaysAVideo
+    app.launchArguments = ["--first-visit", "--measure-video"] // the second: a line of numbers in a video's bar, for testPlaysAVideo
     app.launch()
     // Until it has opened. GitHub's Intel Mac has taken over two minutes, nearly all of it the
     // simulator loading the system's libraries before the app's own code runs.
@@ -53,7 +53,7 @@ final class PlayTests: XCTestCase {
   /// opens nor on Play. It once did, and the app crashed.
   func testAnswersWhileTheSpeakersAreSlow() {
     app.terminate()
-    app.launchArguments = ["-speakersWait", "90"]
+    app.launchArguments = ["--first-visit", "-speakersWait", "90"]
     app.launch()
     XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 180), "the app did not open")
     let began = Date()
@@ -276,6 +276,77 @@ final class PlayTests: XCTestCase {
     XCTAssertTrue(reach(isOn, in: list) { list.swipeDown(velocity: .slow) }, "the drone's switch is out of reach")
     isOn.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() // the switch's own end of the row
     wait(for: [expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: isOn)], timeout: 60)
+  }
+
+  func testPlaysASequence() {
+    app.buttons["play"].tap()
+    if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
+    XCTAssertTrue(app.sliders["volume"].waitForExistence(timeout: 60), "the controls did not open")
+    app.buttons["Steps"].tap()
+    let preset = app.descendants(matching: .any)["sequencer-preset"].firstMatch, isOn = app.switches["isDroneSequencerEnabled"].firstMatch
+    XCTAssertTrue(preset.waitForExistence(timeout: 60), "no menu of the sequences")
+    XCTAssertEqual(isOn.value as? String, "0")
+    preset.tap()
+    let pulse = app.buttons["Minimal Pulse"]
+    XCTAssertTrue(pulse.waitForExistence(timeout: 60), "the menu did not open")
+    pulse.tap()
+    wait(for: [expectation(for: NSPredicate(format: "value == '1'"), evaluatedWith: isOn)], timeout: 60)
+
+    // The kick is on the first step, and the bass is not until it is tapped.
+    let list = app.collectionViews.firstMatch, kick = app.buttons["step.0.0"], bass = app.buttons["step.1.0"]
+    XCTAssertTrue(reach(bass, in: list) { list.swipeUp(velocity: .slow) }, "the steps are out of reach")
+    XCTAssertEqual(kick.value as? String, "On")
+    XCTAssertEqual(bass.label, "Bass, step 1")
+    XCTAssertEqual(bass.value as? String, "Off")
+    bass.tap()
+    wait(for: [expectation(for: NSPredicate(format: "value == 'On' AND selected == true"), evaluatedWith: bass)], timeout: 60)
+    keep("16-steps")
+
+    // Its own sliders are under the grid.
+    let note = app.sliders["droneSequencerVoices.pitch.16"]
+    XCTAssertTrue(reach(note, in: list) { list.swipeUp(velocity: .slow) }, "the step's note is out of reach")
+    XCTAssertEqual(note.value as? String, "C2")
+    drag(note, from: 1.0 / 6)
+    keep("17-one-step")
+
+    XCTAssertTrue(reach(bass, in: list) { list.swipeDown(velocity: .slow) }, "the steps are out of reach")
+    bass.tap() // on and chosen, so it goes off
+    wait(for: [expectation(for: NSPredicate(format: "value == 'Off'"), evaluatedWith: bass)], timeout: 60)
+  }
+
+  /// The patch, a drone and the volume are as they were left, after the app was closed at once.
+  func testOpensAsItWasLeft() {
+    if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
+    let volume = app.sliders["volume"]
+    XCTAssertTrue(volume.waitForExistence(timeout: 60), "the controls did not open")
+    let usual = volume.value as? String
+    drag(volume, from: 0.5)
+    app.buttons["Drone"].tap()
+    let preset = app.descendants(matching: .any)["drone-preset"].firstMatch, isOn = app.switches["isDroneEnabled"].firstMatch
+    XCTAssertTrue(preset.waitForExistence(timeout: 60), "no menu of the drones")
+    preset.tap()
+    let hum = app.buttons["Industrial Hum"]
+    XCTAssertTrue(hum.waitForExistence(timeout: 60), "the menu did not open")
+    hum.tap()
+    wait(for: [expectation(for: NSPredicate(format: "value == '1'"), evaluatedWith: isOn)], timeout: 60)
+    app.buttons["Sound"].firstMatch.tap()
+    XCTAssertTrue(volume.waitForExistence(timeout: 60), "the first page did not come back")
+    let left = volume.value as? String
+    XCTAssertNotEqual(left, usual, "the volume did not move, so this measures nothing")
+    sleep(3) // it is kept once a second, and this ends the app without a word
+
+    app.terminate()
+    app.launchArguments = []
+    app.launch()
+    XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 180), "the app did not open again")
+    XCTAssertEqual(app.buttons["play"].label, "Play", "it opened playing")
+    if !volume.exists { app.buttons["sound"].tap() }
+    XCTAssertTrue(volume.waitForExistence(timeout: 60), "the controls did not open again")
+    XCTAssertEqual(volume.value as? String, left, "the volume was forgotten")
+    app.buttons["Drone"].tap()
+    XCTAssertTrue(isOn.waitForExistence(timeout: 60), "no drone page")
+    XCTAssertEqual(isOn.value as? String, "1", "the drone was forgotten")
+    keep("15-as-it-was-left")
   }
 
   /// Swipes until all of an element is in sight and the list stands still. A row half under the

@@ -19,12 +19,27 @@ struct ICloud: Cloud {
 extension Library {
   /// This device's.
   static func own() -> Library {
-    let folder = URL.applicationSupportDirectory.appending(path: "Patches")
-    #if DEBUG
-    if CommandLine.arguments.contains("--no-patches-yet") { try? FileManager.default.removeItem(at: folder) } // the UI tests' first visit
-    #endif
-    return Library(folder: folder, cloud: ICloud())
+    Library(folder: place("Patches"), cloud: ICloud())
   }
+}
+
+extension LastSound {
+  /// This device's, if the app was used before.
+  static func own() -> LastSound? { (try? Data(contentsOf: place("Last Sound.json"))).flatMap(LastSound.init(data:)) }
+  /// If it can't be written, the app opens on the one before.
+  func keep() {
+    try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
+    try? data().write(to: URL.applicationSupportDirectory.appending(path: "Last Sound.json"), options: .atomic)
+  }
+}
+
+/// Where the app keeps something. The UI tests' first visit finds nothing there.
+private func place(_ name: String) -> URL {
+  let url = URL.applicationSupportDirectory.appending(path: name)
+  #if DEBUG
+  if CommandLine.arguments.contains("--first-visit") { try? FileManager.default.removeItem(at: url) }
+  #endif
+  return url
 }
 
 /// A patch on its way out as a file. It is written, and its picture read, when it is sent, not

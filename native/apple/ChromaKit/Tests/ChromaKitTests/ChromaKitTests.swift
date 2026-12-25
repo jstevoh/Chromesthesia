@@ -77,6 +77,32 @@ private func render(_ engine: Engine, seconds: Double) -> (peak: Float, last: Fl
   #expect(chosen("rack.model") == "none" && number("rack.cables.amount", 2) == 0)
 }
 
+@Test func readsASequence() throws {
+  let engine = Engine(sampleRate: 48000), pitch = Parameter.named("droneSequencerVoices.pitch")
+  #expect(pitch.hasSteps && pitch.count == 4 * Parameter.steps && !Parameter.named("voiceWaveShapes").hasSteps)
+  // In pieces, because the compiler gives up on one long one.
+  func note(_ v: Int, _ step: Int) -> Int { 40 + 10 * v + step }
+  func voice(_ v: Int) -> [String: Any] {
+    let pitch: [Int] = (0..<16).map { note(v, $0) }, steps: [Bool] = (0..<16).map { $0 == v }, adsr: [String: Double] = ["attack": 0.1 * Double(v)]
+    return ["type": v == 2 ? "bell" : "auto", "pitch": pitch, "steps": steps, "adsr": adsr]
+  }
+  let voices: [[String: Any]] = (0..<4).map(voice)
+  engine.load(Patch(name: "Steps", fields: ["isDroneSequencerEnabled": true, "droneSequencerVoices": voices]))
+  let isOn = Parameter.named("droneSequencerVoices.steps")
+  for v in 0..<4 {
+    for step in 0..<16 {
+      let nth = v * Parameter.steps + step
+      #expect(engine[pitch, nth] == Double(note(v, step)), "voice \(v), step \(step)")
+      #expect(engine[isOn, nth] == (step == v ? 1.0 : 0.0), "voice \(v), step \(step)")
+    }
+  }
+  let wave = Parameter.named("droneSequencerVoices.type")
+  #expect(wave.choices[Int(engine[wave, 2])] == "bell" && engine[.named("droneSequencerVoices.adsr.attack"), 1] == 0.1)
+  // The next patch has no sequence.
+  engine.load(try #require(Patch.shipped.first))
+  #expect(engine[.named("isDroneSequencerEnabled")] == 0 && engine[pitch, 17] == 60)
+}
+
 @Test func loadsEffectsAndTrim() throws {
   let engine = Engine(sampleRate: 48000), patch = try #require(Patch.shipped.first { $0.name == "Deep Sea Echo" })
   engine.load(patch)
