@@ -24,6 +24,6 @@ jobs:
       - uses: actions/checkout@v7
       - run: |
           xcodebuild build-for-testing -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) -quiet
-          sed -i '' 's/test-without-building /test-without-building -only-testing:ChromesthesiaUITests\/PlayTests\/testPlaysADrone -only-testing:ChromesthesiaUITests\/PlayTests\/testPlaysAVideo /' use-app.sh
+          sed -i '' 's/test-without-building /test-without-building -only-testing:UITests\/PlayTests\/testPlaysADrone -only-testing:UITests\/PlayTests\/testPlaysAVideo /' use-app.sh
           grep -n only-testing use-app.sh
           ./use-app.sh iPhone
