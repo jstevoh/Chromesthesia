@@ -21,7 +21,7 @@ struct PatchFormat: Decodable, Sendable {
   let plainTrim: Double
 
   static let web: PatchFormat = {
-    guard let url = Bundle.module.url(forResource: "patch-format", withExtension: "json"), let data = try? Data(contentsOf: url),
+    guard let url = kitFiles.url(forResource: "patch-format", withExtension: "json"), let data = try? Data(contentsOf: url),
       let format = try? JSONDecoder().decode(PatchFormat.self, from: data)
     else { preconditionFailure("the app is missing patch-format.json") }
     return format

@@ -42,7 +42,7 @@ public struct Patch: Identifiable, @unchecked Sendable { // `fields` is JSON, ma
 
 /// The list in one of the kit's files.
 func contents(of file: String) -> [[String: Any]] {
-  guard let url = Bundle.module.url(forResource: file, withExtension: "json"), let data = try? Data(contentsOf: url) else { return [] }
+  guard let url = kitFiles.url(forResource: file, withExtension: "json"), let data = try? Data(contentsOf: url) else { return [] }
   return (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] ?? []
 }
 

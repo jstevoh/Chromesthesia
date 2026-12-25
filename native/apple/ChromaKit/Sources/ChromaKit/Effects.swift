@@ -18,7 +18,7 @@ public struct EffectSlot: Identifiable, Decodable, Sendable {
 
   /// The scanner's, in the order the sound passes them.
   public static let all: [EffectSlot] = {
-    guard let url = Bundle.module.url(forResource: "effects", withExtension: "json"), let data = try? Data(contentsOf: url) else { return [] }
+    guard let url = kitFiles.url(forResource: "effects", withExtension: "json"), let data = try? Data(contentsOf: url) else { return [] }
     return (try? JSONDecoder().decode([EffectSlot].self, from: data)) ?? []
   }()
   /// The drone's own, with the same menus.
