@@ -5,6 +5,11 @@
 # and used the way a host does. The Audio Unit is put in the person's Library for that, and taken out again.
 set -euo pipefail
 cd "$(dirname "$0")"
+if [ -z "${CI:-}" ]; then # the owner's own Mac: other work there goes first, and its disk is small
+  if pgrep -lx 'xcodebuild|swift-build|swift-test|ninja|cmake|clang|ld|XCTRunner|xctest|auval'; then echo "FAIL  another build or test is running; wait for it"; exit 1; fi
+  free=$(df -g "$HOME" | awk 'NR == 2 { print $4 }')
+  [ "$free" -ge 15 ] || { echo "FAIL  $free GB free, 15 are needed"; exit 1; }
+fi
 mkdir -p "$1" "$2"
 out=$(cd "$1" && pwd) shots=$(cd "$2" && pwd) name="Chromesthesia Desktop"
 if ! { cmake -S . -B "$out" -DCMAKE_OSX_ARCHITECTURES='x86_64;arm64' && cmake --build "$out" --parallel "$(sysctl -n hw.ncpu)" -- -k; } > "$out/build.log" 2>&1; then
