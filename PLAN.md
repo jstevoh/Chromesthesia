@@ -2730,6 +2730,7 @@ and changes between the device's cameras.
   now (0.1 s allowed).
   It lost 0.12 s once more on a GitHub Mac later that day: the jump back takes time itself, which was not allowed
   for. It now goes that much further, learns how long jumps take, and makes up once for one that took over 0.06 s longer.
+  On a GitHub Mac a jump took 0.03 s, and at most 0.004 s was lost where it was 0.02 to 0.05 s before.
 - Not as on the web, on purpose: the camera that faces the person is mirrored, as in every
   other app on the device, and an app in the background keeps the last frame, because an iPhone
   lets nothing be drawn there. The sound goes on.
@@ -2740,7 +2741,8 @@ and changes between the device's cameras.
   stops and jumps without a click. `check:native-video`: 41 to 49 dB under the web's own routing, 0.00 ms off
   its place, also after the speakers started 0.7 s late, after 0.5 s without a piece and as the video goes
   round; 44.1 and 96 kHz within -97 dB of 48. A full-scale video over a loud patch peaks at -2.6 dB with
-  the ceiling at -1. The two switches for it are not shown for a video without sound, such as our three.
+  the ceiling at -1. On a GitHub Mac
+  the player hands it over 0.40 to 0.42 s ahead, and it was heard 0 and 5 ms behind the picture in two rounds. The two switches for it are not shown for a video without sound, such as our three.
 - Not tried yet: a real camera. Simulators and GitHub's Macs have none.
 
 **On a Mac the picture has the keyboard as the app opens** (2.59). Nothing in the app asked for it, so
