@@ -1,6 +1,7 @@
 #include "settings.hpp"
 #include "effects.hpp"
 #include "pitch.hpp"
+#include <algorithm>
 #include <cstring>
 
 namespace chroma {
@@ -93,6 +94,11 @@ constexpr int FIRST[PARAMS + 1] = {CHROMA_PARAMS(CHROMA_FIRST) PLACES.at[PARAMS]
 extern "C" int chroma_param_count(void) { return chroma::PARAMS; }
 extern "C" ChromaParamInfo chroma_param_info(int nth) { return chroma::INFO[nth < 0 || nth >= chroma::PARAMS ? 0 : nth]; }
 extern "C" const char *chroma_param_choice(int id, int nth) { return chroma::choice(id, nth); }
+extern "C" int chroma_scale_notes(int nth, int notes[12]) {
+  const chroma::Scale &scale = chroma::SCALES[std::clamp(nth, 0, chroma::SCALE_COUNT - 1)];
+  std::copy_n(scale.notes, scale.count, notes);
+  return scale.count;
+}
 extern "C" const char *chroma_effect_slider(int params, int effect, int nth, double *usual) {
   const int first = params < CHROMA_DRONE_CHARACTER_PARAMS ? CHROMA_CHARACTER_PARAMS : params < CHROMA_SEQ_CHARACTER_PARAMS ? CHROMA_DRONE_CHARACTER_PARAMS : CHROMA_SEQ_CHARACTER_PARAMS;
   const chroma::EffectSlider *slider = chroma::effectSlider(params - first, effect, nth);

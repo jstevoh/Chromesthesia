@@ -47,7 +47,7 @@ export function droneFile() {
     return JSON.stringify({ name, description, kind, trim: DRONE_TRIM[name], data });
   };
   const all = [
-    line('start', { name: AFTER_RESET, description: '' }, { droneVoices: load('audio/droneDefaults.ts').defaultDroneVoices() }),
+    line('start', { name: AFTER_RESET, description: '' }, { droneVoices: load('audio/droneDefaults.ts').defaultDroneVoices(), droneSequencerVoices: load('audio/droneDefaults.ts').defaultSequencerVoices() }),
     ...DRONES.map(p => line('preset', p, {
       droneFilterCutoff: p.cutoff, droneFilterResonance: p.resonance, droneSpread: p.spread, droneVoices: p.voices, droneSaturation: p.saturation, droneRack: p.rack,
       ...(p.lfo && { droneLfoFreq: p.lfo.freq, droneLfoAmount: p.lfo.amount, droneLfoTarget: p.lfo.target }),
