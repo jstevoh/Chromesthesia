@@ -45,7 +45,7 @@ void Scanner::stop(Sample now) {
   rack.stop(now);
 }
 
-void Scanner::scan(const std::optional<Reading> readings[], const Settings &s, double now, bool step, std::optional<Note> notes[]) {
+void Scanner::scan(const std::optional<Reading> readings[], const Settings &s, double now, bool step, std::optional<Note> notes[], std::optional<GateMove> gates[]) {
   const int voiceCount = VOICE_COUNTS[s.choice(CHROMA_VOICE_COUNT)];
   const bool onChange = s.on(CHROMA_PLAY_ON_CHANGE);
   if (!onChange) changes.forget();
@@ -64,12 +64,14 @@ void Scanner::scan(const std::optional<Reading> readings[], const Settings &s, d
 
   for (int i = 0; i < MAX_VOICES; i++) {
     notes[i].reset();
+    gates[i].reset();
     Voice &v = voices[static_cast<size_t>(i)];
     if (i >= voiceCount || !s.on(voiceCount == MAX_VOICES ? CHROMA_VOICE_ON : CHROMA_FEW_VOICE_ON, i)) {
       changes.forget(i);
       v.gate.fade(t, 0.05);
       rack.voice(rackVoiceOf(i, voiceCount), now, {});
       v.on = false;
+      gates[i] = GateMove{now};
       continue;
     }
     if (!readings[i]) continue;
@@ -114,8 +116,9 @@ void Scanner::scan(const std::optional<Reading> readings[], const Settings &s, d
       notes[i] = Note{hz, colour.hue, colour.brightness};
     } else if (v.on) v.gate.close(t, times.release);
     v.on = on;
-    rack.voice(rackVoiceOf(i, voiceCount), now, {hz, std::min(1.0, amp * weight * ampMod * Rack::VOICE_LEVEL),
+    const auto struck = rack.voice(rackVoiceOf(i, voiceCount), now, {hz, std::min(1.0, amp * weight * ampMod * Rack::VOICE_LEVEL),
       std::clamp(mapped(CHROMA_MAP_CUTOFF) + filterOctaves(i, voiceCount) / 5, 0.0, 1.0), mapped(CHROMA_MAP_PAN) * 2 - 1, on, onChange ? std::optional(strikes) : std::nullopt});
+    gates[i] = GateMove{struck ? struck->at * rate : t, on, struck ? struck->hz : hz, amp, rack.playing() ? std::optional(struck && struck->strike) : onChange ? std::optional(strikes) : std::nullopt};
     v.osc.set(waves->pick(s.choice(CHROMA_VOICE_WAVE, i), i, voiceCount, hslHue(c.r, c.g, c.b)));
   }
 

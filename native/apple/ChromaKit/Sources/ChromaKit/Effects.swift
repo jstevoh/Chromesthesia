@@ -23,6 +23,8 @@ public struct EffectSlot: Identifiable, Decodable, Sendable {
   }()
   /// The drone's own, with the same menus.
   public static let drone = all.map { EffectSlot(id: "drone" + $0.name, name: $0.name, effects: $0.effects) }
+  /// The drone sequencer's.
+  public static let sequencer = all.map { EffectSlot(id: "seq" + $0.name, name: $0.name, effects: $0.effects) }
 }
 
 extension Engine {

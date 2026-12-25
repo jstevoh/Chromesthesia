@@ -11,6 +11,7 @@ struct PatchFormat: Decodable, Sendable {
   let order: [String]
   /// The names inside a setting that is a group, or a list of groups, in a link's order.
   let nested: [String: [String]]
+  /// By the engine's name for them: a voice's steps are "droneSequencerVoices.steps".
   let switches: Set<String>
   /// The settings that may be null: "no Rack", "no preset chosen".
   let nullable: Set<String>
@@ -89,7 +90,8 @@ public struct PatchFile: @unchecked Sendable { // `fields` is JSON, made once an
       guard known.contains(key) else { return false }
       if value is NSNull { return format.nullable.contains(key) }
       if format.start[key] != nil { return Self.isFormula(value) }
-      if key == "patchName" { return (value as? String).map { $0.utf16.count <= 80 } ?? false }
+      // What the menus show as chosen, "patchName" and the like, is a name or nothing.
+      if key != "rack", format.nullable.contains(key) { return (value as? String).map { $0.utf16.count <= 80 } ?? false }
       return Engine.canRead(key, value)
     }
     guard !kept.isEmpty else { throw .nothingToUse }

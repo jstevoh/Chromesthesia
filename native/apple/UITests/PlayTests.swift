@@ -296,9 +296,45 @@ final class PlayTests: XCTestCase {
     XCTAssertFalse(app.sliders["cutoffMod"].exists, "the points' controls are still there")
     waitForSound()
     sleep(2)
-    keep("17-score")
+    keep("20-score")
     drag(sweep, from: 0.58) // 8 s, by octaves from 0.5 to 60
-    keep("18-score-sweep")
+    keep("21-score-sweep")
+  }
+
+  func testPlaysASequence() {
+    app.buttons["play"].tap()
+    if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
+    XCTAssertTrue(app.sliders["volume"].waitForExistence(timeout: 60), "the controls did not open")
+    app.buttons["Steps"].tap()
+    let preset = app.descendants(matching: .any)["sequencer-preset"].firstMatch, isOn = app.switches["isDroneSequencerEnabled"].firstMatch
+    XCTAssertTrue(preset.waitForExistence(timeout: 60), "no menu of the sequences")
+    XCTAssertEqual(isOn.value as? String, "0")
+    preset.tap()
+    let pulse = app.buttons["Minimal Pulse"]
+    XCTAssertTrue(pulse.waitForExistence(timeout: 60), "the menu did not open")
+    pulse.tap()
+    wait(for: [expectation(for: NSPredicate(format: "value == '1'"), evaluatedWith: isOn)], timeout: 60)
+
+    // The kick is on the first step, and the bass is not until it is tapped.
+    let list = app.collectionViews.firstMatch, kick = app.buttons["step.0.0"], bass = app.buttons["step.1.0"]
+    XCTAssertTrue(reach(bass, in: list) { list.swipeUp(velocity: .slow) }, "the steps are out of reach")
+    XCTAssertEqual(kick.value as? String, "On")
+    XCTAssertEqual(bass.label, "Bass, step 1")
+    XCTAssertEqual(bass.value as? String, "Off")
+    bass.tap()
+    wait(for: [expectation(for: NSPredicate(format: "value == 'On' AND selected == true"), evaluatedWith: bass)], timeout: 60)
+    keep("16-steps")
+
+    // Its own sliders are under the grid.
+    let note = app.sliders["droneSequencerVoices.pitch.16"]
+    XCTAssertTrue(reach(note, in: list) { list.swipeUp(velocity: .slow) }, "the step's note is out of reach")
+    XCTAssertEqual(note.value as? String, "C2")
+    drag(note, from: 1.0 / 6)
+    keep("17-one-step")
+
+    XCTAssertTrue(reach(bass, in: list) { list.swipeDown(velocity: .slow) }, "the steps are out of reach")
+    bass.tap() // on and chosen, so it goes off
+    wait(for: [expectation(for: NSPredicate(format: "value == 'Off'"), evaluatedWith: bass)], timeout: 60)
   }
 
   /// The patch, a drone and the volume are as they were left, after the app was closed at once.
