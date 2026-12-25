@@ -1,17 +1,22 @@
 // Splits the `check:*` scripts of package.json over several machines and adds the answers
 // up again. checks.yml calls it; nothing here lists the checks.
 //   node scripts/check-shards.mjs plan          the shares, as `shares=[...]` for GitHub
+//   node scripts/check-shards.mjs plan --short  the same, but for a change that only the native app can
+//                                               feel no shares: `names=...`, for one machine
 //   node scripts/check-shards.mjs verify <dir>  fails unless every check:* passed once
 // A share runs its checks one after another (check-all.mjs), so the timing checks still
 // have a machine to themselves. scripts/check-times.json says how long each check takes:
 // it only balances the shares. A check it doesn't know still runs, counted as NEW_S.
 // The check:safari-* ones run in WebKit, Safari's engine, on machines of their own that start
 // from Playwright's container: it has the browser and the many libraries it needs already.
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const TARGET_S = 270; // a share's length: shorter means more machines, and the account has 20
+// A share's length. The account's repositories share 40 machines, and on 2026-12-25 a job here waited 10
+// to 50 minutes for one (roadmap 2.80): five shares of 9 minutes are done before ten of 5.
+const TARGET_S = 540;
 const MAX_SHARES = 10;
 const NEW_S = 60;
 const SAFARI_IMAGE = 'mcr.microsoft.com/playwright:v1.63.0-noble'; // the Playwright of checks.yml
@@ -24,6 +29,28 @@ export function readChecks(root) {
   const orphans = fs.readdirSync(path.join(root, 'scripts'))
     .filter(f => f.endsWith('-check.mjs') && !all.some(n => scripts[n].includes(`scripts/${f}`)));
   return { scripts, all, orphans };
+}
+
+const APP_FILES = /^(native\/|plan\/|PLAN\.md$|scripts\/(native[-/]|fixtures\/native-)|\.github\/workflows\/(apple|testflight)\.yml$)/;
+const APP_LINES = { 'package.json': /^\s*"check:native-[\w-]+": "node scripts\/native-[\w-]+-check\.mjs",?$/, 'scripts/check-times.json': /^\s*"native-[\w-]+": \d+,?$/ };
+const APP_CHECKS = /^check:(native-.*|testflight|deploy|shards|ready|plan)$/;
+
+/** The checks that a change can turn red, or null for all of them. `changes`: each changed file, by its
+ *  lines added and taken away. Only what the web app surely never sees leaves any out. */
+export function checksFor(changes, all) {
+  const files = Object.keys(changes);
+  const app = files.length > 0 && files.every(f => APP_FILES.test(f) || (APP_LINES[f] && changes[f].length > 0 && changes[f].every(l => APP_LINES[f].test(l))));
+  return app ? all.filter(n => APP_CHECKS.test(n)) : null;
+}
+
+/** What `git diff --unified=0 --no-renames` says, for checksFor. */
+export function readDiff(text) {
+  const changes = {};
+  for (const part of text.split(/^diff --git /m).slice(1)) {
+    const [head, ...hunks] = part.split(/^@@ .*$/m);
+    changes[/^a\/(.*) b\/\1$/m.exec(head)?.[1] ?? head] = hunks.join('').split('\n').filter(l => /^[+-]/.test(l)).map(l => l.slice(1));
+  }
+  return changes;
 }
 
 const seconds = (name, times) => times[name.replace('check:', '')] ?? NEW_S;
@@ -60,7 +87,7 @@ export function problems(all, results) {
   return found;
 }
 
-function main([command, dir]) {
+function main([command, dir]) { // dir: or --short
   const root = path.resolve(import.meta.dirname, '..');
   const { all, orphans } = readChecks(root);
   const times = JSON.parse(fs.readFileSync(path.join(root, 'scripts/check-times.json'), 'utf8'));
@@ -68,6 +95,13 @@ function main([command, dir]) {
     if (!all.length || orphans.length) {
       console.error(all.length ? `No check:* script in package.json runs: ${orphans.join(', ')}` : 'package.json has no check:* scripts');
       process.exit(1);
+    }
+    // A pull request is tried merged into main, so its first parent is main.
+    const some = dir === '--short' ? checksFor(readDiff(execFileSync('git', ['diff', '--unified=0', '--no-renames', '--no-color', '--no-ext-diff', 'HEAD^1', 'HEAD'], { cwd: root, encoding: 'utf8', maxBuffer: 2 ** 28 })), all) : null;
+    if (some) {
+      console.log(`Only the native app can feel this change: ${some.join(' ')}`);
+      if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `shares=[]\nnames=${some.join(' ')}\n`);
+      return;
     }
     const shares = plan(all, times);
     for (const { n, s, names, container } of shares) console.log(`${n}: about ${s} s  ${names}${container && `  in ${container}`}`);
@@ -86,7 +120,7 @@ function main([command, dir]) {
     }
     process.exit(found.length ? 1 : 0);
   } else {
-    console.error('node scripts/check-shards.mjs plan | verify <dir>');
+    console.error('node scripts/check-shards.mjs plan [--short] | verify <dir>');
     process.exit(1);
   }
 }
