@@ -224,6 +224,7 @@ struct ChromaEngine {
     }
     sounding.store(count, std::memory_order_relaxed);
   }
+
   /// When a sample is heard, in ms on the caller's clock.
   double heardAt(double sample) const { return 1000 * (heardFrom + sample / rate); }
   void stopScanner() { scanner.stop(clock); midi.allOff(heardAt(static_cast<double>(clock))); }
