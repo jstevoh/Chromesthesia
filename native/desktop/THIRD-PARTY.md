@@ -7,7 +7,7 @@ comes along in the VST3 SDK, does not.
 ## Under the MIT licence
 
 - CLAP, the plug-in format. Copyright (c) 2021 Alexandre BIQUE
-- clap-wrapper, which makes the VST3 and the Audio Unit. Copyright (c) 2022 defiantnerd. `patch-wrapper.cmake` changes two lines of it.
+- clap-wrapper, which makes the VST3 and the Audio Unit. Copyright (c) 2022 defiantnerd. `patch-wrapper.cmake` changes a few lines of it.
 - The VST3 SDK (VST3 plug-in only). Copyright (c) 2025, Steinberg Media Technologies GmbH
 - {fmt}. Copyright (c) 2012 - present, Victor Zverovich
 - ghc::filesystem (Mac only). Copyright (c) 2018, Steffen Schümann

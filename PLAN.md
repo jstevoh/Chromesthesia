@@ -3021,11 +3021,12 @@ crates.io and checks its sum. `THIRD-PARTY.md` is inside each plug-in.
 **Measured on Linux:** 65 of 65 of Steinberg's own VST3 tests. A song of 16,948 bytes opens to the last
 digit and gives the same samples. -240 dB before a key and after it, -22 while it is held. Steps at 97.00 and 131.00 BPM in songs of 97 and
 131. Automation gives the same samples with buffers of 64 and 2048. 300 damaged songs do no harm.
+On a Mac (Apple silicon, macOS 27.3, 2026-12-25) the same tests pass and the VST3's window works; `auval` hasn't judged the Audio Unit yet.
 `desktop.yml` repeats that, and has a Mac run `mac-trial.sh`: Apple's `auval`, both windows opened and used, and
 pictures of them.
 
 *Traps:* clap-wrapper 0.14 answers "fine" when it is stopped twice, which Steinberg's tests call wrong:
-`patch-wrapper.cmake` repairs that. The first patch's effects ring for 11 s after a key, so the tail a host is told of is 12 s.
+`patch-wrapper.cmake` repairs that, and two faults of its window on a Mac: it could open at the smallest size, and stayed after it was closed. The first patch's effects ring for 11 s after a key, so the tail a host is told of is 12 s.
 In a Mac, Objective-C classes share one space of names in a host: each format's window has a name of its own.
 
 **What selling it needs,** for the owner to decide; nothing is bought (prices looked up 2026-12-25):
