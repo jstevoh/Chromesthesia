@@ -155,6 +155,23 @@ private func moveEveryControl(of engine: Engine, rack: Bool) -> Int {
   }
 }
 
+/// A sequence made here is one the web can read: it takes no voice without a name, and a step is
+/// true or false.
+@Test func writesASequenceAsTheWebDoes() throws {
+  let engine = Engine(sampleRate: 48000), plain = Patch(name: "Plain", fields: [:])
+  engine.load(plain)
+  engine[.named("droneSequencerVoices.steps"), 2 * Parameter.steps + 5] = 1
+  let fields = engine.sound(of: plain).fields
+  let voices = try #require(fields["droneSequencerVoices"] as? [[String: Any]])
+  let parts = Set(PatchFormat.web.nested["droneSequencerVoices"] ?? [])
+  #expect(voices.count == 4)
+  for voice in voices { #expect(Set(voice.keys) == parts) }
+  #expect(voices.compactMap { $0["name"] as? String } == ["Lead", "Bass", "Pad", "Perc"], "the web's own names")
+  let steps = try #require(voices[2]["steps"] as? [Any])
+  #expect(steps.count == 16 && steps[5] as? Bool == true && steps[4] as? Bool == false)
+  for step in steps { #expect((step as? NSNumber)?.isSwitch == true, "a step is a switch, not a number") }
+}
+
 /// Each shipped drone is one the engine can read, and comes back from a file as it was.
 @Test func opensEveryDrone() throws {
   #expect(Drone.shipped.count == 33 && Drone.shipped.filter { $0.kind == .preset }.count == 19)
@@ -227,4 +244,16 @@ private func moveEveryControl(of engine: Engine, rack: Bool) -> Int {
   let odd = Data(#"{"id":"x","sound":{"app":"chromesthesia","version":1,"name":"x","data":{"bpm":90,"scaleName":7}},"device":{"volume":"loud"}}"#.utf8)
   let some = try #require(LastSound(data: odd))
   #expect(some.sound.fields.count == 1 && some.patch.fields["bpm"] as? Int == 90 && some.device.isEmpty, "what makes sense is kept")
+}
+
+/// The look is part of the sound the app was left on, though a shipped patch has none.
+@Test func opensInTheLookItWasLeftIn() throws {
+  let patch = try #require(Patch.shipped.first), engine = Engine(sampleRate: 48000)
+  engine.load(patch)
+  var look = Look()
+  look.choose(Look.offered.palettes[2])
+  look.filter = try #require(PictureFilter.all.last)
+  let sound = Patch(id: patch.id, name: patch.name, trim: patch.trim, fields: engine.sound(of: patch).fields.merging(look.fields) { $1 })
+  let last = try #require(LastSound(data: LastSound(patch: patch, sound: sound, device: [:]).data()))
+  #expect(Look(fields: last.sound.fields) == look && Look(fields: last.patch.fields) == nil)
 }

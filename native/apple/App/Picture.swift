@@ -9,6 +9,8 @@ struct Picture: Identifiable, Equatable {
   let name: String
   private enum Source { case image(CGImage), demo(String), live(any LivePicture) }
   private let source: Source
+  /// The points' colours that go with one of ours. Told by the name, so nobody else's picture may have them.
+  private(set) var palette: [RGB]?
 
   static func == (a: Picture, b: Picture) -> Bool { a.id == b.id }
 
@@ -52,6 +54,7 @@ struct Picture: Identifiable, Equatable {
     id = file
     self.name = name
     source = .demo(file)
+    palette = Look.offered.pictures[name]
   }
 
   /// Read when it is first shown: reading all ten first cost the app about 0.1 s of opening on a Mac.
@@ -75,6 +78,8 @@ struct Picture: Identifiable, Equatable {
   static let films = [Film(id: "lanterns", name: "Lanterns"), Film(id: "koi", name: "Koi Pond"), Film(id: "lava", name: "Lava Lamp")]
   @MainActor static func film(_ film: Film) async throws -> Picture {
     let files = ["wide", "tall"].compactMap { Bundle.main.url(forResource: "\(film.id)-\($0)", withExtension: "mp4") }
-    return Picture(name: film.name, live: try await Movie(files))
+    var picture = Picture(name: film.name, live: try await Movie(files))
+    picture.palette = Look.offered.pictures[film.name]
+    return picture
   }
 }

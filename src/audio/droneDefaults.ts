@@ -23,3 +23,15 @@ export const defaultDroneVoices = () => Array.from({ length: 4 }, (_, i) => ({
   pan: i % 2 === 0 ? -0.5 : 0.5,
   adsr: { attack: 0.1, decay: 0.2, sustain: 0.7, release: 1.0 },
 }));
+
+/** The drone sequencer's four voices with no step on. The last is noise. */
+export const defaultSequencerVoices = () => ['Lead', 'Bass', 'Pad', 'Perc'].map((name, i) => ({
+  name,
+  type: i === 3 ? 'auto' as const : 'sine' as const,
+  steps: new Array<boolean>(16).fill(false),
+  probability: new Array<number>(16).fill(1),
+  duration: new Array<number>(16).fill(0.5),
+  pitch: new Array<number>(16).fill(60), // MIDI note
+  volume: new Array<number>(16).fill(0.5),
+  adsr: { attack: 0.01, decay: 0.1, sustain: 0.5, release: 0.2 },
+}));

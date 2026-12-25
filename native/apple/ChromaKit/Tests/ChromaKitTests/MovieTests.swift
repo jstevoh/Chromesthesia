@@ -231,7 +231,8 @@ private func quarters(of art: FilmArt) throws -> [RGB] {
   var made: CVPixelBuffer?
   CVPixelBufferCreate(nil, art.width, art.height, kCVPixelFormatType_32BGRA, nil, &made)
   let buffer = try #require(made)
-  art.draw([], into: buffer)
+  var trails = PointArt()
+  art.draw([], at: 0, trails: &trails, into: buffer)
   CVPixelBufferLockBaseAddress(buffer, .readOnly)
   defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
   let base = CVPixelBufferGetBaseAddress(buffer)!.assumingMemoryBound(to: UInt8.self), row = CVPixelBufferGetBytesPerRow(buffer)
@@ -242,7 +243,7 @@ private func quarters(of art: FilmArt) throws -> [RGB] {
   let buffer = try frame([red, green, blue, white])
   for (turn, seen) in [(CGImagePropertyOrientation.up, [red, green, blue, white]), (.right, [blue, red, white, green]), (.upMirrored, [green, red, white, blue])] {
     for (w, h) in [(640, 360), (360, 640)] {
-      let shown = try quarters(of: try #require(FilmArt(Frame(buffer, turn: turn), width: w, height: h)))
+      let shown = try quarters(of: try #require(FilmArt(Frame(buffer, turn: turn), like: FilmArt(blackWidth: w, height: h))))
       #expect(zip(shown, seen).allSatisfy(isLike), "turn \(turn.rawValue) at \(w) by \(h): \(shown)")
     }
   }
@@ -282,8 +283,8 @@ private func quarters(of art: FilmArt) throws -> [RGB] {
     let time = CMTime(seconds: seconds, preferredTimescale: 600)
     let image: CGImage
     do { image = try await look.image(at: time).image } catch {
-      // -12431 means that the film has no picture at that time. It was so once, in PR 126, on a Mac that was slower than usual:
-      // an encoder that is behind gets no more pictures until it has caught up. It still fails here, and says what the film has.
+      // -12431 means that the film has no picture at that time. It was so in PR 121, when the first picture came
+      // after 0.3 s (RecordingTests, aFilmBeginsWithAPicture). It still fails here, and says what the film has.
       let shown = try? await AVURLAsset(url: film).loadTracks(withMediaType: .video).first?.load(.timeRange), pace = recording.pace
       Issue.record("""
         no picture at \(seconds) s: \(error). The film shows \(shown?.start.seconds ?? -1) to \(shown?.end.seconds ?? -1) s; the video turned blue at \(blueAt) s;

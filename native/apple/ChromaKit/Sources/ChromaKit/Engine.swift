@@ -1,12 +1,18 @@
 import ChromaCore
 import Foundation
+import Synchronization
 
 /// One of the engine's numbers, by its name in a saved patch.
 public struct Parameter: Identifiable, Hashable, Sendable {
   public let id: Int
   public let key: String
-  /// 1, or one for each voice.
+  /// 1, one for each voice, or one for each step of each voice.
   public let count: Int
+  /// The steps in a round of the drone sequencer. Step `s` of voice `v` is number `v * steps + s`.
+  public static let steps = Int(CHROMA_STEPS)
+  public var hasSteps: Bool { count > Int(CHROMA_POINTS) }
+  /// How long its list in a saved patch is: a list of steps is inside its voice.
+  var lists: Int { hasSteps ? count / Self.steps : count }
   public let range: ClosedRange<Double>
   public let usual: Double
   /// The names of its choices, in the order of their numbers; empty for a plain number or switch.
@@ -46,6 +52,16 @@ public struct ScanPoint: Identifiable, Hashable, Sendable {
   public let x, y: Double
   /// nil while its voice is quiet.
   public let hertz: Double?
+  /// The picture's own colour there, whatever filter it is shown with.
+  public let under: RGB?
+
+  public init(id: Int, x: Double, y: Double, hertz: Double?, under: RGB? = nil) {
+    self.id = id
+    self.x = x
+    self.y = y
+    self.hertz = hertz
+    self.under = under
+  }
 }
 
 /// The sound engine. `render` belongs to the audio thread; everything else to the main one.
@@ -54,7 +70,15 @@ public final class Engine: @unchecked Sendable {
   public struct FormulaError: Error, Equatable { public let why: String }
 
   private let core: OpaquePointer
+  /// What the points read, to tell their colours by. The core keeps its own.
+  private let picture = Mutex<Pixels?>(nil)
   public let sampleRate: Double
+  private let latencyBits = Atomic<UInt64>(0)
+  /// Seconds from the time a buffer is for to when it is heard, in these speakers or headphones.
+  public var latency: Double {
+    get { Double(bitPattern: latencyBits.load(ordering: .relaxed)) }
+    set { latencyBits.store(newValue.bitPattern, ordering: .relaxed) }
+  }
 
   public init(sampleRate: Double) {
     self.sampleRate = sampleRate
@@ -83,6 +107,7 @@ public final class Engine: @unchecked Sendable {
 
   /// This one may come from any thread, one at a time.
   public func setPicture(_ pixels: Pixels) {
+    picture.withLock { $0 = pixels }
     pixels.rgba.withUnsafeBufferPointer { chroma_set_picture(core, $0.baseAddress, Int32(pixels.width), Int32(pixels.height)) }
   }
 
@@ -95,18 +120,39 @@ public final class Engine: @unchecked Sendable {
 
   public func setPlaying(_ playing: Bool) { chroma_set_playing(core, playing) }
 
-  /// The audio thread's: fills both sides.
-  public func render(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frames: Int) {
-    chroma_render(core, left, right, Int32(frames))
+  /// The audio thread's: fills both sides. `heardAt` is the second the first of the samples is
+  /// heard at, on the clock that the MIDI messages are to be dated by.
+  public func render(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frames: Int, heardAt second: Double? = nil) {
+    if let second { chroma_render_at(core, left, right, Int32(frames), second) } else { chroma_render(core, left, right, Int32(frames)) }
+  }
+
+  /// Every point's notes on one channel, or a channel for each point.
+  public enum MIDIMode: UInt32, Codable, Sendable { case off = 0, one = 1, each = 2 }
+  /// Turns the scanner's voices into MIDI notes, on `channel` 0 to 15. The notes that sound are let go of first.
+  public func sendMIDI(_ mode: MIDIMode, channel: Int) { chroma_send_midi(core, ChromaMidiMode(rawValue: mode.rawValue), Int32(channel)) }
+  /// The messages that wait. For one thread, whichever it is.
+  func takeMIDI(_ each: (ChromaMidi) -> Void) {
+    withUnsafeTemporaryAllocation(of: ChromaMidi.self, capacity: 64) { some in
+      while case let n = Int(chroma_take_midi(core, some.baseAddress, 64)), n > 0 { some[..<n].forEach(each) }
+    }
   }
 
   public func points() -> [ScanPoint] {
     var raw = [ChromaPoint](repeating: ChromaPoint(), count: Int(CHROMA_POINTS))
     _ = chroma_read(core, &raw)
+    let picture = picture.withLock { $0 }
     return raw.enumerated().compactMap { i, p in
-      p.shown ? ScanPoint(id: i, x: Double(p.x), y: Double(p.y), hertz: p.hz > 0 ? Double(p.hz) : nil) : nil
+      p.shown ? ScanPoint(id: i, x: Double(p.x), y: Double(p.y), hertz: p.hz > 0 ? Double(p.hz) : nil, under: picture?.colour(x: Double(p.x), y: Double(p.y))) : nil
     }
   }
+
+  /// The step the drone sequencer played last, 0 to 15, or nil before its first.
+  public var step: Int? {
+    let step = Int(chroma_step(core))
+    return step < 0 ? nil : step
+  }
+  /// Plays one step of one of the sequencer's voices now, on or not, while the engine plays.
+  public func playStep(_ step: Int, voice: Int) { chroma_play_step(core, Int32(voice), Int32(step)) }
 
   /// The loudest sample since the last call, 0 to 1.
   public func peak() -> Double {
@@ -132,7 +178,10 @@ public enum Note {
   public static let names = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]
   /// The nearest note to a pitch, with its octave: 440 is A4.
   public static func name(hertz: Double) -> String {
-    let midi = Int((69 + 12 * log2(hertz / 440)).rounded())
-    return "\(names[((midi % 12) + 12) % 12])\(Int((Double(midi) / 12).rounded(.down)) - 1)"
+    name(midi: Int((69 + 12 * log2(hertz / 440)).rounded()))
+  }
+  /// 60 is C4.
+  public static func name(midi: Int) -> String {
+    "\(names[((midi % 12) + 12) % 12])\(Int((Double(midi) / 12).rounded(.down)) - 1)"
   }
 }

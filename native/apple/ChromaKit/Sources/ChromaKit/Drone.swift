@@ -29,6 +29,12 @@ extension Patch {
   /// The drone's switch and its sequencer's. The rest of what is the drone's has "drone" in its name.
   static let droneSwitches = ["isDroneEnabled", "isDroneSequencerEnabled"]
 
+  /// Whether a setting is the drone's or its sequencer's. "sequenceLength" is the scanner's.
+  static func isDrones(_ key: String) -> Bool {
+    key.localizedCaseInsensitiveContains("drone") || key.hasPrefix("sequencer") || key == "isSequencerGenerative" || key == "seqRack"
+      || EffectSlot.sequencer.contains { key.hasPrefix($0.id) }
+  }
+
   /// The shipped drone its own was made from: a preset, or else a scene.
   public var drone: Drone? {
     let kind = fields["dronePreset"] is String ? Drone.Kind.preset : .scene, name = fields[kind == .preset ? "dronePreset" : "dronePatch"] as? String
@@ -37,19 +43,22 @@ extension Patch {
 
   /// The patch with the name of another drone, which `Engine.play` has put in it.
   public func named(after next: Drone) -> Patch {
-    guard next != drone else { return self }
+    guard next != drone || (next.kind == .scene && sequence != nil) else { return self }
     var fields = self.fields
     fields["dronePreset"] = next.kind == .preset ? next.name as Any : NSNull()
     fields["dronePatch"] = next.kind == .scene ? next.name as Any : NSNull()
-    if next.kind == .scene { fields["sequencerPreset"] = NSNull() } // it has a sequence of its own
+    if next.kind == .scene { // it has a sequence of its own
+      fields["sequencerPreset"] = NSNull()
+      fields[Engine.sequence] = Self.voices(of: self.fields, namedAsIn: next.fields)
+    }
     return Patch(id: id, name: name, about: about, trim: trim, fields: fields)
   }
 
-  /// A shipped patch is the scanner's alone. As on the web, it switches the drone off and leaves
-  /// its settings, so that one tap brings it back. One saved or opened has a drone of its own.
+  /// A shipped patch is the scanner's alone. As on the web, it switches the drone and its sequencer
+  /// off and leaves their settings, so that one tap brings it back. One saved or opened has a drone of its own.
   public func keepingDrone(of playing: Patch) -> Patch {
     guard Self.shipped.contains(where: { $0.id == id }) else { return self }
-    let drones = playing.fields.filter { $0.key.localizedCaseInsensitiveContains("drone") && !Self.droneSwitches.contains($0.key) }
+    let drones = playing.fields.filter { Self.isDrones($0.key) && !Self.droneSwitches.contains($0.key) }
     return Patch(id: id, name: name, about: about, trim: trim, fields: fields.merging(drones) { $1 })
   }
 }

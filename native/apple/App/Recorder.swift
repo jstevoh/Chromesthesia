@@ -48,8 +48,9 @@ final class Recorder {
     #if DEBUG
     if CommandLine.arguments.contains("--no-recordings-yet") { try? FileManager.default.removeItem(at: Self.folder) } // the UI tests' first visit
     #endif
-    synth.onStop = { [weak self] in self?.playingStopped() }
+    synth.onStop.append { [weak self] in self?.playingStopped() }
     synth.onPicture = { [weak self] in self?.pictureChanged() }
+    synth.onLook = { [weak self] in self?.lookChanged(isPicture: $0) }
   }
 
   // MARK: While it is played
@@ -114,7 +115,11 @@ final class Recorder {
     guard let recording, let filmSize else { return }
     follow(synth.picture)
     let shape = Double(filmSize.width) / Double(filmSize.height)
-    if let image = synth.picture.image(for: shape), let art = FilmArt(image, width: filmSize.width, height: filmSize.height) { recording.show(art) }
+    if let image = synth.picture.image(for: shape), let art = FilmArt(image, width: filmSize.width, height: filmSize.height, filter: synth.look.filter, style: synth.style) { recording.show(art) }
+  }
+  private func lookChanged(isPicture: Bool) {
+    recording?.show(synth.look.filter, synth.style)
+    if isPicture { pictureChanged() } // drawn again through the new filter
   }
 
   /// Takes the frames of a picture that moves, and no longer those of the one before.
@@ -196,8 +201,8 @@ final class Recorder {
     case .wide: (1920, 1080)
     case .screen: synth.shape < 1 ? (Int(1920 * max(0.3, synth.shape)), 1920) : (1920, Int(1920 / min(3.3, synth.shape)))
     }
-    if synth.picture.live != nil { return FilmArt(blackWidth: size.0, height: size.1) }
-    guard let image = synth.picture.image(for: Double(size.0) / Double(size.1)), let art = FilmArt(image, width: size.0, height: size.1) else { throw CocoaError(.featureUnsupported) }
+    if synth.picture.live != nil { return FilmArt(blackWidth: size.0, height: size.1, filter: synth.look.filter, style: synth.style) }
+    guard let image = synth.picture.image(for: Double(size.0) / Double(size.1)), let art = FilmArt(image, width: size.0, height: size.1, filter: synth.look.filter, style: synth.style) else { throw CocoaError(.featureUnsupported) }
     return art
   }
 

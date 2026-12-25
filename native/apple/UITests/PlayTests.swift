@@ -7,7 +7,7 @@ final class PlayTests: XCTestCase {
 
   override func setUp() async throws {
     continueAfterFailure = false
-    app.launchArguments = ["--first-visit", "--measure-video"] // the second: a line of numbers in a video's bar, for testPlaysAVideo
+    app.launchArguments = ["--first-visit", "-hasPlayed", "YES", "--measure-video"] // nothing is stored, but it doesn't start with Tap to play; and a line of numbers in a video's bar, for testPlaysAVideo
     app.launch()
     // Until it has opened. GitHub's Intel Mac has taken over two minutes, nearly all of it the
     // simulator loading the system's libraries before the app's own code runs.
@@ -53,7 +53,7 @@ final class PlayTests: XCTestCase {
   /// opens nor on Play. It once did, and the app crashed.
   func testAnswersWhileTheSpeakersAreSlow() {
     app.terminate()
-    app.launchArguments = ["--first-visit", "-speakersWait", "90"]
+    app.launchArguments = ["--first-visit", "-hasPlayed", "YES", "-speakersWait", "90"]
     app.launch()
     XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 180), "the app did not open")
     let began = Date()
@@ -64,6 +64,51 @@ final class PlayTests: XCTestCase {
     XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 60), "the list did not open")
     let took = Date().timeIntervalSince(began)
     XCTAssertLessThan(took, 90, "the screen waited for the speakers")
+  }
+
+  /// A first visit starts with one tap anywhere on the picture, and says what to try next. Then the
+  /// legend tells what is heard, and closes and opens again.
+  func testTheFirstVisitAndTheLegend() {
+    app.terminate()
+    app.launchArguments = ["--first-visit", "-hasPlayed", "NO"]
+    app.launch()
+    let start = app.buttons["tap-to-play"]
+    XCTAssertTrue(start.waitForExistence(timeout: 180), "the first visit has no start")
+    keep("18-first-visit")
+    start.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+    let close = app.buttons["hints-close"]
+    XCTAssertTrue(close.waitForExistence(timeout: 20), "no hints came")
+    XCTAssertTrue(app.buttons["Stop"].exists, "the tap did not play")
+    XCTAssertFalse(start.exists)
+    XCTAssertLessThanOrEqual(app.buttons["hint-surprise"].frame.maxY, app.buttons["play"].frame.minY, "the hints lie over the bar")
+    keep("19-hints")
+    close.tap()
+    XCTAssertTrue(close.waitForNonExistence(timeout: 10))
+    let says = app.staticTexts["legend-pitch"]
+    XCTAssertTrue(says.waitForExistence(timeout: 10), "no legend")
+    XCTAssertEqual(says.label, "Colour picks the note")
+    keep("20-legend")
+    app.buttons["legend-close"].tap()
+    XCTAssertTrue(app.buttons["legend-open"].waitForExistence(timeout: 10))
+    XCTAssertFalse(says.exists)
+    app.buttons["legend-open"].tap()
+    XCTAssertTrue(says.waitForExistence(timeout: 10))
+  }
+
+  /// Apple asks for the privacy policy inside the app, and the licences ask to be shown.
+  func testTellsAboutItself() {
+    app.buttons["picture"].tap()
+    let about = app.buttons["About Chromesthesia"]
+    for _ in 0..<4 where !about.isHittable { app.swipeUp() } // the menu's last, and it may be longer than the screen
+    about.tap()
+    XCTAssertTrue(app.staticTexts["version"].waitForExistence(timeout: 20), "About did not open")
+    XCTAssertTrue(app.staticTexts["version"].label.hasPrefix("Version 1"))
+    for link in ["privacy", "support"] { XCTAssertTrue(app.descendants(matching: .any)[link].firstMatch.exists, "no link to \(link)") }
+    keep("21-about")
+    app.buttons["notices"].tap()
+    let notices = app.staticTexts["notices-text"]
+    XCTAssertTrue(notices.waitForExistence(timeout: 10))
+    XCTAssertTrue(notices.label.contains("Google Inc."), "the licences are missing")
   }
 
   func testChoosesAPatchAndAPicture() {
@@ -265,6 +310,69 @@ final class PlayTests: XCTestCase {
     wait(for: [expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: isOn)], timeout: 60)
   }
 
+  /// The colours, a filter and a picture that the app makes itself.
+  func testChangesTheLook() {
+    app.buttons["picture"].tap()
+    let make = app.buttons["Make a New Picture"]
+    XCTAssertTrue(make.waitForExistence(timeout: 60), "the menu did not open")
+    make.tap()
+    let made = expectation(for: NSPredicate(format: "label == 'Picture: New Picture'"), evaluatedWith: app.descendants(matching: .any)["stage"].firstMatch)
+    wait(for: [made], timeout: 60) // unoptimized, on a busy Mac
+    app.buttons["play"].tap()
+    app.buttons["picture"].tap()
+    let look = app.buttons["Colours and Filters"]
+    XCTAssertTrue(look.waitForExistence(timeout: 60), "the menu did not open again")
+    look.tap()
+    let sunset = app.buttons["palette-Sunset"], filter = app.buttons["filter-trippy"]
+    XCTAssertTrue(sunset.waitForExistence(timeout: 60), "the look did not open")
+    XCTAssertFalse(sunset.isSelected)
+    let list = app.collectionViews.firstMatch
+    XCTAssertTrue(reach(sunset, in: list) { list.swipeUp(velocity: .slow) }, "the palettes are out of reach")
+    sunset.tap()
+    wait(for: [expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: sunset)], timeout: 60)
+    keep("16-palettes")
+    XCTAssertTrue(reach(filter, in: list) { list.swipeUp(velocity: .slow) }, "the filters are out of reach")
+    filter.tap()
+    wait(for: [expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: filter)], timeout: 60)
+    keep("17-filters")
+  }
+
+  func testPlaysASequence() {
+    app.buttons["play"].tap()
+    if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
+    XCTAssertTrue(app.sliders["volume"].waitForExistence(timeout: 60), "the controls did not open")
+    app.buttons["Steps"].tap()
+    let preset = app.descendants(matching: .any)["sequencer-preset"].firstMatch, isOn = app.switches["isDroneSequencerEnabled"].firstMatch
+    XCTAssertTrue(preset.waitForExistence(timeout: 60), "no menu of the sequences")
+    XCTAssertEqual(isOn.value as? String, "0")
+    preset.tap()
+    let pulse = app.buttons["Minimal Pulse"]
+    XCTAssertTrue(pulse.waitForExistence(timeout: 60), "the menu did not open")
+    pulse.tap()
+    wait(for: [expectation(for: NSPredicate(format: "value == '1'"), evaluatedWith: isOn)], timeout: 60)
+
+    // The kick is on the first step, and the bass is not until it is tapped.
+    let list = app.collectionViews.firstMatch, kick = app.buttons["step.0.0"], bass = app.buttons["step.1.0"]
+    XCTAssertTrue(reach(bass, in: list) { list.swipeUp(velocity: .slow) }, "the steps are out of reach")
+    XCTAssertEqual(kick.value as? String, "On")
+    XCTAssertEqual(bass.label, "Bass, step 1")
+    XCTAssertEqual(bass.value as? String, "Off")
+    bass.tap()
+    wait(for: [expectation(for: NSPredicate(format: "value == 'On' AND selected == true"), evaluatedWith: bass)], timeout: 60)
+    keep("16-steps")
+
+    // Its own sliders are under the grid.
+    let note = app.sliders["droneSequencerVoices.pitch.16"]
+    XCTAssertTrue(reach(note, in: list) { list.swipeUp(velocity: .slow) }, "the step's note is out of reach")
+    XCTAssertEqual(note.value as? String, "C2")
+    drag(note, from: 1.0 / 6)
+    keep("17-one-step")
+
+    XCTAssertTrue(reach(bass, in: list) { list.swipeDown(velocity: .slow) }, "the steps are out of reach")
+    bass.tap() // on and chosen, so it goes off
+    wait(for: [expectation(for: NSPredicate(format: "value == 'Off'"), evaluatedWith: bass)], timeout: 60)
+  }
+
   /// The patch, a drone and the volume are as they were left, after the app was closed at once.
   func testOpensAsItWasLeft() {
     if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
@@ -287,7 +395,7 @@ final class PlayTests: XCTestCase {
     sleep(3) // it is kept once a second, and this ends the app without a word
 
     app.terminate()
-    app.launchArguments = []
+    app.launchArguments = ["-hasPlayed", "YES"]
     app.launch()
     XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 180), "the app did not open again")
     XCTAssertEqual(app.buttons["play"].label, "Play", "it opened playing")

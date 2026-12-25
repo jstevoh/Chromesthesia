@@ -10,7 +10,9 @@ The order of work is `PLAN.md`, roadmap 2A, and `plan/`; what is built and measu
 | `core/tools/render.cpp` | The engine from the command line, for the checks |
 | `apple/ChromaKit/` | The engine in Swift's terms, patches, reading a picture, a video's frames. The AUv3 plug-in will share it, so nothing here draws or opens the speakers for the engine |
 | `apple/App/` | The app. `Synth.swift` is the one place the screens change anything |
-| `apple/ChromaKit/…/Recording.swift` | WAV files and films, live and exported. `FilmArt.swift` draws the points on a film as `StageView.swift` does on the screen: change both |
+| `apple/ChromaKit/…/Recording.swift` | WAV files and films, live and exported. `FilmArt.swift` draws a film's pictures |
+| `apple/ChromaKit/…/PointArt.swift` | The points, their trails and lines as plain shapes. `StageView.swift` (the screen) and `FilmArt.swift` (a film) both draw what it says |
+| `apple/ChromaKit/…/Look.swift` | The palettes and the picture's filters, out of `look.json`, and how a patch keeps them. The points read the picture as it is, whatever its filter |
 | `apple/use-app.sh` | Runs the UI tests on an iPhone or iPad simulator |
 | `apple/UITests/` | Opens the app in a simulator, uses it and keeps pictures |
 
@@ -44,8 +46,9 @@ What matters to one part only stands at the top of that part's file, not here.
   taken on main renumbers its own.
 - **What takes time or memory** (a formula, a picture, a reverb) is made on another thread and
   handed over with `handoff.hpp`.
-- **A part that starts to read more of a patch** (the sequencer) checks it as the web's
-  `patchFormat.ts` does: until then `PatchFile` lets those settings through unread.
+- **A part that starts to read more of a patch** checks it as the web's `patchFormat.ts` does
+  (`Engine.canRead`): until then `PatchFile` lets those settings through unread.
+- **What a MIDI knob can move** is the web's list (`src/midi/targets.ts`), made into `midi.json` by `resources.mjs`. A control of which the engine has no number is left out.
 - **iCloud needs signing**, so only Release builds have its entitlement (`App/Release-*.entitlements`).
   A new entitlement goes into those two as well as `App/Chromesthesia.entitlements`, the Mac's Debug one.
 - **Something of the web changed that the app has a copy of** (`scripts/native/resources.mjs` says what)? Running it
