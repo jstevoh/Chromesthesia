@@ -40,8 +40,6 @@ const APPS_OWN = ['scannerTrim', 'droneTrim'];
 // Settings of a patch that only the app has (Engine.ownKeys): no field of the web's format, but held to the engine's.
 const ONLY_IN_APP = ['soundMode', 'landscapeReach', 'landscapeSmooth', 'colourCount', 'colourSpread', 'colourTone', 'colourOn'];
 choices.soundMode = listed('SOUND_MODES');
-const shipped = JSON.parse(fs.readFileSync(PATCH_FILE)), drones = JSON.parse(fs.readFileSync(DRONE_FILE)), withCables = (all, key) => all.map(p => p.data[key]).find(r => r?.cables?.length);
-const readable = { ...shipped[0].data, rack: shipped.find(p => p.data.rack?.cables?.length === 4)?.data.rack, droneVoices: load('audio/droneDefaults.ts').defaultDroneVoices(), droneRack: withCables(drones, 'droneRack') };
 const shipped = JSON.parse(fs.readFileSync(PATCH_FILE)), drones = JSON.parse(fs.readFileSync(DRONE_FILE)), sequences = JSON.parse(fs.readFileSync(SEQUENCE_FILE)), withCables = (all, key) => all.map(p => p.data[key]).find(r => r?.cables?.length);
 const readable = { ...shipped[0].data, rack: shipped.find(p => p.data.rack?.cables?.length === 4)?.data.rack, droneVoices: load('audio/droneDefaults.ts').defaultDroneVoices(), droneRack: withCables(drones, 'droneRack'), seqRack: withCables(sequences, 'seqRack'), droneSequencerVoices: sequences[0].data.droneSequencerVoices };
 need(readable.rack, 'no patch with four cables is left to read with');
