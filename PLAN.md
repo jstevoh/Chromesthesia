@@ -2738,6 +2738,10 @@ and changes between the device's cameras.
   Eight of GitHub's fourteen pictures of a playing app had them where they are half a second after
   Play or sooner (First Light's places tell the time). Their drawing took no notice of the time it was
   given, so SwiftUI could take each for the one before. The UI test now counts the drawings.
+- A video that goes round late goes on where it would have been. It went back to its very start, however long
+  the screen had hung at its end, and fell behind the sound: by 0.55 s on a busy Mac at GitHub (2026-12-25).
+  The kit's tests hang the screen there for 0.3 and 0.5 s: it lost 0.22 and 0.39 s, and loses 0.03 and 0.04 s
+  now (0.1 s allowed).
 - Not as on the web, on purpose: the camera that faces the person is mirrored, as in every
   other app on the device, and an app in the background keeps the last frame, because an iPhone
   lets nothing be drawn there. The sound goes on.
