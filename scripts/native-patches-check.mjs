@@ -36,6 +36,8 @@ for (const end of ['from', 'to']) choices[`droneRack.cables.${end}`] = choices[`
 for (const slot of ['character', 'movement', 'diffusion', 'texture']) choices[`${slot}Effect`] = choices[`drone${slot[0].toUpperCase()}${slot.slice(1)}Effect`] = load('lib/choices.ts')[`${slot.toUpperCase()}_EFFECTS`].map(e => e.id); // check:native-effects has the engine's
 // What the app sets beside a patch, which no saved patch holds: a preset's trim in dB (levels.ts).
 const APPS_OWN = ['scannerTrim', 'droneTrim'];
+// What a voice can follow in the app and not on the web, which leaves out a list with one of these (check:native-surface).
+const APPS_TRAITS = ['edges', 'texture', 'size'];
 const shipped = JSON.parse(fs.readFileSync(PATCH_FILE)), drones = JSON.parse(fs.readFileSync(DRONE_FILE)), withCables = (all, key) => all.map(p => p.data[key]).find(r => r?.cables?.length);
 const readable = { ...shipped[0].data, rack: shipped.find(p => p.data.rack?.cables?.length === 4)?.data.rack, droneVoices: load('audio/droneDefaults.ts').defaultDroneVoices(), droneRack: withCables(drones, 'droneRack') };
 need(readable.rack, 'no patch with four cables is left to read with');
@@ -59,7 +61,7 @@ for (const p of params) {
   const names = key === 'voiceMappings' ? listed('TRAIT_NAMES') : choices[p.key];
   if (names) {
     need(names.length === p.max + 1, `${p.key} has ${names.length} names for 0 to ${p.max}`);
-    for (const n of names) need(read(n) === n, `${p.key}: the saved format doesn't know "${n}"`);
+    for (const n of names) need(APPS_TRAITS.includes(n) ? read(n) === undefined : read(n) === n, `${p.key}: the saved format ${APPS_TRAITS.includes(n) ? 'knows' : 'doesn\'t know'} "${n}"`);
   } else if (read(true) === true) need(p.min === 0 && p.max === 1, `${p.key} is a switch`);
   else { need(read(p.min) === p.min && read(p.max) === p.max, `${p.key} runs past the saved format's range`); need(read(p.min - 1e4) === p.min && read(p.max + 1e5) === p.max, `${p.key} stops short of the saved format's range`); }
 }
@@ -77,7 +79,7 @@ for (const [, key, min, max] of swift.matchAll(/\bDial\((?:"[^"]+"|timbre), "([\
   need(p && +min >= p.min && +max <= p.max && +min < +max, `the app's slider for ${key} is none of the engine's, or runs past its range`);
   shown.add(key);
 }
-for (const [, key] of swift.matchAll(/(?:\bChoice\("[^"]+", |synth\.(?:toggle|choice|binding)\()"([\w.]+)"/g)) { need(params.some(p => p.key === key), `the app has a control for ${key}, which the engine does not know`); shown.add(key); }
+for (const [, key] of swift.matchAll(/(?:\b(?:Choice|Trait)\("[^"]+", |synth\.(?:toggle|choice|binding)\()"([\w.]+)"/g)) { need(params.some(p => p.key === key), `the app has a control for ${key}, which the engine does not know`); shown.add(key); }
 for (const p of params) {
   if (/EffectSlots\(EffectSlot\.all\)/.test(swift) && /^(character|movement|diffusion|texture)(Effect|Params)$/.test(p.key)) shown.add(p.key);
   if (/EffectSlots\(EffectSlot\.drone\)/.test(swift) && /^drone(Character|Movement|Diffusion|Texture)(Effect|Params)$/.test(p.key)) shown.add(p.key);

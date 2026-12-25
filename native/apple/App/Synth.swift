@@ -146,6 +146,16 @@ final class Synth {
       self.changes += 1
     }
   }
+  /// Whether edges, texture and the size of areas play a part in the sound (ChromaKit/Surface.swift).
+  var hearsSurface: Binding<Bool> {
+    Binding {
+      _ = self.changes
+      return self.engine.hearsSurface
+    } set: {
+      self.engine.hearSurface($0, else: self.patch)
+      self.changes += 1
+    }
+  }
   func toggle(_ key: String) -> Binding<Bool> {
     let number = binding(key)
     return Binding { number.wrappedValue >= 0.5 } set: { number.wrappedValue = $0 ? 1 : 0 }

@@ -191,7 +191,7 @@ lines under them wait, and version 1.0 ships without them.**
 |---|---|---|
 | 2.08 | Terrain mode (S5), the strongest new sound, after 1.23 | 14i |
 | 2.09 | Score mode (S6) | 14j |
-| 2.10 | Motion plays notes (S8) and texture and edges (S9), one PR each | 14k, 14l |
+| 2.10 | Motion plays notes (S8) and texture and edges (S9), one PR each, in the Apple app only and in its price (the owner, 2026-12-25). Texture and edges is built: section 43 | 14k, 14l |
 | 2.11 | Colour as instrument (S7) | 14d |
 | 2.12 onward | **Illusions pack:** S18 first, then the order in section 19, one illusion a PR, each with its paired picture as its showcase preset | 19 |
 | | **Preset and scan-art packs:** patches with pictures drawn for them | new |
@@ -1607,7 +1607,7 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   onsets only as it passes each point, within a frame; a still frame gives none.
 - **14l. Texture and edges (S9).** Three new traits: local contrast (Sobel), texture
   (patch variance), region size. *Check:* checkerboard vs flat grey at equal mean: edge
-  trait 0 vs about 1, and the filter follows.
+  trait 0 vs about 1, and the filter follows. **Built for the Apple app 2026-12-25: section 43.**
 - **14m. Fewer, clearer voices (S10).** 4, 8 or 16 voices, a register band and a timbre
   offset each, and "play on change". *Check:* distinct spectral peaks on a busy photo,
   before and after.
@@ -2910,6 +2910,33 @@ until the build is processed, and makes a group of our own testers that gets eve
 
 **Not done:** the Mac app to TestFlight; the store page (2.06). If the repository goes private,
 GitHub's free plan ignores environments and their secrets: move the key first.
+
+## 43. Motion, texture and edges in the Apple app (2026-12-25)
+
+Roadmap 2.10. The app's own: the website stays as it is (the owner, 2026-12-25).
+
+**Texture and edges** are three more things that a part of the sound can follow, after
+brightness, hue and the rest (`core/src/surface.*`), all 0 to 1:
+
+- **Edges:** the sharpest step in brightness within four pixels of the point, less the further off it is.
+- **Texture:** how rough it is there. PLAN 14l said the variance of the patch, but one clean edge has
+  the most variance there is. So it is what a pixel's neighbours don't foretell: one edge gives 0.49, noise 0.71 or more.
+- **Size:** how far the point's colour goes on, eight ways. The whole of a plain picture is 1.
+
+They are roots, because most of a picture is soft: over the five demo pictures edges run from about
+0.1 to 0.85. The sound controls have a new section, **Picture to Sound**, with what each of nine parts of the
+sound follows (the app had no control for that) and one switch, **Hear edges and texture**: edges open
+the filter, rough places resonate, large areas let their notes last. Off, the patch is as it was.
+
+`check:native-surface` measures against drawn pictures: a checkerboard has edges 0.98 and flat grey
+0.00. Two pictures of one grey, flat and striped, were the same sound (-168 dB apart); with the filter on edges the
+middle of the spectrum is 523 Hz on the flat one and 1026 Hz on the stripes, and each is what that much filter
+should sound like to -168 dB. All 50 patches play the same samples as before. It costs under 1 % of a core, and
+nothing when no voice follows one.
+
+A patch is saved with its traits, in files and links too. The website doesn't know them, so it leaves
+out what the picture sets and opens the rest: it goes on with the mapping it had, which for 48 of 50 patches is the same one.
+Not tried yet: by ear, and on a real device.
 
 ## Beside ChromaGlass
 
