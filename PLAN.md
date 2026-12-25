@@ -3012,3 +3012,7 @@ The second half of roadmap 2.56, and the app's half of 2.64.
 Checks: `check:native-legend` holds 112 colour circles, 60 mappings and 310 placed names to today's web, and ChromaKit's
 `LegendTests.swift` holds the app to the same, on Linux too. `check:native-patches` fails when the notices in the app are not the repository's.
 In the UI tests a first visit is `-hasPlayed NO`; every other test starts with `YES`.
+
+**A film begins with a picture.** On a busy device a recorded film showed nothing at first: its first picture waited for the
+clock, 0.63 s after the first sound on GitHub's Mac. It is now drawn with the first sound, at 0 s. This was
+the failure of `recordsTheFramesOfAVideo` ("Cannot Open", -12431) in PR 121; PR 126 saw the same error without the readings. Check: `aFilmBeginsWithAPicture`.

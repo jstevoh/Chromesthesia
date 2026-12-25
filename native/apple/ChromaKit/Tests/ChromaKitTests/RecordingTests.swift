@@ -164,6 +164,22 @@ private func tenth(_ value: Float) throws -> AVAudioPCMBuffer {
   #expect(rate > 15, "\(rate) pictures a second: \(pace.looks.count) drawn, first at \(pace.looks.first ?? -1) s, ms between them \(gaps); the encoder refused \(pace.refused)")
 }
 
+/// A busy device: the first sound reaches the recording 0.6 s after it was heard.
+@Test(.timeLimit(.minutes(1))) func aFilmBeginsWithAPicture() async throws {
+  let url = place("begins.mp4")
+  defer { try? FileManager.default.removeItem(at: url) }
+  let recording = try Recording(to: url, sampleRate: 48000, art: try #require(FilmArt(quarters(), width: 320, height: 160)))
+  let began = Recording.now - 0.6
+  for n in 0..<10 { recording.hear(try tenth(0.1), at: began + Double(n) / 10) }
+  try await Task.sleep(for: .seconds(0.4))
+  let film = AVURLAsset(url: try await recording.finish()), looks = recording.pace.looks
+  #expect(looks.first == 0, "the first picture was drawn at \(looks.first ?? -1) s")
+  let look = AVAssetImageGenerator(asset: film)
+  look.requestedTimeToleranceBefore = .zero
+  look.requestedTimeToleranceAfter = .zero
+  for seconds in [0, 0.3] { _ = try await look.image(at: CMTime(seconds: seconds, preferredTimescale: 600)) }
+}
+
 @Test(.timeLimit(.minutes(1))) func nothingPlayedIsNoRecording() async throws {
   let url = place("nothing.wav"), recording = try Recording(to: url, sampleRate: 48000)
   await #expect(throws: RecordingProblem.self) { try await recording.finish() }
