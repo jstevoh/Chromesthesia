@@ -2950,8 +2950,35 @@ Xcode 26 is taken, so the first builds go from today's job. The plan, after the 
 An app built with the iOS 27 SDK is said to get no scene for a second screen unless it registers one: try it
 with the projector (2.70 to 2.72).
 
-**Not done:** the Mac app to TestFlight; the store page (2.06). If the repository goes private,
+**Not done:** the Mac app to TestFlight; the store page (2.06, section 41). If the repository goes private,
 GitHub's free plan ignores environments and their secrets: move the key first.
+
+## 41. The App Store page (drafted 2026-12-25)
+
+Roadmap 2.06. The draft, with every field, is a Claude Doc: https://claude.ai/artifact/8BKu8pnsrLioCFE9sjaP8Q.
+Change the words there, not here. Nothing has gone to Apple.
+
+- **The name** is "Chromesthesia: Image Synth" (26 of 30 characters): "Chromesthesia" alone belongs to an app
+  of 2016 for Philips Hue lights.
+- **The words** say only what the app on `main` does. MIDI, generated art, opening as it was left,
+  iCloud, sound in the background and one purchase for all three devices each have a line in the draft, to go in
+  when that part is in and has been tried on a real device. Paid packs and the plug-in are not mentioned.
+- **The privacy label** is "Data Not Collected", read from the code on `main` at `ad5c6c8`: no network request anywhere in
+  `native/`, no microphone, patches in the person's own iCloud. **A pull request that adds a network request,
+  analytics or crash reports to the app changes this answer.**
+- **The age rating** is 4+: every answer is no or none, also to the two questions Apple added in November 2026,
+  which every app must have answered by 12 January 2027.
+- **Decided by the owner, 2026-12-25:** the copyright line is Plum Tree Art LLC's, and the app is sold in the
+  European Union too. The contact details Apple shows there are typed in at Apple, never kept here.
+- **Pictures:** eight a device, at 1320 × 2868 and 1206 × 2622 (iPhone), 2752 × 2064 (iPad) and 2880 × 1800 (Mac). From April 2027 an app
+  built with the iOS 27.1 SDK or later needs iPhone Duo's too. The video is 25 seconds of the app's own screen, because Apple allows
+  no hands in it. The camera's scene needs a real iPhone.
+
+Found while checking the app against Apple's rules: no privacy manifest (2.63, since done), no privacy link in the app, no
+support page, and a privacy page that spoke only of the website (2.64). The two pages are done:
+`public/privacy.html` has a part of its own for the app, and `public/support.html` has the same contact address and
+answers for no sound, the camera, recordings and links. `check:consent` holds both to it, on a phone and a desktop.
+A change to what the app keeps or sends goes on the privacy page too.
 
 ## Beside ChromaGlass
 
