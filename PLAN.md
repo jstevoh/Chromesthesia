@@ -1,6 +1,6 @@
 # Plan: Chromesthesia
 
-Chromesthesia is an optical synth in the browser. Sixteen scan points move along
+Chromesthesia is an optical synth in the browser. One to sixteen scan points move along
 editable formulas over an image, a video, the webcam or generated art. Each point's
 pixel (brightness, hue, saturation, lightness, position) plays a Web Audio voice: its
 pitch, amplitude, filter, pan and envelope. Around the scanner sit a four-voice drone
@@ -71,6 +71,7 @@ The numbers stay as they are.
 | 1.67 | The checks run in Safari's engine too: the phone's menus, and sound after one tap (shipped 2026-12-23) | 35 |
 | 1.68 | The drone's LFO: no burst when its target changes, no thump when it shuts the filter (shipped 2026-12-23) | 6, 37 |
 | 1.69 | No click when a drone or sequencer voice changes to, from or between the Rack's instruments (shipped 2026-12-23) | 27, 37 |
+| 1.70 | Any number of points from 1 to 16, not only 4, 8 or 16 (shipped 2026-12-25) | 14m |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
 native core needs one audio boundary to stand behind, and it cannot run `new Function`.
@@ -176,6 +177,7 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.55 | MIDI in and out, Ableton Link, tempo from a clock | | |
 | 2.56 | The rest of the look: palettes, background filters, visuals, generated art, first visit, the legend, an About screen with `native/THIRD-PARTY.md` | | |
 | 2.62 | A video's own sound through the engine: the scanner's effects when asked, the master bus, the limiter, as on the web | | |
+| 2.74 | More than 16 points in the app, up to 32 if it holds up, and any number below, as on the web since 1.70. The web opens such a patch with 16 | 14m |
 | 2.50 | AUv3 on Mac and iPad: parameter tree, saved state, MIDI in, host tempo; `auval` passes; tried in GarageBand and Logic. Planned for version 1.1, as a free update; the app then goes from $7.99 to $9.99 for new buyers (a suggestion, not settled) | 2.44 to 2.48 | |
 | 2.05 | In-app purchases on the device only (StoreKit 2): the pack list, restore, a locked pack. *On hold with the packs* (the owner, 2026-12-24) | 2B | on hold |
 | 2.06 | Store listing: name, words, pictures, a preview video, privacy label, age rating, and the price ($4.99 at launch, then $7.99, one purchase for iPhone, iPad and Mac) | 2.44 to 2.48 | |
@@ -1625,6 +1627,22 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   Quartet, Skipping Stones. `npm run check:voices`: voices with a spectral peak to themselves
   (nothing within 3 semitones), 11 % of 16, 65 % of 8, 96 % of 4; loudness with 8 and 4
   within 2 LU of 16 on six patches. Code: `src/voices/`.
+  **Any number from 1 to 16 (roadmap 1.70, shipped 2026-12-25).** The owner asked why 16 was
+  fixed. A slider, with buttons for one more and one fewer, replaces the three choices. 4, 8 and 16 play as
+  they did (a fixture holds what 4 and 8 played), so old patches, files and links sound the
+  same. The others follow the same rules: up to 4 voices at least an octave apart, 8 a fifth,
+  9 to 15 in the room 8 have. Each takes the middle of its share of the path, because the
+  path's first place is held at the picture's edge on ten of the forty shipped paths. On the
+  Rack one voice plays the instrument, 2 to 13 have one bass, and 14, 15 and 16 have 2, 3 and
+  4. All counts under 16 share one list of switches: 8 of them in older patches, up to 15 now.
+  Voices with a spectral peak to themselves: all of 1, 2 and 3, 96 % of 4, 85 % of 5, 77 % of
+  6, 70 % of 7, 65 % of 8, 49 % of 10, 36 % of 12, 28 % of 15, 11 % of 16. Loudness on six
+  patches stays within 4 LU of 16; one lone plucked string is 5 LU under.
+  *Why the web stops at 16:* sixteen, 24 and 32 sines with the patches' own law leave 1.9, 1.7
+  and 1.8 notes that stand out, though 9.2, 11.2 and 12.1 different ones sound (12, 16 and 19
+  off a scale): a fuller wash, not a clearer one, at twice the work (2 % of a core against
+  4 %, the oscillators alone). The owner decided the same day that more than 16 is for the
+  Apple app only (2.74). A patch from there with more opens on the web with 16.
   *Fixed on the way:* switching to Perf mode left every other voice sounding for good if it
   was on; picking Auto and then the same wave table again kept the Auto wave.
 - **14n. Show what the sound means (S11).** A legend on the canvas (up is higher, the
