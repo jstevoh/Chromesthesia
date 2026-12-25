@@ -23,15 +23,16 @@ struct StageView: View {
         PointsView()
       }
       .contentShape(Rectangle())
-      .gesture(drag(size).simultaneously(with: pinch))
-      .onTapGesture(count: 2) { put(x: 0.5, y: 0.5); synth.binding("scanScale").wrappedValue = 1 }
+      // A score is always read whole, from side to side: there is no scan to move.
+      .gesture(drag(size).simultaneously(with: pinch), including: synth.isScore ? .none : .all)
+      .onTapGesture(count: 2) { if !synth.isScore { put(x: 0.5, y: 0.5); synth.binding("scanScale").wrappedValue = 1 } }
       .onChange(of: size, initial: true) { synth.shown(at: size) }
     }
     .ignoresSafeArea()
     .accessibilityElement()
     .accessibilityLabel("Picture: \(synth.picture.name)")
     .accessibilityIdentifier("stage")
-    .accessibilityHint("Drag to move the scan, pinch to size it")
+    .accessibilityHint(synth.isScore ? "Read as a score, from side to side" : "Drag to move the scan, pinch to size it")
   }
 
   private func put(x: Double, y: Double) {
@@ -67,12 +68,19 @@ private struct PointsView: View {
       let time = now.date.timeIntervalSinceReferenceDate
       Canvas { context, size in
         guard synth.isPlaying, synth.draws(at: time) else { return }
-        for point in synth.engine.points() { draw(point, in: &context, size) }
+        let scan = synth.engine.scan()
+        if let playhead = scan.playhead { draw(playhead: playhead * size.width, in: context, size) }
+        for point in scan.points { draw(point, in: &context, size) }
       }
     }
     .allowsHitTesting(false)
   }
 
+  /// Where a score is read: a bright line with a dark edge, to be seen on any picture.
+  private func draw(playhead x: Double, in context: GraphicsContext, _ size: CGSize) {
+    context.fill(Path(CGRect(x: x - 2, y: 0, width: 4, height: size.height)), with: .color(.black.opacity(0.35)))
+    context.fill(Path(CGRect(x: x - 1, y: 0, width: 2, height: size.height)), with: .color(.white.opacity(0.9)))
+  }
   private func draw(_ point: ScanPoint, in context: inout GraphicsContext, _ size: CGSize) {
     let at = CGPoint(x: point.x * size.width, y: point.y * size.height)
     func circle(_ r: Double) -> Path { Path(ellipseIn: CGRect(x: at.x - r, y: at.y - r, width: 2 * r, height: 2 * r)) }

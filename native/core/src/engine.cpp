@@ -8,6 +8,7 @@
 #include "handoff.hpp"
 #include "master.hpp"
 #include "scanner.hpp"
+#include "score.hpp"
 #include <algorithm>
 #include <cstring>
 
@@ -19,6 +20,8 @@ struct Picture { std::vector<uint8_t> rgba; int w = 0, h = 0; };
 constexpr const char *START_X = "(t * 500) % w", *START_Y = "(i / n) * h";
 double undb(double db) { return std::pow(10, db / 20); }
 constexpr double SCANS_A_SECOND = 60;
+constexpr Sample SHOW_EVERY = 4 * BLOCK; // about 94 times a second at 48 kHz
+constexpr Sample NOTES_EVERY = 8 * SHOW_EVERY; // a score's notes: their names must stay long enough to be read
 constexpr Sample SCAN_GRID = 128; // scans fall on these, as they do on Web Audio's blocks
 
 } // namespace
@@ -28,7 +31,7 @@ using namespace chroma;
 
 struct ChromaEngine {
   explicit ChromaEngine(double r) : ChromaEngine(r, std::make_shared<const EffectShare>(r, std::make_shared<const Waves>(r))) {}
-  ChromaEngine(double r, const std::shared_ptr<const EffectShare> &share) : rate(r), scanner(r, share->waves), effects(share), drone(share), master(r, std::make_shared<const Impulse>(Master::room(r), r)) {
+  ChromaEngine(double r, const std::shared_ptr<const EffectShare> &share) : rate(r), scanner(r, share->waves), score(r), effects(share), drone(share), master(r, std::make_shared<const Impulse>(Master::room(r), r)) {
     for (int id = 0; id < PARAMS; id++) for (int k = 0; k < INFO[id].count; k++) {
       shared[FIRST[id] + k].store(INFO[id].usual, std::memory_order_relaxed);
       now.values[FIRST[id] + k] = INFO[id].usual;
@@ -44,6 +47,7 @@ struct ChromaEngine {
   Handoff<Picture> pictures;
   struct Shown { std::atomic<float> x{0.5f}, y{0.5f}, hz{0}; std::atomic<bool> shown{false}; } shown[CHROMA_POINTS];
   std::atomic<int> sounding{0};
+  std::atomic<float> playhead{-1};
   std::atomic<float> peak{0}, reduction{0};
 
   // ---------- The audio thread ----------
@@ -52,6 +56,8 @@ struct ChromaEngine {
   Picture picture;
   ScanFormula paths[2]{ScanFormula(START_X), ScanFormula(START_Y)};
   Scanner scanner;
+  Score score;
+  bool scoring = false;
   EffectChain effects;
   Drone drone;
   Master master;
@@ -161,6 +167,23 @@ struct ChromaEngine {
     sounding.store(scanner.sounding(), std::memory_order_relaxed);
   }
 
+  /// What the screen shows of a score: the playhead, and the loudest rows as points on it.
+  void showScore() {
+    const float x = static_cast<float>(score.playhead());
+    playhead.store(x, std::memory_order_relaxed);
+    for (int i = 0; i < Score::PEAKS; i++) shown[i].x.store(x, std::memory_order_relaxed);
+    if (scoring && clock % NOTES_EVERY != 0) return;
+    Score::Peak peaks[Score::PEAKS];
+    const int count = score.peaks(peaks);
+    for (int i = 0; i < CHROMA_POINTS; i++) {
+      const bool on = i < count;
+      if (on) shown[i].y.store(static_cast<float>(peaks[i].y), std::memory_order_relaxed);
+      shown[i].hz.store(on ? static_cast<float>(peaks[i].hz) : 0, std::memory_order_relaxed);
+      shown[i].shown.store(on, std::memory_order_relaxed);
+    }
+    sounding.store(count, std::memory_order_relaxed);
+  }
+
   Sample nextFrame() const {
     const double at = static_cast<double>(scansFrom) + static_cast<double>(scans) * rate / SCANS_A_SECOND;
     return (static_cast<Sample>(std::ceil(at - 1e-6)) + SCAN_GRID - 1) / SCAN_GRID * SCAN_GRID;
@@ -184,7 +207,12 @@ struct ChromaEngine {
         for (Shown &s : shown) s.hz.store(0, std::memory_order_relaxed);
       }
     }
-    const bool stepping = now.on(CHROMA_SEQUENCER_ENABLED), scanning = play && now.on(CHROMA_SYNTH_ENABLED);
+    const bool stepping = now.on(CHROMA_SEQUENCER_ENABLED), mode = now.choice(CHROMA_SOUND_MODE) == 2, scanning = play && now.on(CHROMA_SYNTH_ENABLED) && !mode;
+    if (const bool on = play && now.on(CHROMA_SYNTH_ENABLED) && mode; on != scoring) {
+      scoring = on;
+      if (on) score.start();
+      else { score.stop(); showScore(); playhead.store(-1, std::memory_order_relaxed); }
+    }
     if (!scanning && scanner.sounding()) scanner.stop(clock);
     if (stepping != wasStepping) {
       wasStepping = stepping;
@@ -217,7 +245,9 @@ struct ChromaEngine {
       std::fill(left, left + n, 0.0f);
       std::fill(right, right + n, 0.0f);
       scanner.render(left, right, now, clock, n);
-      const bool scanning = scanner.sounding() > 0, heard = wasPlaying || clock / BLOCK < quietFrom;
+      score.render(left, right, now, {picture.rgba.data(), picture.w, picture.h}, clock, n);
+      if (scoring && clock % SHOW_EVERY == 0) showScore();
+      const bool scanning = scanner.sounding() > 0 || score.sounding(), heard = wasPlaying || clock / BLOCK < quietFrom;
       if (heard) {
         effects.setSounding(scanning);
         effects.set(scannerEffects(now), clock);
@@ -285,6 +315,7 @@ int chroma_read(const ChromaEngine *e, ChromaPoint points[CHROMA_POINTS]) {
   }
   return e->sounding.load(std::memory_order_relaxed);
 }
+double chroma_playhead(const ChromaEngine *e) { return e->playhead.load(std::memory_order_relaxed); }
 void chroma_meter(ChromaEngine *e, float *peak, float *reduction_db) {
   if (peak) *peak = e->peak.exchange(0, std::memory_order_relaxed);
   if (reduction_db) *reduction_db = e->reduction.load(std::memory_order_relaxed);

@@ -50,7 +50,7 @@ public struct FilmArt: Sendable {
   }
 
   /// `buffer` has this art's size, in 32BGRA.
-  public func draw(_ points: [ScanPoint], into buffer: CVPixelBuffer) {
+  public func draw(_ scan: Scan, into buffer: CVPixelBuffer) {
     CVPixelBufferLockBaseAddress(buffer, [])
     defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
     guard let base = CVPixelBufferGetBaseAddress(buffer), CVPixelBufferGetWidth(buffer) == width, CVPixelBufferGetHeight(buffer) == height else { return }
@@ -63,7 +63,16 @@ public struct FilmArt: Sendable {
     context.translateBy(x: 0, y: Double(height))
     context.scaleBy(x: scale, y: -scale)
     let size = CGSize(width: Double(width) / scale, height: Double(height) / scale)
-    for point in points { draw(point, in: context, size) }
+    if let playhead = scan.playhead { draw(playhead: playhead * size.width, in: context, size) }
+    for point in scan.points { draw(point, in: context, size) }
+  }
+
+  /// A bright line with a dark edge, to be seen on any picture.
+  private func draw(playhead x: Double, in context: CGContext, _ size: CGSize) {
+    context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.35))
+    context.fill(CGRect(x: x - 2, y: 0, width: 4, height: size.height))
+    context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.9))
+    context.fill(CGRect(x: x - 1, y: 0, width: 2, height: size.height))
   }
 
   private func draw(_ point: ScanPoint, in context: CGContext, _ size: CGSize) {

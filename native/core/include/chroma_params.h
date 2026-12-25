@@ -139,5 +139,15 @@
   P(126, DRONE_CHARACTER_PARAMS, "droneCharacterParams", 5, 0, 1, 0.5) \
   P(127, DRONE_MOVEMENT_PARAMS, "droneMovementParams", 5, 0, 1, 0.5) \
   P(128, DRONE_DIFFUSION_PARAMS, "droneDiffusionParams", 5, 0, 1, 0.5) \
-  P(129, DRONE_TEXTURE_PARAMS, "droneTextureParams", 5, 0, 1, 0.5)
+  P(129, DRONE_TEXTURE_PARAMS, "droneTextureParams", 5, 0, 1, 0.5) \
+  P(130, SOUND_MODE, "soundMode", 1, 0, 2, 0) \
+  P(131, SCORE_ROWS, "scoreRows", 1, 0, 2, 1) \
+  P(132, SCORE_LOW, "scoreLow", 1, 20, 2000, 110) \
+  P(133, SCORE_OCTAVES, "scoreOctaves", 1, 1, 9, 5) \
+  P(134, SCORE_TIME, "scoreTime", 1, 0.5, 120, 8) \
+  P(135, SCORE_SYNCED, "scoreSynced", 1, 0, 1, 0) \
+  P(136, SCORE_DIRECTION, "scoreDirection", 1, 0, 2, 0) \
+  P(137, SCORE_DETAIL, "scoreDetail", 1, 0, 1, 0.5) \
+  P(138, SCORE_FADE, "scoreFade", 1, 0.005, 5, 0.12) \
+  P(139, SCORE_WIDTH, "scoreWidth", 1, 0, 1, 0.6)
 // clang-format on

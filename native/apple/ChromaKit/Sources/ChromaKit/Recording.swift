@@ -94,11 +94,11 @@ final class TakeFile {
     samples += Int64(buffer.frameLength)
   }
 
-  func add(_ points: [ScanPoint], on art: FilmArt, at seconds: Double) throws {
+  func add(_ scan: Scan, on art: FilmArt, at seconds: Double) throws {
     guard let film, film.pictures.isReadyForMoreMediaData, let pool = film.adaptor.pixelBufferPool else { return refused += 1 }
     var made: CVPixelBuffer?
     guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made) == kCVReturnSuccess, let made else { return }
-    art.draw(points, into: made)
+    art.draw(scan, into: made)
     if !film.adaptor.append(made, withPresentationTime: CMTime(seconds: seconds, preferredTimescale: 48000)) { throw RecordingProblem(film.writer.error, writing: url) }
   }
 
@@ -149,7 +149,7 @@ public final class Recording: @unchecked Sendable { // all that changes belongs 
   private let queue = DispatchQueue(label: "org.omnibrains.chromesthesia.recording", qos: .userInitiated)
   private let file: TakeFile
   private let sampleRate: Double
-  private let points: @Sendable () -> [ScanPoint]
+  private let scan: @Sendable () -> Scan
   private var art: FilmArt?
   /// The newest frame of a video or the camera, not drawn yet. Kept apart from the queue: frames come faster
   /// than a busy device draws them, and only the last one counts.
@@ -166,10 +166,10 @@ public final class Recording: @unchecked Sendable { // all that changes belongs 
   public static var now: Double { AVAudioTime.seconds(forHostTime: mach_absolute_time()) }
 
   /// Sound alone without `art`.
-  public init(to url: URL, sampleRate: Double, art: FilmArt? = nil, points: @escaping @Sendable () -> [ScanPoint] = { [] }) throws {
+  public init(to url: URL, sampleRate: Double, art: FilmArt? = nil, scan: @escaping @Sendable () -> Scan = { [] }) throws {
     self.sampleRate = sampleRate
     self.art = art
-    self.points = points
+    self.scan = scan
     file = try TakeFile(url, sampleRate: sampleRate, size: art.map { ($0.width, $0.height) }, live: true)
     guard art != nil else { return }
     // Strict: the system puts off other clocks by up to 0.1 s, to wake up less often, and a film then has 20
@@ -211,7 +211,7 @@ public final class Recording: @unchecked Sendable { // all that changes belongs 
     let art = frame.flatMap { FilmArt($0, width: last.width, height: last.height) } ?? last
     self.art = art
     looks.append(time - began)
-    do { try file.add(points(), on: art, at: time - began) } catch { problem = error }
+    do { try file.add(scan(), on: art, at: time - began) } catch { problem = error }
   }
 
   /// Seconds recorded so far, and what went wrong, if anything did.
@@ -263,12 +263,12 @@ extension Engine {
       // The encoder weaves both into one file and may refuse pictures until it has more sound, or
       // the other way round. So each gets what it takes, and is told at once when it has had its last:
       // waiting for more sound that never came, the encoder refused the last eleven pictures.
-      var pictures: [(points: [ScanPoint], at: Double)] = [], sounds: [AVAudioPCMBuffer] = []
+      var pictures: [(scan: Scan, at: Double)] = [], sounds: [AVAudioPCMBuffer] = []
       var made = 0, asked = Recording.now
       while made < blocks || !pictures.isEmpty || !sounds.isEmpty {
         try Task.checkCancellation()
         if let art, let next = pictures.first, file.takesPictures {
-          try file.add(next.points, on: art, at: next.at)
+          try file.add(next.scan, on: art, at: next.at)
           pictures.removeFirst()
           if made == blocks, pictures.isEmpty { file.endPictures() }
         } else if let next = sounds.first, file.takesSound {
@@ -279,7 +279,7 @@ extension Engine {
           // One buffer each time: a film's encoder keeps what it is given for a while.
           guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(block)), let sides = buffer.floatChannelData else { throw RecordingProblem("There is not enough memory.") }
           buffer.frameLength = AVAudioFrameCount(block)
-          if art != nil { pictures.append((points(), Double(made) / Double(perSecond))) }
+          if art != nil { pictures.append((scan(), Double(made) / Double(perSecond))) }
           render(left: sides[0], right: sides[1], frames: block)
           if made == blocks - 1 { Self.fade(sides, block, over: Int(sampleRate * 0.03)) } // so that a held note's end doesn't click
           sounds.append(buffer)

@@ -3,6 +3,7 @@
 // The score is one command a line, in time order:
 //   set <key> <index> <value or choice>   formula <0|1> <text>   begin   end   fresh   play   stop
 //   run <samples>                         block <samples>, the size of the buffers asked for
+//   points                                what the screen shows now, as a line of JSON
 //   chroma-render rack <score> <out.f32>
 // The Rack's parts alone (scripts/native-rack-check.mjs), for the score's
 //   engine | bank | section             which one plays: 2, 4 or 2 channels, a section over sines
@@ -315,6 +316,13 @@ int main(int argc, char **argv) {
     else if (what == "fresh") chroma_end(engine, true);
     else if (what == "play") chroma_set_playing(engine, true);
     else if (what == "stop") chroma_set_playing(engine, false);
+    else if (what == "points") {
+      ChromaPoint points[CHROMA_POINTS];
+      chroma_read(engine, points);
+      std::printf("{\"playhead\": %.6f, \"points\": [", chroma_playhead(engine));
+      for (int i = 0, n = 0; i < CHROMA_POINTS; i++) if (points[i].shown) std::printf("%s{\"x\": %.6f, \"y\": %.6f, \"hz\": %.4f}", n++ ? ", " : "", points[i].x, points[i].y, points[i].hz);
+      std::printf("]}\n");
+    }
     else if (what == "wait") { int ms; in >> ms; std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
     else if (what == "block") in >> block;
     else if (what == "run") {
