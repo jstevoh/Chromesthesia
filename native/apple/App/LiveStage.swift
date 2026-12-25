@@ -10,6 +10,7 @@ struct LiveStage: View {
 
   var body: some View {
     LayerView { layer }
+      .modifier(Filtered(filter: synth.look.filter))
       .allowsHitTesting(false)
       .onChange(of: [synth.isPlaying, phase == .background], initial: true) { follow() }
       .onChange(of: synth.binding("volume").wrappedValue, initial: true) { _, volume in (live as? Movie)?.player.volume = Float(volume) }

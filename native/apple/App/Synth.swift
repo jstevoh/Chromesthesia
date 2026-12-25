@@ -15,6 +15,21 @@ final class Synth {
   /// Something for the person to read: why there is no sound, or what was opened.
   var trouble: String?
   private(set) var picture: Picture
+  /// The points' colours and the picture's filter. A patch keeps them, so they are part of what is saved.
+  var look = Look() {
+    didSet {
+      guard look != oldValue else { return }
+      changes += 1
+      onLook(look.filter != oldValue.filter)
+    }
+  }
+  /// Which parts of the points are drawn: this device's, in no patch.
+  var shows = Shows() {
+    didSet {
+      shows.keep()
+      onLook(false)
+    }
+  }
   private(set) var formulas = ["", ""]
   private(set) var formulaTrouble: [String?] = [nil, nil]
 
@@ -37,6 +52,8 @@ final class Synth {
   /// For the recorder: Stop was pressed, or the picture or its shape changed.
   @ObservationIgnored var onStop: () -> Void = {}
   @ObservationIgnored var onPicture: () -> Void = {}
+  /// The look changed, and whether that is how the picture is shown.
+  @ObservationIgnored var onLook: (_ isPicture: Bool) -> Void = { _ in }
 
   init() {
     let engine = Engine(sampleRate: 48000)
@@ -44,6 +61,7 @@ final class Synth {
     output = AudioOutput(engine: engine)
     patch = Patch.shipped.first ?? Patch(name: "Chromesthesia", fields: [:])
     picture = Picture.demos[0]
+    if let its = picture.palette { look.suit(its) }
     start(patch)
     output.onStop = { [weak self] why in
       guard let self, isPlaying else { return }
@@ -86,6 +104,7 @@ final class Synth {
   private func start(_ next: Patch) {
     patch = next
     drone = next.drone
+    if let its = Look(fields: next.fields) { look = its }
     engine.load(next)
     formulas = [next.formula(.x), next.formula(.y)]
     formulaTrouble = [nil, nil]
@@ -99,9 +118,11 @@ final class Synth {
     if let drone { now = now.named(after: drone) }
     var fields = now.fields
     for (i, key) in ["formulaX", "formulaY"].enumerated() where formulaTrouble[i] == nil { fields[key] = formulas[i] }
+    fields.merge(look.fields) { $1 }
     return Patch(id: now.id, name: now.name, about: now.about, trim: now.trim, fields: fields)
   }
-  /// Whether a control has moved since the patch was loaded or saved.
+  /// Whether a control has moved since the patch was loaded or saved. The look doesn't count: it
+  /// changes with the picture too, and a patch is first of all a sound.
   var isMoved: Bool {
     _ = changes
     return engine.isMoved(from: patch) || drone != patch.drone || formulas != [patch.formula(.x), patch.formula(.y)]
@@ -164,11 +185,46 @@ final class Synth {
     } catch { formulaTrouble[i] = error.why }
   }
 
+  // MARK: The look
+
+  /// How the points are drawn now.
+  var style: PointStyle {
+    var style = PointStyle(look, size: binding("scanPointSize").wrappedValue)
+    (style.points, style.lines, style.names) = (shows.points, shows.lines, shows.names)
+    #if os(iOS)
+    style.calm = UIAccessibility.isReduceMotionEnabled
+    #else
+    style.calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    #endif
+    return style
+  }
+  /// One step of the drift. As on the web, how closely the notes keep to the scale drifts with the look.
+  func driftOn() {
+    var chance = SystemRandomNumberGenerator()
+    look.driftOn(by: &chance)
+    let scale = binding("quantizeAmount")
+    scale.wrappedValue = min(1, max(0, ((scale.wrappedValue + .random(in: -0.025...0.025) * look.drift) * 100).rounded() / 100))
+  }
+
   // MARK: The picture
+
+  /// A picture that nobody has seen, and a sound for it when asked, as the web's "I'm Feeling Lucky".
+  func surprise(withSound: Bool) async throws {
+    guard let image = await GeneratedArt.new() else { throw LiveTrouble("The picture could not be made.") }
+    try Task.checkCancellation()
+    if withSound {
+      if let patch = Patch.shipped.filter({ $0.id != self.patch.id }).randomElement() { load(patch) }
+      if isDroneOn.wrappedValue { isDroneOn.wrappedValue = false }
+      if let palette = Look.offered.palettes.randomElement() { look.choose(palette) }
+      if !isPlaying { play() }
+    }
+    show(Picture(name: "New Picture", image: image))
+  }
 
   func show(_ next: Picture) {
     if next != picture { picture.live?.end() }
     picture = next
+    if let its = next.palette { look.suit(its) }
     (next.live as? Movie)?.counts(played: output.played)
     next.live?.start(filling: shape) { [engine] in engine.setPicture($0) }
     sample()
@@ -184,4 +240,18 @@ final class Synth {
     if let image = picture.image(for: shape), let pixels = Pixels(image, filling: shape) { engine.setPicture(pixels) }
     onPicture()
   }
+}
+
+/// What is drawn of the points, kept on this device.
+struct Shows: Equatable {
+  var points = true, lines = true, names = true
+
+  private static let place = "shows"
+  init() {
+    guard let data = UserDefaults.standard.data(forKey: Self.place), let kept = try? JSONDecoder().decode([String: Bool].self, from: data) else { return }
+    points = kept["points"] ?? true
+    lines = kept["lines"] ?? true
+    names = kept["names"] ?? true
+  }
+  func keep() { UserDefaults.standard.set(try? JSONEncoder().encode(["points": points, "lines": lines, "names": names]), forKey: Self.place) }
 }

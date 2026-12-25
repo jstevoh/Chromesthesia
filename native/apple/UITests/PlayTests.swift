@@ -264,6 +264,33 @@ final class PlayTests: XCTestCase {
     wait(for: [expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: isOn)], timeout: 60)
   }
 
+  /// The colours, a filter and a picture that the app makes itself.
+  func testChangesTheLook() {
+    app.buttons["picture"].tap()
+    let make = app.buttons["Make a New Picture"]
+    XCTAssertTrue(make.waitForExistence(timeout: 60), "the menu did not open")
+    make.tap()
+    let made = expectation(for: NSPredicate(format: "label == 'Picture: New Picture'"), evaluatedWith: app.descendants(matching: .any)["stage"].firstMatch)
+    wait(for: [made], timeout: 60) // unoptimized, on a busy Mac
+    app.buttons["play"].tap()
+    app.buttons["picture"].tap()
+    let look = app.buttons["Colours and Filters"]
+    XCTAssertTrue(look.waitForExistence(timeout: 60), "the menu did not open again")
+    look.tap()
+    let sunset = app.buttons["palette-Sunset"], filter = app.buttons["filter-trippy"]
+    XCTAssertTrue(sunset.waitForExistence(timeout: 60), "the look did not open")
+    XCTAssertFalse(sunset.isSelected)
+    let list = app.collectionViews.firstMatch
+    XCTAssertTrue(reach(sunset, in: list) { list.swipeUp(velocity: .slow) }, "the palettes are out of reach")
+    sunset.tap()
+    wait(for: [expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: sunset)], timeout: 60)
+    keep("16-palettes")
+    XCTAssertTrue(reach(filter, in: list) { list.swipeUp(velocity: .slow) }, "the filters are out of reach")
+    filter.tap()
+    wait(for: [expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: filter)], timeout: 60)
+    keep("17-filters")
+  }
+
   /// Swipes until all of an element is in sight and the list stands still. A row half under the
   /// list's edge is hittable to XCUITest too, and on a slow Mac so is one that still glides: a tap
   /// then goes to what has come in its place, or only stops the list.

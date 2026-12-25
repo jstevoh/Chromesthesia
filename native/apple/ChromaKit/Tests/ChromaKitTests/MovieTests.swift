@@ -225,7 +225,8 @@ private func quarters(of art: FilmArt) throws -> [RGB] {
   var made: CVPixelBuffer?
   CVPixelBufferCreate(nil, art.width, art.height, kCVPixelFormatType_32BGRA, nil, &made)
   let buffer = try #require(made)
-  art.draw([], into: buffer)
+  var trails = PointArt()
+  art.draw([], at: 0, trails: &trails, into: buffer)
   CVPixelBufferLockBaseAddress(buffer, .readOnly)
   defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
   let base = CVPixelBufferGetBaseAddress(buffer)!.assumingMemoryBound(to: UInt8.self), row = CVPixelBufferGetBytesPerRow(buffer)
@@ -236,7 +237,7 @@ private func quarters(of art: FilmArt) throws -> [RGB] {
   let buffer = try frame([red, green, blue, white])
   for (turn, seen) in [(CGImagePropertyOrientation.up, [red, green, blue, white]), (.right, [blue, red, white, green]), (.upMirrored, [green, red, white, blue])] {
     for (w, h) in [(640, 360), (360, 640)] {
-      let shown = try quarters(of: try #require(FilmArt(Frame(buffer, turn: turn), width: w, height: h)))
+      let shown = try quarters(of: try #require(FilmArt(Frame(buffer, turn: turn), like: FilmArt(blackWidth: w, height: h))))
       #expect(zip(shown, seen).allSatisfy(isLike), "turn \(turn.rawValue) at \(w) by \(h): \(shown)")
     }
   }

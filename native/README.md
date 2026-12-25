@@ -10,7 +10,9 @@ The order of work is `PLAN.md`, roadmap 2A; what is built and measured is its se
 | `core/tools/render.cpp` | The engine from the command line, for the checks |
 | `apple/ChromaKit/` | The engine in Swift's terms, patches, reading a picture, a video's frames. The AUv3 plug-in will share it, so nothing here draws or opens the speakers for the engine |
 | `apple/App/` | The app. `Synth.swift` is the one place the screens change anything |
-| `apple/ChromaKit/…/Recording.swift` | WAV files and films, live and exported. `FilmArt.swift` draws the points on a film as `StageView.swift` does on the screen: change both |
+| `apple/ChromaKit/…/Recording.swift` | WAV files and films, live and exported. `FilmArt.swift` draws a film's pictures |
+| `apple/ChromaKit/…/PointArt.swift` | The points, their trails and lines as plain shapes. `StageView.swift` (the screen) and `FilmArt.swift` (a film) both draw what it says |
+| `apple/ChromaKit/…/Look.swift` | The palettes and the picture's filters, out of `look.json`, and how a patch keeps them. The points read the picture as it is, whatever its filter |
 | `apple/use-app.sh` | Runs the UI tests on an iPhone or iPad simulator |
 | `apple/UITests/` | Opens the app in a simulator, uses it and keeps pictures |
 
@@ -28,6 +30,7 @@ To run it, open `apple/Chromesthesia.xcodeproj` in Xcode 26 or later. A new Swif
 | `npm run check:native-rack` | The Rack's voices, cables and space against the web's, note for note, and `RackSection` for the drone and the sequencer |
 | `npm run check:native-drone` | Every drone and drone setting against the web's own drone, the same way |
 | `npm run check:native-patches` | Patches, ranges, names, the effects' menus and parameter ids against the web's; every control in `App/` against the engine's numbers, and which numbers have none yet |
+| `npm run check:native-art` | The pictures the web draws by itself, in small, that ChromaKit's test holds the app's to |
 | `npm run check:native-files` | The app's copy of the patch format, and the files and links its tests open, against the web's |
 | `.github/workflows/apple.yml` | ChromaKit's tests (`swift test --no-parallel`: one measures how soon a video's frame comes), the app used on an iPhone and an iPad simulator, the Mac app opened and a key pressed in it. Pictures of each are kept with the run; `node scripts/native/pictures.mjs <job id> <folder>` fetches them |
 
@@ -48,7 +51,7 @@ To run it, open `apple/Chromesthesia.xcodeproj` in Xcode 26 or later. A new Swif
   `patchFormat.ts` does: until then `PatchFile` lets those settings through unread.
 - **iCloud needs signing**, so only Release builds have its entitlement (`App/Release-*.entitlements`).
   A new entitlement goes into those two as well as `App/Chromesthesia.entitlements`, the Mac's Debug one.
-- **The web's patches, drones, their format, its effects' names, demo pictures or demo videos changed?** `node scripts/native/resources.mjs` makes the
+- **The web's patches, drones, their format, its effects' names, palettes, background filters, demo pictures or demo videos changed?** `node scripts/native/resources.mjs` makes the
   apps' copies again.
 - **A picture that moves** is a `LivePicture` (`ChromaKit/Movie.swift`, `App/Camera.swift`). It must
   hand over what the screen shows: the same frame, cut, turn and mirroring.

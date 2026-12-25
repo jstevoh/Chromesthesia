@@ -1,5 +1,6 @@
 import ChromaCore
 import Foundation
+import Synchronization
 
 /// One of the engine's numbers, by its name in a saved patch.
 public struct Parameter: Identifiable, Hashable, Sendable {
@@ -46,6 +47,16 @@ public struct ScanPoint: Identifiable, Hashable, Sendable {
   public let x, y: Double
   /// nil while its voice is quiet.
   public let hertz: Double?
+  /// The picture's own colour there, whatever filter it is shown with.
+  public let under: RGB?
+
+  public init(id: Int, x: Double, y: Double, hertz: Double?, under: RGB? = nil) {
+    self.id = id
+    self.x = x
+    self.y = y
+    self.hertz = hertz
+    self.under = under
+  }
 }
 
 /// The sound engine. `render` belongs to the audio thread; everything else to the main one.
@@ -54,6 +65,8 @@ public final class Engine: @unchecked Sendable {
   public struct FormulaError: Error, Equatable { public let why: String }
 
   private let core: OpaquePointer
+  /// What the points read, to tell their colours by. The core keeps its own.
+  private let picture = Mutex<Pixels?>(nil)
   public let sampleRate: Double
 
   public init(sampleRate: Double) {
@@ -83,6 +96,7 @@ public final class Engine: @unchecked Sendable {
 
   /// This one may come from any thread, one at a time.
   public func setPicture(_ pixels: Pixels) {
+    picture.withLock { $0 = pixels }
     pixels.rgba.withUnsafeBufferPointer { chroma_set_picture(core, $0.baseAddress, Int32(pixels.width), Int32(pixels.height)) }
   }
 
@@ -96,8 +110,9 @@ public final class Engine: @unchecked Sendable {
   public func points() -> [ScanPoint] {
     var raw = [ChromaPoint](repeating: ChromaPoint(), count: Int(CHROMA_POINTS))
     _ = chroma_read(core, &raw)
+    let picture = picture.withLock { $0 }
     return raw.enumerated().compactMap { i, p in
-      p.shown ? ScanPoint(id: i, x: Double(p.x), y: Double(p.y), hertz: p.hz > 0 ? Double(p.hz) : nil) : nil
+      p.shown ? ScanPoint(id: i, x: Double(p.x), y: Double(p.y), hertz: p.hz > 0 ? Double(p.hz) : nil, under: picture?.colour(x: Double(p.x), y: Double(p.y))) : nil
     }
   }
 

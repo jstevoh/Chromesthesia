@@ -65,6 +65,10 @@ const given = {
   'made from no shipped patch': { patchName: null, bpm: 81 },
   'a drone': { isDroneEnabled: true, droneVoices: droneVoices(4), droneRack: dials, droneLfoTarget: 'pan', droneLfoAmount: 1, dronePreset: 'Crystal Caves' },
   'a drone, its parts wrong': { isDroneEnabled: 1, droneVoices: [...droneVoices(3), { ...droneVoices(1)[0], adsr: {} }], droneRack: { ...dials, tone: 'dark' }, droneLfoTarget: 'nonsense', droneFilterCutoff: 1e9, droneMovementEffect: 'phaser', droneMovementParams: { rate: 3 } },
+  'a look': { visualColorMode: 'auto', visualPalette: ['#FF0080', '#00ff80'], visualPaletteName: 'Mine', visualBackgroundFilter: 'high-contrast', isVisualsEvolving: true, visualsEvolutionAmount: 7, isEvolutionLinked: false },
+  'a look, its parts wrong': { visualColorMode: 'rainbow', visualPalette: ['#ff0080', 'red'], visualPaletteName: 'x'.repeat(81), visualBackgroundFilter: 'url(#spy)', isVisualsEvolving: 1, visualsEvolutionAmount: '1', isEvolutionLinked: null, bpm: 82 },
+  'palettes of no size': { visualPalette: [], visualBackgroundFilter: 'none', visualColorMode: 'preset' },
+  'a palette too long': { visualPalette: new Array(9).fill('#ffffff'), visualPaletteName: '' },
   'a rack, part of it': { rack: { model: 'bell', bed: 'none', timbre: 0.5 }, bpm: 80 },
 };
 const cutDown = Object.fromEntries(Object.entries(given).map(([what, data]) => {

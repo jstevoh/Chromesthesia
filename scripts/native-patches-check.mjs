@@ -5,13 +5,14 @@
 //               the format takes: both its ends and what lies past them
 //   choices     every name a menu offers is one the engine knows, and the other way round
 //   effects     the app's menus of them are the web's of today, word for word
+//   looks       so are its palettes and background filters
 //   controls    every slider and menu in native/apple/App has a number of the engine, and stays in its range
 //   ids         no parameter has moved since the first release (scripts/fixtures/native-params.json)
 //   node scripts/native-patches-check.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { load, root } from './patch-app.mjs';
-import { DRONE_FILE, EFFECTS_FILE, FILMS, PATCH_FILE, droneFile, effectsFile, patchFile } from './native/resources.mjs';
+import { DRONE_FILE, EFFECTS_FILE, FILMS, LOOK_FILE, PATCH_FILE, droneFile, effectsFile, lookFile, patchFile } from './native/resources.mjs';
 
 const { PATCH, SETTINGS } = load('patch/patchFormat.ts'), fails = [], need = (ok, what) => { if (!ok) fails.push(what); };
 for (const [from, to] of FILMS) need(fs.existsSync(to) && fs.readFileSync(from).equals(fs.readFileSync(to)), `${to} is not the web's demo video: run node scripts/native/resources.mjs patches`);
@@ -19,6 +20,7 @@ need(fs.readFileSync(PATCH_FILE, 'utf8') === patchFile(), 'the native patches ar
 need(fs.readFileSync(DRONE_FILE, 'utf8') === droneFile(), 'the native drones are not today\'s: run node scripts/native/resources.mjs patches');
 console.log(`patches     ${JSON.parse(fs.readFileSync(PATCH_FILE)).length}, drones ${JSON.parse(fs.readFileSync(DRONE_FILE)).length}`);
 need(fs.readFileSync(EFFECTS_FILE, 'utf8') === effectsFile(), 'the native menus of the effects are not today\'s: run node scripts/native/resources.mjs patches');
+need(fs.readFileSync(LOOK_FILE, 'utf8') === lookFile(), 'the native palettes and filters are not today\'s: run node scripts/native/resources.mjs patches');
 
 const header = fs.readFileSync(path.join(root, 'native/core/include/chroma_params.h'), 'utf8');
 const params = [...header.matchAll(/ P\((\d+),\s*(\w+),\s*"([\w.]+)",\s*(\d+), ([-\d.]+), ([-\d.]+), ([-\d.]+)\)/g)].map(([, id, NAME, key, count, min, max, usual]) => ({ id: +id, NAME, key, count: +count, min: +min, max: +max, usual: +usual }));

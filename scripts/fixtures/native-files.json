@@ -317,6 +317,44 @@
    },
    "leftOut": 4
   },
+  "a look": {
+   "text": "{\"app\":\"chromesthesia\",\"version\":1,\"name\":\"x\",\"data\":{\"visualColorMode\":\"auto\",\"visualPalette\":[\"#FF0080\",\"#00ff80\"],\"visualPaletteName\":\"Mine\",\"visualBackgroundFilter\":\"high-contrast\",\"isVisualsEvolving\":true,\"visualsEvolutionAmount\":7,\"isEvolutionLinked\":false}}",
+   "patch": {
+    "visualColorMode": "auto",
+    "visualPalette": [
+     "#FF0080",
+     "#00ff80"
+    ],
+    "visualPaletteName": "Mine",
+    "visualBackgroundFilter": "high-contrast",
+    "isVisualsEvolving": true,
+    "visualsEvolutionAmount": 1,
+    "isEvolutionLinked": false
+   },
+   "leftOut": 0
+  },
+  "a look, its parts wrong": {
+   "text": "{\"app\":\"chromesthesia\",\"version\":1,\"name\":\"x\",\"data\":{\"visualColorMode\":\"rainbow\",\"visualPalette\":[\"#ff0080\",\"red\"],\"visualPaletteName\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"visualBackgroundFilter\":\"url(#spy)\",\"isVisualsEvolving\":1,\"visualsEvolutionAmount\":\"1\",\"isEvolutionLinked\":null,\"bpm\":82}}",
+   "patch": {
+    "bpm": 82
+   },
+   "leftOut": 7
+  },
+  "palettes of no size": {
+   "text": "{\"app\":\"chromesthesia\",\"version\":1,\"name\":\"x\",\"data\":{\"visualPalette\":[],\"visualBackgroundFilter\":\"none\",\"visualColorMode\":\"preset\"}}",
+   "patch": {
+    "visualColorMode": "preset",
+    "visualBackgroundFilter": "none"
+   },
+   "leftOut": 1
+  },
+  "a palette too long": {
+   "text": "{\"app\":\"chromesthesia\",\"version\":1,\"name\":\"x\",\"data\":{\"visualPalette\":[\"#ffffff\",\"#ffffff\",\"#ffffff\",\"#ffffff\",\"#ffffff\",\"#ffffff\",\"#ffffff\",\"#ffffff\",\"#ffffff\"],\"visualPaletteName\":\"\"}}",
+   "patch": {
+    "visualPaletteName": ""
+   },
+   "leftOut": 1
+  },
   "a rack, part of it": {
    "text": "{\"app\":\"chromesthesia\",\"version\":1,\"name\":\"x\",\"data\":{\"rack\":{\"model\":\"bell\",\"bed\":\"none\",\"timbre\":0.5},\"bpm\":80}}",
    "patch": {

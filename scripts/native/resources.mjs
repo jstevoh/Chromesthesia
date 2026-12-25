@@ -1,7 +1,7 @@
 // Makes what the native apps ship from the web app's own source: the patches in the saved
 // format, the demo pictures and videos and the icon. Run after a patch or a demo picture changes:
 //   node scripts/native/resources.mjs            all of it
-//   node scripts/native/resources.mjs patches    the patches, drones, their format, the effects' menus and the videos alone, no browser
+//   node scripts/native/resources.mjs patches    the patches, drones, their format, the effects' menus, the looks and the videos alone, no browser
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -81,6 +81,47 @@ export function effectsFile() {
   return `[\n${slots.join(',\n')}\n]\n`;
 }
 
+/** The steps of a CSS filter, always in the order in which SwiftUI and the apps' films take them.
+ *  The web shows a plain picture at 0.7 of its light and the apps as it is: light is counted from
+ *  there, and goes no higher than the picture's own. A little sepia is less colour and a warm tint. */
+function filterNumbers(css) {
+  const PLAIN = 0.7, order = ['hue-rotate', 'contrast', 'brightness', 'saturate', 'sepia'], round = (n) => Math.round(n * 1000) / 1000;
+  const out = { hue: 0, contrast: 1, light: 1, saturation: 1, tint: [1, 1, 1], blur: 0 };
+  let last = -1;
+  for (const [, how, text] of css.matchAll(/([\w-]+)\(([\d.]+)(?:deg|px)?\)/g)) {
+    const by = +text;
+    if (how === 'blur') { out.blur = by; continue; }
+    if (how === 'brightness') { out.light = round(Math.min(1, by / PLAIN)); if (out.light === 1) continue; }
+    const at = order.indexOf(how);
+    if (at <= last) throw new Error(`the apps can't take the steps of "${css}" in that order`);
+    last = at;
+    if (how === 'hue-rotate') out.hue = by;
+    if (how === 'contrast') out.contrast = by;
+    if (how === 'saturate') out.saturation = by;
+    if (how === 'sepia') {
+      const grey = [1.351, 1.203, 0.937].map(full => 1 - by + by * full); // what CSS makes of white
+      out.saturation = round(out.saturation * (1 - by));
+      out.tint = grey.map(v => round(v / Math.max(...grey)));
+    }
+  }
+  return out;
+}
+
+export const LOOK_FILE = path.join(apple, 'ChromaKit/Sources/ChromaKit/Resources/look.json');
+/** What the apps' Look screen offers, in the web's words: the palettes, the palette of each demo
+ *  picture and video by its name, and the filters. */
+export function lookFile() {
+  const { VISUAL_PALETTES, START_PALETTE } = load('lib/palettes.ts'), { BACKGROUND_FILTERS } = load('lib/backgroundFilters.ts');
+  const filters = BACKGROUND_FILTERS.map(({ id, label, css }) => ({ id, name: label, ...filterNumbers(css) }));
+  const lines = (all) => all.map(one => `  ${JSON.stringify(one)}`).join(',\n');
+  // Out of the source, because demos.ts brings the videos with it.
+  const { FIRST_LIGHT_PALETTE } = load('firstRun/firstLight.ts');
+  const demos = [...fs.readFileSync(path.join(root, 'src/demos/demos.ts'), 'utf8').matchAll(/\{ id: '\w+', name: '([^']+)'.*?palette: (FIRST_LIGHT_PALETTE|\[[^\]]+\])/g)]
+    .map(([, name, colours]) => ({ name, colours: colours === 'FIRST_LIGHT_PALETTE' ? FIRST_LIGHT_PALETTE : JSON.parse(colours.replaceAll("'", '"')) }));
+  if (demos.length !== 8) throw new Error(`${demos.length} demos were read, not 8`);
+  return `{\n "start": ${JSON.stringify(START_PALETTE)},\n "palettes": [\n${lines(VISUAL_PALETTES.map(({ name, colors }) => ({ name, colours: colors })))}\n ],\n "demos": [\n${lines(demos)}\n ],\n "filters": [\n${lines(filters)}\n ]\n}\n`;
+}
+
 async function pictures() {
   const code = (await esbuild.build({ stdin: { contents: "export * from './demos/pictures'; export * from './firstRun/demoPicture';", resolveDir: path.join(root, 'src'), loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: 'M' })).outputFiles[0].text;
   const b = await chromium.launch(), pg = await b.newPage();
@@ -114,5 +155,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   fs.writeFileSync(DRONE_FILE, droneFile());
   fs.writeFileSync(FORMAT_FILE, formatFile());
   fs.writeFileSync(EFFECTS_FILE, effectsFile());
+  fs.writeFileSync(LOOK_FILE, lookFile());
   if (process.argv[2] !== 'patches') await pictures();
 }

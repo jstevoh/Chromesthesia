@@ -61,12 +61,14 @@ private func loudness(_ samples: some Collection<Float>) -> Double { 10 * log10(
 }
 
 @Test(.timeLimit(.minutes(1))) func drawsThePointsWhereTheyAre() throws {
-  let art = try #require(FilmArt(quarters(), width: 804, height: 403))
+  var art = try #require(FilmArt(quarters(), width: 804, height: 403))
+  art.style.lines = false // it would run through the middle of both
   #expect(art.width == 804 && art.height == 402)
   var made: CVPixelBuffer?
   CVPixelBufferCreate(nil, art.width, art.height, kCVPixelFormatType_32BGRA, nil, &made)
   let buffer = try #require(made)
-  art.draw([ScanPoint(id: 0, x: 0.25, y: 0.75, hertz: 440), ScanPoint(id: 1, x: 0.75, y: 0.25, hertz: nil)], into: buffer)
+  var trails = PointArt()
+  art.draw([ScanPoint(id: 0, x: 0.25, y: 0.75, hertz: 440), ScanPoint(id: 1, x: 0.75, y: 0.25, hertz: nil)], at: 0, trails: &trails, into: buffer)
   CVPixelBufferLockBaseAddress(buffer, .readOnly)
   defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
   let base = CVPixelBufferGetBaseAddress(buffer)!.assumingMemoryBound(to: UInt8.self), stride = CVPixelBufferGetBytesPerRow(buffer)

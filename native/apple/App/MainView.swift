@@ -3,12 +3,14 @@ import SwiftUI
 /// The picture fills the screen. On a phone the bar at the bottom opens each menu as a sheet;
 /// with more room the controls stay open beside it.
 struct MainView: View {
-  enum Sheet: String, Identifiable { case patches, sound, record; var id: String { rawValue } }
+  enum Sheet: String, Identifiable { case patches, sound, look, record; var id: String { rawValue } }
 
   @Environment(Synth.self) private var synth
   @State private var sheet: Sheet?
   @State private var showsControls = true
   @State private var page = SoundControls.Page.sound
+  /// With room beside the picture: the look stands there in place of the sound controls.
+  @State private var showsLook = false
   #if os(iOS)
   @Environment(\.horizontalSizeClass) private var width
   private var isWide: Bool { width == .regular }
@@ -31,11 +33,20 @@ struct MainView: View {
         .overlay(alignment: .bottom) {
           VStack(spacing: 8) {
             LiveBar()
-            Transport(showPatches: { sheet = .patches }, showRecordings: { sheet = .record }, showSound: { if isWide { withAnimation { showsControls.toggle() } } else { sheet = .sound } })
+            Transport(showPatches: { sheet = .patches }, showRecordings: { sheet = .record }, showSound: showSound, showLook: showLook)
           }
           .padding(.horizontal, 12).padding(.bottom, 8)
         }
-      if isWide && showsControls { SoundControls(page: $page).frame(width: 320).transition(.move(edge: .trailing)) }
+      if isWide && showsControls {
+        Group {
+          if showsLook {
+            LookControls().safeAreaInset(edge: .top, spacing: 0) {
+              Head("Colours and filters") { Button("Close", systemImage: "xmark") { showsLook = false }.labelStyle(.iconOnly).buttonStyle(.plain).frame(width: 44, height: 44).accessibilityIdentifier("close-look") }
+            }
+          } else { SoundControls(page: $page) }
+        }
+        .frame(width: 320).transition(.move(edge: .trailing))
+      }
     }
     .background(Color.panel)
     #if os(macOS)
@@ -45,24 +56,45 @@ struct MainView: View {
       switch which {
       case .patches: PatchList(isWide: isWide)
       case .record: RecordView(isWide: isWide)
-      case .sound:
-        // The bar with Stop is behind this sheet, so it has its own.
-        SoundControls(page: $page)
-          .safeAreaInset(edge: .top, spacing: 0) {
-            HStack { Text("Sound controls").font(.headline); Spacer(); PlayButton(size: 44).accessibilityIdentifier("sheet-play") }
-              .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 8).background(Color.panel)
-          }
-          .presentationDetents([.fraction(0.5), .large]).presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.5)))
-          .presentationBackground(Color.panel)
+      case .sound: overPicture("Sound controls") { SoundControls(page: $page) }
+      case .look: overPicture("Colours and filters") { LookControls() }
       }
     }
+  }
+
+  private func showSound() {
+    guard isWide else { return sheet = .sound }
+    withAnimation { if showsLook && showsControls { showsLook = false } else { showsLook = false; showsControls.toggle() } }
+  }
+  private func showLook() {
+    guard isWide else { return sheet = .look }
+    withAnimation { showsLook = true; showsControls = true }
+  }
+
+  /// Half a phone's screen, with the picture still there to touch. The bar with Stop is behind it, so it has its own.
+  private func overPicture(_ title: String, @ViewBuilder _ controls: () -> some View) -> some View {
+    controls()
+      .safeAreaInset(edge: .top, spacing: 0) { Head(title) { PlayButton(size: 44).accessibilityIdentifier("sheet-play") } }
+      .presentationDetents([.fraction(0.5), .large]).presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.5)))
+      .presentationBackground(Color.panel)
+  }
+}
+
+/// The title over a page of controls, and a button.
+private struct Head<Beside: View>: View {
+  let title: String, beside: Beside
+  init(_ title: String, @ViewBuilder beside: () -> Beside) { self.title = title; self.beside = beside() }
+
+  var body: some View {
+    HStack { Text(title).font(.headline); Spacer(); beside }
+      .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 8).background(Color.panel)
   }
 }
 
 /// Play, the patch, the picture and the controls.
 private struct Transport: View {
   @Environment(Synth.self) private var synth
-  let showPatches: () -> Void, showRecordings: () -> Void, showSound: () -> Void
+  let showPatches: () -> Void, showRecordings: () -> Void, showSound: () -> Void, showLook: () -> Void
 
   var body: some View {
     HStack(spacing: 6) {
@@ -75,7 +107,7 @@ private struct Transport: View {
         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).padding(.leading, 6).contentShape(Rectangle())
       }
       .accessibilityLabel("Patch: \(synth.patch.name)").accessibilityIdentifier("patches")
-      PictureMenu()
+      PictureMenu(showLook: showLook)
       RecordButton(show: showRecordings)
       Button(action: showSound) { Image(systemName: "slider.horizontal.3").font(.title3).frame(width: 48, height: 48).contentShape(Rectangle()) }
         .accessibilityLabel("Sound controls").accessibilityIdentifier("sound")

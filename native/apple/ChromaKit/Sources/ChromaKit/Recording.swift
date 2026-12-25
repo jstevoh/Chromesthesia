@@ -26,6 +26,7 @@ final class TakeFile {
   /// Pictures the encoder was behind for, for the checks.
   private(set) var refused = 0
   private var picturesEnded = false, soundEnded = false
+  private var trails = PointArt()
 
   private struct Film {
     let writer: AVAssetWriter, sound: AVAssetWriterInput, pictures: AVAssetWriterInput, adaptor: AVAssetWriterInputPixelBufferAdaptor
@@ -98,7 +99,7 @@ final class TakeFile {
     guard let film, film.pictures.isReadyForMoreMediaData, let pool = film.adaptor.pixelBufferPool else { return refused += 1 }
     var made: CVPixelBuffer?
     guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made) == kCVReturnSuccess, let made else { return }
-    art.draw(points, into: made)
+    art.draw(points, at: seconds, trails: &trails, into: made)
     if !film.adaptor.append(made, withPresentationTime: CMTime(seconds: seconds, preferredTimescale: 48000)) { throw RecordingProblem(film.writer.error, writing: url) }
   }
 
@@ -186,6 +187,13 @@ public final class Recording: @unchecked Sendable { // all that changes belongs 
     next.withLock { $0 = nil }
     queue.async { self.art = art }
   }
+  /// Other colours or another filter, for the points from now on and for the next frame of a video.
+  public func show(_ filter: PictureFilter, _ style: PointStyle) {
+    queue.async {
+      self.art?.filter = filter
+      self.art?.style = style
+    }
+  }
   /// The next frame of a video or the camera. Its middle fills the film.
   public func show(_ frame: Frame) { next.withLock { $0 = frame } }
 
@@ -208,7 +216,7 @@ public final class Recording: @unchecked Sendable { // all that changes belongs 
   private func look(at time: Double) {
     guard !isOver, problem == nil, let last = art, let began, time >= began else { return }
     let frame = next.withLock { next in defer { next = nil }; return next }
-    let art = frame.flatMap { FilmArt($0, width: last.width, height: last.height) } ?? last
+    let art = frame.flatMap { FilmArt($0, like: last) } ?? last
     self.art = art
     looks.append(time - began)
     do { try file.add(points(), on: art, at: time - began) } catch { problem = error }

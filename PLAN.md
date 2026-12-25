@@ -174,7 +174,7 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.59 | On a Mac the app opened with the cursor in the path's formula and the controls scrolled down to it, where a key pressed changes the path. It opens at the top, with the keyboard on the picture | | shipped, section 36 |
 | 2.54 | Record and export: audio, and video of the picture with the points: shipped, section 39. Left: exporting a film of a video without playing it, and a video's own sound in a recording (after 2.62) | | in part |
 | 2.55 | MIDI in and out, Ableton Link, tempo from a clock | | |
-| 2.56 | The rest of the look: palettes, background filters, visuals, generated art, first visit, the legend, an About screen with `native/THIRD-PARTY.md` | | |
+| 2.56 | The rest of the look: palettes, background filters, visuals, generated art, first visit, the legend, an About screen with `native/THIRD-PARTY.md`: palettes, filters, visuals and generated art shipped, section 41. Left: first visit, legend, About | | in part |
 | 2.62 | A video's own sound through the engine: the scanner's effects when asked, the master bus, the limiter, as on the web | | |
 | 2.50 | AUv3 on Mac and iPad: parameter tree, saved state, MIDI in, host tempo; `auval` passes; tried in GarageBand and Logic. Planned for version 1.1, as a free update; the app then goes from $7.99 to $9.99 for new buyers (a suggestion, not settled) | 2.44 to 2.48 | |
 | 2.05 | In-app purchases on the device only (StoreKit 2): the pack list, restore, a locked pack. *On hold with the packs* (the owner, 2026-12-24) | 2B | on hold |
@@ -2925,3 +2925,33 @@ plate. A fuller module map, both ways, is in the project files at
 ideas, write new code here. Since the same day this repo is under the same licence
 (item 22), so sharing ChromaGlass code here could now be allowed; that is the owner's
 call, and until they make it the rewrite rule stands.
+
+## 41. The look of the Apple app (2026-12-25)
+
+Roadmap 2.56, its first half. The app drew every point white, showed a picture one way only and
+had nothing but our eight demos and the person's own. In the picture's menu now:
+
+- **Colours and Filters** opens beside the picture, or over the lower half of a phone's screen. The web's six
+  palettes, each demo's own colours, or for each point the opposite of the colour under it; the
+  web's six filters, shown on the picture in small; the points' size, the lines between them and the
+  note names; and a slow drift. A patch keeps all of it but which parts are drawn, in the web's own
+  settings, so it travels in files and links both ways. The shipped patches say nothing of a look, so
+  choosing one leaves it alone.
+- **Make a New Picture** draws one as the web's "I'm Feeling Lucky" does, **New Picture and Sound** picks a patch with it.
+
+`PointArt.swift` says what is drawn as plain shapes, and the screen and a film both draw those: each had
+code of its own. Trails are kept for 0.42 s and so can't add up, as the web's once did. With Reduce Motion
+on there are no trails, and nothing beats or turns.
+
+*Not as on the web, on purpose:* Clean shows a picture at its full light, where the web dims it to 0.7,
+because the owner liked the app as it was; the other filters are counted from there. The colours lie over the picture, where the web's
+are added to it: on a bright one they show better.
+
+Checks: `check:native-art` holds twelve pictures, two of each figure, to what the web draws, and ChromaKit's
+tests hold the app to the same twelve, the filters to Chromium's CSS (2 of 255), and a film's to the screen's. `check:native-patches` holds
+the palettes and filters to today's web, `check:native-files` a look in files and links, good and damaged.
+
+*Trap:* the web's pictures ask for a chance in a loop's condition, so it is asked again each time round.
+The app has to do the same or every picture after it is another.
+
+*Seen on the way:* `App.tsx` is 260 lines shorter: the pictures are in `src/art/generated.ts`, the palettes in `src/lib/palettes.ts`.
