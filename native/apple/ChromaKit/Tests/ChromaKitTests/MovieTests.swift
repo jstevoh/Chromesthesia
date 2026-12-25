@@ -241,10 +241,14 @@ private func quarters(of art: FilmArt) throws -> [RGB] {
     if turned == nil, movie.player.currentTime().seconds >= 1 { turned = Recording.now - began }
   }
   movie.film(nil)
-  let film = AVURLAsset(url: try await recording.finish()), look = AVAssetImageGenerator(asset: film), blueAt = try #require(turned, "the video did not play")
-  look.requestedTimeToleranceBefore = .zero
-  look.requestedTimeToleranceAfter = .zero
-  func colour(_ seconds: Double) async throws -> RGB { topLeft(try #require(Pixels(try await look.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image, filling: 16 / 9))) }
+  let film = try await recording.finish(), blueAt = try #require(turned, "the video did not play")
+  func colour(_ seconds: Double) async throws -> RGB {
+    let look = AVAssetImageGenerator(asset: AVURLAsset(url: film)) // one each time: it may not be shared between threads
+    look.requestedTimeToleranceBefore = .zero
+    look.requestedTimeToleranceAfter = .zero
+    let image = try await look.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image
+    return topLeft(try #require(Pixels(image, filling: 16 / 9)))
+  }
   let (still, before, after) = (try await colour(0.3), try await colour(max(0.4, blueAt - 0.4)), try await colour(min(3.4, blueAt + 0.4)))
   #expect(isLike(still, red), "standing still: \(still)")
   #expect(isLike(before, red), "0.4 s before the video turns blue: \(before)")
