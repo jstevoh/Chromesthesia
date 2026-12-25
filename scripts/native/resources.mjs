@@ -1,7 +1,7 @@
 // Makes what the native apps ship from the web app's own source: the patches in the saved
 // format, the demo pictures and videos and the icon. Run after a patch or a demo picture changes:
 //   node scripts/native/resources.mjs            all of it
-//   node scripts/native/resources.mjs patches    the patches, drones, sequences, their format, the effects' menus and the videos alone, no browser
+//   node scripts/native/resources.mjs patches    the patches, drones, sequences, their format, the effects' menus, the videos and what MIDI moves, no browser
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -102,6 +102,20 @@ export function effectsFile() {
   return `[\n${slots.join(',\n')}\n]\n`;
 }
 
+export const MIDI_FILE = path.join(apple, 'ChromaKit/Sources/ChromaKit/Resources/midi.json');
+/** The engine's number behind each control of src/midi/targets.ts. The effects' are the first two sliders of a slot. */
+const MIDI_NUMBERS = { synthVolume: 'synthMatrixVolume', droneVolume: 'droneMasterVolume', seqVolume: 'droneSequencerOverallVolume', reverb: 'masterReverbSend', compression: 'masterCompression', saturation: 'masterSaturation', filter: 'masterFilterCutoff' };
+/** What a MIDI knob can move, a control to a line, and the scales a chord can choose, both in the web's order. */
+export function midiFile() {
+  const { TARGETS, DEFAULT_BINDINGS } = load('midi/targets.ts'), { SCALES } = load('lib/perceptual.ts'), { PATCH, SETTINGS } = load('patch/patchFormat.ts');
+  const targets = Object.entries(TARGETS).map(([id, { label, min, max, step, log = false }]) => {
+    const slot = /^(character|movement|diffusion|texture)([12])$/.exec(id), key = slot ? `${slot[1]}Params` : MIDI_NUMBERS[id] ?? id;
+    if (!(key in PATCH) && !(key in SETTINGS)) throw new Error(`the MIDI control ${id} has no setting ${key}`);
+    return `  ${JSON.stringify({ id, name: label, key, nth: slot ? slot[2] - 1 : 0, min, max, step, log, usual: DEFAULT_BINDINGS[id]?.cc })}`;
+  });
+  return `{\n "targets":[\n${targets.join(',\n')}\n ],\n "scales":[\n${Object.entries(SCALES).map(([name, notes]) => `  ${JSON.stringify({ name, notes })}`).join(',\n')}\n ]\n}\n`;
+}
+
 async function pictures() {
   const code = (await esbuild.build({ stdin: { contents: "export * from './demos/pictures'; export * from './firstRun/demoPicture';", resolveDir: path.join(root, 'src'), loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: 'M' })).outputFiles[0].text;
   const b = await chromium.launch(), pg = await b.newPage();
@@ -136,5 +150,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   fs.writeFileSync(FORMAT_FILE, formatFile());
   fs.writeFileSync(SEQUENCE_FILE, sequenceFile());
   fs.writeFileSync(EFFECTS_FILE, effectsFile());
+  fs.writeFileSync(MIDI_FILE, midiFile());
   if (process.argv[2] !== 'patches') await pictures();
 }

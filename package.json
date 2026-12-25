@@ -51,6 +51,7 @@
     "check:native-formula": "node scripts/native-formula-check.mjs",
     "check:native-files": "node scripts/native-files-check.mjs",
     "check:native-master": "node scripts/native-master-check.mjs",
+    "check:native-midi": "node scripts/native-midi-check.mjs",
     "check:native-patches": "node scripts/native-patches-check.mjs",
     "check:native-rack": "node scripts/native-rack-check.mjs",
     "check:native-drone": "node scripts/native-drone-check.mjs",

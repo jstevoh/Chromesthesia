@@ -2,6 +2,7 @@
 //   chroma-render sound <score> <picture.rgba> <width> <height> <out.f32>
 // The score is one command a line, in time order:
 //   set <key> <index> <value or choice>   formula <0|1> <text>   begin   end   fresh   play   stop
+//   midi <mode> <channel>                 the scanner's notes, told as "midi": [[ms, 3 bytes]...]
 //   tap <voice> <step>, of the drone sequencer
 //   watch                                 from here on, tells when its steps and the scans fall: the end of the buffer
 //   tell <key>                            tells the setting's values as they are now
@@ -16,6 +17,8 @@
 //   wait <milliseconds>                   lets the engine's own thread make a reverb
 //   chroma-render effects <score> <in.f32> <out.f32>   a chain of effects alone, over a sound
 //     effect <slot> <name> <slider>=<value>...   prepare   renew   trim <dB>   sounding <0|1>   run   block
+//   chroma-render notes      MIDI notes from voices alone (note_out.hpp), a line each:
+//     mode <mode> <channel>   off <ms>   taken <0|1>   voice <i> <ms> <on> <hz> <level> <strike: 0, 1, or - for none>
 //   chroma-render sliders    every effect's sliders and their usual values, as JSON
 //   chroma-render formulas   one formula a line, each as "text" or "point <t i n w h>" first;
 //                            answers "= value" or "! what is wrong"
@@ -30,6 +33,7 @@
 #include "effects.hpp"
 #include "formula.hpp"
 #include "master.hpp"
+#include "note_out.hpp"
 #include "rack.hpp"
 #include "rack_section.hpp"
 #include <chrono>
@@ -115,6 +119,39 @@ struct Cost {
   }
   void tell(const std::string &more = "") const { std::printf("{\"load\": %.5f, \"worst\": %.4f, \"memory\": %ld%s}\n", total ? spent / (static_cast<double>(total) / 48000) : 0, worst, memoryCalls, more.c_str()); }
 };
+
+/// Takes what waits, as a JSON list's items.
+template <class F> static void takeMidi(std::string &to, F take) {
+  ChromaMidi some[64];
+  for (int n; (n = take(some, 64)) > 0;) for (int k = 0; k < n; k++) {
+    char text[80];
+    std::snprintf(text, sizeof text, "%s[%.6f,%d,%d,%d]", to.empty() ? "" : ",", some[k].at * 1000, some[k].bytes[0], some[k].bytes[1], some[k].bytes[2]);
+    to += text;
+  }
+}
+
+static int notes() {
+  const auto out = std::make_unique<chroma::NoteOut>();
+  std::string told;
+  double last = 0;
+  bool taken = true;
+  for (std::string line; std::getline(std::cin, line);) {
+    std::istringstream in(line);
+    std::string what, strike;
+    in >> what;
+    if (what == "mode") { int mode, channel; in >> mode >> channel; out->set(mode, channel); out->refresh(last); }
+    else if (what == "off") { in >> last; out->allOff(last); }
+    else if (what == "taken") in >> taken; // 0: nobody takes the messages
+    else if (what == "voice") {
+      int i; bool on; double hz, level;
+      in >> i >> last >> on >> hz >> level >> strike;
+      out->voice(i, last, on, hz, level, strike == "-" ? std::nullopt : std::optional(strike == "1"));
+    } else { std::cerr << "no command " << what << "\n"; return 2; }
+    if (taken) takeMidi(told, [&](ChromaMidi *to, int most) { return out->take(to, most); });
+  }
+  std::printf("[%s]\n", told.c_str());
+  return 0;
+}
 
 static int effects(char **argv) {
   using namespace chroma;
@@ -295,6 +332,7 @@ static int rack(const char *from, const char *to) {
 
 int main(int argc, char **argv) {
   if (argc == 2 && !std::strcmp(argv[1], "sliders")) return sliders();
+  if (argc == 2 && !std::strcmp(argv[1], "notes")) return notes();
   if (argc == 5 && !std::strcmp(argv[1], "effects")) return effects(argv + 2);
   if (argc == 2 && !std::strcmp(argv[1], "formulas")) return formulas();
   if (argc == 7 && !std::strcmp(argv[1], "room")) { writeSound(argv[6], chroma::roomImpulse(48000, std::atof(argv[2]), std::atof(argv[3]), std::atof(argv[4]), static_cast<uint32_t>(std::strtoul(argv[5], nullptr, 10)))); return 0; }
@@ -312,6 +350,7 @@ int main(int argc, char **argv) {
   std::vector<float> left(48000), right(48000), both(96000);
   int block = 512;
   Cost cost;
+  std::string midi;
   bool watching = false;
   long clock = 0;
   int step = -1;
@@ -329,6 +368,7 @@ int main(int argc, char **argv) {
     else if (what == "fresh") chroma_end(engine, true);
     else if (what == "play") chroma_set_playing(engine, true);
     else if (what == "stop") chroma_set_playing(engine, false);
+    else if (what == "midi") { int mode, channel; in >> mode >> channel; chroma_send_midi(engine, static_cast<ChromaMidiMode>(mode), channel); }
     else if (what == "tap") { int voice, nth; in >> voice >> nth; chroma_play_step(engine, voice, nth); }
     else if (what == "watch") { ChromaPoint points[CHROMA_POINTS]; chroma_read(engine, points); place = points[0].x; watching = true; }
     else if (what == "tell") {
@@ -344,6 +384,7 @@ int main(int argc, char **argv) {
       for (long k = 0; k < n; k += block) {
         const int m = static_cast<int>(std::min<long>(block, n - k));
         cost.time(m, [&] { chroma_render(engine, left.data(), right.data(), m); });
+        takeMidi(midi, [&](ChromaMidi *to, int most) { return chroma_take_midi(engine, to, most); });
         clock += m;
         if (watching) {
           ChromaPoint points[CHROMA_POINTS];
@@ -357,6 +398,6 @@ int main(int argc, char **argv) {
     } else if (!what.empty()) { std::cerr << "no command " << what << "\n"; return 2; }
   }
   const auto listed = [](const std::ostringstream &list) { return "[" + (list.str().empty() ? "" : list.str().substr(1)) + "]"; };
-  cost.tell(", \"steps\": " + listed(steps) + ", \"scans\": " + listed(scans) + ", \"told\": " + listed(told));
+  cost.tell(", \"steps\": " + listed(steps) + ", \"scans\": " + listed(scans) + ", \"told\": " + listed(told) + ", \"midi\": [" + midi + "]");
   chroma_destroy(engine);
 }

@@ -7,6 +7,7 @@
 #include "formula.hpp"
 #include "handoff.hpp"
 #include "master.hpp"
+#include "note_out.hpp"
 #include "scanner.hpp"
 #include "sequencer.hpp"
 #include <algorithm>
@@ -47,6 +48,7 @@ struct ChromaEngine {
   struct Shown { std::atomic<float> x{0.5f}, y{0.5f}, hz{0}; std::atomic<bool> shown{false}; } shown[CHROMA_POINTS];
   std::atomic<int> sounding{0};
   std::atomic<float> peak{0}, reduction{0};
+  NoteOut midi;
   std::atomic<int> step{-1};        // the drone sequencer's
   std::atomic<uint64_t> taps{0};    // its steps to play by hand, a bit for each
 
@@ -61,6 +63,7 @@ struct ChromaEngine {
   Sequencer sequencer;
   Master master;
   Sample clock = 0;
+  double heardFrom = 0; // s: when sample 0 was heard, on the caller's clock
   Sample quietFrom = 0; // the block from which nothing of what was stopped is heard
   bool wasPlaying = false, wasStepping = false;
   uint32_t renewed = 0;
@@ -152,7 +155,9 @@ struct ChromaEngine {
       if (std::isnan(x) || std::isnan(y)) continue;
       readings[i] = read(x, y);
     }
-    scanner.scan(readings, now, when, step, notes);
+    std::optional<GateMove> gates[MAX_VOICES];
+    scanner.scan(readings, now, when, step, notes, gates);
+    for (int i = 0; i < MAX_VOICES; i++) if (const auto &g = gates[i]) midi.voice(i, heardAt(g->at), g->on, g->hz, g->level, g->strike);
 
     const double keep = std::pow(0.95, seconds * 60);
     for (int i = 0; i < MAX_VOICES; i++) {
@@ -167,6 +172,10 @@ struct ChromaEngine {
     }
     sounding.store(scanner.sounding(), std::memory_order_relaxed);
   }
+
+  /// When a sample is heard, in ms on the caller's clock.
+  double heardAt(double sample) const { return 1000 * (heardFrom + sample / rate); }
+  void stopScanner() { scanner.stop(clock); midi.allOff(heardAt(static_cast<double>(clock))); }
 
   Sample nextFrame() const {
     const double at = static_cast<double>(scansFrom) + static_cast<double>(scans) * rate / SCANS_A_SECOND;
@@ -200,13 +209,13 @@ struct ChromaEngine {
       }
       else {
         quietFrom = (clock + static_cast<Sample>(2 * rate)) / BLOCK;
-        scanner.stop(clock);
+        stopScanner();
         sounding.store(0, std::memory_order_relaxed);
         for (Shown &s : shown) s.hz.store(0, std::memory_order_relaxed);
       }
     }
     const bool stepping = now.on(CHROMA_SEQUENCER_ENABLED), scanning = play && now.on(CHROMA_SYNTH_ENABLED);
-    if (!scanning && scanner.sounding()) scanner.stop(clock);
+    if (!scanning && scanner.sounding()) stopScanner();
     if (stepping != wasStepping) {
       wasStepping = stepping;
       if (stepping) { nextStep = static_cast<double>(clock) + 0.05 * rate; lastStep = -1; }
@@ -235,6 +244,7 @@ struct ChromaEngine {
 
   void render(float *left, float *right, int frames) {
     float most = 0;
+    midi.refresh(heardAt(static_cast<double>(clock)));
     while (frames > 0) {
       refresh();
       const Sample until = due();
@@ -315,6 +325,13 @@ void chroma_set_playing(ChromaEngine *e, bool playing) {
   e->playing.store(playing, std::memory_order_release);
 }
 void chroma_render(ChromaEngine *e, float *left, float *right, int frames) { e->render(left, right, frames); }
+void chroma_render_at(ChromaEngine *e, float *left, float *right, int frames, double seconds) {
+  e->heardFrom = seconds - static_cast<double>(e->clock) / e->rate;
+  e->render(left, right, frames);
+}
+
+void chroma_send_midi(ChromaEngine *e, ChromaMidiMode mode, int channel) { e->midi.set(mode, channel); }
+int chroma_take_midi(ChromaEngine *e, ChromaMidi *messages, int most) { return e->midi.take(messages, most); }
 
 int chroma_read(const ChromaEngine *e, ChromaPoint points[CHROMA_POINTS]) {
   for (int i = 0; i < CHROMA_POINTS; i++) {

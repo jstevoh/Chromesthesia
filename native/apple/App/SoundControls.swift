@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The controls, a page at a time. Each one's name is the web app's, and its key the saved patch's.
 struct SoundControls: View {
-  enum Page: String, CaseIterable { case sound = "Sound", effects = "Effects", drone = "Drone", steps = "Steps" }
+  enum Page: String, CaseIterable { case sound = "Sound", effects = "Effects", drone = "Drone", steps = "Steps", midi = "MIDI" }
   @Environment(Synth.self) private var synth
   @Binding var page: Page
 
@@ -18,6 +18,7 @@ struct SoundControls: View {
           case .effects: EffectControls()
           case .drone: DroneControls()
           case .steps: SequencerControls()
+          case .midi: MidiControls()
           }
         }
         .listRowBackground(Color.row)

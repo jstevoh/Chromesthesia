@@ -40,8 +40,9 @@ final class Synth {
   @ObservationIgnored private var kept = 0
   /// The shape the picture is shown at, width over height.
   @ObservationIgnored private(set) var shape = 1.0
-  /// For the recorder: Stop was pressed, or the picture or its shape changed.
-  @ObservationIgnored var onStop: () -> Void = {}
+  /// Stop was pressed: for the recorder, and for MIDI, whose notes must end too.
+  @ObservationIgnored var onStop: [() -> Void] = []
+  /// For the recorder: the picture or its shape changed.
   @ObservationIgnored var onPicture: () -> Void = {}
 
   init() {
@@ -85,7 +86,7 @@ final class Synth {
     isPlaying = false
     isWaiting = false
     output.stopWhenQuiet()
-    onStop()
+    for tell in onStop { tell() }
   }
   /// Gives all that goes to the speakers to `ear` too, until it is called with nil.
   func listen(_ ear: Speakers.Ear?) { output.listen(ear) }
