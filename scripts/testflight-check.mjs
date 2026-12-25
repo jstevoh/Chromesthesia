@@ -1,6 +1,7 @@
 // The upload to TestFlight (PLAN 40). First, who can reach the owner's App Store Connect key:
 // read from the workflows, and each rule tried on a workflow with that mistake planted in it.
-// Then app-store.mjs against stand-ins for Apple, GitHub and xcodebuild, with a key of its own.
+// Then the app's privacy manifest against its code, and app-store.mjs against stand-ins for Apple,
+// GitHub and xcodebuild, with a key of its own.
 // Counts problems; none is a pass.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -48,6 +49,37 @@ for (const [name, src] of Object.entries(mistakes)) rule(judge(src).includes(nam
 const others = fs.readdirSync(dir).filter(f => /\.ya?ml$/.test(f) && f !== 'testflight.yml');
 rule(others.every(f => { const s = fs.readFileSync(path.join(dir, f), 'utf8'); return !KEY.test(s) && !ANY_SECRETS.test(s) && !/environment:\s*\S*testflight/.test(s); }),
   `the other ${others.length} workflows never name the key or its environment`);
+
+// The privacy manifest. Apple refuses an app that uses one of these without saying why, and knows only
+// these reasons (its "required reason API", read 2026-12-25).
+const REASONS = {
+  UserDefaults: { used: /\bUserDefaults\b|@AppStorage\b/, known: ['CA92.1', '1C8F.1', 'C56D.1', 'AC6B.1'] },
+  DiskSpace: { used: /\bvolume(Available|Total)Capacity|\bsystem(Free)?Size\b|\bf?statv?fs\s*\(/, known: ['85F4.1', 'E174.1', '7D9E.1', 'B728.1'] },
+  FileTimestamp: { used: /\b(creation|modification|fileModification|contentModification)Date(Key)?\b|\b[fl]?stat(at)?\s*\(|\bf?getattrlist/, known: ['DDA9.1', 'C617.1', '3B52.1', '0A2A.1'] },
+  SystemBootTime: { used: /\bmach_absolute_time\b|\bsystemUptime\b/, known: ['35F9.1', '8FFB.1', '3D61.1'] },
+  ActiveKeyboards: { used: /\bactiveInputModes\b/, known: ['3EC4.1', '54BD.1'] },
+};
+const code = ['native/apple/App', 'native/apple/ChromaKit/Sources', 'native/core/src', 'native/core/include']
+  .flatMap(d => fs.readdirSync(path.join(root, d), { recursive: true }).map(f => path.join(root, d, f)))
+  .filter(f => /\.(swift|mm?|c|cpp|h|hpp)$/.test(f)).map(f => fs.readFileSync(f, 'utf8').replace(/\/\/.*$/gm, '')).join('\n');
+function amiss(manifest, source) {
+  const told = {};
+  for (const [, kind, list] of manifest.matchAll(/<string>NSPrivacyAccessedAPICategory(\w+)<\/string>\s*<key>NSPrivacyAccessedAPITypeReasons<\/key>\s*<array>([^]*?)<\/array>/g)) {
+    told[kind] = [...list.matchAll(/<string>(.*?)<\/string>/g)].map(m => m[1]);
+  }
+  return [
+    ...Object.entries(REASONS).filter(([kind, { used }]) => used.test(source) !== kind in told).map(([kind]) => `${kind} is ${told[kind] ? 'told but not used' : 'used but not told'}`),
+    ...Object.entries(told).filter(([kind, why]) => !why.length || !why.every(w => REASONS[kind]?.known.includes(w))).map(([kind]) => `${kind} has no reason that Apple knows`),
+  ];
+}
+const manifestAt = path.join(root, 'native/apple/App/PrivacyInfo.xcprivacy');
+const manifest = fs.existsSync(manifestAt) ? fs.readFileSync(manifestAt, 'utf8') : '';
+const kinds = Object.values(REASONS).filter(({ used }) => used.test(code)).length;
+rule(!amiss(manifest, code).length, `privacy manifest: a reason for each of the ${kinds} kinds the app uses, and no other. ${amiss(manifest, code).join(', ')}`);
+rule(amiss('', code).length === kinds && kinds > 0, 'a planted mistake is found: no privacy manifest');
+rule(amiss(manifest.replace('E174.1', 'E174.9'), code).length === 1, 'a planted mistake is found: a reason that Apple does not know');
+rule(amiss(manifest, `${code}\nUITextInputMode.activeInputModes`).length === 1, 'a planted mistake is found: a new use without a reason');
+rule(/^rule 'privacy manifest' /m.test(fs.readFileSync(path.join(root, 'native/apple/archive.sh'), 'utf8')), 'archive.sh looks for the manifest in every release build');
 
 // Stand-ins. Every made-up name and number below must stay out of what is printed.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'testflight-check-'));

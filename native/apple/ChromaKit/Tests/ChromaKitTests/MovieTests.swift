@@ -274,7 +274,18 @@ private func quarters(of art: FilmArt) throws -> [RGB] {
     let look = AVAssetImageGenerator(asset: AVURLAsset(url: film)) // one each time: it may not be shared between threads
     look.requestedTimeToleranceBefore = .zero
     look.requestedTimeToleranceAfter = .zero
-    let image = try await look.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image
+    let time = CMTime(seconds: seconds, preferredTimescale: 600)
+    let image: CGImage
+    do { image = try await look.image(at: time).image } catch {
+      // -12431 means that the film has no picture at that time. It was so once, in PR 126, on a Mac that was slower than usual:
+      // an encoder that is behind gets no more pictures until it has caught up. It still fails here, and says what the film has.
+      let shown = try? await AVURLAsset(url: film).loadTracks(withMediaType: .video).first?.load(.timeRange), pace = recording.pace
+      Issue.record("""
+        no picture at \(seconds) s: \(error). The film shows \(shown?.start.seconds ?? -1) to \(shown?.end.seconds ?? -1) s; the video turned blue at \(blueAt) s;
+        \(pace.looks.count) pictures were drawn, from \(pace.looks.first ?? -1) to \(pace.looks.last ?? -1) s, and the encoder refused \(pace.refused)
+        """)
+      throw error
+    }
     return topLeft(try #require(Pixels(image, filling: 16 / 9)))
   }
   let (still, before, after) = (try await colour(0.3), try await colour(max(0.4, blueAt - 0.4)), try await colour(min(3.4, blueAt + 0.4)))

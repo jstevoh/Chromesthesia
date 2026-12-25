@@ -1,0 +1,42 @@
+name: Apple simulators
+# The app used on an iPhone and an iPad simulator, for a pull request with the label `full` (roadmap
+# 2.80): when the label is set, and on every push after it. apple.yml has the rest and the reasons.
+# Each device builds for itself: a build takes 2 minutes, waiting for another Mac's took 15.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths: ['native/**', '!native/**.md', '.github/workflows/apple*.yml']
+permissions:
+  contents: read
+# A push stops what still runs of the one before. An event that starts nothing stops nothing.
+concurrency:
+  group: simulators-${{ contains(github.event.pull_request.labels.*.name, 'full') && (github.event.action != 'labeled' || github.event.label.name == 'full') && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+defaults:
+  run:
+    working-directory: native/apple
+jobs:
+  simulator:
+    name: ${{ matrix.device }}
+    if: contains(github.event.pull_request.labels.*.name, 'full') && (github.event.action != 'labeled' || github.event.label.name == 'full')
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
+    concurrency: { group: "${{ matrix.device == 'iPhone' && 'mac-1' || 'mac-2' }}", queue: max } # apple.yml says why
+    runs-on: macos-26-intel
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build for the simulator
+        timeout-minutes: 12
+        run: set -o pipefail; xcodebuild build-for-testing -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) -quiet
+      - name: Use it
+        timeout-minutes: 60 # most take 20 to 30, but starting the simulator alone once took 23
+        run: ./use-app.sh ${{ matrix.device }}
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with: { name: "shots-${{ matrix.device }}", path: native/apple/shots, retention-days: 7 }
+      - name: Print the pictures
+        if: ${{ !cancelled() }}
+        run: ./print-pictures.sh
