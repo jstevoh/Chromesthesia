@@ -6,6 +6,8 @@
 //            waves themselves drift apart by a hundredth of a turn in 3 s, unheard: a browser
 //            rounds a gliding pitch to a float, and the engine doesn't
 //   level    the difference in loudness
+//   midi     the messages of its notes against the web's (src/midi/noteOut.ts), one for one: every
+//            other case on one channel, the rest on a channel for each point
 //   buffers  the engine asked for 64, 471 or 4096 samples at a time: the same samples
 //   memory   none taken or given back on the audio thread, nor when a reverb is changed
 //   load     the share of the time there is that the engine takes
@@ -74,10 +76,10 @@ const worklet = { name: 'worklet', setup(b) {
   }` }));
 } };
 const code = (await esbuild.build({
-  stdin: { contents: `export * from './audio/scanner'; export * from './audio/masterBus'; export * from './audio/effectChain'; export { Noise } from './rack/voices'; export * from './voices/voices'; export * from './lib/perceptual'; export * from './lib/scanFormula'; export * from './rack/engine'; export * from './bounce/offlineClock';`, resolveDir: path.join(root, 'src'), loader: 'ts' },
+  stdin: { contents: `export * from './audio/scanner'; export * from './audio/masterBus'; export * from './audio/effectChain'; export { Noise } from './rack/voices'; export * from './voices/voices'; export * from './lib/perceptual'; export * from './lib/scanFormula'; export * from './rack/engine'; export * from './midi/noteOut'; export * from './bounce/offlineClock';`, resolveDir: path.join(root, 'src'), loader: 'ts' },
   plugins: [worklet], bundle: true, write: false, format: 'iife', globalName: 'M', target: 'es2022',
 })).outputFiles[0].text;
-const errs = [];
+const errs = [], webMidi = {}, midiMode = (name) => (Object.keys(cases).indexOf(name) % 2 ? 'one' : 'each');
 async function web(names) {
   const b = await chromium.launch(), pg = await b.newPage();
   pg.on('console', m => { if (m.type() !== 'log') errs.push(m.text()); });
@@ -86,10 +88,12 @@ async function web(names) {
   await pg.addScriptTag({ content: code });
   const out = {};
   for (const name of names) {
-    const text = await pg.evaluate(async ({ c: given, picture, W, H, SR, SECONDS }) => {
+    const { sound, midi } = await pg.evaluate(async ({ c: given, picture, W, H, SR, SECONDS }) => {
       const M = window.M;
       const render = async (c) => {
       window.rackNotes = [];
+      const midi = window.midi = [], notes = new M.NoteOut((bytes, ms) => midi.push([ms, ...bytes]));
+      notes.mode = c.midi;
       const clock = new M.OfflineClock(); // for the Rack's bounce, and Swell's timer
       M.setOfflineClock(clock);
       const ctx = new OfflineAudioContext(2, SR * SECONDS, SR);
@@ -104,7 +108,7 @@ async function web(names) {
       const gain = (db = 0) => 10 ** (db / 20);
       const { scanner: effects } = roll(() => M.buildEffects(ctx, { scannerTrim: gain(c.trim), sounding: () => scanner.sounding() > 0 }));
       effects.output.connect(bus.input);
-      const scanner = M.buildScanner(ctx, { rack: c.patch.rack, to: effects.input, onNote: () => {} });
+      const scanner = M.buildScanner(ctx, { rack: c.patch.rack, to: effects.input, onNote: (at, i, ...how) => notes.voice(i, 1000 * at, ...how) });
       const putEffects = (p) => {
         roll(() => effects.set(Object.fromEntries(['character', 'movement', 'diffusion', 'texture'].map(s => [s, { effect: p[`${s}Effect`], params: p[`${s}Params`] }])), true));
       };
@@ -157,7 +161,7 @@ async function web(names) {
         if (c.then && t >= c.then[0] - 1e-6) { take(c.then[1]); scanner.setRack(s.rack); scanner.renew(); effects.renew(); putEffects(c.then[1]); effects.setTrim(gain(c.then[2]), ctx.currentTime); c.then = null; step = ctx.currentTime + 0.05; }
         // The app takes the effects out at Stop, and the fading sound is heard without them, trim
         // and all; the engine lets them fade with it.
-        if (c.stop && t >= c.stop - 1e-6 && !stopped) { stopped = true; scanner.releaseRack(); scanner.stop(ctx.currentTime); scanner.setVolume(0, false, ctx.currentTime); bus.setLevel(0, false, ctx.currentTime); }
+        if (c.stop && t >= c.stop - 1e-6 && !stopped) { stopped = true; scanner.releaseRack(); scanner.stop(ctx.currentTime); scanner.setVolume(0, false, ctx.currentTime); bus.setLevel(0, false, ctx.currentTime); notes.allOff(1000 * ctx.currentTime); }
         if (stopped) return;
         if (!s.isSequencerEnabled) scan(1 / 60);
         else for (const length = 60 / (s.bpm * 4); step < t + 0.05; step += length) scan(length, step);
@@ -182,9 +186,10 @@ async function web(names) {
       for (const side of [0, 1]) buffer.getChannelData(side).forEach((x, i) => { both[2 * i + side] = x; });
       const bytes = new Uint8Array(both.buffer); let s64 = '';
       for (let i = 0; i < bytes.length; i += 32768) s64 += String.fromCharCode(...bytes.subarray(i, i + 32768));
-      return btoa(s64);
-    }, { c: cases[name], picture: [...picture], W, H, SR, SECONDS });
-    out[name] = new Float32Array(new Uint8Array(Buffer.from(text, 'base64')).buffer);
+      return { sound: btoa(s64), midi: window.midi };
+    }, { c: { ...cases[name], midi: midiMode(name) }, picture: [...picture], W, H, SR, SECONDS });
+    out[name] = new Float32Array(new Uint8Array(Buffer.from(sound, 'base64')).buffer);
+    webMidi[name] = midi;
   }
   await b.close();
   return out;
@@ -196,8 +201,8 @@ fs.writeFileSync(rgba, picture);
 let files = 0;
 /** `more` are score lines after the patch's. */
 function native(c, { block = 512, more = [] } = {}) {
-  const lines = [`block ${block}`, 'begin', ...scoreOf(c.patch), `set scannerTrim 0 ${c.trim ?? 0}`, `set volume 0 ${c.volume ?? 0.5}`, ...more, 'fresh', 'play'];
-  const at = (s) => Math.ceil(s * SR / 128) * 128;
+  const lines = [`block ${block}`, 'begin', ...scoreOf(c.patch), `set scannerTrim 0 ${c.trim ?? 0}`, `set volume 0 ${c.volume ?? 0.5}`, ...more, 'fresh', `midi ${c.midi === 'one' ? 1 : 2} 0`, 'play'];
+  const at = (s) => Math.ceil(s * SR / 128 - 1e-6) * 128; // 2.2 s is a hair over a block in floats
   let from = 0;
   const until = (s) => { lines.push(`run ${at(s) - from}`); from = at(s); };
   if (c.then) { until(c.then[0]); lines.push('begin', ...scoreOf(c.then[1]), `set scannerTrim 0 ${c.then[2] ?? 0}`, 'fresh'); }
@@ -213,10 +218,12 @@ function native(c, { block = 512, more = [] } = {}) {
 const names = Object.keys(cases), lanes = 4;
 const refs = Object.assign({}, ...await Promise.all(Array.from({ length: lanes }, (_, k) => web(names.filter((_, i) => i % lanes === k)))));
 const fails = [], need = (ok, what) => { if (!ok) fails.push(what); };
-let load = 0;
+let load = 0, messages = 0, latest = 0;
+// Up to where the web may work a step out ahead of its time. Those of one moment may be in another order: a Stop lets go of all of them at once.
+const inOrder = (midi) => midi.filter(m => m[0] < 1000 * SECONDS - 60).map(m => [Math.round(m[0] * 100) / 100, ...m.slice(1)]).sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]);
 console.log('                                  apart    level   web level');
 for (const name of names) {
-  const ref = refs[name], own = native(cases[name]), gap = apart(withoutOffset(own.x), withoutOffset(ref)), level = db(rms(own.x)) - db(rms(ref));
+  const ref = refs[name], own = native({ ...cases[name], midi: midiMode(name) }), gap = apart(withoutOffset(own.x), withoutOffset(ref)), level = db(rms(own.x)) - db(rms(ref));
   if (process.env.KEEP) { fs.writeFileSync(`${process.env.KEEP}/${name.replace(/\W/g, '_')}.web.f32`, Buffer.from(ref.buffer)); fs.writeFileSync(`${process.env.KEEP}/${name.replace(/\W/g, '_')}.own.f32`, Buffer.from(own.x.buffer)); }
   load = Math.max(load, own.load);
   console.log(`  ${name.padEnd(28)} ${gap.toFixed(1).padStart(7)}  ${level.toFixed(3).padStart(7)}  ${db(rms(ref)).toFixed(1).padStart(6)}`);
@@ -224,8 +231,14 @@ for (const name of names) {
   const { patch, then } = cases[name], limit = [patch, then?.[1]].some(p => p?.isSequencerEnabled) ? STEPPED_LIMIT : LIMIT;
   need(gap < limit, `${name}: ${gap.toFixed(1)} dB apart, over ${limit}`);
   need(own.x.every(Number.isFinite), `${name}: not a number`);
+  const [ours, theirs] = [own.midi, webMidi[name]].map(inOrder), odd = ours.length !== theirs.length ? Math.min(ours.length, theirs.length) : ours.findIndex((m, k) => Math.abs(m[0] - theirs[k][0]) > 0.02 || m[1] !== theirs[k][1] || m[2] !== theirs[k][2] || Math.abs(m[3] - theirs[k][3]) > 1);
+  messages += theirs.length;
+  for (const [k, m] of theirs.entries()) if (ours[k]) latest = Math.max(latest, Math.abs(m[0] - ours[k][0]));
+  need(odd < 0, `${name}: MIDI message ${odd} of ${theirs.length} (${ours.length} here) is ${ours[odd]}, on the web ${theirs[odd]}`);
+  need(theirs.length > 0, `${name}: the web sends no notes, so none are compared`);
   need(own.memory === 0, `${name}: took or gave back memory ${own.memory} times while playing`);
 }
+console.log(`MIDI: ${messages} messages, each at most ${latest.toFixed(3)} ms from the web's`);
 if (!only) {
   need(names.length > PATCHES.length + 15, 'cases are missing');
   const c = cases.evolving, plain = native(c).x;

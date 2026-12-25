@@ -2653,13 +2653,48 @@ Frequency go by octaves, because on the web's even scale 150 to 1200 Hz, where m
 is a tenth of the slider.
 `DroneTests.swift` plays all 33 and switches them off, and hears every control. Not on the page:
 the Rack's cables, which come with the Rack's own page, a voice's pan (nor on the web's), and the
-drone's evolution, which the engine doesn't have. A scene's sequence plays once 2.47 is in.
+drone's evolution, which the engine doesn't have. A scene's sequence plays with it.
 It follows the web's LFO as 1.68 left it: a depth for each target, and a floor of 60 Hz under a
 cutoff that is swept. The filter is worked out every sample while it moves: every eighth, a fast
 sweep was 23 dB under the sound apart.
 A setting that stands still is now copied, not worked out for each sample, in the whole core: the
 engine with nothing on took 7.7 % of a core here and takes 3.0, a drone 12.5 and 7.6, and every
 sample is the same.
+
+**The drone sequencer (2.47)** is `core/src/sequencer.*`: sixteen steps in four voices, counted in
+samples, with swing, chance, the scale link, Generative mode, its effects and the Rack's
+instruments. `check:native-sequencer` plays the 20 sequences, the 14 scenes' and 31 settings and
+moves through the web's modules and through the core: the difference is at least 42 dB under the
+sound, and a 2 % change of swing shows as -27 dB. The four voices in full use take under 13 % of a
+core of the check's machine, with four effects.
+
+- Synced, there is one grid, as on the web: the scanner plays on the sequencer's steps, swing
+  included, and a sequencer that starts second starts on the scanner's next step. Both are held
+  to `scannerClock.ts` within a buffer of 64 samples.
+- Generative mode changes the engine's own settings (`chroma_get` has them), so the grid on the
+  screen and a saved patch show what plays. A step moved by hand meanwhile stays as it was put.
+- `chroma_step` tells the step played last, for the grid; `chroma_play_step` plays a tapped one.
+- A step takes the settings of its own moment; the web schedules it 100 ms ahead. After Stop the
+  core goes on from the step last heard, the web from the last one scheduled.
+- The sequences are in ChromaKit as `sequences.json`. Techno Pulse, whose bass line the web draws
+  at random on each visit, has one fixed line there.
+- Its settings are saved, sent and opened with a patch (38), a voice's steps as true and false and
+  each voice with a name, without which the web refuses them. `check:native-files` has 13 files
+  more: sequences whole, out of range and damaged.
+- Its screen is a page of the sound controls, Steps (`App/SequencerControls.swift`): the switch, the
+  20 sequences, the grid of 4 × 16 with the step that plays, the chosen step's note, volume, chance
+  and length, tempo, swing, the scale link, Generative mode, the web's Rand button, the Rack's
+  instruments, each voice, and four effects. A tap does what it does on the web: a step that is off
+  comes on, is chosen and is heard; one that is on is chosen; the chosen one goes off.
+  `ChromaKit/StepSequence.swift` chooses a sequence as the web does: a scene's swing goes, one set by
+  hand after a sequence stays. A shipped patch switches the sequencer off and leaves its settings,
+  its effects and the Rack's dials with them. `SequencerTests.swift` plays all 20 and hears every control. Not
+  on the page: the Rack's cables, as with the drone.
+- The sequencer nobody has touched has the web's names (Lead, Bass, Pad, Perc) and its noise in
+  the fourth voice. The app had a sine there, and called them Voice 1 to 4.
+- Found while comparing: the constant that the web's saturation curves add (above) also keeps the
+  room of its Rack awake, so that under an effect that bends the sound the room sways from
+  another moment than the core's. It can't be heard as such; the check has no such case.
 
 Swift is compiled and tried only on GitHub's Macs (`.github/workflows/apple.yml`): the kit's
 tests, the Mac app opened, and the app used on an iPhone and an iPad simulator, with pictures.
@@ -2765,14 +2800,13 @@ app shows its eleven patches. `RackSection` is the same voices for the drone and
 - Sixteen held voices take about 7 % of a core of the check's machine.
 - Where they part on purpose: the engine shares the room among its voices from what they were
   a block (2.7 ms) before, so that it holds no sound back. Stop, wait and Play brings no old
-  echo back. A section's Rack voice fades out where the web's is cut.
-- **Found on the web:** a drone or sequencer voice changed from a Rack instrument back to an
-  oscillator wave is silenced at once, before its 30 ms fade (`bank.ts`, `set`), which should
-  click. Seen in the code and in the engine while it did the same (a bend in the wave 23 times
-  the held sound's sharpest, 0.13 times now). Measured and fixed on the web since (37). The native
-  bank still cuts one instrument off for another; the web's now fades that too.
+  echo back.
+- A drone or sequencer voice that changes instrument as it sounds fades out over 20 ms, and the
+  new one's notes wait for it, as section 37 has the web do: the same but for rounding
+  (-184 dB, four voices changed five times). Before, it was cut: a bend in the wave 15 times the
+  held sound's sharpest, 0.7 times now.
 
-Not there yet, and said so in the roadmap: the sequencer. Evolution moves the points but doesn't yet
+Not there yet: Evolution moves the points but doesn't yet
 drift the base pitch and range.
 
 ## 37. Clicks and bursts while the drone plays (shipped 2026-12-23)
@@ -2804,8 +2838,7 @@ sound, and fails on the build before in 37 places.
 | Sequencer, Fold to Bell | 712 × | 0.87 × | 1.5 × |
 | Sequencer, String to a wave | 32 × | 0.94 × | 1.5 × |
 
-The bank fades only when its section asks (`fade`), because `check:native-rack` compares it with the
-native bank, which cuts. Once that fades too, take `fade` out. Not touched: one plain wave changed
+The native bank fades in the same way (36). Not touched: one plain wave changed
 for another is still swapped at once.
 
 The check itself once failed with a silent sequencer (2026-12-24, on a busy GitHub machine): it sent
