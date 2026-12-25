@@ -81,7 +81,8 @@ private func loudness(_ samples: some Collection<Float>) -> Double { 10 * log10(
   let ring = at(607, 100)
   #expect(ring[0] > 90 && ring[1] == 255)
   // Its note, "A4", in white on a dark plate to its right, where the web has it.
-  let plate = (301 - 9..<301 + 9).flatMap { y in (201 + 13..<201 + 35).map { at($0, y) } }
+  var plate: [[UInt8]] = []
+  for y in 292..<310 { for x in 214..<236 { plate.append(at(x, y)) } }
   #expect(plate.contains { $0.allSatisfy { $0 > 200 } } && plate.contains { $0.allSatisfy { $0 < 90 } })
 }
 
