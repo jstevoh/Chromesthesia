@@ -48,6 +48,15 @@ public struct ScanPoint: Identifiable, Hashable, Sendable {
   public let hertz: Double?
 }
 
+/// One of a picture's main colors, and the instrument it plays in the sound mode Color.
+public struct PictureColor: Hashable, Sendable {
+  /// 0 to 1.
+  public let red, green, blue: Double
+  /// How much of the picture it is, 0 to 1.
+  public let share: Double
+  public let instrument: String
+}
+
 /// The sound engine. `render` belongs to the audio thread; everything else to the main one.
 public final class Engine: @unchecked Sendable {
   public enum Axis: Int32, Sendable { case x = 0, y = 1 }
@@ -98,6 +107,15 @@ public final class Engine: @unchecked Sendable {
     _ = chroma_read(core, &raw)
     return raw.enumerated().compactMap { i, p in
       p.shown ? ScanPoint(id: i, x: Double(p.x), y: Double(p.y), hertz: p.hz > 0 ? Double(p.hz) : nil) : nil
+    }
+  }
+
+  /// The picture's main colors, from low to high: as many as `colourCount` asks for, or fewer.
+  public func colors() -> [PictureColor] {
+    var raw = [ChromaColour](repeating: ChromaColour(), count: Int(CHROMA_COLOURS))
+    let count = Int(chroma_read_colours(core, &raw))
+    return raw.prefix(count).map {
+      PictureColor(red: Double($0.red) / 255, green: Double($0.green) / 255, blue: Double($0.blue) / 255, share: Double($0.share), instrument: String(cString: $0.instrument))
     }
   }
 

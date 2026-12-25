@@ -3,6 +3,7 @@
 // The score is one command a line, in time order:
 //   set <key> <index> <value or choice>   formula <0|1> <text>   begin   end   fresh   play   stop
 //   run <samples>                         block <samples>, the size of the buffers asked for
+//   picture <file.rgba> <width> <height>  another one          colours   prints the picture's, as JSON
 //   chroma-render rack <score> <out.f32>
 // The Rack's parts alone (scripts/native-rack-check.mjs), for the score's
 //   engine | bank | section             which one plays: 2, 4 or 2 channels, a section over sines
@@ -315,6 +316,22 @@ int main(int argc, char **argv) {
     else if (what == "fresh") chroma_end(engine, true);
     else if (what == "play") chroma_set_playing(engine, true);
     else if (what == "stop") chroma_set_playing(engine, false);
+    else if (what == "picture") {
+      std::string file; int pw, ph; in >> file >> pw >> ph;
+      std::ifstream next(file, std::ios::binary);
+      const std::string bytes((std::istreambuf_iterator<char>(next)), {});
+      if (pw < 1 || ph < 1 || bytes.size() != static_cast<size_t>(pw) * static_cast<size_t>(ph) * 4) { std::cerr << "no picture " << file << "\n"; return 2; }
+      const auto t = std::chrono::steady_clock::now();
+      chroma_set_picture(engine, reinterpret_cast<const uint8_t *>(bytes.data()), pw, ph);
+      std::printf("{\"pictureMs\": %.3f}\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count());
+    }
+    else if (what == "colours") {
+      ChromaColour c[CHROMA_COLOURS];
+      const int n = chroma_read_colours(engine, c);
+      std::printf("{\"colours\": [");
+      for (int k = 0; k < n; k++) std::printf("%s{\"rgb\": [%d, %d, %d], \"share\": %.4f, \"instrument\": \"%s\"}", k ? ", " : "", c[k].red, c[k].green, c[k].blue, static_cast<double>(c[k].share), c[k].instrument);
+      std::printf("]}\n");
+    }
     else if (what == "wait") { int ms; in >> ms; std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
     else if (what == "block") in >> block;
     else if (what == "run") {

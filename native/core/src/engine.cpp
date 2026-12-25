@@ -2,6 +2,7 @@
 // voices and the way out. It scans on the audio thread, by counting samples, so the timing is
 // exact, the same settings always make the same sound, and nothing waits for the screen.
 #include "chroma_core.h"
+#include "colours.hpp"
 #include "drone.hpp"
 #include "effects.hpp"
 #include "formula.hpp"
@@ -10,11 +11,12 @@
 #include "scanner.hpp"
 #include <algorithm>
 #include <cstring>
+#include <mutex>
 
 namespace chroma {
 namespace {
 
-struct Picture { std::vector<uint8_t> rgba; int w = 0, h = 0; };
+struct Picture { std::vector<uint8_t> rgba; int w = 0, h = 0; Palettes palettes; };
 
 constexpr const char *START_X = "(t * 500) % w", *START_Y = "(i / n) * h";
 double undb(double db) { return std::pow(10, db / 20); }
@@ -45,6 +47,10 @@ struct ChromaEngine {
   struct Shown { std::atomic<float> x{0.5f}, y{0.5f}, hz{0}; std::atomic<bool> shown{false}; } shown[CHROMA_POINTS];
   std::atomic<int> sounding{0};
   std::atomic<float> peak{0}, reduction{0};
+
+  // ---------- Any thread but the audio one ----------
+  std::mutex paletteLock;
+  PaletteMaker palettes;
 
   // ---------- The audio thread ----------
   double rate;
@@ -145,7 +151,7 @@ struct ChromaEngine {
       if (std::isnan(x) || std::isnan(y)) continue;
       readings[i] = read(x, y);
     }
-    scanner.scan(readings, now, when, step, notes);
+    scanner.scan(readings, now, when, step, notes, picture.palettes);
 
     const double keep = std::pow(0.95, seconds * 60);
     for (int i = 0; i < MAX_VOICES; i++) {
@@ -269,7 +275,15 @@ bool chroma_set_formula(ChromaEngine *e, int axis, const char *text, char *why, 
 
 void chroma_set_picture(ChromaEngine *e, const uint8_t *rgba, int w, int h) {
   if (!rgba || w < 1 || h < 1) return;
-  e->pictures.give({std::vector<uint8_t>(rgba, rgba + static_cast<size_t>(w) * static_cast<size_t>(h) * 4), w, h});
+  const std::lock_guard lock(e->paletteLock);
+  e->pictures.give({std::vector<uint8_t>(rgba, rgba + static_cast<size_t>(w) * static_cast<size_t>(h) * 4), w, h, e->palettes.read(rgba, w, h)});
+}
+int chroma_read_colours(ChromaEngine *e, ChromaColour out[CHROMA_COLOURS]) {
+  const std::lock_guard lock(e->paletteLock);
+  const Palette &p = e->palettes.last().with(static_cast<int>(chroma_get(e, CHROMA_COLOUR_COUNT, 0)));
+  const auto byte = [](double v) { return static_cast<uint8_t>(std::clamp(v + 0.5, 0.0, 255.0)); };
+  for (int k = 0; k < p.count; k++) out[k] = {byte(p.of[k].r), byte(p.of[k].g), byte(p.of[k].b), static_cast<float>(p.of[k].share), INSTRUMENT_NAMES[p.of[k].instrument]};
+  return p.count;
 }
 
 void chroma_set_playing(ChromaEngine *e, bool playing) {

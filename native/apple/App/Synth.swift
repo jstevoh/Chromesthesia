@@ -146,8 +146,14 @@ final class Synth {
       self.changes += 1
     }
   }
-  func toggle(_ key: String) -> Binding<Bool> {
-    let number = binding(key)
+  /// The picture's main colors, as the engine found them.
+  var colors: [PictureColor] {
+    _ = changes
+    _ = picture
+    return engine.colors()
+  }
+  func toggle(_ key: String, _ nth: Int? = nil) -> Binding<Bool> {
+    let number = binding(key, nth)
     return Binding { number.wrappedValue >= 0.5 } set: { number.wrappedValue = $0 ? 1 : 0 }
   }
   func choice(_ key: String) -> Binding<Int> {

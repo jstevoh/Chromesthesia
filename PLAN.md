@@ -192,7 +192,7 @@ lines under them wait, and version 1.0 ships without them.**
 | 2.08 | Terrain mode (S5), the strongest new sound, after 1.23 | 14i |
 | 2.09 | Score mode (S6) | 14j |
 | 2.10 | Motion plays notes (S8) and texture and edges (S9), one PR each | 14k, 14l |
-| 2.11 | Colour as instrument (S7) | 14d |
+| 2.11 | Colour as instrument (S7): in the app and its price, not a pack and not on the web (the owner, 2026-12-25). Under 14d | 14d |
 | 2.12 onward | **Illusions pack:** S18 first, then the order in section 19, one illusion a PR, each with its paired picture as its showcase preset | 19 |
 | | **Preset and scan-art packs:** patches with pictures drawn for them | new |
 | | **Pro I/O:** MIDI out to a DAW (1.43), a mixer with stems (14g), tempo and MIDI clock (14f) | 14b, 14f, 14g |
@@ -1562,7 +1562,37 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   height or lightness to pitch, saturation to loudness, local contrast to filter, hue to
   timbre, x to pan. Then colour as instrument (EyeMusic): k-means colour clusters, each
   with its own timbre and register, and wavetables cut from rows of the image.
-  *Check:* a vertical gradient rises in pitch under Score and Default; a two-colour card
+  **S7, in the Apple app only (roadmap 2.11, `native/core/src/colours.*`).** The sound mode
+  Color finds the picture's main colours, 2 to 6 of them (4 unless changed), and each is an
+  instrument in octaves of its own: dark is low, light is high. Its hue picks the instrument, so red is
+  always the reed: Reed (red), Strings (yellow), Organ (green), Flute (blue), Glass (violet),
+  Clarinet (greys); of two reds the nearer one is the reed and the other gets the next. The
+  points still scan, and a point's height picks its note within an octave (or whatever the patch
+  maps to pitch, unless that is the hue, which has done its work). A point that crosses into another
+  colour strikes the new instrument's note. "Picture in the tone" turns the instruments into
+  waves cut from the picture: the row with the most of a colour, read as one turn of a wave.
+  Tap a colour to silence it. The Rack rests in this mode.
+
+  Tones are sums of 16 partials, not wavetables, so a new picture needs no table, no memory
+  on the audio thread and no swap: the partials' levels glide. The colours are k-means in OKLab over
+  64 by 48 places, shade counting half, started from the commonest unlike colours, so the same
+  picture always gives the same ones. A video frame starts from the frame before and keeps its
+  colours' places unless they no longer fit; a cut starts afresh.
+  *Check:* `npm run check:native-colour`, against pictures of known paints, since there is no web version.
+
+  | | Points | Color |
+  |---|---|---|
+  | Two paints, one after the other: how far apart their spectral centroids are, least of 45 pairs | 0.00 octaves | 1.20 |
+  | A colour's note against where it belongs, 27 notes | | 0.00 cents off |
+  | Bend in the sound as a point crosses over, times the notes' own | a plain cut: 31.5 | 1.23 |
+  | 60 video frames with grain, sway and drift: colours that changed place | | 0 |
+
+  Loudness over five patches and the five demo pictures: within 0.1 dB of Points on average.
+  All fifty patches made the same samples, bit for bit, before and after.
+  *Found on the way:* register and tone pull against each other. With a dark flute and bright
+  strings, a low orange and a cyan two octaves above it were only 0.78 octaves apart to the ear,
+  so the six recipes are kept to about the same brightness.
+  *Check of S3:* a vertical gradient rises in pitch under Score and Default; a two-colour card
   gives two spectral centroids at least an octave apart.
   **S3 shipped 2026-12-22 (roadmap 1.30); colour as instrument (S7) is 2.11.** "Picture to
   Sound" in the Optical panel has six one-tap presets (`src/mapping/`), each with a line on

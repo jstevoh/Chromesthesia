@@ -5,6 +5,7 @@
 //   → level for the voices sounding → muted while the Rack plays ─┬→ volume
 //                                                        the Rack ─┘
 #pragma once
+#include "colours.hpp"
 #include "dsp.hpp"
 #include "envelope.hpp"
 #include "pitch.hpp"
@@ -41,7 +42,7 @@ public:
   Scanner(double rate, std::shared_ptr<const Waves> waves);
   /// One scan at `now`, in samples; the next block rendered is the first to hear it. A step's notes fall on it exactly; between
   /// steps the gates move 10 ms later, as the web's do.
-  void scan(const std::optional<Reading> readings[MAX_VOICES], const Settings &s, double now, bool step, std::optional<Note> notes[MAX_VOICES]);
+  void scan(const std::optional<Reading> readings[MAX_VOICES], const Settings &s, double now, bool step, std::optional<Note> notes[MAX_VOICES], const Palettes &palettes);
   void setVolume(double volume, Sample now);
   /// Closes every gate and fades out.
   void stop(Sample now);
@@ -53,7 +54,7 @@ public:
 
 private:
   struct Voice {
-    explicit Voice(double rate) : osc(rate), hz(440), cutoff(350), q(1), pan(0), level(0), gate(rate) {}
+    explicit Voice(double rate) : osc(rate), hz(440), cutoff(350), q(1), pan(0), level(0), gate(rate), tones{Tone(rate), Tone(rate)} {}
     Oscillator osc;
     Glide hz, cutoff, q, pan, level;
     Gate gate;
@@ -61,6 +62,15 @@ private:
     float setHz = 0, setQ = 0, setPan = 2, leftGain = 0, rightGain = 0; // as last worked out
     bool on = false, heard = false;
     std::optional<double> hue, offset;
+    // Colour as an instrument: the voice's tone, and the sound it had, on its way out.
+    Tone tones[2];
+    int tone = 0;                 // which of the two plays
+    int colour = -1;              // which of the picture's colours it plays; -1: its own wave
+    double since = 0;             // when it took it
+    int fading = 0;               // samples left of the last sound
+    bool lastWasTone = false;
+    float lastHz = 440;
+    bool isTone() const { return colour >= 0; }
   };
   double rate;
   std::shared_ptr<const Waves> waves;
@@ -70,6 +80,9 @@ private:
   Rack rack;
   double busLevel = 0;
   int count = MAX_VOICES;
+  /// Gives a voice another sound, at a pitch of its own, while the last one fades.
+  void change(Voice &v, int colour, const Partials *tone, double hz, double now);
+  void source(Voice &v, float *out, const float *hz, Sample from, int n);
   void renderOscillators(float *left, float *right, Sample from, int n);
 };
 

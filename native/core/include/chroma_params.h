@@ -139,5 +139,10 @@
   P(126, DRONE_CHARACTER_PARAMS, "droneCharacterParams", 5, 0, 1, 0.5) \
   P(127, DRONE_MOVEMENT_PARAMS, "droneMovementParams", 5, 0, 1, 0.5) \
   P(128, DRONE_DIFFUSION_PARAMS, "droneDiffusionParams", 5, 0, 1, 0.5) \
-  P(129, DRONE_TEXTURE_PARAMS, "droneTextureParams", 5, 0, 1, 0.5)
+  P(129, DRONE_TEXTURE_PARAMS, "droneTextureParams", 5, 0, 1, 0.5) \
+  P(130, SOUND_MODE,       "soundMode",          1, 0, 3, 0) \
+  P(131, COLOUR_COUNT,     "colourCount",        1, 2, 6, 4) \
+  P(132, COLOUR_SPREAD,    "colourSpread",       1, 0, 2, 2) \
+  P(133, COLOUR_TONE,      "colourTone",         1, 0, 1, 0) \
+  P(134, COLOUR_ON,        "colourOn",           6, 0, 1, 1)
 // clang-format on

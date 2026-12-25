@@ -11,19 +11,16 @@ double wrap(double x) { return std::fmod(std::fmod(x, 1) + 1, 1); }
 double jsRound(double x) { return std::floor(x + 0.5); }
 
 // ---------- Colour ----------
-double linear(double c) { c /= 255; return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4); }
+double linearOf(double c) { c /= 255; return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4); }
+const std::array<double, 256> LINEAR = [] { std::array<double, 256> out{}; for (size_t c = 0; c < 256; c++) out[c] = linearOf(static_cast<double>(c)); return out; }();
+/// A whole pixel is looked up; the mean of several is worked out.
+double linear(double c) { const auto whole = static_cast<size_t>(c); return static_cast<double>(whole) == c && whole < 256 ? LINEAR[whole] : linearOf(c); }
 struct Oklch { double L, C, h; };
 Oklch oklch(double r, double g, double b) {
-  const double R = linear(r), G = linear(g), B = linear(b);
-  const double l = std::cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B);
-  const double m = std::cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B);
-  const double s = std::cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B);
-  const double L = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s;
-  const double A = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s;
-  const double Bb = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
-  double h = std::atan2(Bb, A) / (2 * PI);
+  const Lab c = oklab(r, g, b);
+  double h = std::atan2(c.b, c.a) / (2 * PI);
   if (h < 0) h += 1;
-  return {L, std::hypot(A, Bb), h};
+  return {c.L, std::hypot(c.a, c.b), h};
 }
 struct Hsl { double h, s, l; };
 Hsl hsl(double r, double g, double b) {
@@ -165,6 +162,16 @@ double quantize(double hz, const Scale &scale, int root) {
   return 440 * std::pow(2, (octave * 12 + best - 69) / 12);
 }
 
+Lab oklab(double r, double g, double b) {
+  const double R = linear(r), G = linear(g), B = linear(b);
+  const double l = std::cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B);
+  const double m = std::cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B);
+  const double s = std::cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B);
+  const double L = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s;
+  const double A = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s;
+  const double Bb = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
+  return {L, A, Bb};
+}
 double hslHue(double r, double g, double b) { return hsl(r, g, b).h; }
 
 Colour readColour(double r, double g, double b, ColourMode mode, std::optional<double> previous) {

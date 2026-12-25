@@ -15,6 +15,8 @@ extern const int FIRST[PARAMS + 1];        // where each one's values start
 constexpr int VALUES = 0 CHROMA_PARAMS(CHROMA_COUNT);
 #undef CHROMA_COUNT
 
+enum class SoundMode { points, landscape, score, colour };
+
 struct Settings {
   double values[VALUES]; // doubles, as on the web: a float 0.8 can put a point on the next pixel
   double get(int id, int index = 0) const { return values[FIRST[id] + index]; }

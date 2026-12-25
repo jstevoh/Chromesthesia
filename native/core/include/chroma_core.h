@@ -75,6 +75,16 @@ void chroma_set_playing(ChromaEngine *engine, bool playing);
 // Adds nothing and keeps nothing: writes `frames` samples to each side.
 void chroma_render(ChromaEngine *engine, float *left, float *right, int frames);
 
+// The picture's main colours, from low to high, for the number of them asked for (colourCount);
+// a picture may have fewer. Not from the audio thread. Returns how many there are.
+enum { CHROMA_COLOURS = 6 };
+typedef struct ChromaColour {
+  uint8_t red, green, blue;
+  float share;            // of the picture, 0 to 1
+  const char *instrument; // "Reed"
+} ChromaColour;
+int chroma_read_colours(ChromaEngine *engine, ChromaColour colours[CHROMA_COLOURS]);
+
 // The points as last scanned. Returns how many voices sound.
 int chroma_read(const ChromaEngine *engine, ChromaPoint points[CHROMA_POINTS]);
 // The loudest sample since the last call, 0 to 1, and how many dB the limiter takes away.
