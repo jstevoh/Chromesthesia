@@ -128,5 +128,8 @@
  "droneCharacterParams": 126,
  "droneMovementParams": 127,
  "droneDiffusionParams": 128,
- "droneTextureParams": 129
+ "droneTextureParams": 129,
+  "soundMode": 130,
+  "landscapeReach": 131,
+  "landscapeSmooth": 132
 }

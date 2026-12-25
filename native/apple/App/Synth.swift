@@ -146,6 +146,11 @@ final class Synth {
       self.changes += 1
     }
   }
+  /// What makes the sound from the picture, by its name in a patch.
+  var mode: String {
+    _ = changes
+    return engine.mode
+  }
   func toggle(_ key: String) -> Binding<Bool> {
     let number = binding(key)
     return Binding { number.wrappedValue >= 0.5 } set: { number.wrappedValue = $0 ? 1 : 0 }

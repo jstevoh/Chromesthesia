@@ -36,12 +36,16 @@ for (const end of ['from', 'to']) choices[`droneRack.cables.${end}`] = choices[`
 for (const slot of ['character', 'movement', 'diffusion', 'texture']) choices[`${slot}Effect`] = choices[`drone${slot[0].toUpperCase()}${slot.slice(1)}Effect`] = load('lib/choices.ts')[`${slot.toUpperCase()}_EFFECTS`].map(e => e.id); // check:native-effects has the engine's
 // What the app sets beside a patch, which no saved patch holds: a preset's trim in dB (levels.ts).
 const APPS_OWN = ['scannerTrim', 'droneTrim'];
+// Settings of a patch that only the app has (Engine.ownKeys): no field of the web's format, but held to the engine's.
+const ONLY_IN_APP = ['soundMode', 'landscapeReach', 'landscapeSmooth'];
+choices.soundMode = listed('SOUND_MODES');
 const shipped = JSON.parse(fs.readFileSync(PATCH_FILE)), drones = JSON.parse(fs.readFileSync(DRONE_FILE)), withCables = (all, key) => all.map(p => p.data[key]).find(r => r?.cables?.length);
 const readable = { ...shipped[0].data, rack: shipped.find(p => p.data.rack?.cables?.length === 4)?.data.rack, droneVoices: load('audio/droneDefaults.ts').defaultDroneVoices(), droneRack: withCables(drones, 'droneRack') };
 need(readable.rack, 'no patch with four cables is left to read with');
 need(readable.droneRack, 'no drone with a cable is left to read with');
 for (const p of params) {
-  if (APPS_OWN.includes(p.key)) { need(!(p.key in fields), `${p.key} is in the saved format after all`); continue; }
+  if (ONLY_IN_APP.includes(p.key) && choices[p.key]) need(choices[p.key].length === p.max + 1, `${p.key} has ${choices[p.key].length} names for 0 to ${p.max}`);
+  if ([...APPS_OWN, ...ONLY_IN_APP].includes(p.key)) { need(!(p.key in fields), `${p.key} is in the saved format after all`); continue; }
   const [key, part, last] = p.key.split('.'), field = fields[key];
   need(field, `${p.key} is no field of the saved format`);
   if (!field) continue;
@@ -68,6 +72,18 @@ const waves = [...load('lib/choices.ts').WAVE_TABLES ? Object.keys(load('lib/cho
 need(waves.length && waves.every(w => choices.voiceWaveShapes.includes(w)), 'a wave is missing');
 const { RACK_MODELS } = load('rack/settings.ts'), { CABLE_FROM, CABLE_TO } = load('rack/cables.ts');
 for (const [key, all] of [['rack.model', RACK_MODELS], ['rack.cables.from', CABLE_FROM], ['rack.cables.to', CABLE_TO]]) need(all.every(name => choices[key].includes(name)), `${key} is missing one of ${all}`);
+// The app's own patches: every setting is one that the engine or the web's format reads as it stands.
+const own = JSON.parse(fs.readFileSync(path.join(root, 'native/apple/ChromaKit/Sources/ChromaKit/Resources/app-patches.json')));
+for (const { name, data } of own) {
+  need(name && data.patchName === name && !shipped.some(p => p.name === name), `${name}: its patchName is ${data.patchName}, or the web has one of that name`);
+  need(ONLY_IN_APP.some(key => key in data), `${name} plays nothing that only the app can: it belongs in the web's list`);
+  for (const [key, v] of Object.entries(data)) {
+    const p = params.find(p => p.key === key);
+    if (ONLY_IN_APP.includes(key)) need(choices[key] ? choices[key].includes(v) : v >= p.min && v <= p.max, `${name}: ${key} can't be ${v}`);
+    else need(fields[key] && JSON.stringify(fields[key](v)) === JSON.stringify(v), `${name}: the saved format reads another ${key} than ${JSON.stringify(v)}`);
+  }
+}
+console.log(`own         ${own.length} patches that only the app has`);
 console.log(`parameters  ${params.length}, choices in ${Object.keys(choices).length + 9}`);
 
 const app = path.join(root, 'native/apple/App'), swift = fs.readdirSync(app).filter(f => f.endsWith('.swift')).map(f => fs.readFileSync(path.join(app, f), 'utf8')).join('\n');
