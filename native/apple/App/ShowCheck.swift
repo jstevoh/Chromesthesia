@@ -11,6 +11,7 @@ enum ShowCheck {
     NSApp.activate()
     for _ in 0..<60 where projector.screens.isEmpty { await wait(0.5) }
     guard let screen = projector.screens.first else { return say("show picture: WRONG, no other screen was found") }
+    await wait(3) // until the app's window has its size: before that the shape is only the one it starts with
     let before = synth.shape
     synth.play()
     projector.chosen = screen.id

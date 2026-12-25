@@ -3084,11 +3084,13 @@ The frames that the engine reads are given to an `AVSampleBufferDisplayLayer`, o
 
 **Two ways to be given the screen.** An app built with Xcode 26 is offered a scene for it (`ProjectorFinder`). One built with
 Xcode 27 is not, on iOS 27: it registers a scene accessory (`OffersProjector`), or the app is silently mirrored. Both are written; the
-second is compiled only by Xcode 27, so by no job until 2.79.
+second is compiled only by Xcode 27, so by no job until 2.79. Once, on 2026-12-25, Xcode 27.1 compiled it without a warning.
 
 Checks: `ShowTests` (places and sizes, also on Linux; every turn of a frame against EXIF's table), `ProjectorTests` on both simulators with
 the wall rehearsed inside the app, and `tools/try-second-screen.sh`, which joins a pretended 1920 by 1080 screen to GitHub's Mac, has
 the app fill it with a picture, a video, a filter and black, and measures the wall each time.
+First seen there on 2026-12-25: the window is 1920 by 1080 of 1920 by 1080, the points read a shape of 1.78 (before, the app's own 1.13) and stand
+on the same colours on both screens, black is 0 0 0, and the keyboard stays with the app.
 
 *Not tried:* a real projector or television, AirPlay, an iPad with windows on its second screen, a cable pulled out at a show, how late a real wall is.
 
