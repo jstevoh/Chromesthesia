@@ -104,6 +104,7 @@ final class PlayTests: XCTestCase {
       XCTAssertTrue(place.waitForExistence(timeout: 40), "the video did not open")
     }
     XCTAssertLessThanOrEqual(place.frame.maxY, app.buttons["play"].frame.minY, "the video's bar lies over the bar with Play")
+    XCTAssertFalse(app.buttons["movie-sound"].exists || app.buttons["movie-effects"].exists, "switches for a sound that this video doesn't have")
     let start = place.value as? String ?? ""
     XCTAssertTrue(start.hasPrefix("0:00"), "it moves before Play: \(start)")
     let pace = app.staticTexts["movie-pace"]

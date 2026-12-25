@@ -23,6 +23,7 @@ To run it, open `apple/Chromesthesia.xcodeproj` in Xcode 26 or later. A new Swif
 |---|---|
 | `npm run check:native-formula` | The formula language against the web's |
 | `npm run check:native-sound` | Every patch and setting against the web's own modules in Chromium. A name after `--` runs only the cases that have it |
+| `npm run check:native-video` | A video's own sound against the web's, straight and through the effects, and its place in time when the speakers or the video stand still |
 | `npm run check:native-effects` | Every effect against the web's, at rest, moving, and four in a row. A name after `--` runs only the cases that have it |
 | `npm run check:native-master` | The reverb and the master bus against the web's, every slider at rest and moving |
 | `npm run check:native-rack` | The Rack's voices, cables and space against the web's, note for note, and `RackSection` for the drone and the sequencer |
@@ -52,4 +53,7 @@ To run it, open `apple/Chromesthesia.xcodeproj` in Xcode 26 or later. A new Swif
   apps' copies again.
 - **A picture that moves** is a `LivePicture` (`ChromaKit/Movie.swift`, `App/Camera.swift`). It must
   hand over what the screen shows: the same frame, cut, turn and mirroring.
+- **A sound from outside the engine** goes in by `chroma_input_write` (`core/src/input.hpp`), with the time it is
+  due, never beside the engine to the speakers: it would miss the limiter and every recording. A video's is
+  taken from the player in `ChromaKit/VideoSound.swift`.
 - Code that follows someone else's is credited in `THIRD-PARTY.md`, which the app must show.

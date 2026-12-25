@@ -21,6 +21,9 @@ final class AudioOutput {
   /// Seconds of sound the speakers have taken, to ask from any thread.
   var played: @Sendable () -> Double { { [count = speakers.count] in count.played } }
 
+  /// Seconds from the engine to the ear: long for headphones without a wire. To ask from any thread.
+  var latency: @Sendable () -> Double { { [count = speakers.count] in count.latency } }
+
   init(engine: Engine) {
     speakers = Speakers(engine: engine)
     watch()
@@ -109,6 +112,7 @@ final class Speakers: @unchecked Sendable {
         }
         guard let audio = self.audio else { return }
         if !audio.isRunning { try audio.start() }
+        count.latency = audio.outputNode.presentationLatency
         done(nil)
       } catch { done(error.localizedDescription) }
     }
@@ -154,13 +158,17 @@ final class Speakers: @unchecked Sendable {
 /// How much sound the speakers have taken, for the UI test. The sound's own thread writes it.
 private final class Count: Sendable {
   private let sampleRate: Double
-  private let began = Atomic<UInt64>(0), frames = Atomic<Int>(0)
+  private let began = Atomic<UInt64>(0), frames = Atomic<Int>(0), microseconds = Atomic<Int>(0)
 
   init(sampleRate: Double) { self.sampleRate = sampleRate }
 
   func add(_ more: Int) {
     if began.load(ordering: .relaxed) == 0 { began.store(mach_absolute_time(), ordering: .relaxed) }
     frames.add(more, ordering: .relaxed)
+  }
+  var latency: Double {
+    get { Double(microseconds.load(ordering: .relaxed)) / 1e6 }
+    set { microseconds.store(newValue.isFinite ? Int(newValue * 1e6) : 0, ordering: .relaxed) }
   }
   var played: Double { Double(frames.load(ordering: .relaxed)) / sampleRate }
   var missed: Double {

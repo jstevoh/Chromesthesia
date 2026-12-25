@@ -166,10 +166,17 @@ final class Synth {
 
   // MARK: The picture
 
+  /// A video's own sound goes through the scanner's effects first; it holds for the next video too.
+  var isVideoThroughEffects = false { didSet { (picture.live as? Movie)?.isThroughEffects = isVideoThroughEffects } }
+
   func show(_ next: Picture) {
     if next != picture { picture.live?.end() }
     picture = next
-    (next.live as? Movie)?.counts(played: output.played)
+    if let movie = next.live as? Movie {
+      movie.counts(played: output.played)
+      movie.isThroughEffects = isVideoThroughEffects
+      movie.sounds(through: engine, latency: output.latency)
+    }
     next.live?.start(filling: shape) { [engine] in engine.setPicture($0) }
     sample()
   }

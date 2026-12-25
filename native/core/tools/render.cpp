@@ -3,6 +3,10 @@
 // The score is one command a line, in time order:
 //   set <key> <index> <value or choice>   formula <0|1> <text>   begin   end   fresh   play   stop
 //   run <samples>                         block <samples>, the size of the buffers asked for
+//   input open <rate> <in.f32>            a video's own sound, taken from the file piece by piece:
+//   input write <frames> <ahead>          the next piece, whose last sample is due in so many seconds
+//   input skip <frames> <ahead>           a piece that never comes      input go <frame>   goes on from there
+//   input level <level> <through effects: 0|1>                          input close
 //   chroma-render rack <score> <out.f32>
 // The Rack's parts alone (scripts/native-rack-check.mjs), for the score's
 //   engine | bank | section             which one plays: 2, 4 or 2 channels, a section over sines
@@ -108,7 +112,7 @@ struct Cost {
     render();
     const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count();
     memoryCalls += memory - before;
-    spent += took; worst = std::max(worst, took / (frames / 48000.0)); total += frames;
+    spent += took; if (frames) worst = std::max(worst, took / (frames / 48000.0)); total += frames;
   }
   void tell() const { std::printf("{\"load\": %.5f, \"worst\": %.4f, \"memory\": %ld}\n", total ? spent / (static_cast<double>(total) / 48000) : 0, worst, memoryCalls); }
 };
@@ -304,6 +308,10 @@ int main(int argc, char **argv) {
   std::vector<float> left(48000), right(48000), both(96000);
   int block = 512;
   Cost cost;
+  ChromaInput *input = nullptr;
+  chroma::Stereo given;
+  size_t next = 0;
+  bool fresh = false;
   for (std::string line; std::getline(score, line);) {
     std::istringstream in(line);
     std::string what, key, value;
@@ -317,6 +325,20 @@ int main(int argc, char **argv) {
     else if (what == "stop") chroma_set_playing(engine, false);
     else if (what == "wait") { int ms; in >> ms; std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
     else if (what == "block") in >> block;
+    else if (what == "input") {
+      in >> key;
+      if (key == "open") { double hz; in >> hz >> value; given = readSound(value.c_str()); next = 0; chroma_input_release(input); input = chroma_input_create(engine, hz); chroma_set_input(engine, input); }
+      else if (key == "close") chroma_set_input(engine, nullptr);
+      else if (key == "level") { double level; bool through; in >> level >> through; chroma_set_input_level(engine, level, through); }
+      else if (key == "go") { in >> next; fresh = true; }
+      else {
+        int n; double ahead; in >> n >> ahead;
+        if (next + static_cast<size_t>(n) > given.left.size()) { given.left.resize(next + static_cast<size_t>(n)); given.right.resize(given.left.size()); }
+        if (key == "write") { cost.time(0, [&] { chroma_input_write(input, &given.left[next], &given.right[next], n, ahead, fresh); }); fresh = false; }
+        else fresh = true; // the next is not the one after this
+        next += static_cast<size_t>(n);
+      }
+    }
     else if (what == "run") {
       long n; in >> n;
       for (long k = 0; k < n; k += block) {
@@ -328,5 +350,6 @@ int main(int argc, char **argv) {
     } else if (!what.empty()) { std::cerr << "no command " << what << "\n"; return 2; }
   }
   cost.tell();
+  chroma_input_release(input);
   chroma_destroy(engine);
 }

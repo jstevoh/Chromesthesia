@@ -172,10 +172,10 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.57 | A patch link opens the app itself (universal links): the web page names the app, the app names the page | the owner's Apple team id, with 2.07 | |
 | 2.58 | The app opens on the sound it was left on, as the web does (1.27) | | |
 | 2.59 | On a Mac the app opened with the cursor in the path's formula and the controls scrolled down to it, where a key pressed changes the path. It opens at the top, with the keyboard on the picture | | shipped, section 36 |
-| 2.54 | Record and export: audio, and video of the picture with the points: shipped, section 39. Left: exporting a film of a video without playing it, and a video's own sound in a recording (after 2.62) | | in part |
+| 2.54 | Record and export: audio, and video of the picture with the points: shipped, section 39. Left: exporting a film of a video without playing it | | in part |
 | 2.55 | MIDI in and out, Ableton Link, tempo from a clock | | |
 | 2.56 | The rest of the look: palettes, background filters, visuals, generated art, first visit, the legend, an About screen with `native/THIRD-PARTY.md` | | |
-| 2.62 | A video's own sound through the engine: the scanner's effects when asked, the master bus, the limiter, as on the web | | |
+| 2.62 | A video's own sound through the engine: the scanner's effects when asked, the master bus, the limiter, as on the web: shipped, sections 36 and 39 | | done |
 | 2.50 | AUv3 on Mac and iPad: parameter tree, saved state, MIDI in, host tempo; `auval` passes; tried in GarageBand and Logic. Planned for version 1.1, as a free update; the app then goes from $7.99 to $9.99 for new buyers (a suggestion, not settled) | 2.44 to 2.48 | |
 | 2.05 | In-app purchases on the device only (StoreKit 2): the pack list, restore, a locked pack. *On hold with the packs* (the owner, 2026-12-24) | 2B | on hold |
 | 2.06 | Store listing: name, words, pictures, a preview video, privacy label, age rating, and the price ($4.99 at launch, then $7.99, one purchase for iPhone, iPad and Mac) | 2.44 to 2.48 | |
@@ -2745,8 +2745,14 @@ and changes between the device's cameras.
 - Not as on the web, on purpose: the camera that faces the person is mirrored, as in every
   other app on the device, and an app in the background keeps the last frame, because an iPhone
   lets nothing be drawn there. The sound goes on.
-- Not there yet: a video's own sound goes straight to the speakers at the app's volume, not
-  through the effects, the master bus or the limiter. The engine needs a way in for it: 2.62.
+- A video's own sound (2.62) goes through the engine: the master bus and the limiter, and the scanner's effects
+  first when the switch in the video's bar is on, with the patch's trim undone as on the web. The system's player
+  hands it over a little ahead of time and stays silent itself, as Safari does it (`VideoSound.swift`). The
+  engine (`input.hpp`) keeps it at its place by the video's clock, changes its rate when it isn't 48 kHz, and starts,
+  stops and jumps without a click. `check:native-video`: 41 to 49 dB under the web's own routing, 0.00 ms off
+  its place, also after the speakers started 0.7 s late, after 0.5 s without a piece and as the video goes
+  round; 44.1 and 96 kHz within -97 dB of 48. A full-scale video over a loud patch peaks at -2.6 dB with
+  the ceiling at -1. The two switches for it are not shown for a video without sound, such as our three.
 - Not tried yet: a real camera. Simulators and GitHub's Macs have none.
 
 **On a Mac the picture has the keyboard as the app opens** (2.59). Nothing in the app asked for it, so
@@ -2883,8 +2889,10 @@ pictures a second instead of 30, though the encoder refused none. A timer that k
 frames that the engine reads the points' colours from, turned and mirrored the same way. Export is
 not offered then, and the screen says so.
 
-*Left:* a film of a video made without playing it, a video's own sound in a recording (it goes
-past the engine until 2.62), and turning the phone during a video recording: the film keeps its shape while the points follow the screen's.
+A video's own sound is in a recording since it goes through the engine (2.62): both are taken from what goes to the
+speakers.
+
+*Left:* a film of a video made without playing it, and turning the phone during a video recording: the film keeps its shape while the points follow the screen's.
 
 ## 40. The way to TestFlight (2026-12-24)
 
