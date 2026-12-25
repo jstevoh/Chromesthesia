@@ -21,6 +21,10 @@
 //   bend <hz> <cents>   release   hold <voice> <open> <hz> <after>   step <voice> <at> <hz> <volume> <length>
 //   run and block as above
 //   wait <milliseconds>                   lets the engine's own thread make a reverb
+//   film <frames a second> <exposed: 0|1> <file>   from here on, a file's 320 x 180 pictures in turn, as a video hands them over
+//   chroma-render shrink <in> <width> <height> <row bytes> <0 BGRA8 | 1 RGBA half> <p3> <times> <out.rgba>
+//     a large frame made small, `times` over, and the milliseconds that one took
+//   chroma-render expose <in.rgba> <seconds> <out.rgba>    320 x 180 pictures, each so long after the one before, and their exposures
 //   chroma-render effects <score> <in.f32> <out.f32>   a chain of effects alone, over a sound
 //     effect <slot> <name> <slider>=<value>...   prepare   renew   trim <dB>   sounding <0|1>   run   block
 //   chroma-render notes      MIDI notes from voices alone (note_out.hpp), a line each:
@@ -336,7 +340,43 @@ static int rack(const char *from, const char *to) {
   return 0;
 }
 
+static std::string readBytes(const char *path) {
+  std::ifstream in(path, std::ios::binary);
+  return {std::istreambuf_iterator<char>(in), {}};
+}
+
+static int shrink(char **argv) {
+  const std::string frame = readBytes(argv[0]);
+  const int w = std::atoi(argv[1]), h = std::atoi(argv[2]), times = std::max(1, std::atoi(argv[6]));
+  const size_t row = static_cast<size_t>(std::atoll(argv[3]));
+  if (frame.size() < row * static_cast<size_t>(h)) { std::cerr << "the frame is too short\n"; return 2; }
+  std::vector<uint8_t> small(320 * 180 * 4);
+  std::vector<double> took;
+  for (int k = 0; k < times; k++) {
+    const auto t = std::chrono::steady_clock::now();
+    if (!chroma_shrink(frame.data(), w, h, row, static_cast<ChromaPixels>(std::atoi(argv[4])), std::atoi(argv[5]) != 0, small.data(), 320, 180)) { std::printf("{\"refused\": true}\n"); return 0; }
+    took.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count());
+  }
+  std::sort(took.begin(), took.end());
+  std::ofstream(argv[7], std::ios::binary).write(reinterpret_cast<const char *>(small.data()), static_cast<std::streamsize>(small.size()));
+  std::printf("{\"ms\": %.3f}\n", took[took.size() / 2]);
+  return 0;
+}
+
+static int expose(const char *in, double seconds, const char *out) {
+  constexpr size_t EACH = 320 * 180 * 4;
+  std::string all = readBytes(in);
+  std::printf("[");
+  double exposure = 0;
+  for (size_t k = 0; k < all.size() / EACH; k++) std::printf(k ? ",%.4f" : "%.4f", exposure = chroma_expose(reinterpret_cast<uint8_t *>(all.data()) + k * EACH, 320, 180, seconds, exposure));
+  std::printf("]\n");
+  std::ofstream(out, std::ios::binary).write(all.data(), static_cast<std::streamsize>(all.size()));
+  return 0;
+}
+
 int main(int argc, char **argv) {
+  if (argc == 5 && !std::strcmp(argv[1], "expose")) return expose(argv[2], std::atof(argv[3]), argv[4]);
+  if (argc == 10 && !std::strcmp(argv[1], "shrink")) return shrink(argv + 2);
   if (argc == 2 && !std::strcmp(argv[1], "sliders")) return sliders();
   if (argc == 2 && !std::strcmp(argv[1], "notes")) return notes();
   if (argc == 5 && !std::strcmp(argv[1], "effects")) return effects(argv + 2);
@@ -363,7 +403,10 @@ int main(int argc, char **argv) {
   std::string midi;
   bool watching = false, moves = false;
   double tempo = -1, beat = 0; // a host's song
-  long clock = 0;
+  long clock = 0, filmFrom = 0, filmShown = -1;
+  std::string film;
+  double filmRate = 0, exposure = 0;
+  bool filmExposed = false;
   int step = -1;
   float place = -1;
   std::ostringstream steps, scans, told; // JSON lists, each with a comma in front of every item
@@ -390,6 +433,7 @@ int main(int argc, char **argv) {
     }
     else if (what == "delay") told << "," << chroma_delay(engine);
     else if (what == "song") in >> tempo >> beat >> moves;
+    else if (what == "film") { in >> filmRate >> filmExposed >> std::ws; exposure = 0; std::getline(in, value); film = readBytes(value.c_str()); filmFrom = clock; filmShown = -1; if (film.size() < 320 * 180 * 4 || filmRate <= 0) { std::cerr << "no film\n"; return 2; } }
     else if (what == "tap") { int voice, nth; in >> voice >> nth; chroma_play_step(engine, voice, nth); }
     else if (what == "watch") { ChromaPoint points[CHROMA_POINTS]; chroma_read(engine, points); place = points[0].x; watching = true; }
     else if (what == "tell") {
@@ -420,6 +464,14 @@ int main(int argc, char **argv) {
         const int m = static_cast<int>(std::min<long>(block, n - k));
         if (tempo >= 0) chroma_song(engine, tempo, beat, moves);
         if (moves) beat += m / 48000.0 * tempo / 60;
+        if (!film.empty()) {
+          const long nth = static_cast<long>(static_cast<double>(clock - filmFrom) / 48000 * filmRate) % static_cast<long>(film.size() / (320 * 180 * 4));
+          if (nth != filmShown) {
+            std::string one = film.substr(static_cast<size_t>(filmShown = nth) * 320 * 180 * 4, 320 * 180 * 4);
+            if (filmExposed) exposure = chroma_expose(reinterpret_cast<uint8_t *>(one.data()), 320, 180, 1 / filmRate, exposure);
+            chroma_set_picture(engine, reinterpret_cast<const uint8_t *>(one.data()), 320, 180);
+          }
+        }
         cost.time(m, [&] { chroma_render(engine, left.data(), right.data(), m); });
         takeMidi(midi, [&](ChromaMidi *to, int most) { return chroma_take_midi(engine, to, most); });
         clock += m;

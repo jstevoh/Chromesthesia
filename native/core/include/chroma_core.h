@@ -99,6 +99,16 @@ void chroma_input_write(ChromaInput *input, const float *left, const float *righ
 void chroma_set_input(ChromaEngine *engine, const ChromaInput *input);
 void chroma_set_input_level(ChromaEngine *engine, double level, bool through_effects);
 
+// A large frame made into such a picture, `to_width` by `to_height`: for a program that draws many a second, such as
+// ChromaGlass. Any thread but the audio one, and no engine. The halves are red, green, blue and alpha as sRGB
+// codes them, where 1 is white and more is white too. `p3` is for Display P3's colours, which become sRGB's. The alpha
+// isn't read. false, and nothing written, for a size or a row that can't be.
+typedef enum ChromaPixels { CHROMA_BGRA8 = 0, CHROMA_RGBA_HALF = 1 } ChromaPixels;
+bool chroma_shrink(const void *pixels, int width, int height, size_t row_bytes, ChromaPixels kind, bool p3, uint8_t *rgba, int to_width, int to_height);
+// Brings a dark one up to where the patches hear it, hues kept. `seconds` since the one before, and what this gave for it, 0 for the
+// first: how much brighter it was made, 1 to 4, which follows slowly.
+double chroma_expose(uint8_t *rgba, int width, int height, double seconds, double before);
+
 void chroma_set_playing(ChromaEngine *engine, bool playing);
 
 // ---------- As an instrument in a host (the plug-in) ----------
