@@ -23,6 +23,28 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: ./archive.sh "$RUNNER_TEMP/release" 7.1 ABCDE12345
+  # Xcode 27 has another way to fill a projector on iOS 27, code that Xcode 26 skips (roadmap 2.70, Projector.swift).
+  # Apple takes only its builds from April 2027 (2.79), so everything else is compiled with it here too.
+  xcode-27:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: xcodebuild -version && swift --version
+      - run: set -o pipefail; xcodebuild build -project Chromesthesia.xcodeproj -scheme Chromesthesia -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -quiet
+  # For now, until this pull request's turn on the Macs: the Mac app alone, on a second screen.
+  second-screen:
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: set -o pipefail; xcodebuild build -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet
+      - run: ./tools/try-second-screen.sh
+      - if: ${{ !cancelled() }}
+        run: swift test --package-path ChromaKit --no-parallel --filter 'ShowTests|UprightTests|MovieTests'
+      - name: Print the pictures
+        if: ${{ !cancelled() }}
+        run: ./tools/print-pictures.sh
   # Each app is tried even when a step before it failed, so that one run tells everything.
   apps:
     if: false # for now: only to see that it compiles, until this pull request's turn on the Macs
@@ -63,6 +85,10 @@ jobs:
           pkill -x Chromesthesia
           cat "$RUNNER_TEMP/opening.txt"
           grep -q '^opening: a key leaves the path alone; the keyboard is on KeyViewProxy; scrolled \[0\]' "$RUNNER_TEMP/opening.txt"
+      - name: Show the picture on a second screen
+        if: ${{ !cancelled() && steps.mac.outcome == 'success' }}
+        timeout-minutes: 5
+        run: ./tools/try-second-screen.sh
       - name: Build for the simulator
         id: simulator
         if: ${{ !cancelled() }}
@@ -82,11 +108,4 @@ jobs:
       # Read back by scripts/native/pictures.mjs, where the artifact's own host is out of reach.
       - name: Print the pictures
         if: ${{ !cancelled() }}
-        run: |
-          for picture in shots/*.png; do
-            name=$(basename "$picture" .png)
-            sips -s format jpeg -s formatOptions 70 -Z 1600 "$picture" --out "$RUNNER_TEMP/$name.jpg" > /dev/null
-            echo "picture $name of $(stat -f %z "$RUNNER_TEMP/$name.jpg") bytes"
-            base64 -i "$RUNNER_TEMP/$name.jpg" | fold -w 4000 | sed "s/^/picture $name /"
-            echo # a last line without an end
-          done
+        run: ./tools/print-pictures.sh

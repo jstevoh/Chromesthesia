@@ -208,9 +208,7 @@ final class Recorder {
 
   /// A phone that falls asleep would end a film.
   private func stayAwake(_ awake: Bool) {
-    #if os(iOS)
-    UIApplication.shared.isIdleTimerDisabled = awake
-    #endif
+    Awake.stays(awake, for: "recorder")
   }
   /// The system takes the video encoder away from an app that is out of sight; what is recorded is kept.
   func outOfSight() { if filmSize != nil { finish() } }

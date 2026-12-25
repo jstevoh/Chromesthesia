@@ -13,6 +13,8 @@ import os
   func follow(playing: Bool, seen: Bool)
   /// Hands each whole frame to a recording too, from a thread of its own, until it is called with nil.
   func film(_ give: (@Sendable (Frame) -> Void)?)
+  /// The same to another screen that shows the picture, for as many screens as there are.
+  func mirror(_ screen: UUID, _ give: (@Sendable (Frame) -> Void)?)
   func end()
 }
 
@@ -106,6 +108,7 @@ public final class Movie: LivePicture {
   }
 
   public func film(_ give: (@Sendable (Frame) -> Void)?) { feed.films(give) }
+  public func mirror(_ screen: UUID, _ give: (@Sendable (Frame) -> Void)?) { feed.mirrors(screen, give) }
 
   public func end() {
     watching?.cancel()
@@ -161,6 +164,7 @@ public final class Movie: LivePicture {
     // Plain colours: a point plays 8 bits of red, green and blue, also of an HDR video.
     let output = AVPlayerItemVideoOutput(outputSettings: [
       kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+      kCVPixelBufferIOSurfacePropertiesKey as String: [String: Int](), // another screen can show it without a copy
       AVVideoColorPropertiesKey: [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2, AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2],
     ])
     item.add(output)

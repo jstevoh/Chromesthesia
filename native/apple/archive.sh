@@ -27,5 +27,6 @@ rule 'no question about encryption' "$(said ITSAppUsesNonExemptEncryption)" fals
 rule 'plays in the background' "$(said UIBackgroundModes:0)" audio
 rule 'for iPhones' "$(lipo -archs "$app/Chromesthesia")" arm64
 rule 'iCloud' "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.developer.ubiquity-kvstore-identifier' "$out/asks.plist" 2>&1)" "$team.org.omnibrains.chromesthesia"
+rule 'a scene for a projector' "$(said UIApplicationSceneManifest:UIApplicationSupportsMultipleScenes)" true
 rule 'icon' "$(said CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName)" AppIcon
 exit $bad

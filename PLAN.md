@@ -176,6 +176,9 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.55 | MIDI in and out, Ableton Link, tempo from a clock | | |
 | 2.56 | The rest of the look: palettes, background filters, visuals, generated art, first visit, the legend, an About screen with `native/THIRD-PARTY.md`: palettes, filters, visuals and generated art shipped, section 41; first visit, legend and About, section 42 | | shipped |
 | 2.62 | A video's own sound through the engine: the scanner's effects when asked, the master bus, the limiter, as on the web | | |
+| 2.70 | The picture on a projector, TV or window of its own, with the controls left on the device; in the app's price | | written, section 44; no real screen tried |
+| 2.71 | The stage by MIDI: black, the points, the next patch and picture from a pedal or pads | 2.55, 2.70 | |
+| 2.72 | Straight into VJ software. Syphon and NDI looked at in section 44; until then, a window that the software films | 2.70 | waits, section 44 |
 | 2.50 | AUv3 on Mac and iPad: parameter tree, saved state, MIDI in, host tempo; `auval` passes; tried in GarageBand and Logic. Planned for version 1.1, as a free update; the app then goes from $7.99 to $9.99 for new buyers (a suggestion, not settled) | 2.44 to 2.48 | |
 | 2.05 | In-app purchases on the device only (StoreKit 2): the pack list, restore, a locked pack. *On hold with the packs* (the owner, 2026-12-24) | 2B | on hold |
 | 2.06 | Store listing: name, words, pictures, a preview video, privacy label, age rating, and the price ($4.99 at launch, then $7.99, one purchase for iPhone, iPad and Mac) | 2.44 to 2.48 | |
@@ -204,8 +207,8 @@ similar products.
 
 - **A desktop plug-in for Mac and Windows** (VST3 and AU, for Ableton, Logic, FL Studio), sold
   from our own site, about $29 to $49. The most work: Windows is new.
-- **A live show upgrade**, about $9.99 once: the visuals full screen on a projector or into VJ
-  software, with MIDI control of everything on stage.
+- **A live show**: no longer an idea for later, and no paid upgrade. The owner asked for it on 2026-12-25, in
+  the app's price: 2.70 to 2.72 in 2A, section 44.
 - **A video maker upgrade**, about $4.99 once: long, high-resolution videos in the shapes that
   TikTok, Reels and YouTube want. The least work, on top of the export in section 39.
 
@@ -2910,6 +2913,45 @@ until the build is processed, and makes a group of our own testers that gets eve
 
 **Not done:** the Mac app to TestFlight; the store page (2.06). If the repository goes private,
 GitHub's free plan ignores environments and their secrets: move the key first.
+
+## 44. The picture on a projector (2026-12-25)
+
+Roadmap 2.70. The app showed its picture only on the device, under its controls; joined to a projector it
+was mirrored there, bars and all. Now, only in the Apple app:
+
+- **iPhone and iPad:** a screen joined by cable or AirPlay is filled with the picture and its points, and the controls stay on the
+  device. *Fill it with the picture* off mirrors the app as before.
+- **Mac:** Show, Fill a Screen, or the same in Projector or TV in the picture's menu. Never by itself: a second screen on a
+  desk is no projector. The choice holds while the cable is out, and the keyboard stays with the controls.
+- **A window of its own**, on a Mac and on an iPad, for any other place and for software that films a window.
+- **For the stage:** a bar above Play says where the picture is and turns it black at one touch (Command-B), while the sound
+  goes on. The points can be left out there, and note names are, until asked for. The device doesn't fall asleep.
+
+**One picture, one shape.** A point plays the colour under it, and a wall is wide where a phone is tall. So while
+a screen shows the picture, the device shows the same part of it, in the wall's shape, and the engine reads that part
+(`ShowPlace`, `Show.shape`). What is heard is what the audience sees under the points. Everything is drawn
+larger by the wall's shorter side over 402, as in a film.
+
+**A video or the camera there** is not a second layer of the player's or the camera's own, because Apple promises a picture in one only.
+The frames that the engine reads are given to an `AVSampleBufferDisplayLayer`, off the main thread, turned upright.
+
+**Two ways to be given the screen.** An app built with Xcode 26 is offered a scene for it (`ProjectorFinder`). One built with
+Xcode 27 is not, on iOS 27: it registers a scene accessory (`OffersProjector`), or the app is silently mirrored. Both are written; the
+`xcode-27` job compiles the second.
+
+Checks: `ShowTests` (places and sizes, also on Linux; every turn of a frame against EXIF's table), `ProjectorTests` on both simulators with
+the wall rehearsed inside the app, and `tools/try-second-screen.sh`, which joins a pretended 1920 by 1080 screen to GitHub's Mac, has
+the app fill it with a picture, a video, a filter and black, and measures the wall each time.
+
+*Not tried:* a real projector or television, AirPlay, an iPad with windows on its second screen, a cable pulled out at a show, how late a real wall is.
+
+**VJ software (2.72).** Nothing was added.
+- **Syphon** (Mac): a BSD-type licence of three clauses, free to use with its notice. But an app from the Mac App Store runs in Apple's sandbox, which
+  drops Syphon's announcements, so no program on sale would list it. A fork has found a way (an app group, and announcements
+  without a dictionary); it helps only once the receiving programs are built with it, and Syphon's own main branch doesn't have it (looked at 2026-12-25).
+- **NDI** (over the network, iPhone too): free to use, not open source. It wants a link to ndi.video beside every use, in the documents and on
+  the site, its trademark line in About, terms of ours that cover its own, and to be told of the app. Accepting that is the owner's choice.
+- Meanwhile OBS can film the window on the same Mac, and any mixer takes the picture from the cable.
 
 ## Beside ChromaGlass
 
