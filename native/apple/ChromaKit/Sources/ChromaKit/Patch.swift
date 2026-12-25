@@ -93,6 +93,8 @@ extension Engine {
     }
   }
 
+  static let sequence = "droneSequencerVoices"
+
   private func written(_ key: String, _ parts: [Parameter], over old: Any?) -> Any {
     if let p = parts.first, let chooser = p.effect {
       var sliders = old as? [String: Any] ?? [:]
@@ -102,26 +104,34 @@ extension Engine {
     let switches = PatchFormat.web.switches
     func word(_ p: Parameter, _ voice: Int) -> Any {
       let v = self[p, voice]
-      if switches.contains(key) { return v >= 0.5 }
+      if switches.contains(p.key) { return v >= 0.5 }
       guard !p.choices.isEmpty else { return v }
       let name = p.choices[Int(v)]
       if let number = Int(name) { return number } // 4, 8 or 16 voices
       return name
     }
     /// `path` is what is left of the parameter's name. "droneVoices.adsr.attack" is in each of the
-    /// drone's voices, and "rack.cables.from" in each of the Rack's cables.
+    /// drone's voices, and "rack.cables.from" in each of the Rack's cables. The last of
+    /// "droneSequencerVoices.pitch" is a list, of the voice's steps.
     func put(_ p: Parameter, at path: ArraySlice<String>, voice: Int? = nil, over old: Any?) -> Any {
       if p.count > 1, voice == nil, path.first != "cables" {
         let list = old as? [Any] ?? []
-        return (0..<p.count).map { put(p, at: path, voice: $0, over: $0 < list.count ? list[$0] : nil) }
+        return (0..<p.lists).map { put(p, at: path, voice: $0, over: $0 < list.count ? list[$0] : nil) }
       }
-      guard let part = path.first else { return word(p, voice ?? 0) }
+      guard let part = path.first else {
+        guard p.hasSteps, let voice else { return word(p, voice ?? 0) }
+        return (0..<Parameter.steps).map { word(p, voice * Parameter.steps + $0) }
+      }
       var group = old as? [String: Any] ?? [:]
       group[part] = put(p, at: path.dropFirst(), voice: voice, over: group[part])
       return group
     }
     let all = parts.reduce(old) { put($1, at: $1.key.split(separator: ".").map(String.init).dropFirst(), over: $0) }
-    guard key == "rack" || key == "droneRack", var rack = all as? [String: Any] else { return all ?? NSNull() as Any }
+    if key == Self.sequence, let voices = all as? [[String: Any]] {
+      // The web's grid has a name for each voice, and takes none without.
+      return zip(voices, Patch.voiceNames(in: [:])).map { voice, name in voice.merging(["name": name]) { given, _ in given } }
+    }
+    guard key == "rack" || key.hasSuffix("Rack"), var rack = all as? [String: Any] else { return all ?? NSNull() as Any }
     if rack["model"] as? String == "none" { return NSNull() } // the Classic oscillators
     let cables = (rack["cables"] as? [[String: Any]] ?? []).filter { ($0["amount"] as? Double ?? 0) != 0 }
     if cables.isEmpty { rack["cables"] = nil } else { rack["cables"] = cables }
@@ -136,8 +146,11 @@ extension Engine {
       return sliders.allSatisfy { name, at in name.utf16.count <= 40 && (at as? NSNumber).map { !$0.isSwitch } ?? false }
     }
     for p in settings[key] ?? [] where !p.key.contains("ack.cables.") && !p.key.hasSuffix("ack.rate") { // older saves have none
-      if p.count > 1, (value as? [Any])?.count != p.count { return false }
-      let isSwitch = PatchFormat.web.switches.contains(key)
+      if p.count > 1, (value as? [Any])?.count != p.lists { return false }
+      if p.hasSteps, let voices = value as? [[String: Any]], let part = p.key.split(separator: ".").last {
+        guard voices.allSatisfy({ ($0[String(part)] as? [Any])?.count == Parameter.steps }) else { return false }
+      }
+      let isSwitch = PatchFormat.web.switches.contains(p.key)
       for voice in 0..<p.count {
         guard let found = found(p, voice: voice, in: [key: value]) else { return false }
         if p.choices.isEmpty { guard let number = found as? NSNumber, number.isSwitch == isSwitch else { return false } }
@@ -145,16 +158,20 @@ extension Engine {
         else if (found is String) == (Int(p.choices[0]) != nil) || Self.value(of: p, voice: voice, in: [key: value]) == nil { return false }
       }
     }
-    return true
+    guard key == sequence else { return true }
+    return (value as? [[String: Any]])?.allSatisfy { ($0["name"] as? String).map { $0.utf16.count <= 80 } ?? false } ?? false
   }
 
   private static func found(_ p: Parameter, voice: Int, in fields: [String: Any]) -> Any? {
     var found: Any? = fields
+    // A list in a voice holds its steps: "droneSequencerVoices.pitch" has sixteen in each of four voices.
+    var places = p.hasSteps ? [voice / Parameter.steps, voice % Parameter.steps] : p.count > 1 ? [voice] : []
     for part in p.key.split(separator: ".") { // "rack.cables.from" is in each of the Rack's cables
       found = (found as? [String: Any])?[String(part)]
       if let list = found as? [Any] {
-        guard p.count > 1, voice < list.count else { return nil }
-        found = list[voice]
+        guard let place = places.first, place < list.count else { return nil }
+        found = list[place]
+        places.removeFirst()
       }
     }
     return found

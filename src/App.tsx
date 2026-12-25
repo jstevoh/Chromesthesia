@@ -28,7 +28,7 @@ import VoicesPanel from './components/VoicesPanel';
 import { FEW_SAVED, bandSemis, fewOn, pathPlace, switchFew, type VoiceCount } from './voices/voices';
 import { CHANGE_RANGE } from './voices/onChange';
 import { buildDrone, type Drone, type DroneSettings } from './audio/drone';
-import { DRONE_DEFAULTS, defaultDroneVoices } from './audio/droneDefaults';
+import { DRONE_DEFAULTS, defaultDroneVoices, defaultSequencerVoices } from './audio/droneDefaults';
 import { buildMasterBus, type MasterBus } from './audio/masterBus';
 import { lfoDepth, LFO_RANGES, CEILING_DB_DEFAULT, LOUDNESS_CONTOUR_DEFAULT, type LfoTarget } from './audio/headroom';
 import { SCALES, voiceSpacingSemis, evolveBaseFreq, evolveFreqRange, type PitchMode, type ColourMode } from './lib/perceptual';
@@ -493,18 +493,7 @@ export default function App() {
   const [droneSequencerBpm, setDroneSequencerBpm] = useState(120);
   const [droneSequencerSwing, setDroneSequencerSwing] = useState(0);
   const [droneSequencerLinkToMatrix, setDroneSequencerLinkToMatrix] = useState(false);
-  const [droneSequencerVoices, setDroneSequencerVoices] = useState<SeqVoice[]>(
-    ['Lead', 'Bass', 'Pad', 'Perc'].map((name, i) => ({
-      name,
-      type: i === 3 ? 'auto' : 'sine',
-      steps: new Array(16).fill(false),
-      probability: new Array(16).fill(1.0),
-      duration: new Array(16).fill(0.5),
-      pitch: new Array(16).fill(60), // MIDI note
-      volume: new Array(16).fill(0.5),
-      adsr: { attack: 0.01, decay: 0.1, sustain: 0.5, release: 0.2 }
-    }))
-  );
+  const [droneSequencerVoices, setDroneSequencerVoices] = useState<SeqVoice[]>(defaultSequencerVoices);
   const droneSequencerVoicesRefState = useRef(droneSequencerVoices);
   useEffect(() => {
     droneSequencerVoicesRefState.current = droneSequencerVoices;

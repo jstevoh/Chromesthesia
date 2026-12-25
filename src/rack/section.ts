@@ -113,7 +113,7 @@ export class RackSection {
 
   private update() {
     const now = this.ctx.currentTime, on = this.models.some(Boolean);
-    this.send({ models: this.models, dials: this.dials!, fade: true });
+    this.send({ models: this.models, dials: this.dials! });
     this.space!.port.postMessage({ ...RACK_DEFAULT, ...this.dials });
     this.models.forEach((m, i) => {
       this.oscillators[i].gain.setTargetAtTime(m ? 0 : 1, now, FADE);

@@ -219,7 +219,8 @@
   "isVisualsEvolving",
   "isEvolutionLinked",
   "fewVoicesOn",
-  "playOnChange"
+  "playOnChange",
+  "droneSequencerVoices.steps"
  ],
  "nullable": [
   "rack",
