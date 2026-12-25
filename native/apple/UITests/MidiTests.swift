@@ -73,6 +73,8 @@ final class MidiTests: XCTestCase {
   func testStall() throws {
     let other = OtherApp(), end = Date(timeIntervalSinceNow: 26 * 60), mark = URL(filePath: "/tmp/chromesthesia-tapped")
     var times: [Double] = []
+    // The drone's page by turns, to tell a slow Mac from a slow MIDI page.
+    let pages = [("MIDI", "midi-output"), ("Drone", "drone-preset")]
     while Date() < end {
       app.launch()
       XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 180), "the app did not open")
@@ -82,16 +84,16 @@ final class MidiTests: XCTestCase {
       XCTAssertTrue(volume.waitForExistence(timeout: 60), "the controls did not open")
       for data in stride(from: UInt8(40), through: 102, by: 2) { other.send(0xb0, 7, data) }
       has("80 %", volume)
-      let from = Date()
+      let from = Date(), (page, first) = pages[times.count % 2]
       try Data().write(to: mark)
-      app.buttons["MIDI"].tap()
-      let there = app.descendants(matching: .any)["midi-output"].firstMatch.waitForExistence(timeout: 90)
+      app.buttons[page].tap()
+      let there = app.descendants(matching: .any)[first].firstMatch.waitForExistence(timeout: 90)
       try FileManager.default.removeItem(at: mark)
       times.append(Date().timeIntervalSince(from))
-      let said = "opening \(times.count): \(Int(times.last! * 10)) tenths of a second, there \(there)\n"
+      let said = "opening \(times.count), \(page): \(Int(times.last! * 10)) tenths of a second, there \(there)\n"
       let log = try FileHandle(forWritingTo: URL(filePath: "/tmp/chromesthesia-times"))
       try log.seekToEnd(); try log.write(contentsOf: Data(said.utf8)); try log.close()
-      XCTAssertTrue(there && times.last! < 25, said)
+      XCTAssertTrue(page == "Drone" || there && times.last! < 25, said)
     }
   }
 

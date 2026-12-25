@@ -12,6 +12,15 @@ xcrun simctl bootstatus "$id" -b > /dev/null # started and settled before the te
 if [ "$(uname -m)" = x86_64 ]; then # GitHub's Intel Macs draw without a graphics chip: 4 pictures a second will do
   xcrun simctl spawn "$id" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
 fi
+# The simulator's own services that the app doesn't use: they and the log they filled took 200 to 250 of an Intel
+# Mac's 400 % all through the tests, one looking for faces in the photos, one asking for Apple's push service again
+# and again. A look at the screen then took 30 s, and tests failed on it by turns.
+running() { xcrun simctl spawn "$id" launchctl list | awk '$3 ~ /^com\.apple\.(mediaanalysisd|photoanalysisd|apsd)/ { print $3 }'; }
+for service in $(running); do
+  xcrun simctl spawn "$id" launchctl disable "user/$(id -u)/$service" || true
+  xcrun simctl spawn "$id" launchctl bootout "user/$(id -u)/$service" || xcrun simctl spawn "$id" launchctl remove "$service" || true
+done
+echo "services that would not stop: $(running | xargs)"
 # A simulator that has just started still does work of its own, and the test runner gives up on it:
 # "Timed out waiting for AX loaded notification". So the app is opened once first.
 app=build/Build/Products/Debug-iphonesimulator/Chromesthesia.app
@@ -43,6 +52,8 @@ if [ "$failed" != 0 ]; then
   echo "what the simulator says of the app's comings and goings"
   xcrun simctl spawn "$id" log show --last 25m --style compact --predicate '(process == "SpringBoard" OR process == "runningboardd" OR process == "launchd_sim") AND eventMessage CONTAINS "org.omnibrains.chromesthesia" AND NOT eventMessage CONTAINS "uitests"' 2>/dev/null |
     grep -iE "launch|exit|terminat|crash|watchdog|kill|foreground|died|denied|fail" | cut -c1-300 | tail -120 || true
+  echo "what the app says itself"
+  xcrun simctl spawn "$id" log show --last 45m --style compact --predicate 'subsystem == "org.omnibrains.chromesthesia"' 2>/dev/null | cut -c1-300 | tail -40 || true
 fi
 xcrun simctl shutdown "$id" || true
 xcrun xcresulttool get test-results tests --path "$kind.xcresult" | jq -r '.. | objects | if .nodeType? == "Test Case" then "\(.result): \(.name), \(.duration)" elif .nodeType? == "Failure Message" then "  \(.name)" else empty end' || true
@@ -52,7 +63,8 @@ mkdir -p shots
 # "1-opens_0_<id>.png" in the manifest becomes iPhone-1-opens.png.
 jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' "$kind-pictures/manifest.json" |
   while IFS=$'\t' read -r file name; do
-    case $file in *.png) cp "$kind-pictures/$file" "shots/$kind-${name%%_*}.png" ;; esac
+    case $file in *.png) cp "$kind-pictures/$file" "shots/$kind-${name%%_*}.png" ;;
+      *) if [ "${name%%_*}" = measured ]; then echo "$kind $(cat "$kind-pictures/$file")"; fi ;; esac
   done
 # When a test failed: each of its steps with the time it began, and what was on the screen at the end.
 if [ "$failed" != 0 ]; then
@@ -60,7 +72,7 @@ if [ "$failed" != 0 ]; then
     while read -r test; do
       echo "steps of $test"
       xcrun xcresulttool get test-results activities --test-id "$test" --path "$kind.xcresult" |
-        jq -r '.. | objects | select(.title? and .startTime?) | "\(.startTime | todate) \(.title)"' | head -200 || true
+        jq -r '.. | objects | select(.title? and .startTime?) | "\(.startTime | todate) \(.title)"' | tail -200 || true
     done
   last=$(jq -r '[.[].attachments[] | select(.suggestedHumanReadableName | startswith("App UI hierarchy"))] | sort_by(.timestamp) | last | .exportedFileName // empty' "$kind-pictures/manifest.json")
   if [ -n "$last" ]; then head -c 30000 "$kind-pictures/$last"; fi

@@ -36,7 +36,7 @@ final class Midi {
     ports.onMessage = { [weak self] message in DispatchQueue.main.async { MainActor.assumeIsolated { self?.hear(message) } } }
     ports.open()
     ports.send(synth.engine, to: kept.output)
-    synth.onStop = { [weak self] in self?.stopped() }
+    synth.onStop.append { [weak self] in self?.stopped() }
   }
 
   // MARK: Out

@@ -167,20 +167,21 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.46 | The drone in the core and its presets: shipped, section 36. Its screen, with its effects: shipped, section 36 | | shipped |
 | 2.47 | The drone sequencer in the core, its presets and its screen | 2.46 | |
 | 2.48 | The master bus in the core: filter, saturation, glue, reverb | | shipped, section 36, with its sliders on the screen |
-| 2.52 | Camera and video as the picture, live | | |
+| 2.52 | Camera and video as the picture, live: turned and mirrored as shown, a video's place, loop and sound, the three demo videos | | shipped, section 36 |
 | 2.53 | The patch browser as on the web, patches saved by name, opened from and shared as files and links, iCloud | | shipped, section 38 |
 | 2.57 | A patch link opens the app itself (universal links): the web page names the app, the app names the page | the owner's Apple team id, with 2.07 | |
 | 2.58 | The app opens on the sound it was left on, as the web does (1.27) | | |
 | 2.59 | On a Mac the app opened with the cursor in the path's formula and the controls scrolled down to it, where a key pressed changes the path. It opens at the top, with the keyboard on the picture | | shipped, section 36 |
-| 2.54 | Record and export: audio, and video of the picture with the points | | | |
-| 2.55 | MIDI in and out: the points' notes to a synth or another app, knobs on the controls, a keyboard for the key | | shipped, section 39 |
+| 2.54 | Record and export: audio, and video of the picture with the points: shipped, section 39. Left: exporting a film of a video without playing it, and a video's own sound in a recording (after 2.62) | | in part |
+| 2.55 | MIDI in and out: the points' notes to a synth or another app, knobs on the controls, a keyboard for the key | | shipped, section 40 |
 | 2.60 | One tempo with others: MIDI clock in and out, then Ableton Link (its licence first) | 2.47 | |
 | 2.61 | Bluetooth MIDI: iOS pairs a device only inside an app, with a screen Apple provides | | |
 | 2.56 | The rest of the look: palettes, background filters, visuals, generated art, first visit, the legend, an About screen with `native/THIRD-PARTY.md` | | |
+| 2.62 | A video's own sound through the engine: the scanner's effects when asked, the master bus, the limiter, as on the web | | |
 | 2.50 | AUv3 on Mac and iPad: parameter tree, saved state, MIDI in, host tempo; `auval` passes; tried in GarageBand and Logic | 2.44 to 2.48 | |
 | 2.05 | In-app purchases on the device only (StoreKit 2): the pack list, restore, a locked pack | | |
 | 2.06 | Store listing: name, words, pictures, a preview video, privacy label, age rating | 2.44 to 2.48 | |
-| 2.07 | TestFlight | the owner's sign-in | |
+| 2.07 | TestFlight. The release build is made on every pull request (`native/apple/archive.sh`); the upload is next | the owner's key | in part |
 | 2.51 | Android on the core (Oboe), with a native screen of its own | 2.44 to 2.48 | |
 
 **2B. The packs** (the in-app purchases). Built in the native engine, sold only in the
@@ -2709,6 +2710,31 @@ parameters behind them (72 to 75, 77 to 84) could be reached in the app.
 those that have none: 34 of 130 had one with this page, 72 of 130 with the drone's. Still without: the loudness contour, Auto Level and
 the limiter's ceiling, the Rack, evolution, and what each trait of the picture plays.
 
+**Camera and video (2.52).** `Movie.swift` in ChromaKit and `Camera.swift` in the app are both a
+`LivePicture`: it hands the engine each new frame as the screen shows it, cut, turned and
+mirrored the same way. The processor makes the 320 × 180
+reading, off the main thread: the graphics chip, kept busy by the screen, took up to 1.1 s for
+one, and the points played a frame 1.8 s old. From the main thread it was 0.27 s on a busy iPad
+simulator. A UI test allows 0.25 s of sound on an old frame, and holds the engine's clock to the video's. A video follows Play and
+Stop, and its loop ends are set at the place it is at; the web's two handles on one line are
+hard to hit on a phone. The camera asks for leave only when it is chosen, uses no microphone
+and changes between the device's cameras.
+
+- Found with it, on every picture: the points could stop on the screen while the sound went on.
+  Eight of GitHub's fourteen pictures of a playing app had them where they are half a second after
+  Play or sooner (First Light's places tell the time). Their drawing took no notice of the time it was
+  given, so SwiftUI could take each for the one before. The UI test now counts the drawings.
+- A video that goes round late goes on where it would have been. It went back to its very start, however long
+  the screen had hung at its end, and fell behind the sound: by 0.55 s on a busy Mac at GitHub (2026-12-25).
+  The kit's tests hang the screen there for 0.3 and 0.5 s: it lost 0.22 and 0.39 s, and loses 0.03 and 0.04 s
+  now (0.1 s allowed).
+- Not as on the web, on purpose: the camera that faces the person is mirrored, as in every
+  other app on the device, and an app in the background keeps the last frame, because an iPhone
+  lets nothing be drawn there. The sound goes on.
+- Not there yet: a video's own sound goes straight to the speakers at the app's volume, not
+  through the effects, the master bus or the limiter. The engine needs a way in for it: 2.62.
+- Not tried yet: a real camera. Simulators and GitHub's Macs have none.
+
 **On a Mac the picture has the keyboard as the app opens** (2.59). Nothing in the app asked for it, so
 the system gave it to the first text field, the path's formula, and scrolled the controls down to it.
 Clicking the picture now also leaves a formula. The Apple workflow opens the app, presses a key in it and reads
@@ -2736,8 +2762,7 @@ app shows its eleven patches. `RackSection` is the same voices for the drone and
   the held sound's sharpest, 0.13 times now). Measured and fixed on the web since (37). The native
   bank still cuts one instrument off for another; the web's now fades that too.
 
-Not there yet, and said so in the roadmap: the sequencer,
-camera, video, recording. Evolution moves the points but doesn't yet
+Not there yet, and said so in the roadmap: the sequencer. Evolution moves the points but doesn't yet
 drift the base pitch and range.
 
 ## 37. Clicks and bursts while the drone plays (shipped 2026-12-23)
@@ -2772,6 +2797,10 @@ sound, and fails on the build before in 37 places.
 The bank fades only when its section asks (`fade`), because `check:native-rack` compares it with the
 native bank, which cuts. Once that fades too, take `fade` out. Not touched: one plain wave changed
 for another is still swapped at once.
+
+The check itself once failed with a silent sequencer (2026-12-24, on a busy GitHub machine): it sent
+the note to the worklet and rendered at once. It now gives the note the same time to arrive as every
+other message.
 
 ## 38. Patches in the Apple app: a browser, saving, files, links and iCloud (2026-12-23)
 
@@ -2815,7 +2844,32 @@ and hostile files and links; ChromaKit's tests hold the app to the same fixture.
 Seen in the first pictures, and fixed: the search field floated see-through over the list on an
 iPhone, and the share menu ran backwards. Not tried on a real iPhone, nor between two devices.
 
-## 39. MIDI in the Apple app (2026-12-23)
+## 39. Recording and export in the Apple app (2026-12-24)
+
+Roadmap 2.54. The record button in the bar opens one screen: record what is played, or export the
+sound from its start without waiting, 10 seconds to 5 minutes. Either makes a WAV (24 bits, 48 kHz, as on
+the web) or an MP4 (H.264 and AAC) of the picture with its points and note names. An exported video can be
+upright, square, wide or as on the screen, 1920 on its long side. The files are in the app's
+Documents, which the iPhone's Files app shows; a tap plays one, and it can be sent or deleted.
+
+`Recording.swift` and `FilmArt.swift` in ChromaKit do it, without the app. An export plays an engine of
+its own, set as the live one is, so playing goes on. Recording takes the sound on its way to the
+speakers and draws 30 pictures a second on a queue of its own. When the speakers pause (other
+headphones), silence is written, so the pictures keep with the sound. A full disk ends a recording at once
+and keeps what was written; so does leaving the app during a video.
+
+*Trap:* the film's encoder weaves sound and pictures together and refuses one until it has more of the
+other, or is told that no more comes. With all the sound in but not declared finished, it took 109 of 120
+pictures and then none, for ever. So each side is ended as soon as its last piece is in.
+
+**A video or the camera as the picture** (2.52) is recorded while it plays: the recording takes the whole
+frames that the engine reads the points' colours from, turned and mirrored the same way. Export is
+not offered then, and the screen says so.
+
+*Left:* a film of a video made without playing it, a video's own sound in a recording (it goes
+past the engine until 2.62), and turning the phone during a video recording: the film keeps its shape while the points follow the screen's.
+
+## 40. MIDI in the Apple app (2026-12-23)
 
 Roadmap 2.55. It does what the web's MIDI does (14b), and on an iPhone and iPad too, where the
 browser has none.
