@@ -2960,7 +2960,7 @@ Change the words there, not here. Nothing has gone to Apple.
 
 - **The name** is "Chromesthesia: Image Synth" (26 of 30 characters): "Chromesthesia" alone belongs to an app
   of 2016 for Philips Hue lights.
-- **The words** say only what the app on `main` does. The sequencer, MIDI, generated art, opening as it was left,
+- **The words** say only what the app on `main` does. MIDI, generated art, opening as it was left,
   iCloud, sound in the background and one purchase for all three devices each have a line in the draft, to go in
   when that part is in and has been tried on a real device. Paid packs and the plug-in are not mentioned.
 - **The privacy label** is "Data Not Collected", read from the code on `main` at `ad5c6c8`: no network request anywhere in
