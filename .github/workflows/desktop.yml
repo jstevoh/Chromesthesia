@@ -1,0 +1,47 @@
+name: Desktop plug-in
+# The VST3, Audio Unit and CLAP (roadmap 2.75), judged by the formats' own tests. It has nothing to do with the app, so
+# the Apple workflow leaves native/desktop alone. check:native-desktop, among the other checks, tries the rest.
+on:
+  pull_request:
+    paths: ['native/desktop/**', 'native/core/**', '.github/workflows/desktop.yml']
+permissions:
+  contents: read
+concurrency:
+  group: desktop-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+defaults:
+  run:
+    working-directory: native/desktop
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libcairo2-dev libjpeg-dev
+      - run: cmake -S . -B build -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_COMPILER=clang && cmake --build build --parallel 4
+      - name: Test the formats and the window
+        shell: bash # with pipefail
+        run: |
+          build/chroma-clap-test "build/Chromesthesia Desktop.clap/Contents/x86_64-linux/Chromesthesia Desktop.so"
+          build/chroma-vst3-test "build/Chromesthesia Desktop.vst3" | tail -40
+          mkdir -p pictures && build/chroma-desktop-pictures pictures
+  # Only once Linux is content: Macs are few.
+  mac:
+    needs: linux
+    runs-on: macos-26-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./mac-trial.sh "$RUNNER_TEMP/out" shots
+      # Artifacts can't be read from a cloud session: scripts/native/pictures.mjs takes them from the log.
+      - name: Print the pictures
+        if: ${{ !cancelled() }}
+        run: |
+          for picture in shots/*.png; do
+            name=$(basename "$picture" .png)
+            sips -s format jpeg -s formatOptions 70 -Z 1600 "$picture" --out "$RUNNER_TEMP/$name.jpg" > /dev/null
+            echo "picture $name of $(stat -f %z "$RUNNER_TEMP/$name.jpg") bytes"
+            base64 -i "$RUNNER_TEMP/$name.jpg" | fold -w 4000 | sed "s/^/picture $name /"
+            echo
+          done

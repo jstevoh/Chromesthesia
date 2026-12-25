@@ -191,13 +191,18 @@ features of the app, included in its price, and are being built: see `plan/`.
 | | **Preset and scan-art packs:** patches with pictures drawn for them | new |
 | | **Pro I/O:** MIDI out to a DAW (1.43), a mixer with stems (14g), tempo and MIDI clock (14f) | 14b, 14f, 14g |
 
+**The desktop plug-in** (a product of its own, asked for by the owner on 2026-12-25; its price isn't decided).
+
+| | PR | From |
+|---|---|---|
+| 2.75 | The Mac plug-in for Ableton Live (VST3) and Logic (Audio Unit): built, section 42. Left: a real Mac's verdict, and tried by hand in both | was 2D |
+| 2.76 | The same for Windows, once the Mac's works: a window drawn by Windows, a build and a signature | was 2D |
+
 **2D. Ideas for after launch.** Not scheduled; the owner asked on 2026-12-24 to keep them here.
-The $4.99 app stays complete, and who buys it says which comes first: musicians the first,
-performers or video people the others. The prices are first guesses, not checked against
+The $4.99 app stays complete, and who buys it says which comes first: performers the
+first, video people the second. The prices are first guesses, not checked against
 similar products.
 
-- **A desktop plug-in for Mac and Windows** (VST3 and AU, for Ableton, Logic, FL Studio), sold
-  from our own site, about $29 to $49. The most work: Windows is new.
 - **A live show upgrade**, about $9.99 once: the visuals full screen on a projector or into VJ
   software, with MIDI control of everything on stage.
 - **A video maker upgrade**, about $4.99 once: long, high-resolution videos in the shapes that
@@ -2996,6 +3001,40 @@ support page, and a privacy page that spoke only of the website (2.64). The two 
 `public/privacy.html` has a part of its own for the app, and `public/support.html` has the same contact address and
 answers for no sound, the camera, recordings and links. `check:consent` holds both to it, on a phone and a desktop.
 A change to what the app keeps or sends goes on the privacy page too.
+
+## 42. The desktop plug-in (2026-12-25)
+
+Roadmap 2.75, in `native/desktop`. "Chromesthesia Desktop" is the synth as an instrument in Ableton Live (VST3), Logic
+(Audio Unit, `aumu ChrD OmBr`) and hosts that open CLAP: the engine of the app, all 50 patches, the same 101
+controls to move and record, keys, the song's tempo, and a song that holds the whole sound and its picture. It is no
+part of the app and holds nothing of it up; the AUv3 of section 41 is `aumu Chrm OmBr`, and both can be in one Mac.
+
+**What it is built on.** A CLAP plug-in of ours, from which clap-wrapper makes the VST3 and the Audio Unit. All of it is
+MIT or Apache, free for a paid, closed product: Steinberg put the VST3 SDK under MIT in October 2025. JUCE was the other
+way: its open licence is the AGPL, and a closed product pays above $20,000 a year of revenue. The build downloads one package from
+crates.io and checks its sum. `THIRD-PARTY.md` is inside each plug-in.
+
+**Shared with the app's plug-in:** a control's address is the engine's id and which one, from the same names and ranges as
+`Controls.swift`; how it is played, the tempo and the delay come from the engine's `host.hpp`; a song has the same fields.
+`check:native-desktop` compares the two lists, and the 15,440 numbers that the patches give the engine with the web's.
+
+**Measured on Linux:** 65 of 65 of Steinberg's own VST3 tests. A song of 16,948 bytes opens to the last
+digit and gives the same samples. -240 dB before a key and after it, -22 while it is held. Steps at 97.00 and 131.00 BPM in songs of 97 and
+131. Automation gives the same samples with buffers of 64 and 2048. 300 damaged songs do no harm.
+`desktop.yml` repeats that, and has a Mac run `mac-trial.sh`: Apple's `auval`, both windows opened and used, and
+pictures of them.
+
+*Traps:* clap-wrapper 0.14 answers "fine" when it is stopped twice, which Steinberg's tests call wrong:
+`patch-wrapper.cmake` repairs that. The first patch's effects ring for 11 s after a key, so the tail a host is told of is 12 s.
+In a Mac, Objective-C classes share one space of names in a host: each format's window has a name of its own.
+
+**What selling it needs,** for the owner to decide; nothing is bought (prices looked up 2026-12-25):
+- *Mac:* a Developer ID signature and Apple's notarization, both part of the Apple Developer Program ($99 a year), which the owner has.
+- *Windows:* a signature, or Windows warns whoever opens the installer. Azure Artifact Signing is about $9.99 a month (a company in the
+  USA, Canada, EU or UK; a person in the USA or Canada only), a usual certificate $150 to $300 a year. With either the warning fades only as people download it.
+
+*Left:* tried by hand in Ableton Live and Logic; the points' path as a formula, the sequencer's grid and saved patches in its window; patch files;
+how hard a key is pressed and pitch bend; an installer; Windows (2.76).
 
 ## Beside ChromaGlass
 
