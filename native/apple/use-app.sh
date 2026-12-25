@@ -72,7 +72,7 @@ if [ "$failed" != 0 ]; then
     while read -r test; do
       echo "steps of $test"
       xcrun xcresulttool get test-results activities --test-id "$test" --path "$kind.xcresult" |
-        jq -r '.. | objects | select(.title? and .startTime?) | "\(.startTime | todate) \(.title)"' | head -200 || true
+        jq -r '.. | objects | select(.title? and .startTime?) | "\(.startTime | todate) \(.title)"' | tail -200 || true
     done
   last=$(jq -r '[.[].attachments[] | select(.suggestedHumanReadableName | startswith("App UI hierarchy"))] | sort_by(.timestamp) | last | .exportedFileName // empty' "$kind-pictures/manifest.json")
   if [ -n "$last" ]; then head -c 30000 "$kind-pictures/$last"; fi
