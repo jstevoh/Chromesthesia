@@ -23,6 +23,12 @@ and share it. This roadmap is that order. Each line is one PR. The numbered sect
 further down keep the findings, fixes and measurements; a roadmap line names the
 section it comes from, and its PR marks the line shipped here and in that section.
 
+**Lines that are still open have a file each**, `plan/<number>.md`: what it is, its state, and what its
+pull requests found and measured. `node scripts/plan.mjs` lists them. The tables below hold only what had shipped
+by 2026-12-25; a line that ships from now on stays in its file, marked shipped. So two pull requests never
+change the same lines of this file, and nobody adds to it for a line of the roadmap: the coordinator
+hands out the numbers. What is new and belongs to no line gets a file and a number too.
+
 **What runs now.** The owner decides when each phase starts. **Phase 1 is finished (2026-12-23):**
 every line has shipped, and the owner found sound and menus working on their iPhone (the exit
 bar, below).
@@ -153,7 +159,7 @@ the AUv3 plug-in. Android follows on the same engine. Price, settled by the owne
 $4.99 at launch, then $7.99, paid once for iPhone, iPad and Mac. The app's code lives in this repository while it is
 public (the owner's choice, 2026-12-23); the paid packs do not. The web version stays free.
 
-**2A. The Apple app.** Parts with nothing unshipped under "Needs" can be built side by side.
+**2A. The Apple app.** Its open lines are in `plan/`. Parts with nothing unshipped under "Needs" can be built side by side.
 
 | | PR | Needs | |
 |---|---|---|---|
@@ -165,35 +171,21 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.44 | The Rack in the core: its voices, cables, bed, strum and space; its eleven patches appear in the app (`check:native-rack`) | | shipped, section 36 |
 | 2.45 | The twenty-four effects in the core, and each patch's trim (`levels.ts`), which was measured through them | | shipped, section 36, with its menus and sliders on the screen |
 | 2.46 | The drone in the core and its presets: shipped, section 36. Its screen, with its effects: shipped, section 36 | | shipped |
-| 2.47 | The drone sequencer in the core, its presets and its screen | 2.46 | |
 | 2.48 | The master bus in the core: filter, saturation, glue, reverb | | shipped, section 36, with its sliders on the screen |
 | 2.52 | Camera and video as the picture, live: turned and mirrored as shown, a video's place, loop and sound, the three demo videos | | shipped, section 36 |
 | 2.53 | The patch browser as on the web, patches saved by name, opened from and shared as files and links, iCloud | | shipped, section 38 |
-| 2.57 | A patch link opens the app itself (universal links): the web page names the app, the app names the page | the owner's Apple team id, with 2.07 | |
 | 2.58 | The app opens on the sound it was left on, as the web does (1.27) | | shipped, section 36 |
 | 2.59 | On a Mac the app opened with the cursor in the path's formula and the controls scrolled down to it, where a key pressed changes the path. It opens at the top, with the keyboard on the picture | | shipped, section 36 |
-| 2.54 | Record and export: audio, and video of the picture with the points: shipped, section 39. Left: exporting a film of a video without playing it, and a video's own sound in a recording (after 2.62) | | in part |
-| 2.55 | MIDI in and out, Ableton Link, tempo from a clock | | |
-| 2.56 | The rest of the look: palettes, background filters, visuals, generated art, first visit, the legend, an About screen with `native/THIRD-PARTY.md` | | |
-| 2.62 | A video's own sound through the engine: the scanner's effects when asked, the master bus, the limiter, as on the web | | |
-| 2.50 | AUv3 on Mac and iPad: parameter tree, saved state, MIDI in, host tempo; `auval` passes; tried in GarageBand and Logic. Planned for version 1.1, as a free update; the app then goes from $7.99 to $9.99 for new buyers (a suggestion, not settled) | 2.44 to 2.48 | |
-| 2.05 | In-app purchases on the device only (StoreKit 2): the pack list, restore, a locked pack. *On hold with the packs* (the owner, 2026-12-24) | 2B | on hold |
-| 2.06 | Store listing: name, words, pictures, a preview video, privacy label, age rating, and the price ($4.99 at launch, then $7.99, one purchase for iPhone, iPad and Mac) | 2.44 to 2.48 | |
-| 2.07 | TestFlight: the job that builds, signs and uploads is written, section 40. Left: the owner's key, and the first build | the owner's key | in part |
-| 2.51 | Android on the core (Oboe), with a native screen of its own | 2.44 to 2.48 | |
+| 2.63 | A privacy manifest (`PrivacyInfo.xcprivacy`) for the app: why it uses its settings, the free disk space, file dates and the system clock. Apple refuses an upload without one | | shipped, section 40 |
 
-**2B. Sound modes, and the packs.** Built in the native engine, only in the apps. **The new
-sound modes, 2.08 to 2.11, come with the app and are not sold apart (the owner, 2026-12-25). The
-website stays as it is.** Version 1.0 doesn't wait for them. **The paid packs, 2.12 and the lines
-under it, are still on hold (the owner, 2026-12-24).** When they resume, the free web version
-shows a short preview of each (the owner, 2026-11-29).
+**2B. The packs** (the in-app purchases). Built in the native engine, sold only in the
+apps; the free web version shows a short preview of each (the owner's decision, 2026-11-29).
+**On hold since 2026-12-24: the owner set the paid packs aside for now, so 2.12 and the lines under
+it wait, and version 1.0 ships without them.** 2.08 to 2.11 were packs too. Since 2026-12-25 they are
+features of the app, included in its price, and are being built: see `plan/`.
 
 | | PR | From |
 |---|---|---|
-| 2.08 | Landscape mode (S5, "terrain" in the research), and the choice of sound mode that 2.09 to 2.11 share: built, section 42. Left: heard and seen on a real device | 14i |
-| 2.09 | Score mode (S6) | 14j |
-| 2.10 | Motion plays notes (S8) and texture and edges (S9), one PR each | 14k, 14l |
-| 2.11 | Colour as instrument (S7): in the app and its price, not a pack and not on the web (the owner, 2026-12-25). Under 14d | 14d |
 | 2.12 onward | **Illusions pack:** S18 first, then the order in section 19, one illusion a PR, each with its paired picture as its showcase preset | 19 |
 | | **Preset and scan-art packs:** patches with pictures drawn for them | new |
 | | **Pro I/O:** MIDI out to a DAW (1.43), a mixer with stems (14g), tempo and MIDI clock (14f) | 14b, 14f, 14g |
@@ -214,14 +206,7 @@ similar products.
 
 The marketing plan is a Claude Doc, https://claude.ai/artifact/FH8UbVAfmPRWYgAFSY8toP,
 with a pointer at `marketing/marketing-plan.md` in the project files. The pieces that are
-code or files in this repository:
-
-| | PR | From |
-|---|---|---|
-| 3.01 | The omnibrains.org page matched to what ships (once its repository is reachable) | 15 |
-| 3.02 | A press kit page: icon, screenshots, clips from the bounce, a one-paragraph description | new |
-| 3.03 | The same static build as a free Hugging Face Space | 20 |
-| 3.04 | A small "made with Chromesthesia" mark on bounces and share links, off with a tap | new |
+code or files in this repository are 3.01 to 3.04, in `plan/`.
 
 ### Backlog
 
@@ -1563,43 +1548,7 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   height or lightness to pitch, saturation to loudness, local contrast to filter, hue to
   timbre, x to pan. Then colour as instrument (EyeMusic): k-means colour clusters, each
   with its own timbre and register, and wavetables cut from rows of the image.
-  **S7, in the Apple app only (roadmap 2.11, `native/core/src/colours.*`).** The sound mode
-  Color finds the picture's main colours, 2 to 6 of them (4 unless changed), and each is an
-  instrument in octaves of its own: dark is low, light is high. Its hue picks the instrument, so red is
-  always the reed: Reed (red), Strings (yellow), Organ (green), Flute (blue), Glass (violet),
-  Clarinet (greys); of two reds the nearer one is the reed and the other gets the next. Black is
-  silent and no colour. Every other colour is as loud as the next: light counts against the
-  colour's own, so a deep blue is no quieter than a yellow, and shading within a colour is still heard.
-  The points still scan, and a point's height picks its note within an octave (or whatever the patch
-  maps to pitch, unless that is the hue, which has done its work). A point that crosses into another
-  colour strikes the new instrument's note. "Picture in the tone" turns the instruments into
-  waves cut from the picture: the row with the most of a colour, read as one turn of a wave.
-  Tap a colour to silence it. The Rack rests in this mode. Showcases: Paintbox, Stained Glass
-  Band, Faded Print.
-
-  Tones are sums of 16 partials, not wavetables, so a new picture needs no table, no memory
-  on the audio thread and no swap: the partials' levels glide. The colours are k-means in OKLab over
-  64 by 48 places, shade counting half, started from the commonest unlike colours, so the same
-  picture always gives the same ones. A video frame starts from the frame before and keeps its
-  colours' places unless they no longer fit; a cut starts afresh.
-  *Check:* `npm run check:native-colour`, on pictures of known paints, since there is no web version.
-
-  | | Points | Color |
-  |---|---|---|
-  | Two paints, one after the other: how far apart their spectral centroids are, least of 36 pairs | 0.00 octaves | 1.14 |
-  | A colour's note against where it belongs, 27 notes | | 0.00 cents off |
-  | Bend in the sound as a point crosses over, times the notes' own | a plain cut: 36 | 1.5 |
-  | Navy, red, green and yellow alone, loudest against quietest | | 1.1 dB apart |
-  | The web's patches switched to Color, on the app's five pictures: louder at the median by | first try: 3.6 dB | 0 dB |
-  | 60 video frames with grain, sway and drift: colours that changed place | | 0 |
-
-  All fifty patches made the same samples, bit for bit, before and after.
-  *Found on the way:* register and tone pull against each other. With a dark flute and bright
-  strings, a low orange and a cyan two octaves above it were only 0.78 octaves apart to the ear,
-  so the six recipes are kept to about the same brightness. And one picture is not enough to set
-  a level by: Points plays a dark picture quietly, Color does not, so the two are matched over all
-  five of the app's pictures. Patches of short notes (Digital Rain, Stardust Memory) stay louder in
-  Color, because every crossing strikes a note.
+  **S7** is in the Apple app only: `plan/2.11.md`.
   *Check of S3:* a vertical gradient rises in pitch under Score and Default; a two-colour card
   gives two spectral centroids at least an octave apart.
   **S3 shipped 2026-12-22 (roadmap 1.30); colour as instrument (S7) is 2.11.** "Picture to
@@ -2705,13 +2654,48 @@ Frequency go by octaves, because on the web's even scale 150 to 1200 Hz, where m
 is a tenth of the slider.
 `DroneTests.swift` plays all 33 and switches them off, and hears every control. Not on the page:
 the Rack's cables, which come with the Rack's own page, a voice's pan (nor on the web's), and the
-drone's evolution, which the engine doesn't have. A scene's sequence plays once 2.47 is in.
+drone's evolution, which the engine doesn't have. A scene's sequence plays with it.
 It follows the web's LFO as 1.68 left it: a depth for each target, and a floor of 60 Hz under a
 cutoff that is swept. The filter is worked out every sample while it moves: every eighth, a fast
 sweep was 23 dB under the sound apart.
 A setting that stands still is now copied, not worked out for each sample, in the whole core: the
 engine with nothing on took 7.7 % of a core here and takes 3.0, a drone 12.5 and 7.6, and every
 sample is the same.
+
+**The drone sequencer (2.47)** is `core/src/sequencer.*`: sixteen steps in four voices, counted in
+samples, with swing, chance, the scale link, Generative mode, its effects and the Rack's
+instruments. `check:native-sequencer` plays the 20 sequences, the 14 scenes' and 31 settings and
+moves through the web's modules and through the core: the difference is at least 42 dB under the
+sound, and a 2 % change of swing shows as -27 dB. The four voices in full use take under 13 % of a
+core of the check's machine, with four effects.
+
+- Synced, there is one grid, as on the web: the scanner plays on the sequencer's steps, swing
+  included, and a sequencer that starts second starts on the scanner's next step. Both are held
+  to `scannerClock.ts` within a buffer of 64 samples.
+- Generative mode changes the engine's own settings (`chroma_get` has them), so the grid on the
+  screen and a saved patch show what plays. A step moved by hand meanwhile stays as it was put.
+- `chroma_step` tells the step played last, for the grid; `chroma_play_step` plays a tapped one.
+- A step takes the settings of its own moment; the web schedules it 100 ms ahead. After Stop the
+  core goes on from the step last heard, the web from the last one scheduled.
+- The sequences are in ChromaKit as `sequences.json`. Techno Pulse, whose bass line the web draws
+  at random on each visit, has one fixed line there.
+- Its settings are saved, sent and opened with a patch (38), a voice's steps as true and false and
+  each voice with a name, without which the web refuses them. `check:native-files` has 13 files
+  more: sequences whole, out of range and damaged.
+- Its screen is a page of the sound controls, Steps (`App/SequencerControls.swift`): the switch, the
+  20 sequences, the grid of 4 × 16 with the step that plays, the chosen step's note, volume, chance
+  and length, tempo, swing, the scale link, Generative mode, the web's Rand button, the Rack's
+  instruments, each voice, and four effects. A tap does what it does on the web: a step that is off
+  comes on, is chosen and is heard; one that is on is chosen; the chosen one goes off.
+  `ChromaKit/StepSequence.swift` chooses a sequence as the web does: a scene's swing goes, one set by
+  hand after a sequence stays. A shipped patch switches the sequencer off and leaves its settings,
+  its effects and the Rack's dials with them. `SequencerTests.swift` plays all 20 and hears every control. Not
+  on the page: the Rack's cables, as with the drone.
+- The sequencer nobody has touched has the web's names (Lead, Bass, Pad, Perc) and its noise in
+  the fourth voice. The app had a sine there, and called them Voice 1 to 4.
+- Found while comparing: the constant that the web's saturation curves add (above) also keeps the
+  room of its Rack awake, so that under an effect that bends the sound the room sways from
+  another moment than the core's. It can't be heard as such; the check has no such case.
 
 Swift is compiled and tried only on GitHub's Macs (`.github/workflows/apple.yml`): the kit's
 tests, the Mac app opened, and the app used on an iPhone and an iPad simulator, with pictures.
@@ -2817,14 +2801,13 @@ app shows its eleven patches. `RackSection` is the same voices for the drone and
 - Sixteen held voices take about 7 % of a core of the check's machine.
 - Where they part on purpose: the engine shares the room among its voices from what they were
   a block (2.7 ms) before, so that it holds no sound back. Stop, wait and Play brings no old
-  echo back. A section's Rack voice fades out where the web's is cut.
-- **Found on the web:** a drone or sequencer voice changed from a Rack instrument back to an
-  oscillator wave is silenced at once, before its 30 ms fade (`bank.ts`, `set`), which should
-  click. Seen in the code and in the engine while it did the same (a bend in the wave 23 times
-  the held sound's sharpest, 0.13 times now). Measured and fixed on the web since (37). The native
-  bank still cuts one instrument off for another; the web's now fades that too.
+  echo back.
+- A drone or sequencer voice that changes instrument as it sounds fades out over 20 ms, and the
+  new one's notes wait for it, as section 37 has the web do: the same but for rounding
+  (-184 dB, four voices changed five times). Before, it was cut: a bend in the wave 15 times the
+  held sound's sharpest, 0.7 times now.
 
-Not there yet, and said so in the roadmap: the sequencer. Evolution moves the points but doesn't yet
+Not there yet: Evolution moves the points but doesn't yet
 drift the base pitch and range.
 
 ## 37. Clicks and bursts while the drone plays (shipped 2026-12-23)
@@ -2856,8 +2839,7 @@ sound, and fails on the build before in 37 places.
 | Sequencer, Fold to Bell | 712 × | 0.87 × | 1.5 × |
 | Sequencer, String to a wave | 32 × | 0.94 × | 1.5 × |
 
-The bank fades only when its section asks (`fade`), because `check:native-rack` compares it with the
-native bank, which cuts. Once that fades too, take `fade` out. Not touched: one plain wave changed
+The native bank fades in the same way (36). Not touched: one plain wave changed
 for another is still swapped at once.
 
 The check itself once failed with a silent sequencer (2026-12-24, on a busy GitHub machine): it sent
@@ -2955,6 +2937,19 @@ every pull request and reads back what is in it: id, build number, iCloud, backg
 **What the job does at Apple:** registers the app's id with iCloud if it is not there, checks that
 the app has its page in App Store Connect (Apple lets only a person make one), uploads, waits
 until the build is processed, and makes a group of our own testers that gets every build.
+
+**The privacy manifest** (2.63), `native/apple/App/PrivacyInfo.xcprivacy`: no tracking, nothing collected, and a
+reason for each of the four kinds of system call that Apple wants one for. `check:testflight` holds it
+against the code both ways, so a new kind of call without a reason fails, and so does a reason no code needs;
+`archive.sh` checks that the file is in the build. Using a new kind means adding its reason there.
+
+**Xcode 27** (2.79). Apple's page on submitting apps names April 2027, without a day, and Xcode 27; until then
+Xcode 26 is taken, so the first builds go from today's job. The plan, after the first TestFlight build:
+1. The release build and the upload move to GitHub's `xcode-27` Mac: they need no simulator and take minutes.
+2. The iPhone, iPad and Mac tests follow when that Mac has shown it comes promptly; GitHub's Apple silicon Macs
+   often never came on 2026-12-23. Both by the end of February 2027.
+An app built with the iOS 27 SDK is said to get no scene for a second screen unless it registers one: try it
+with the projector (2.70 to 2.72).
 
 **Not done:** the Mac app to TestFlight; the store page (2.06). If the repository goes private,
 GitHub's free plan ignores environments and their secrets: move the key first.

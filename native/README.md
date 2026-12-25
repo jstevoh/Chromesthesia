@@ -1,7 +1,7 @@
 # The native apps
 
 Chromesthesia for iPhone, iPad and Mac, with no web view: a C++ engine and SwiftUI screens.
-The order of work is `PLAN.md`, roadmap 2A; what is built and measured is its section 36.
+The order of work is `PLAN.md`, roadmap 2A, and `plan/`; what is built and measured is its section 36.
 
 | | |
 |---|---|
@@ -19,21 +19,19 @@ To run it, open `apple/Chromesthesia.xcodeproj` in Xcode 26 or later. A new Swif
 
 ## Checks
 
-| | |
-|---|---|
-| `npm run check:native-formula` | The formula language against the web's |
-| `npm run check:native-sound` | Every patch and setting against the web's own modules in Chromium. A name after `--` runs only the cases that have it |
-| `npm run check:native-effects` | Every effect against the web's, at rest, moving, and four in a row. A name after `--` runs only the cases that have it |
-| `npm run check:native-master` | The reverb and the master bus against the web's, every slider at rest and moving |
-| `npm run check:native-rack` | The Rack's voices, cables and space against the web's, note for note, and `RackSection` for the drone and the sequencer |
-| `npm run check:native-drone` | Every drone and drone setting against the web's own drone, the same way |
-| `npm run check:native-colour` | Color as an instrument, which only the apps have: pictures with known colours, and what is heard of them. A name after `--` runs only the cases that have it |
-| `npm run check:native-landscape` | Landscape mode against the method itself: stripes, a slope and hills whose sound is known, levels, loops, buffer sizes, load. The web has no such mode |
-| `npm run check:native-patches` | Patches, ranges, names, the effects' menus and parameter ids against the web's; every control in `App/` against the engine's numbers, and which numbers have none yet |
-| `npm run check:native-files` | The app's copy of the patch format, and the files and links its tests open, against the web's |
-| `.github/workflows/apple.yml` | ChromaKit's tests (`swift test --no-parallel`: one measures how soon a video's frame comes), the app used on an iPhone and an iPad simulator, the Mac app opened and a key pressed in it. Pictures of each are kept with the run; `node scripts/native/pictures.mjs <job id> <folder>` fetches them |
+`npm run check:native-<part>` compares a part with the web's. The top of each `scripts/native-<part>-check.mjs`
+says what it measures, and that is where to write it: a list here clashed in every pull request.
+Those that compare sounds take a name after `--` and run only the cases that have it.
+
+`.github/workflows/apple.yml` runs ChromaKit's tests (`swift test --no-parallel`: one measures how soon a
+video's frame comes), opens the Mac app and presses a key in it, and, with the label `full`, uses the app on an
+iPhone and an iPad simulator. Each job keeps its pictures;
+`node scripts/native/pictures.mjs <job id> <folder>` fetches them. `node scripts/ready.mjs <pull request>` says
+whether all of it passed, and merges.
 
 ## Rules
+
+What matters to one part only stands at the top of that part's file, not here.
 
 - **The audio thread** (`chroma_render` and all it calls) takes no lock, no memory and no file.
 - **A new part of the engine** is a class of its own in `core/src`, with the web module it
@@ -50,12 +48,13 @@ To run it, open `apple/Chromesthesia.xcodeproj` in Xcode 26 or later. A new Swif
   its settings in patches, files and links. Its presets go in `ChromaKit/…/app-patches.json`.
 - **What takes time or memory** (a formula, a picture, a reverb) is made on another thread and
   handed over with `handoff.hpp`.
-- **A part that starts to read more of a patch** (the sequencer) checks it as the web's
-  `patchFormat.ts` does: until then `PatchFile` lets those settings through unread.
+- **A part that starts to read more of a patch** checks it as the web's `patchFormat.ts` does
+  (`Engine.canRead`): until then `PatchFile` lets those settings through unread.
+- **What a MIDI knob can move** is the web's list (`src/midi/targets.ts`), made into `midi.json` by `resources.mjs`. A control of which the engine has no number is left out.
 - **iCloud needs signing**, so only Release builds have its entitlement (`App/Release-*.entitlements`).
   A new entitlement goes into those two as well as `App/Chromesthesia.entitlements`, the Mac's Debug one.
-- **The web's patches, drones, their format, its effects' names, demo pictures or demo videos changed?** `node scripts/native/resources.mjs` makes the
-  apps' copies again.
+- **Something of the web changed that the app has a copy of** (`scripts/native/resources.mjs` says what)? Running it
+  makes the apps' copies again, and `check:native-patches` fails until then.
 - **A picture that moves** is a `LivePicture` (`ChromaKit/Movie.swift`, `App/Camera.swift`). It must
   hand over what the screen shows: the same frame, cut, turn and mirroring.
 - Code that follows someone else's is credited in `THIRD-PARTY.md`, which the app must show.

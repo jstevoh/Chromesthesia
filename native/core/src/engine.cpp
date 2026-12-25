@@ -1,5 +1,5 @@
-// The engine behind chroma_core.h: the picture, the scan path and its clock, the scanner's
-// voices and the way out. It scans on the audio thread, by counting samples, so the timing is
+// The engine behind chroma_core.h: the picture, the scan path and its clock, the parts that
+// sound and the way out. It scans on the audio thread, by counting samples, so the timing is
 // exact, the same settings always make the same sound, and nothing waits for the screen.
 #include "chroma_core.h"
 #include "colours.hpp"
@@ -9,8 +9,11 @@
 #include "handoff.hpp"
 #include "landscape.hpp"
 #include "master.hpp"
+#include "note_out.hpp"
 #include "scanner.hpp"
+#include "sequencer.hpp"
 #include <algorithm>
+#include <bit>
 #include <cstring>
 #include <mutex>
 
@@ -31,7 +34,7 @@ using namespace chroma;
 
 struct ChromaEngine {
   explicit ChromaEngine(double r) : ChromaEngine(r, std::make_shared<const EffectShare>(r, std::make_shared<const Waves>(r))) {}
-  ChromaEngine(double r, const std::shared_ptr<const EffectShare> &share) : rate(r), scanner(r, share->waves), effects(share), drone(share), master(r, std::make_shared<const Impulse>(Master::room(r), r)) {
+  ChromaEngine(double r, const std::shared_ptr<const EffectShare> &share) : rate(r), scanner(r, share->waves), effects(share), drone(share), sequencer(share), master(r, std::make_shared<const Impulse>(Master::room(r), r)) {
     for (int id = 0; id < PARAMS; id++) for (int k = 0; k < INFO[id].count; k++) {
       shared[FIRST[id] + k].store(INFO[id].usual, std::memory_order_relaxed);
       now.values[FIRST[id] + k] = INFO[id].usual;
@@ -49,6 +52,9 @@ struct ChromaEngine {
   struct Shown { std::atomic<float> x{0.5f}, y{0.5f}, hz{0}; std::atomic<bool> shown{false}; } shown[CHROMA_POINTS];
   std::atomic<int> sounding{0};
   std::atomic<float> peak{0}, reduction{0};
+  NoteOut midi;
+  std::atomic<int> step{-1};        // the drone sequencer's
+  std::atomic<uint64_t> taps{0};    // its steps to play by hand, a bit for each
 
   // ---------- Every thread but the audio one ----------
   std::mutex drawing; // of what follows
@@ -74,13 +80,15 @@ struct ChromaEngine {
   Scanner scanner;
   EffectChain effects;
   Drone drone;
+  Sequencer sequencer;
   Master master;
   Sample clock = 0;
+  double heardFrom = 0; // s: when sample 0 was heard, on the caller's clock
   Sample quietFrom = 0; // the block from which nothing of what was stopped is heard
   bool wasPlaying = false, wasStepping = false;
   uint32_t renewed = 0;
   int64_t scans = 0; Sample scansFrom = 0;
-  double nextStep = 0, heardVolume = 1, heardMaster = 0.5, heardTrim = 0; // dB
+  double nextStep = 0, lastStep = -1, heardVolume = 1, heardMaster = 0.5, heardTrim = 0; // dB
   bool heardPlay = false;
   MasterEffects heardEffects{0, 0, 0, 1};
   double scanTime = 0;
@@ -106,6 +114,7 @@ struct ChromaEngine {
       scanner.renew();
       effects.renew();
       drone.renew();
+      sequencer.renew();
     }
   }
 
@@ -123,6 +132,7 @@ struct ChromaEngine {
     for (int k = 0; k < VALUES; k++) s.values[k] = shared[k].load(std::memory_order_relaxed);
     effects.prepare(scannerEffects(s));
     drone.prepare(s);
+    sequencer.prepare(s);
   }
 
   void levels() {
@@ -176,7 +186,9 @@ struct ChromaEngine {
       places[i] = {static_cast<float>(x), static_cast<float>(y)};
       readings[i] = read(x, y);
     }
-    scanner.scan(readings, now, when, step, notes, picture.palettes);
+    std::optional<GateMove> gates[MAX_VOICES];
+    scanner.scan(readings, now, when, step, notes, gates, picture.palettes);
+    for (int i = 0; i < MAX_VOICES; i++) if (const auto &g = gates[i]) midi.voice(i, heardAt(g->at), g->on, g->hz, g->level, g->strike);
 
     const double keep = std::pow(0.95, seconds * 60);
     for (int i = 0; i < MAX_VOICES; i++) {
@@ -192,9 +204,26 @@ struct ChromaEngine {
     sounding.store(scanner.sounding(), std::memory_order_relaxed);
   }
 
+  /// When a sample is heard, in ms on the caller's clock.
+  double heardAt(double sample) const { return 1000 * (heardFrom + sample / rate); }
+  void stopScanner() { scanner.stop(clock); midi.allOff(heardAt(static_cast<double>(clock))); }
+
   Sample nextFrame() const {
     const double at = static_cast<double>(scansFrom) + static_cast<double>(scans) * rate / SCANS_A_SECOND;
     return (static_cast<Sample>(std::ceil(at - 1e-6)) + SCAN_GRID - 1) / SCAN_GRID * SCAN_GRID;
+  }
+
+  /// The drone sequencer's settings and what it has due.
+  void sequence(bool play, bool scannerSteps) {
+    sequencer.set(now, play, scannerSteps ? std::optional(nextStep) : std::nullopt, clock);
+    uint64_t asked = taps.exchange(0, std::memory_order_relaxed);
+    if (play) for (; asked; asked &= asked - 1) { const int k = std::countr_zero(asked); sequencer.tap(now, k / CHROMA_STEPS, k % CHROMA_STEPS, clock); }
+    if (!sequencer.stepped()) return;
+    step.store(sequencer.step(), std::memory_order_relaxed);
+    // Generative mode's changes are settings like any other, so that the screen shows them and a
+    // patch keeps them. One that was moved or loaded meanwhile stays as it is.
+    if (edition.load(std::memory_order_acquire) & 1) return;
+    for (const auto &c : sequencer.changes()) { double was = c.was; shared[FIRST[c.id] + c.index].compare_exchange_strong(was, c.value, std::memory_order_relaxed); }
   }
 
   /// Does what is due at `clock`. Returns the sample something is next due at.
@@ -206,35 +235,42 @@ struct ChromaEngine {
         scansFrom = clock; scans = 0; wasStepping = false;
         effects.renew();
         drone.renew();
+        sequencer.renew();
         effects.jumpTrim(undb(heardTrim = now.get(CHROMA_SCANNER_TRIM)));
       }
       else {
         quietFrom = (clock + static_cast<Sample>(2 * rate)) / BLOCK;
-        scanner.stop(clock);
+        stopScanner();
         sounding.store(0, std::memory_order_relaxed);
         for (Shown &s : shown) s.hz.store(0, std::memory_order_relaxed);
       }
     }
     const bool stepping = now.on(CHROMA_SEQUENCER_ENABLED), scanning = play && now.on(CHROMA_SYNTH_ENABLED) && scansPoints(now.mode());
-    if (!scanning && scanner.sounding()) scanner.stop(clock);
+    if (!scanning && scanner.sounding()) stopScanner();
     if (stepping != wasStepping) {
       wasStepping = stepping;
-      if (stepping) nextStep = static_cast<double>(clock) + 0.05 * rate;
+      if (stepping) { nextStep = static_cast<double>(clock) + 0.05 * rate; lastStep = -1; }
       else { scansFrom = clock; scans = 0; }
     }
+    sequence(play, stepping && scanning);
+    const Sample wake = sequencer.running() ? sequencer.wake() : clock + BLOCK;
     if (stepping) {
       const double length = 60 * rate / (now.get(CHROMA_BPM) * 4.0);
-      if (static_cast<double>(clock) >= nextStep - 1e-6) {
-        if (scanning) scan(length / rate, true, nextStep);
-        nextStep += length;
+      // Synced, there is one grid: the scanner's steps are the drone sequencer's, with its swing.
+      const bool led = now.on(CHROMA_SEQ_SYNCED) && sequencer.running();
+      if (led) nextStep = sequencer.stepped() ? sequencer.steppedAt() : sequencer.next();
+      if (led ? sequencer.stepped() : static_cast<double>(clock) >= nextStep - 1e-6) {
+        if (scanning) scan((led && lastStep >= 0 ? nextStep - lastStep : length) / rate, true, nextStep);
+        lastStep = nextStep;
+        nextStep = led ? sequencer.next() : nextStep + length;
       }
-      return std::max(clock + 1, static_cast<Sample>(std::ceil(nextStep - 1e-6)));
+      return std::min(wake, std::max(clock + 1, static_cast<Sample>(std::ceil(nextStep - 1e-6))));
     }
     if (clock >= nextFrame()) {
       if (scanning) scan(1 / SCANS_A_SECOND, false, static_cast<double>(clock));
       while (clock >= nextFrame()) scans++;
     }
-    return nextFrame();
+    return std::min(wake, nextFrame());
   }
 
   static LoopView viewOf(const Settings &s, int w, int h) {
@@ -243,6 +279,7 @@ struct ChromaEngine {
 
   void render(float *left, float *right, int frames) {
     float most = 0;
+    midi.refresh(heardAt(static_cast<double>(clock)));
     while (frames > 0) {
       refresh();
       const Sample until = due();
@@ -260,6 +297,7 @@ struct ChromaEngine {
         effects.render(left, right, clock, n);
       }
       drone.render(left, right, clock, n, scanning, heard);
+      sequencer.render(left, right, clock, n, scanning, heard);
       master.render(left, right, clock, n);
       for (int k = 0; k < n; k++) most = std::max({most, std::fabs(left[k]), std::fabs(right[k])});
       clock += n; left += n; right += n; frames -= n;
@@ -336,10 +374,20 @@ int chroma_read_colours(ChromaEngine *e, ChromaColour out[CHROMA_COLOURS]) {
 }
 
 void chroma_set_playing(ChromaEngine *e, bool playing) {
-  if (playing && !e->playing.load(std::memory_order_relaxed)) e->prepare();
+  if (playing && !e->playing.load(std::memory_order_relaxed)) {
+    e->prepare();
+    e->taps.store(0, std::memory_order_relaxed); // tapped while stopped: not to be heard now
+  }
   e->playing.store(playing, std::memory_order_release);
 }
 void chroma_render(ChromaEngine *e, float *left, float *right, int frames) { e->render(left, right, frames); }
+void chroma_render_at(ChromaEngine *e, float *left, float *right, int frames, double seconds) {
+  e->heardFrom = seconds - static_cast<double>(e->clock) / e->rate;
+  e->render(left, right, frames);
+}
+
+void chroma_send_midi(ChromaEngine *e, ChromaMidiMode mode, int channel) { e->midi.set(mode, channel); }
+int chroma_take_midi(ChromaEngine *e, ChromaMidi *messages, int most) { return e->midi.take(messages, most); }
 
 int chroma_read(const ChromaEngine *e, ChromaPoint points[CHROMA_POINTS]) {
   for (int i = 0; i < CHROMA_POINTS; i++) {
@@ -364,6 +412,11 @@ int chroma_loop(ChromaEngine *e, int point, float *xy, int count) {
     xy[2 * k] = x / static_cast<float>(w); xy[2 * k + 1] = y / static_cast<float>(h);
   }
   return count;
+}
+int chroma_step(const ChromaEngine *e) { return e->step.load(std::memory_order_relaxed); }
+void chroma_play_step(ChromaEngine *e, int voice, int step) {
+  if (voice < 0 || voice > 3 || step < 0 || step >= CHROMA_STEPS) return;
+  e->taps.fetch_or(uint64_t{1} << (voice * CHROMA_STEPS + step), std::memory_order_relaxed);
 }
 void chroma_meter(ChromaEngine *e, float *peak, float *reduction_db) {
   if (peak) *peak = e->peak.exchange(0, std::memory_order_relaxed);

@@ -67,8 +67,8 @@ public:
   /// Before each scan and each block. Nothing gives the scanner its oscillators back.
   void set(const std::optional<RackSettings> &s, Sample now);
   bool playing() const { return on; }
-  /// One scan point at `at`, in samples.
-  void voice(int i, double at, const ScanVoice &v);
+  /// One scan point at `at`, in samples. Returns what it makes the voice do, if the Rack plays.
+  std::optional<RackEvent> voice(int i, double at, const ScanVoice &v);
   /// The scanner stopped: lets the notes go.
   void stop(Sample now);
   /// Fades the oscillators' sound as the Rack comes and goes, and adds the Rack's. The samples

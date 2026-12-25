@@ -9,6 +9,7 @@
 //   black        silent and none of the colours; every other colour about as loud as the next
 //   loudness     the web's patches on the app's pictures, in Points and in Color: as loud, at the median
 //   border       a point goes from one colour to the next: no click, against a cut without the fade
+//   midi         a crossing is a new note there too, though its pitch is the same
 //   video        noise and a slow drift change no colour's place; a cut is as if new
 //   order        what was shown or played before makes no difference to a new picture
 //   points       every colour dial moved, and in the mode that has none: sample for sample the same
@@ -203,6 +204,13 @@ const cases = {
     }
     need(worst < 2 && cut > 3 * worst, `the crossing bends ${worst.toFixed(2)} times as much as the notes, a plain cut ${cut.toFixed(2)}`);
     return `the crossing bends ${worst.toFixed(2)} times as much as the notes beside it; a cut ${cut.toFixed(1)}`;
+  },
+  midi() {
+    // Both colours in one octave, and two crossings: three notes, one after the other.
+    const { cost } = play(bands(['navy', 'orange']), {}, [...COLOUR, 'midi 1 0', 'set colourCount 0 2', 'set colourSpread 0 0', ...lineAt(0.25, 0.5), 'play', 'run 19200', ...lineAt(0.75, 0.5), 'run 19200', ...lineAt(0.25, 0.5), 'run 19200', 'stop', 'run 9600']);
+    const told = cost.midi.map(([, status, note, level]) => ((status & 0xf0) === 0x90 && level ? 'on ' : 'off ') + note), note = told[0]?.slice(3);
+    need(told.join() === [1, 2, 3].map(() => `on ${note},off ${note}`).join(), `two crossings told as ${told.join(', ') || 'nothing'}`);
+    return `two crossings: ${told.join(', ')}`;
   },
   video() {
     let seed = 1;

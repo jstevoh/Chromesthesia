@@ -23,6 +23,9 @@ namespace chroma {
 struct Reading { double r, g, b, x, y; };
 /// What a voice plays: its pitch, and the hue and brightness it read.
 struct Note { double hz, hue, brightness; };
+/// What a scan did to a voice's gate, for MIDI: when, in samples, at which pitch and at the
+/// picture's level. `strike` says whether a note began, where the voice decides that itself.
+struct GateMove { double at; bool on = false; double hz = 0, level = 0; std::optional<bool> strike{}; };
 
 /// Play on change (src/voices/onChange.ts).
 class ChangeGate {
@@ -43,7 +46,7 @@ public:
   Scanner(double rate, std::shared_ptr<const Waves> waves);
   /// One scan at `now`, in samples; the next block rendered is the first to hear it. A step's notes fall on it exactly; between
   /// steps the gates move 10 ms later, as the web's do.
-  void scan(const std::optional<Reading> readings[MAX_VOICES], const Settings &s, double now, bool step, std::optional<Note> notes[MAX_VOICES], const Palettes &palettes);
+  void scan(const std::optional<Reading> readings[MAX_VOICES], const Settings &s, double now, bool step, std::optional<Note> notes[MAX_VOICES], std::optional<GateMove> gates[MAX_VOICES], const Palettes &palettes);
   void setVolume(double volume, Sample now);
   /// Closes every gate and fades out.
   void stop(Sample now);
