@@ -182,10 +182,12 @@ private func isLike(_ a: RGB, _ b: RGB) -> Bool { abs(Int(a.r) - Int(b.r)) < 40 
     try await heard.wait { _ in place() > 1.85 }
     if stall > 0 { hang(stall) }
     try await heard.wait { _ in place() < 1.6 }
-    try await Task.sleep(for: .seconds(0.3))
+    try await Task.sleep(for: .seconds(0.5)) // a jump that took long is made up for by then
     lost.append((CACurrentMediaTime() - began - place() + from).remainder(dividingBy: movie.length))
   }
   print("seconds lost at the end of a video, the screen hanging for 0, 0.3 and 0.5 s: \(lost)")
+  // What it would have lost without allowing for the jump is the two together.
+  print("seconds each jump took, allowed and beyond: \(movie.rounds.map { ($0.allowed, $0.lost, $0.isSecondTry ? "second try" : "") })")
   #expect(lost.allSatisfy { abs($0) < 0.1 }, "seconds lost: \(lost)")
 }
 

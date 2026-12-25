@@ -85,6 +85,22 @@ public final class Movie: LivePicture {
   /// Where it was on the way through the loop, by the device's clock. Nil when it stops or is moved.
   @ObservationIgnored private var onTheWay: (place: Double, at: Double)?
 
+  /// One time round the loop: the video stands for as long as the system needs to jump.
+  struct Round {
+    /// Where it should be at a moment of the device's clock.
+    var place: Double, at: Double
+    /// Seconds that were allowed for the jump, and how many more it needed.
+    var allowed: Double, lost = 0.0
+    var isSecondTry = false
+  }
+  /// The jump that was just made, until it is looked at.
+  @ObservationIgnored private var round: Round?
+  @ObservationIgnored private var landedAt = 0.0
+  /// What a jump takes on this device: at first what it mostly was at GitHub, then learned.
+  @ObservationIgnored private var jumpTakes = 0.03
+  /// The last jumps, for the checks.
+  @ObservationIgnored private(set) var rounds: [Round] = []
+
   /// Throws a `LiveTrouble` when a file is no video, or of a kind this device can't play.
   public init(_ files: [URL], keeping: AnyObject? = nil) async throws {
     var clips: [Clip] = []
@@ -144,6 +160,10 @@ public final class Movie: LivePicture {
   // MARK: Its place
 
   public func go(to place: Double) {
+    round = nil
+    jump(to: place)
+  }
+  private func jump(to place: Double) {
     let to = min(length, max(0, place))
     onTheWay = nil
     wanted = to
@@ -158,6 +178,7 @@ public final class Movie: LivePicture {
     Task {
       _ = await player.seek(to: CMTime(seconds: to, preferredTimescale: 6000), toleranceBefore: .zero, toleranceAfter: .zero)
       isSeeking = false
+      landedAt = CACurrentMediaTime()
       seek()
     }
   }
@@ -220,16 +241,34 @@ public final class Movie: LivePicture {
     guard !isSeeking, wanted == nil, now.isNumeric else { return }
     // Ten times a second is enough for the slider, and each time its bar is drawn again.
     if abs(seconds - now.seconds) >= 0.1 || (player.rate == 0 && seconds != now.seconds) { seconds = now.seconds }
-    guard player.rate > 0 else { onTheWay = nil; return }
+    guard player.rate > 0 else { onTheWay = nil; round = nil; return }
+    if let round, clock - landedAt >= 0.1 { look(at: round, now.seconds, clock) }
+    guard !isSeeking else { return }
     if now.seconds >= loop.upperBound - 0.02 {
       // A screen that hung just now tells of the end late. It goes on where it would have been by now, or it
       // would fall behind the sound each time.
-      let late = onTheWay.map { max(0, $0.place + clock - $0.at - loop.upperBound) } ?? 0
-      go(to: loop.lowerBound + late.truncatingRemainder(dividingBy: loop.upperBound - loop.lowerBound))
+      goRound(past: onTheWay.map { $0.place + clock - $0.at - loop.upperBound } ?? 0, clock)
     } else if now.seconds < loop.lowerBound - 0.1 {
       go(to: loop.lowerBound)
     } else {
       onTheWay = (now.seconds, clock)
     }
+  }
+
+  /// To where it is `past` the loop's end, and further by what the jump itself takes.
+  private func goRound(past: Double, _ clock: Double, isSecondTry: Bool = false) {
+    let to = loop.lowerBound + max(0, past + jumpTakes).truncatingRemainder(dividingBy: loop.upperBound - loop.lowerBound)
+    round = Round(place: to - jumpTakes, at: clock, allowed: jumpTakes, isSecondTry: isSecondTry)
+    jump(to: to)
+  }
+  /// How late the video is after a jump. One that took far longer than others is made up for, once.
+  private func look(at made: Round, _ now: Double, _ clock: Double) {
+    round = nil
+    let due = made.place + clock - made.at
+    guard due < loop.upperBound - 0.1 else { return } // a loop so short that its end is here again
+    let lost = due - now
+    rounds = rounds.suffix(9) + [Round(place: made.place, at: made.at, allowed: made.allowed, lost: lost, isSecondTry: made.isSecondTry)]
+    jumpTakes = min(0.15, max(0, jumpTakes + 0.3 * lost))
+    if lost > 0.06, !made.isSecondTry { goRound(past: due - loop.lowerBound, clock, isSecondTry: true) }
   }
 }

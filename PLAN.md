@@ -2728,6 +2728,8 @@ and changes between the device's cameras.
   the screen had hung at its end, and fell behind the sound: by 0.55 s on a busy Mac at GitHub (2026-12-25).
   The kit's tests hang the screen there for 0.3 and 0.5 s: it lost 0.22 and 0.39 s, and loses 0.03 and 0.04 s
   now (0.1 s allowed).
+  It lost 0.12 s once more on a GitHub Mac later that day: the jump back takes time itself, which was not allowed
+  for. It now goes that much further, learns how long jumps take, and makes up once for one that took over 0.06 s longer.
 - Not as on the web, on purpose: the camera that faces the person is mirrored, as in every
   other app on the device, and an app in the background keeps the last frame, because an iPhone
   lets nothing be drawn there. The sound goes on.
