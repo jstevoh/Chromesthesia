@@ -1,9 +1,10 @@
 name: Desktop plug-in
 # The VST3, Audio Unit and CLAP (roadmap 2.75), judged by the formats' own tests. It has nothing to do with the app, so
-# the Apple workflow leaves native/desktop alone. check:native-desktop, among the other checks, tries the rest.
+# the Apple workflow leaves native/desktop alone. check:native-desktop, among the other checks, tries the rest,
+# also when only the engine changes. scripts/ready.mjs merges nothing in native/desktop before both jobs passed.
 on:
   pull_request:
-    paths: ['native/desktop/**', 'native/core/**', '.github/workflows/desktop.yml']
+    paths: ['native/desktop/**', '!native/**.md', '.github/workflows/desktop.yml']
 permissions:
   contents: read
 concurrency:
@@ -14,6 +15,7 @@ defaults:
     working-directory: native/desktop
 jobs:
   linux:
+    name: desktop on Linux
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -28,7 +30,9 @@ jobs:
           mkdir -p pictures && build/chroma-desktop-pictures pictures
   # Only once Linux is content: Macs are few.
   mac:
+    name: desktop on a Mac
     needs: linux
+    concurrency: { group: mac-2, queue: max } # apple.yml says why
     runs-on: macos-26-intel
     timeout-minutes: 25
     steps:

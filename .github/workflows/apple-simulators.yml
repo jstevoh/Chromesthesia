@@ -5,7 +5,7 @@ name: Apple simulators
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
-    paths: ['native/**', '!native/**.md', '.github/workflows/apple*.yml']
+    paths: ['native/**', '!native/**.md', '!native/desktop/**', '.github/workflows/apple*.yml'] # desktop.yml has that
 permissions:
   contents: read
 # A push stops what still runs of the one before. An event that starts nothing stops nothing.
