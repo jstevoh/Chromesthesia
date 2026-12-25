@@ -12,7 +12,7 @@ constexpr int VOICE_COUNTS[] = {4, 8, 16};
 enum class PitchMode { octaves, linear, picture };
 enum class HueWheel { even, newton, scriabin, harbisson };
 enum class ColourMode { oklab, hsl };
-enum Trait { BRIGHTNESS, HUE, SATURATION, LIGHTNESS, X, Y, HEIGHT, TRAITS };
+enum Trait { BRIGHTNESS, HUE, SATURATION, LIGHTNESS, X, Y, HEIGHT, EDGES, ROUGHNESS, AREA, TRAITS };
 
 struct Scale { const char *name; int count; int notes[12]; };
 constexpr int SCALE_COUNT = 13;

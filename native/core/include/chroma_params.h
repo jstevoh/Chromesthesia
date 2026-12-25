@@ -8,7 +8,8 @@
 // chroma_effect_slider has their names. The drone sequencer's sixteen steps in each of four voices
 // are numbers voice × 16 + step. (SEQ_... is that sequencer; SEQUENCER_ENABLED, the older name in
 // a patch, has the scanner play in steps.) `scannerTrim` is the app's own, not a patch's: the dB
-// that bring a shipped patch to the level of the others (src/audio/levels.ts).
+// that bring a shipped patch to the level of the others (src/audio/levels.ts). The last three
+// traits of `voiceMappings` (edges, texture, size) are the app's own too: the website has the first seven.
 //
 // clang-format off
 #define CHROMA_PARAMS(P) \
@@ -54,15 +55,15 @@
   P(39, DECAY,            "adsr.decay",        16, 0, 60, 0.2) \
   P(40, SUSTAIN,          "adsr.sustain",      16, 0, 1, 0.5) \
   P(41, RELEASE,          "adsr.release",      16, 0, 60, 0.8) \
-  P(42, MAP_FREQUENCY,    "voiceMappings.frequency", 16, 0, 6, 1) \
-  P(43, MAP_AMPLITUDE,    "voiceMappings.amplitude", 16, 0, 6, 0) \
-  P(44, MAP_CUTOFF,       "voiceMappings.cutoff",    16, 0, 6, 3) \
-  P(45, MAP_Q,            "voiceMappings.q",         16, 0, 6, 2) \
-  P(46, MAP_PAN,          "voiceMappings.pan",       16, 0, 6, 4) \
-  P(47, MAP_ATTACK,       "voiceMappings.attack",    16, 0, 6, 0) \
-  P(48, MAP_DECAY,        "voiceMappings.decay",     16, 0, 6, 2) \
-  P(49, MAP_SUSTAIN,      "voiceMappings.sustain",   16, 0, 6, 3) \
-  P(50, MAP_RELEASE,      "voiceMappings.release",   16, 0, 6, 1) \
+  P(42, MAP_FREQUENCY,    "voiceMappings.frequency", 16, 0, 9, 1) \
+  P(43, MAP_AMPLITUDE,    "voiceMappings.amplitude", 16, 0, 9, 0) \
+  P(44, MAP_CUTOFF,       "voiceMappings.cutoff",    16, 0, 9, 3) \
+  P(45, MAP_Q,            "voiceMappings.q",         16, 0, 9, 2) \
+  P(46, MAP_PAN,          "voiceMappings.pan",       16, 0, 9, 4) \
+  P(47, MAP_ATTACK,       "voiceMappings.attack",    16, 0, 9, 0) \
+  P(48, MAP_DECAY,        "voiceMappings.decay",     16, 0, 9, 2) \
+  P(49, MAP_SUSTAIN,      "voiceMappings.sustain",   16, 0, 9, 3) \
+  P(50, MAP_RELEASE,      "voiceMappings.release",   16, 0, 9, 1) \
   P(51, RACK_MODEL,         "rack.model",         1, 0, 4, 0) \
   P(52, RACK_BED,           "rack.bed",           1, 0, 4, 0) \
   P(53, RACK_TIMBRE,        "rack.timbre",        1, 0, 1, 0.4) \

@@ -178,6 +178,7 @@ struct ChromaEngine {
     std::optional<Reading> readings[MAX_VOICES];
     std::optional<Note> notes[MAX_VOICES];
     double at[MAX_VOICES][2]{};
+    const bool around = Scanner::hearsSurface(now);
     for (int i = 0; i < voices; i++) {
       // Fewer voices take every fourth or second place on the path.
       double x = raw[0][i * every], y = raw[1][i * every];
@@ -189,6 +190,7 @@ struct ChromaEngine {
       if (std::isnan(x) || std::isnan(y)) continue;
       places[i] = {static_cast<float>(x), static_cast<float>(y)};
       readings[i] = read(x, y);
+      if (around) readings[i]->around = surfaceAt(picture.rgba.data(), w, h, static_cast<int>(x), static_cast<int>(y));
     }
     std::optional<GateMove> gates[MAX_VOICES];
     scanner.scan(readings, now, when, step, notes, gates);
