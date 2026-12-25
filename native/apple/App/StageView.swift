@@ -17,6 +17,7 @@ struct StageView: View {
         } else if let image = synth.picture.image(for: size.width / max(1, size.height)) {
           Image(decorative: image, scale: 1)
             .resizable().scaledToFill()
+            .modifier(Filtered(filter: synth.look.filter))
             .frame(width: size.width, height: size.height).clipped()
         }
         Color.black.opacity(synth.isPlaying ? 0 : 0.25).animation(.easeInOut(duration: 0.4), value: synth.isPlaying)
@@ -28,6 +29,9 @@ struct StageView: View {
       .onChange(of: size, initial: true) { synth.shown(at: size) }
     }
     .ignoresSafeArea()
+    .task(id: synth.isPlaying && synth.look.drifts) {
+      while synth.isPlaying && synth.look.drifts, (try? await Task.sleep(for: .seconds(Look.driftSeconds))) != nil { withAnimation(.easeInOut(duration: 1.5)) { synth.driftOn() } }
+    }
     .accessibilityElement()
     .accessibilityLabel("Picture: \(synth.picture.name)")
     .accessibilityIdentifier("stage")
@@ -59,6 +63,11 @@ struct StageView: View {
 private struct PointsView: View {
   @Environment(Synth.self) private var synth
   @Environment(\.accessibilityReduceMotion) private var still
+  @State private var trails = Trails()
+  /// Where the picture starts in the window.
+  @State private var corner = CGPoint.zero
+  /// What was drawn a moment ago. Not watched: it changes with every drawing.
+  private final class Trails { var art = PointArt() }
 
   var body: some View {
     TimelineView(.animation(minimumInterval: still ? 0.25 : nil, paused: !synth.isPlaying)) { now in
@@ -67,26 +76,32 @@ private struct PointsView: View {
       let time = now.date.timeIntervalSinceReferenceDate
       Canvas { context, size in
         guard synth.isPlaying, synth.draws(at: time) else { return }
-        for point in synth.engine.points() { draw(point, in: &context, size) }
+        let points = synth.engine.points(), style = synth.style
+        for mark in trails.art.marks(points, in: size, at: time, style) { draw(mark, in: &context) }
+        func words(_ name: String) -> GraphicsContext.ResolvedText { context.resolve(Text(name).font(.caption2.monospaced().weight(.semibold)).foregroundStyle(.white)) }
+        let clear = synth.clear.values.map { $0.offsetBy(dx: -corner.x, dy: -corner.y).insetBy(dx: -4, dy: -4) }
+        for (name, box) in trails.art.names(points, in: size, clear: clear, style, width: { words($0).measure(in: size).width }) {
+          context.fill(Path(roundedRect: box, cornerRadius: 6), with: .color(.black.opacity(0.7)))
+          context.draw(words(name), at: CGPoint(x: box.midX, y: box.midY))
+        }
       }
     }
     .allowsHitTesting(false)
+    .onGeometryChange(for: CGPoint.self) { $0.frame(in: .global).origin } action: { corner = $0 }
   }
 
-  private func draw(_ point: ScanPoint, in context: inout GraphicsContext, _ size: CGSize) {
-    let at = CGPoint(x: point.x * size.width, y: point.y * size.height)
-    func circle(_ r: Double) -> Path { Path(ellipseIn: CGRect(x: at.x - r, y: at.y - r, width: 2 * r, height: 2 * r)) }
-    guard let hertz = point.hertz else {
-      context.stroke(circle(4), with: .color(.white.opacity(0.55)), lineWidth: 1.5)
-      return
+  private func draw(_ mark: PointArt.Mark, in context: inout GraphicsContext) {
+    func circle(_ at: CGPoint, _ r: Double) -> CGRect { CGRect(x: at.x - r, y: at.y - r, width: 2 * r, height: 2 * r) }
+    let colour = Color(mark.colour).opacity(mark.alpha)
+    switch mark.shape {
+    case .line(let points, let width):
+      context.stroke(Path { $0.addLines(points) }, with: .color(colour), style: StrokeStyle(lineWidth: width, lineJoin: .round))
+    case .dots(let points, let radius):
+      context.fill(Path { path in for at in points { path.addEllipse(in: circle(at, radius)) } }, with: .color(colour))
+    case .ring(let at, let radius, let width):
+      context.stroke(Path(ellipseIn: circle(at, radius)), with: .color(colour), lineWidth: width)
+    case .glow(let at, let radius):
+      context.fill(Path(ellipseIn: circle(at, radius)), with: .radialGradient(Gradient(colors: [colour, Color(mark.colour).opacity(0)]), center: at, startRadius: 0, endRadius: radius))
     }
-    context.fill(circle(26), with: .radialGradient(Gradient(colors: [.white.opacity(0.55), .white.opacity(0)]), center: at, startRadius: 3, endRadius: 26))
-    context.fill(circle(6), with: .color(.white))
-    context.stroke(circle(6), with: .color(.black.opacity(0.35)), lineWidth: 1)
-    let name = context.resolve(Text(Note.name(hertz: hertz)).font(.caption2.monospaced().weight(.semibold)).foregroundStyle(.white))
-    let words = name.measure(in: size), above = at.y > 40
-    let box = CGRect(x: min(size.width - words.width - 14, max(2, at.x - words.width / 2 - 6)), y: above ? at.y - 32 : at.y + 14, width: words.width + 12, height: 18)
-    context.fill(Path(roundedRect: box, cornerRadius: 6), with: .color(.black.opacity(0.7)))
-    context.draw(name, at: CGPoint(x: box.midX, y: box.midY))
   }
 }

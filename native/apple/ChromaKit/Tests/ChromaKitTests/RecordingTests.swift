@@ -61,12 +61,14 @@ private func loudness(_ samples: some Collection<Float>) -> Double { 10 * log10(
 }
 
 @Test(.timeLimit(.minutes(1))) func drawsThePointsWhereTheyAre() throws {
-  let art = try #require(FilmArt(quarters(), width: 804, height: 403))
+  var art = try #require(FilmArt(quarters(), width: 804, height: 403))
+  art.style.lines = false // it would run through the middle of both
   #expect(art.width == 804 && art.height == 402)
   var made: CVPixelBuffer?
   CVPixelBufferCreate(nil, art.width, art.height, kCVPixelFormatType_32BGRA, nil, &made)
   let buffer = try #require(made)
-  art.draw([ScanPoint(id: 0, x: 0.25, y: 0.75, hertz: 440), ScanPoint(id: 1, x: 0.75, y: 0.25, hertz: nil)], into: buffer)
+  var trails = PointArt()
+  art.draw([ScanPoint(id: 0, x: 0.25, y: 0.75, hertz: 440), ScanPoint(id: 1, x: 0.75, y: 0.25, hertz: nil)], at: 0, trails: &trails, into: buffer)
   CVPixelBufferLockBaseAddress(buffer, .readOnly)
   defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
   let base = CVPixelBufferGetBaseAddress(buffer)!.assumingMemoryBound(to: UInt8.self), stride = CVPixelBufferGetBytesPerRow(buffer)
@@ -78,8 +80,9 @@ private func loudness(_ samples: some Collection<Float>) -> Double { 10 * log10(
   #expect(at(603, 100) == [0, 255, 0], "a quiet point is a ring: its middle shows the picture")
   let ring = at(607, 100)
   #expect(ring[0] > 90 && ring[1] == 255)
-  // Its note, "A4", in white on a dark plate above it.
-  let plate = (301 - 32..<301 - 14).flatMap { y in (190..<213).map { at($0, y) } }
+  // Its note, "A4", in white on a dark plate to its right, where the web has it.
+  var plate: [[UInt8]] = []
+  for y in 292..<310 { for x in 214..<236 { plate.append(at(x, y)) } }
   #expect(plate.contains { $0.allSatisfy { $0 > 200 } } && plate.contains { $0.allSatisfy { $0 < 90 } })
 }
 
@@ -194,15 +197,31 @@ private func moments(_ asked: [Double], of film: URL) async -> [Double] {
   #expect(shown == asked, "pictures only at \(shown) s")
 }
 
-/// Stopped so soon that no picture was drawn yet.
+/// Stopped before the encoder took any picture.
 @Test(.timeLimit(.minutes(1))) func theShortestFilmHasAPicture() async throws {
   let url = place("short.mp4"), art = try #require(FilmArt(quarters(), width: 320, height: 160))
   defer { try? FileManager.default.removeItem(at: url) }
-  let recording = try Recording(to: url, sampleRate: 48000, art: art)
-  recording.hear(try tenth(0.1), at: Recording.now + 1) // it will be heard in a second
-  let film = try await recording.finish()
-  #expect(recording.pace.looks.isEmpty)
-  #expect(await moments([0, 0.05], of: film) == [0, 0.05])
+  let file = try TakeFile(url, sampleRate: 48000, size: (320, 160), live: true)
+  try file.add(try tenth(0.1))
+  try await file.needsPicture([], on: art)
+  try await file.close()
+  #expect(await moments([0, 0.05, 0.09], of: url) == [0, 0.05, 0.09])
+}
+
+/// A busy device: the first sound reaches the recording 0.6 s after it was heard.
+@Test(.timeLimit(.minutes(1))) func aFilmBeginsWithAPicture() async throws {
+  let url = place("begins.mp4")
+  defer { try? FileManager.default.removeItem(at: url) }
+  let recording = try Recording(to: url, sampleRate: 48000, art: try #require(FilmArt(quarters(), width: 320, height: 160)))
+  let began = Recording.now - 0.6
+  for n in 0..<10 { recording.hear(try tenth(0.1), at: began + Double(n) / 10) }
+  try await Task.sleep(for: .seconds(0.4))
+  let film = AVURLAsset(url: try await recording.finish()), looks = recording.pace.looks
+  #expect(looks.first == 0, "the first picture was drawn at \(looks.first ?? -1) s")
+  let look = AVAssetImageGenerator(asset: film)
+  look.requestedTimeToleranceBefore = .zero
+  look.requestedTimeToleranceAfter = .zero
+  for seconds in [0, 0.3] { _ = try await look.image(at: CMTime(seconds: seconds, preferredTimescale: 600)) }
 }
 
 @Test(.timeLimit(.minutes(1))) func nothingPlayedIsNoRecording() async throws {

@@ -26,9 +26,9 @@ final class TakeFile {
   /// Pictures the encoder was behind for, for the checks.
   private(set) var refused = 0
   private var picturesEnded = false, soundEnded = false
+  private var trails = PointArt()
   /// The last picture the encoder took, and when it is shown.
   private var last: (picture: CVPixelBuffer, at: Double)?
-  var hasPictures: Bool { last != nil }
 
   private struct Film {
     let writer: AVAssetWriter, sound: AVAssetWriterInput, pictures: AVAssetWriterInput, adaptor: AVAssetWriterInputPixelBufferAdaptor
@@ -101,9 +101,9 @@ final class TakeFile {
     guard let film, film.pictures.isReadyForMoreMediaData, let pool = film.adaptor.pixelBufferPool else { return refused += 1 }
     var made: CVPixelBuffer?
     guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made) == kCVReturnSuccess, let made else { return }
-    art.draw(points, into: made)
-    // The first is shown from the very start, however late it came: on a busy device the encoder isn't ready
-    // at once, and until its first picture a film has none at all, not even for its thumbnail.
+    art.draw(points, at: seconds, trails: &trails, into: made)
+    // The first is shown from the very start, also when the encoder refused those before it: until its first
+    // picture a film has none at all, not even for its thumbnail.
     try append(made, at: last == nil ? 0 : seconds)
   }
 
@@ -114,9 +114,16 @@ final class TakeFile {
   }
 
   /// Until the encoder has caught up, but not for ever.
-  func untilItTakesPictures() async throws {
+  private func untilItTakesPictures() async throws {
     let asked = Recording.now
     while !takesPictures, film?.writer.status == .writing, Recording.now - asked < 5 { try await Task.sleep(for: .milliseconds(5)) }
+  }
+
+  /// Gives a film that ends before the encoder took a picture this one.
+  func needsPicture(_ points: [ScanPoint], on art: FilmArt) async throws {
+    guard film != nil, last == nil else { return }
+    try await untilItTakesPictures()
+    try add(points, on: art, at: 0)
   }
 
   /// The last picture stays until the sound ends, also when the encoder was too far behind for those after it.
@@ -212,6 +219,13 @@ public final class Recording: @unchecked Sendable { // all that changes belongs 
     next.withLock { $0 = nil }
     queue.async { self.art = art }
   }
+  /// Other colours or another filter, for the points from now on and for the next frame of a video.
+  public func show(_ filter: PictureFilter, _ style: PointStyle) {
+    queue.async {
+      self.art?.filter = filter
+      self.art?.style = style
+    }
+  }
   /// The next frame of a video or the camera. Its middle fills the film.
   public func show(_ frame: Frame) { next.withLock { $0 = frame } }
 
@@ -221,7 +235,12 @@ public final class Recording: @unchecked Sendable { // all that changes belongs 
       guard !isOver, problem == nil else { return }
       do {
         let began = began ?? time
-        self.began = began
+        if self.began == nil {
+          // The film's first picture belongs to its first sound. Left to the clock it came as late as the clock did,
+          // once 0.63 s while the encoders started, and a film shows nothing before its first picture.
+          self.began = began
+          look(at: began)
+        }
         // Other headphones, and the speakers paused: silence, or the pictures would run ahead.
         let gap = Int((time - began) * sampleRate) - Int(file.samples)
         if gap > Int(sampleRate / 10), let silence = Self.silence(min(gap, Int(sampleRate) * 10), like: buffer) { try file.add(silence) }
@@ -232,9 +251,10 @@ public final class Recording: @unchecked Sendable { // all that changes belongs 
 
   /// A picture of now, once there is sound.
   private func look(at time: Double) {
-    guard !isOver, problem == nil, let last = art, let began, time >= began else { return }
+    guard !isOver, problem == nil, let last = art, let began, time >= began,
+      looks.last.map({ time - began - $0 > 0.001 }) ?? true else { return } // two pictures at one time stop the encoder
     let frame = next.withLock { next in defer { next = nil }; return next }
-    let art = frame.flatMap { FilmArt($0, width: last.width, height: last.height) } ?? last
+    let art = frame.flatMap { FilmArt($0, like: last) } ?? last
     self.art = art
     looks.append(time - began)
     do { try file.add(points(), on: art, at: time - began) } catch { problem = error }
@@ -254,11 +274,7 @@ public final class Recording: @unchecked Sendable { // all that changes belongs 
       file.discard()
       throw problem ?? RecordingProblem("Nothing was played, so nothing was recorded.")
     }
-    // Stopped before the encoder took a picture.
-    if let art, problem == nil, !file.hasPictures {
-      try await file.untilItTakesPictures()
-      try file.add(points(), on: art, at: 0)
-    }
+    if let art, problem == nil { try await file.needsPicture(points(), on: art) }
     // What was written before the trouble is kept when it can be.
     try await file.close()
     return file.url

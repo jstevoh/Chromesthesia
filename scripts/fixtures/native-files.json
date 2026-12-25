@@ -317,6 +317,44 @@
    },
    "leftOut": 4
   },
+  "a look": {
+   "text": "{\"app\":\"chromesthesia\",\"version\":1,\"name\":\"x\",\"data\":{\"visualColorMode\":\"auto\",\"visualPalette\":[\"#FF0080\",\"#00ff80\"],\"visualPaletteName\":\"Mine\",\"visualBackgroundFilter\":\"high-contrast\",\"isVisualsEvolving\":true,\"visualsEvolutionAmount\":7,\"isEvolutionLinked\":false}}",
+   "patch": {
+    "visualColorMode": "auto",
+    "visualPalette": [
+     "#FF0080",
+     "#00ff80"
+    ],
+    "visualPaletteName": "Mine",
+    "visualBackgroundFilter": "high-contrast",
+    "isVisualsEvolving": true,
+    "visualsEvolutionAmount": 1,
+    "isEvolutionLinked": false
+   },
+   "leftOut": 0
+  },
+  "a look, its parts wrong": {
+   "text": "{\"app\":\"chromesthesia\",\"version\":1,\"name\":\"x\",\"data\":{\"visualColorMode\":\"rainbow\",\"visualPalette\":[\"#ff0080\",\"red\"],\"visualPaletteName\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"visualBackgroundFilter\":\"url(#spy)\",\"isVisualsEvolving\":1,\"visualsEvolutionAmount\":\"1\",\"isEvolutionLinked\":null,\"bpm\":82}}",
+   "patch": {
+    "bpm": 82
+   },
+   "leftOut": 7
+  },
+  "palettes of no size": {
+   "text": "{\"app\":\"chromesthesia\",\"version\":1,\"name\":\"x\",\"data\":{\"visualPalette\":[],\"visualBackgroundFilter\":\"none\",\"visualColorMode\":\"preset\"}}",
+   "patch": {
+    "visualColorMode": "preset",
+    "visualBackgroundFilter": "none"
+   },
+   "leftOut": 1
+  },
+  "a palette too long": {
+   "text": "{\"app\":\"chromesthesia\",\"version\":1,\"name\":\"x\",\"data\":{\"visualPalette\":[\"#ffffff\",\"#ffffff\",\"#ffffff\",\"#ffffff\",\"#ffffff\",\"#ffffff\",\"#ffffff\",\"#ffffff\",\"#ffffff\"],\"visualPaletteName\":\"\"}}",
+   "patch": {
+    "visualPaletteName": ""
+   },
+   "leftOut": 1
+  },
   "a sequence": {
    "text": "{\"app\":\"chromesthesia\",\"version\":1,\"name\":\"x\",\"data\":{\"isDroneSequencerEnabled\":true,\"droneSequencerBpm\":133,\"droneSequencerSwing\":0.3,\"droneSequencerVoices\":[{\"name\":\"Voice 0\",\"type\":\"auto\",\"steps\":[true,false,true,false,true,false,true,false,true,false,true,false,true,false,true,false],\"probability\":[0,0.06666666666666667,0.13333333333333333,0.2,0.26666666666666666,0.3333333333333333,0.4,0.4666666666666667,0.5333333333333333,0.6,0.6666666666666666,0.7333333333333333,0.8,0.8666666666666667,0.9333333333333333,1],\"duration\":[0.25,0.5,0.75,1,1.25,1.5,1.75,2,2.25,2.5,2.75,3,3.25,3.5,3.75,4],\"pitch\":[36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51],\"volume\":[0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6],\"adsr\":{\"attack\":0.5,\"decay\":0.2,\"sustain\":0.5,\"release\":1}},{\"name\":\"Voice 1\",\"type\":\"sine\",\"steps\":[true,false,false,true,false,false,true,false,false,true,false,false,true,false,false,true],\"probability\":[0,0.06666666666666667,0.13333333333333333,0.2,0.26666666666666666,0.3333333333333333,0.4,0.4666666666666667,0.5333333333333333,0.6,0.6666666666666666,0.7333333333333333,0.8,0.8666666666666667,0.9333333333333333,1],\"duration\":[0.25,0.5,0.75,1,1.25,1.5,1.75,2,2.25,2.5,2.75,3,3.25,3.5,3.75,4],\"pitch\":[48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63],\"volume\":[0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6],\"adsr\":{\"attack\":0.5,\"decay\":0.2,\"sustain\":0.5,\"release\":1}},{\"name\":\"Voice 2\",\"type\":\"bell\",\"steps\":[true,false,false,false,true,false,false,false,true,false,false,false,true,false,false,false],\"probability\":[0,0.06666666666666667,0.13333333333333333,0.2,0.26666666666666666,0.3333333333333333,0.4,0.4666666666666667,0.5333333333333333,0.6,0.6666666666666666,0.7333333333333333,0.8,0.8666666666666667,0.9333333333333333,1],\"duration\":[0.25,0.5,0.75,1,1.25,1.5,1.75,2,2.25,2.5,2.75,3,3.25,3.5,3.75,4],\"pitch\":[60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75],\"volume\":[0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6],\"adsr\":{\"attack\":0.5,\"decay\":0.2,\"sustain\":0.5,\"release\":1}},{\"name\":\"Voice 3\",\"type\":\"square\",\"steps\":[true,false,false,false,false,true,false,false,false,false,true,false,false,false,false,true],\"probability\":[0,0.06666666666666667,0.13333333333333333,0.2,0.26666666666666666,0.3333333333333333,0.4,0.4666666666666667,0.5333333333333333,0.6,0.6666666666666666,0.7333333333333333,0.8,0.8666666666666667,0.9333333333333333,1],\"duration\":[0.25,0.5,0.75,1,1.25,1.5,1.75,2,2.25,2.5,2.75,3,3.25,3.5,3.75,4],\"pitch\":[72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87],\"volume\":[0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6,0.6],\"adsr\":{\"attack\":0.5,\"decay\":0.2,\"sustain\":0.5,\"release\":1}}],\"droneSequencerMasterVolumes\":[0.1,0.2,0.3,0.4],\"seqRack\":{\"timbre\":0.3,\"tone\":0.3,\"decay\":0.3,\"hold\":0.3,\"body\":0.3,\"drift\":0.3,\"space\":0.3,\"size\":0.3,\"shimmer\":0.3,\"echo\":0.3,\"echoTime\":0.3,\"echoFeedback\":0.3,\"rate\":0.7,\"cables\":[{\"from\":\"steps\",\"to\":\"timbre\",\"amount\":0.5}]},\"isSequencerGenerative\":true,\"sequencerPreset\":\"Night Drive\",\"seqTextureEffect\":\"none\"}}",
    "patch": {
