@@ -239,7 +239,7 @@ public enum GeneratedArt {
         context.translateBy(x: cx, y: cy)
         context.rotate(by: t * twist)
         context.scaleBy(x: 1, y: 0.4 + chance() * 0.6)
-        _ = (colour(), colour()) // the web makes a gradient here and leaves it
+        _ = colour() // the web makes a gradient of it here and leaves it
         context.setStrokeColor(colour().colour(1))
         context.setLineWidth(2 + chance() * 8)
         context.setAlpha(0.2 + chance() * 0.5)
