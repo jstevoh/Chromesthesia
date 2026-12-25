@@ -7,6 +7,7 @@ struct ChromesthesiaApp: App {
   @State private var recorder: Recorder
   @Environment(\.scenePhase) private var phase
   @State private var library = Library.own()
+  @State private var showsAbout = false
 
   init() {
     let synth = Synth()
@@ -24,6 +25,7 @@ struct ChromesthesiaApp: App {
     }
       .defaultSize(width: 1180, height: 760)
       .commands {
+        CommandGroup(replacing: .appInfo) { Button("About Chromesthesia") { showsAbout = true } }
         CommandMenu("Sound") {
           Button(synth.isPlaying ? "Stop" : "Play") { synth.toggle() }.keyboardShortcut(.space, modifiers: [])
           Button("Next Patch") { synth.step(1) }.keyboardShortcut(.rightArrow)
@@ -36,7 +38,7 @@ struct ChromesthesiaApp: App {
   }
 
   private var root: some View {
-    MainView().environment(synth).environment(library).environment(recorder).preferredColorScheme(.dark).tint(.accentColor)
+    MainView(showsAbout: $showsAbout).environment(synth).environment(library).environment(recorder).preferredColorScheme(.dark).tint(.accentColor)
       // A patch file opened from another app.
       .onOpenURL { synth.trouble = synth.open($0, keepingIn: library) }
       .onReceive(NotificationCenter.default.publisher(for: ICloud.changed).receive(on: DispatchQueue.main)) { _ in library.sync() }

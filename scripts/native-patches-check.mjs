@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { load, root } from './patch-app.mjs';
-import { DRONE_FILE, EFFECTS_FILE, FILMS, LOOK_FILE, PATCH_FILE, droneFile, effectsFile, lookFile, patchFile } from './native/resources.mjs';
+import { DRONE_FILE, EFFECTS_FILE, FILMS, LEGEND_FILE, LOOK_FILE, NOTICES_FILE, PATCH_FILE, droneFile, effectsFile, legendFile, lookFile, noticesFile, patchFile } from './native/resources.mjs';
 
 const { PATCH, SETTINGS } = load('patch/patchFormat.ts'), fails = [], need = (ok, what) => { if (!ok) fails.push(what); };
 for (const [from, to] of FILMS) need(fs.existsSync(to) && fs.readFileSync(from).equals(fs.readFileSync(to)), `${to} is not the web's demo video: run node scripts/native/resources.mjs patches`);
@@ -21,6 +21,8 @@ need(fs.readFileSync(DRONE_FILE, 'utf8') === droneFile(), 'the native drones are
 console.log(`patches     ${JSON.parse(fs.readFileSync(PATCH_FILE)).length}, drones ${JSON.parse(fs.readFileSync(DRONE_FILE)).length}`);
 need(fs.readFileSync(EFFECTS_FILE, 'utf8') === effectsFile(), 'the native menus of the effects are not today\'s: run node scripts/native/resources.mjs patches');
 need(fs.readFileSync(LOOK_FILE, 'utf8') === lookFile(), 'the native palettes and filters are not today\'s: run node scripts/native/resources.mjs patches');
+need(fs.readFileSync(LEGEND_FILE, 'utf8') === legendFile(), 'the native legend is not today\'s: run node scripts/native/resources.mjs patches');
+need(fs.readFileSync(NOTICES_FILE, 'utf8') === noticesFile(), 'the app does not show native/THIRD-PARTY.md as it is: run node scripts/native/resources.mjs patches');
 
 const header = fs.readFileSync(path.join(root, 'native/core/include/chroma_params.h'), 'utf8');
 const params = [...header.matchAll(/ P\((\d+),\s*(\w+),\s*"([\w.]+)",\s*(\d+), ([-\d.]+), ([-\d.]+), ([-\d.]+)\)/g)].map(([, id, NAME, key, count, min, max, usual]) => ({ id: +id, NAME, key, count: +count, min: +min, max: +max, usual: +usual }));

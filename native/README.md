@@ -30,6 +30,7 @@ To run it, open `apple/Chromesthesia.xcodeproj` in Xcode 26 or later. A new Swif
 | `npm run check:native-rack` | The Rack's voices, cables and space against the web's, note for note, and `RackSection` for the drone and the sequencer |
 | `npm run check:native-drone` | Every drone and drone setting against the web's own drone, the same way |
 | `npm run check:native-patches` | Patches, ranges, names, the effects' menus and parameter ids against the web's; every control in `App/` against the engine's numbers, and which numbers have none yet |
+| `npm run check:native-legend` | The web's legend: colour circles, words and where names go, that ChromaKit's test holds the app's to |
 | `npm run check:native-art` | The pictures the web draws by itself, in small, that ChromaKit's test holds the app's to |
 | `npm run check:native-files` | The app's copy of the patch format, and the files and links its tests open, against the web's |
 | `.github/workflows/apple.yml` | ChromaKit's tests (`swift test --no-parallel`: one measures how soon a video's frame comes), the app used on an iPhone and an iPad simulator, the Mac app opened and a key pressed in it. Pictures of each are kept with the run; `node scripts/native/pictures.mjs <job id> <folder>` fetches them |

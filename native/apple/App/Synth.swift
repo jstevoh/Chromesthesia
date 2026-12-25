@@ -30,6 +30,8 @@ final class Synth {
       onLook(false)
     }
   }
+  /// What lies on the picture, in the window: no note's name is written there. Read as the points are drawn, so nothing watches it.
+  @ObservationIgnored var clear: [String: CGRect] = [:]
   private(set) var formulas = ["", ""]
   private(set) var formulaTrouble: [String?] = [nil, nil]
 
@@ -187,6 +189,20 @@ final class Synth {
 
   // MARK: The look
 
+  /// Whether the points sound at all, or only the drone.
+  var playsPoints: Bool {
+    _ = changes
+    return engine[.named("isSynthMatrixEnabled")] >= 0.5
+  }
+  var legend: Legend {
+    _ = changes
+    return engine.legend()
+  }
+  var colourCircle: (arcs: [Legend.Arc], isEven: Bool) {
+    _ = changes
+    return engine.colourCircle()
+  }
+
   /// How the points are drawn now.
   var style: PointStyle {
     var style = PointStyle(look, size: binding("scanPointSize").wrappedValue)
@@ -245,6 +261,8 @@ final class Synth {
 /// What is drawn of the points, kept on this device.
 struct Shows: Equatable {
   var points = true, lines = true, names = true
+  /// Open or closed by the person. Until then the screen's height decides.
+  var legend: Bool?
 
   private static let place = "shows"
   init() {
@@ -252,6 +270,11 @@ struct Shows: Equatable {
     points = kept["points"] ?? true
     lines = kept["lines"] ?? true
     names = kept["names"] ?? true
+    legend = kept["legend"]
   }
-  func keep() { UserDefaults.standard.set(try? JSONEncoder().encode(["points": points, "lines": lines, "names": names]), forKey: Self.place) }
+  func keep() {
+    var kept = ["points": points, "lines": lines, "names": names]
+    kept["legend"] = legend
+    UserDefaults.standard.set(try? JSONEncoder().encode(kept), forKey: Self.place)
+  }
 }

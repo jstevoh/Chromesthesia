@@ -6,11 +6,16 @@ struct MainView: View {
   enum Sheet: String, Identifiable { case patches, sound, look, record; var id: String { rawValue } }
 
   @Environment(Synth.self) private var synth
+  @Binding var showsAbout: Bool
   @State private var sheet: Sheet?
   @State private var showsControls = true
   @State private var page = SoundControls.Page.sound
   /// With room beside the picture: the look stands there in place of the sound controls.
   @State private var showsLook = false
+  @State private var visit = FirstVisit()
+  @State private var wish: PictureMenu.Wish?
+  /// How high the picture is.
+  @State private var high = 800.0
   #if os(iOS)
   @Environment(\.horizontalSizeClass) private var width
   private var isWide: Bool { width == .regular }
@@ -29,12 +34,21 @@ struct MainView: View {
         // path's formula, where a key pressed changes the path. A click here leaves the formula.
         .focusable(interactions: .edit).focusEffectDisabled().focused($isOnPicture)
         #endif
-        .overlay(alignment: .top) { TroubleView() }
+        .onGeometryChange(for: Double.self) { $0.size.height } action: { high = $0 }
+        .overlay { if visit.stage == .start, !synth.isPlaying, synth.picture == Picture.demos[0] { TapToPlay() } }
+        .overlay(alignment: .top) {
+          VStack(spacing: 0) {
+            TroubleView()
+            if showsLegend { LegendView(isLow: high < 560).modifier(KeepsClear(name: "legend")).padding(12).frame(maxWidth: .infinity, alignment: .leading) }
+          }
+        }
         .overlay(alignment: .bottom) {
           VStack(spacing: 8) {
+            if visit.stage == .hints { FirstHints(choosePhoto: { wish = .photo }, surprise: { wish = .surprise }, close: { withAnimation { visit.end() } }) }
             LiveBar()
-            Transport(showPatches: { sheet = .patches }, showRecordings: { sheet = .record }, showSound: showSound, showLook: showLook)
+            Transport(wish: $wish, showPatches: { sheet = .patches }, showRecordings: { sheet = .record }, showSound: showSound, showLook: showLook, showAbout: { showsAbout = true })
           }
+          .modifier(KeepsClear(name: "bars"))
           .padding(.horizontal, 12).padding(.bottom, 8)
         }
       if isWide && showsControls {
@@ -49,9 +63,11 @@ struct MainView: View {
       }
     }
     .background(Color.panel)
+    .onChange(of: synth.isPlaying) { if synth.isPlaying { withAnimation { visit.played() } } }
     #if os(macOS)
     .defaultFocus($isOnPicture, true)
     #endif
+    .sheet(isPresented: $showsAbout) { AboutView() }
     .sheet(item: $sheet) { which in
       switch which {
       case .patches: PatchList(isWide: isWide)
@@ -60,6 +76,11 @@ struct MainView: View {
       case .look: overPicture("Colours and filters") { LookControls() }
       }
     }
+  }
+
+  /// While the points are heard and seen. On a phone it waits until the hints are closed, so that they don't fight over the picture.
+  private var showsLegend: Bool {
+    synth.isPlaying && synth.shows.points && synth.playsPoints && !(visit.stage == .hints && high < 1000)
   }
 
   private func showSound() {
@@ -94,7 +115,8 @@ private struct Head<Beside: View>: View {
 /// Play, the patch, the picture and the controls.
 private struct Transport: View {
   @Environment(Synth.self) private var synth
-  let showPatches: () -> Void, showRecordings: () -> Void, showSound: () -> Void, showLook: () -> Void
+  @Binding var wish: PictureMenu.Wish?
+  let showPatches: () -> Void, showRecordings: () -> Void, showSound: () -> Void, showLook: () -> Void, showAbout: () -> Void
 
   var body: some View {
     HStack(spacing: 6) {
@@ -107,7 +129,7 @@ private struct Transport: View {
         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).padding(.leading, 6).contentShape(Rectangle())
       }
       .accessibilityLabel("Patch: \(synth.patch.name)").accessibilityIdentifier("patches")
-      PictureMenu(showLook: showLook)
+      PictureMenu(showLook: showLook, showAbout: showAbout, wish: $wish)
       RecordButton(show: showRecordings)
       Button(action: showSound) { Image(systemName: "slider.horizontal.3").font(.title3).frame(width: 48, height: 48).contentShape(Rectangle()) }
         .accessibilityLabel("Sound controls").accessibilityIdentifier("sound")

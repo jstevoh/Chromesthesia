@@ -122,6 +122,22 @@ export function lookFile() {
   return `{\n "start": ${JSON.stringify(START_PALETTE)},\n "palettes": [\n${lines(VISUAL_PALETTES.map(({ name, colors }) => ({ name, colours: colors })))}\n ],\n "demos": [\n${lines(demos)}\n ],\n "filters": [\n${lines(filters)}\n ]\n}\n`;
 }
 
+export const LEGEND_FILE = path.join(apple, 'ChromaKit/Sources/ChromaKit/Resources/legend.json');
+/** What the apps' legend says, the scales' steps and the colours of the wheels, out of the web's own code. */
+export function legendFile() {
+  const { SCALES } = load('lib/perceptual.ts'), { HIGHER, LOUDER, WHOSE, STILL } = load('legend/noteLegend.ts'), { NEWTON, SCRIABIN, HARBISSON_RED } = load('mapping/wheels.ts');
+  const lines = Object.entries({ scales: SCALES, higher: HIGHER, louder: LOUDER, wheels: WHOSE, still: STILL, newton: NEWTON, scriabin: SCRIABIN, harbissonRed: HARBISSON_RED });
+  return `{\n${lines.map(([key, value]) => ` ${JSON.stringify(key)}: ${JSON.stringify(value)}`).join(',\n')}\n}\n`;
+}
+
+export const NOTICES_FILE = path.join(apple, 'ChromaKit/Sources/ChromaKit/Resources/third-party.txt');
+/** The licences of other people's work, which the apps must show: THIRD-PARTY.md from its first
+ *  heading on, as plain text whose paragraphs the screen may break as it likes. */
+export function noticesFile() {
+  const text = fs.readFileSync(path.join(root, 'native/THIRD-PARTY.md'), 'utf8');
+  return text.slice(text.indexOf('\n## ') + 1).trim().split(/\n\s*\n/).map(one => one.replace(/^## /, '').replaceAll('`', '').replace(/\n(?!\d\. )\s*/g, ' ')).join('\n\n') + '\n';
+}
+
 async function pictures() {
   const code = (await esbuild.build({ stdin: { contents: "export * from './demos/pictures'; export * from './firstRun/demoPicture';", resolveDir: path.join(root, 'src'), loader: 'ts' }, bundle: true, write: false, format: 'iife', globalName: 'M' })).outputFiles[0].text;
   const b = await chromium.launch(), pg = await b.newPage();
@@ -156,5 +172,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   fs.writeFileSync(FORMAT_FILE, formatFile());
   fs.writeFileSync(EFFECTS_FILE, effectsFile());
   fs.writeFileSync(LOOK_FILE, lookFile());
+  fs.writeFileSync(LEGEND_FILE, legendFile());
+  fs.writeFileSync(NOTICES_FILE, noticesFile());
   if (process.argv[2] !== 'patches') await pictures();
 }

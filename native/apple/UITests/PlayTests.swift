@@ -7,7 +7,7 @@ final class PlayTests: XCTestCase {
 
   override func setUp() async throws {
     continueAfterFailure = false
-    app.launchArguments = ["--measure-video"] // a line of numbers in a video's bar, for testPlaysAVideo
+    app.launchArguments = ["--measure-video", "-hasPlayed", "YES"] // the first visit is over; a line of numbers in a video's bar, for testPlaysAVideo
     app.launch()
     // Until it has opened. GitHub's Intel Mac has taken over two minutes, nearly all of it the
     // simulator loading the system's libraries before the app's own code runs.
@@ -53,7 +53,7 @@ final class PlayTests: XCTestCase {
   /// opens nor on Play. It once did, and the app crashed.
   func testAnswersWhileTheSpeakersAreSlow() {
     app.terminate()
-    app.launchArguments = ["-speakersWait", "90"]
+    app.launchArguments = ["-speakersWait", "90", "-hasPlayed", "YES"]
     app.launch()
     XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 180), "the app did not open")
     let began = Date()
@@ -64,6 +64,51 @@ final class PlayTests: XCTestCase {
     XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 60), "the list did not open")
     let took = Date().timeIntervalSince(began)
     XCTAssertLessThan(took, 90, "the screen waited for the speakers")
+  }
+
+  /// A first visit starts with one tap anywhere on the picture, and says what to try next. Then the
+  /// legend tells what is heard, and closes and opens again.
+  func testTheFirstVisitAndTheLegend() {
+    app.terminate()
+    app.launchArguments = ["-hasPlayed", "NO"]
+    app.launch()
+    let start = app.buttons["tap-to-play"]
+    XCTAssertTrue(start.waitForExistence(timeout: 180), "the first visit has no start")
+    keep("18-first-visit")
+    start.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+    let close = app.buttons["hints-close"]
+    XCTAssertTrue(close.waitForExistence(timeout: 20), "no hints came")
+    XCTAssertTrue(app.buttons["Stop"].exists, "the tap did not play")
+    XCTAssertFalse(start.exists)
+    XCTAssertLessThanOrEqual(app.buttons["hint-surprise"].frame.maxY, app.buttons["play"].frame.minY, "the hints lie over the bar")
+    keep("19-hints")
+    close.tap()
+    XCTAssertTrue(close.waitForNonExistence(timeout: 10))
+    let says = app.staticTexts["legend-pitch"]
+    XCTAssertTrue(says.waitForExistence(timeout: 10), "no legend")
+    XCTAssertEqual(says.label, "Colour picks the note")
+    keep("20-legend")
+    app.buttons["legend-close"].tap()
+    XCTAssertTrue(app.buttons["legend-open"].waitForExistence(timeout: 10))
+    XCTAssertFalse(says.exists)
+    app.buttons["legend-open"].tap()
+    XCTAssertTrue(says.waitForExistence(timeout: 10))
+  }
+
+  /// Apple asks for the privacy policy inside the app, and the licences ask to be shown.
+  func testTellsAboutItself() {
+    app.buttons["picture"].tap()
+    let about = app.buttons["About Chromesthesia"]
+    for _ in 0..<4 where !about.isHittable { app.swipeUp() } // the menu's last, and it may be longer than the screen
+    about.tap()
+    XCTAssertTrue(app.staticTexts["version"].waitForExistence(timeout: 20), "About did not open")
+    XCTAssertTrue(app.staticTexts["version"].label.hasPrefix("Version 1"))
+    for link in ["privacy", "support"] { XCTAssertTrue(app.descendants(matching: .any)[link].firstMatch.exists, "no link to \(link)") }
+    keep("21-about")
+    app.buttons["notices"].tap()
+    let notices = app.staticTexts["notices-text"]
+    XCTAssertTrue(notices.waitForExistence(timeout: 10))
+    XCTAssertTrue(notices.label.contains("Google Inc."), "the licences are missing")
   }
 
   func testChoosesAPatchAndAPicture() {

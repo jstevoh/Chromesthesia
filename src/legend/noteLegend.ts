@@ -54,7 +54,7 @@ export const arcAt = (arcs: HueArc[], hue: number) =>
 export const hueCss = (hue: number, mode: ColourMode) =>
   mode === 'oklab' ? `oklch(0.75 0.15 ${(hue * 360).toFixed(1)})` : `hsl(${(hue * 360).toFixed(1)} 85% 60%)`;
 
-const HIGHER: Record<Trait, string> = {
+export const HIGHER: Record<Trait, string> = {
   hue: 'Colour bends the pitch',
   brightness: 'Brighter is higher',
   lightness: 'Lighter is higher',
@@ -64,7 +64,7 @@ const HIGHER: Record<Trait, string> = {
   y: 'Lower down is higher',
   height: 'Higher up is higher',
 };
-const LOUDER: Record<Trait, string> = {
+export const LOUDER: Record<Trait, string> = {
   hue: 'Colour sets how loud',
   brightness: 'Brighter is louder',
   lightness: 'Lighter is louder',
@@ -74,6 +74,8 @@ const LOUDER: Record<Trait, string> = {
   height: 'Higher up is louder',
 };
 
+export const STILL = 'Each point holds one note';
+
 export type LegendInput = {
   mappings: { frequency: Trait; amplitude: Trait }[];
   enabled: boolean[];
@@ -82,7 +84,7 @@ export type LegendInput = {
 };
 export type Legend = { kind: 'wheel' | 'ramp' | 'still'; trait: Trait; pitch: string; loud: string };
 
-const WHOSE: Record<HueWheel, string> = {
+export const WHOSE: Record<HueWheel, string> = {
   even: 'Colour picks the note',
   newton: 'Newton’s colours pick the note',
   scriabin: 'Scriabin’s colours pick the note',
@@ -102,7 +104,7 @@ export function describeSound({ mappings, enabled, pitchMode, pitchModSemis, fre
   const loud = LOUDER[mostUsed(voices.map(m => m.amplitude))];
   if (trait === 'hue' && pitchMode !== 'linear') return { kind: 'wheel', trait, pitch: WHOSE[hueWheel], loud };
   const reach = { octaves: pitchModSemis, linear: freqMod, picture: freqRange }[pitchMode];
-  if (!reach) return { kind: 'still', trait, pitch: 'Each point holds one note', loud };
+  if (!reach) return { kind: 'still', trait, pitch: STILL, loud };
   return { kind: 'ramp', trait, pitch: HIGHER[trait], loud };
 }
 
