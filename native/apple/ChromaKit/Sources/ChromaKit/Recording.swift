@@ -15,8 +15,6 @@ public struct RecordingProblem: LocalizedError, Sendable {
 /// A file being made: sound alone, as WAV with 24 bits like the web app's, or a film with the
 /// sound in it, as MP4. Used by one thread at a time.
 final class TakeFile {
-  static let framesPerSecond = 30
-
   let url: URL
   private let sampleRate: Double
   private let sound: AVAudioFile?
@@ -25,15 +23,14 @@ final class TakeFile {
   private(set) var samples: Int64 = 0
   /// Pictures the encoder was behind for, for the checks.
   private(set) var refused = 0
-  private var picturesEnded = false, soundEnded = false
   private var trails = PointArt()
 
   private struct Film {
     let writer: AVAssetWriter, sound: AVAssetWriterInput, pictures: AVAssetWriterInput, adaptor: AVAssetWriterInputPixelBufferAdaptor
   }
 
-  /// `live` drops a picture when the encoder is behind, where an export waits.
-  init(_ url: URL, sampleRate: Double, size: (width: Int, height: Int)?, live: Bool) throws {
+  /// A film's sound and pictures come in their own time, and an encoder that is behind misses some.
+  init(_ url: URL, sampleRate: Double, size: (width: Int, height: Int)?) throws {
     self.url = url
     self.sampleRate = sampleRate
     try? FileManager.default.removeItem(at: url)
@@ -49,20 +46,10 @@ final class TakeFile {
     let sound = AVAssetWriterInput(mediaType: .audio, outputSettings: [
       AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 256_000,
     ])
-    let pictures = AVAssetWriterInput(mediaType: .video, outputSettings: [
-      AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: size.width, AVVideoHeightKey: size.height,
-      AVVideoColorPropertiesKey: [
-        AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2, AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
-      ],
-      // Six bits a pixel each second: 12 Mbit/s for 1080 by 1920.
-      AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: size.width * size.height * 6, AVVideoMaxKeyFrameIntervalDurationKey: 2],
-    ])
-    let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: pictures, sourcePixelBufferAttributes: [
-      kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: size.width, kCVPixelBufferHeightKey as String: size.height,
-      kCVPixelBufferCGBitmapContextCompatibilityKey as String: true,
-    ])
+    // Six bits a pixel each second: 12 Mbit/s for 1080 by 1920.
+    let (pictures, adaptor) = Self.pictures(size.width, size.height, rate: size.width * size.height * 6, live: true)
+    sound.expectsMediaDataInRealTime = true
     for input in [pictures, sound] {
-      input.expectsMediaDataInRealTime = live
       guard writer.canAdd(input) else { throw RecordingProblem("This device can’t make such a video.") }
       writer.add(input)
     }
@@ -73,13 +60,20 @@ final class TakeFile {
     self.sound = nil
   }
 
-  /// Whether the encoder can take more; WAV always can.
-  var takesSound: Bool { film?.sound.isReadyForMoreMediaData ?? true }
-  var takesPictures: Bool { film?.pictures.isReadyForMoreMediaData ?? false }
-
-  /// Whether the encoder still works. One that gave up is never ready again.
-  func check() throws {
-    if let film, film.writer.status != .writing { throw RecordingProblem(film.writer.error, writing: url) }
+  /// The side of an encoder that takes pictures, for a film of any kind. `live` when they come in their own time.
+  static func pictures(_ width: Int, _ height: Int, rate: Int, live: Bool) -> (AVAssetWriterInput, AVAssetWriterInputPixelBufferAdaptor) {
+    let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+      AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height,
+      AVVideoColorPropertiesKey: [
+        AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2, AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
+      ],
+      AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: rate, AVVideoMaxKeyFrameIntervalDurationKey: 2],
+    ])
+    input.expectsMediaDataInRealTime = live
+    return (input, AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+      kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height,
+      kCVPixelBufferCGBitmapContextCompatibilityKey as String: true,
+    ]))
   }
 
   /// The next of the sound.
@@ -103,23 +97,11 @@ final class TakeFile {
     if !film.adaptor.append(made, withPresentationTime: CMTime(seconds: seconds, preferredTimescale: 48000)) { throw RecordingProblem(film.writer.error, writing: url) }
   }
 
-  /// No picture comes any more, so the encoder must not wait for one.
-  func endPictures() {
-    if let film, !picturesEnded { film.pictures.markAsFinished() }
-    picturesEnded = true
-  }
-
-  /// The same for the sound.
-  func endSound() {
-    if let film, !soundEnded { film.sound.markAsFinished() }
-    soundEnded = true
-  }
-
   func close() async throws {
     sound?.close()
     guard let film else { return }
-    endPictures()
-    endSound()
+    film.pictures.markAsFinished()
+    film.sound.markAsFinished()
     film.writer.endSession(atSourceTime: CMTime(value: samples, timescale: Int32(sampleRate)))
     await film.writer.finishWriting()
     if film.writer.status != .completed { throw RecordingProblem(film.writer.error, writing: url) }
@@ -171,12 +153,12 @@ public final class Recording: @unchecked Sendable { // all that changes belongs 
     self.sampleRate = sampleRate
     self.art = art
     self.points = points
-    file = try TakeFile(url, sampleRate: sampleRate, size: art.map { ($0.width, $0.height) }, live: true)
+    file = try TakeFile(url, sampleRate: sampleRate, size: art.map { ($0.width, $0.height) })
     guard art != nil else { return }
     // Strict: the system puts off other clocks by up to 0.1 s, to wake up less often, and a film then has 20
     // pictures a second at uneven times.
     let timer = DispatchSource.makeTimerSource(flags: .strict, queue: queue)
-    timer.schedule(deadline: .now(), repeating: 1 / Double(TakeFile.framesPerSecond), leeway: .milliseconds(2))
+    timer.schedule(deadline: .now(), repeating: 1 / Double(FilmPlan.framesPerSecond), leeway: .milliseconds(2))
     timer.setEventHandler { [weak self] in self?.look(at: Self.now) }
     self.timer = timer
     timer.resume()
@@ -260,47 +242,22 @@ extension Engine {
     return twin
   }
 
-  /// Plays from the start into a file, as fast as the device can. `heard` says how far it is,
-  /// 0 to 1, now and then. Only an engine nobody else plays; it needs its picture first.
-  public func export(to url: URL, seconds: Int, art: FilmArt? = nil, heard: @Sendable (Double) -> Void = { _ in }) async throws {
-    let perSecond = TakeFile.framesPerSecond, block = Int(sampleRate) / perSecond, blocks = seconds * perSecond
-    let file = try TakeFile(url, sampleRate: sampleRate, size: art.map { ($0.width, $0.height) }, live: false)
+  /// Plays from the start into a WAV file, as fast as the device can. `heard` says how far it is,
+  /// 0 to 1, now and then. Only an engine nobody else plays; it needs its picture first. A film: `film(to:)`.
+  public func export(to url: URL, seconds: Int, heard: @Sendable (Double) -> Void = { _ in }) async throws {
+    let perSecond = FilmPlan.framesPerSecond, block = Int(sampleRate) / perSecond, blocks = seconds * perSecond
+    let file = try TakeFile(url, sampleRate: sampleRate, size: nil)
     do {
-      guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2) else { throw RecordingProblem("This device can’t write the sound.") }
+      guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2), let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(block)), let sides = buffer.floatChannelData
+      else { throw RecordingProblem("This device can’t write the sound.") }
+      buffer.frameLength = AVAudioFrameCount(block)
       setPlaying(true)
-      // The encoder weaves both into one file and may refuse pictures until it has more sound, or
-      // the other way round. So each gets what it takes, and is told at once when it has had its last:
-      // waiting for more sound that never came, the encoder refused the last eleven pictures.
-      var pictures: [(points: [ScanPoint], at: Double)] = [], sounds: [AVAudioPCMBuffer] = []
-      var made = 0, asked = Recording.now
-      while made < blocks || !pictures.isEmpty || !sounds.isEmpty {
+      for made in 0..<blocks {
         try Task.checkCancellation()
-        if let art, let next = pictures.first, file.takesPictures {
-          try file.add(next.points, on: art, at: next.at)
-          pictures.removeFirst()
-          if made == blocks, pictures.isEmpty { file.endPictures() }
-        } else if let next = sounds.first, file.takesSound {
-          try file.add(next)
-          sounds.removeFirst()
-          if made == blocks, sounds.isEmpty { file.endSound() }
-        } else if made < blocks, sounds.isEmpty || (art != nil && pictures.isEmpty) {
-          // One buffer each time: a film's encoder keeps what it is given for a while.
-          guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(block)), let sides = buffer.floatChannelData else { throw RecordingProblem("There is not enough memory.") }
-          buffer.frameLength = AVAudioFrameCount(block)
-          if art != nil { pictures.append((points(), Double(made) / Double(perSecond))) }
-          render(left: sides[0], right: sides[1], frames: block)
-          if made == blocks - 1 { Self.fade(sides, block, over: Int(sampleRate * 0.03)) } // so that a held note's end doesn't click
-          sounds.append(buffer)
-          if made % perSecond == 0 { heard(Double(made) / Double(blocks)) }
-          made += 1
-        } else {
-          // Not for ever: an encoder that gave up is never ready again.
-          try file.check()
-          if Recording.now - asked > 20 { throw RecordingProblem("The video could not be made: its encoder stopped answering.") }
-          try await Task.sleep(for: .milliseconds(2))
-          continue
-        }
-        asked = Recording.now
+        render(left: sides[0], right: sides[1], frames: block)
+        if made == blocks - 1 { Self.fade(sides, block, over: Int(sampleRate * 0.03)) } // so that a held note's end doesn't click
+        try file.add(buffer)
+        if made % perSecond == 0 { heard(Double(made) / Double(blocks)) }
       }
       try await file.close()
     } catch {
@@ -309,7 +266,7 @@ extension Engine {
     }
   }
 
-  private static func fade(_ sides: UnsafePointer<UnsafeMutablePointer<Float>>, _ frames: Int, over wanted: Int) {
+  static func fade(_ sides: UnsafePointer<UnsafeMutablePointer<Float>>, _ frames: Int, over wanted: Int) {
     let length = min(wanted, frames)
     for i in 0..<length {
       let gain = Float(length - 1 - i) / Float(length)

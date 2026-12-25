@@ -44,6 +44,8 @@ final class RecordTests: XCTestCase {
     app.buttons["Video"].tap()
     app.buttons["length"].tap()
     app.buttons["10 seconds"].tap()
+    XCTAssertTrue(app.staticTexts["about"].label.contains("1080 × 1920"), app.staticTexts["about"].label)
+    keep("9-video-maker")
     app.buttons["export"].tap()
     // Ten seconds of 1080 by 1920; a Mac without a graphics chip encodes them slower than they play.
     wait(takes.element(boundBy: 1), "the export is not in the list", "exists == true", 180)

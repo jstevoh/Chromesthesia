@@ -23,6 +23,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: ./archive.sh "$RUNNER_TEMP/release" 7.1 ABCDE12345
+  # For now, beside the job above, only the films are tested: until this pull request's turn on the Macs.
+  films:
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift test --package-path ChromaKit --no-parallel --filter 'film|Film|export|Export|FullDisk|takesNoMoreRoom|Pause|nothingPlayed'
   # Each app is tried even when a step before it failed, so that one run tells everything.
   apps:
     if: false # for now: only to see that it compiles, until this pull request's turn on the Macs

@@ -23,7 +23,8 @@ struct RecordView: View {
   @Environment(\.dismiss) private var dismiss
   @AppStorage("recordingKind") private var kind = Recorder.Kind.film
   @AppStorage("exportSeconds") private var seconds = 30
-  @AppStorage("exportShape") private var shape = Recorder.Shape.tall
+  @AppStorage("exportFor") private var place = FilmPlace.tiktok
+  @AppStorage("exportIn4K") private var in4K = false
   @State private var seen: URL?
   @State private var deleted: Recorder.Take?
   #if os(iOS)
@@ -32,8 +33,6 @@ struct RecordView: View {
   @State private var wasMaking = false
   #endif
   let isWide: Bool
-
-  private static let lengths = [10, 30, 60, 120, 300]
 
   var body: some View {
     NavigationStack {
@@ -97,20 +96,49 @@ struct RecordView: View {
     }
   }
 
+  /// The length that is made: a place may not take the one that was chosen for another.
+  private var length: Int { kind == .film ? place.nearest(seconds) : FilmPlace.youtube.nearest(seconds) }
+  private var plan: FilmPlan { recorder.plan(for: place, seconds: length, in4K: in4K) }
+
   private var export: some View {
     Section {
-      Picker("Length", selection: $seconds) { ForEach(Self.lengths, id: \.self) { Text(Self.words($0)).tag($0) } }.tint(.lilac).accessibilityIdentifier("length")
-      if kind == .film { Picker("Shape", selection: $shape) { ForEach(Recorder.Shape.allCases) { Text($0.rawValue).tag($0) } }.tint(.lilac) }
-      if let done = recorder.done {
-        HStack {
-          ProgressView(value: done).accessibilityLabel("Export")
-          Button("Cancel") { recorder.cancelExport() }.buttonStyle(.borderless)
-        }
-      } else {
-        Button { recorder.export(kind, seconds: seconds, shape: shape) } label: { Label("Export", systemImage: "square.and.arrow.down") }
-          .disabled(isBusy).accessibilityIdentifier("export")
+      if kind == .film { Picker("For", selection: $place) { ForEach(FilmPlace.allCases) { Text($0.rawValue).tag($0) } }.tint(.lilac).accessibilityIdentifier("place") }
+      Picker("Length", selection: Binding { length } set: { seconds = $0 }) { ForEach(kind == .film ? place.lengths : FilmPlace.lengths, id: \.self) { Text(Self.words($0)).tag($0) } }.tint(.lilac).accessibilityIdentifier("length")
+      if kind == .film, place.takes4K { Toggle("4K", isOn: $in4K).accessibilityIdentifier("4K") }
+      if let done = recorder.done { progress(done) } else {
+        if kind == .film { about }
+        Button { recorder.export(seconds: length, kind == .film ? plan : nil) } label: { Label("Export", systemImage: "square.and.arrow.down") }
+          .disabled(isBusy || (kind == .film && plan.fits(in: recorder.room) == 0)).accessibilityIdentifier("export")
       }
-    } header: { Text("Without waiting") } footer: { Text("This sound from its start, made faster than it plays.") }
+    } header: { Text("Without waiting") } footer: { Text(kind == .film ? "This sound from its start, with the picture and its points. Share it from the list below when it is done." : "This sound from its start, made faster than it plays.") }
+      .disabled(recorder.isFinishing)
+  }
+
+  /// The video before it is made: its size, and what could be in the way.
+  private var about: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      let fits = plan.fits(in: recorder.room)
+      Text("\(plan.width.formatted(.number.grouping(.never))) × \(plan.height.formatted(.number.grouping(.never))), up to \(plan.bytes.formatted(.byteCount(style: .file)))").foregroundStyle(.secondary)
+      if fits == 0 { Text("There is not enough room on this device: \(recorder.room.formatted(.byteCount(style: .file))) free.").foregroundStyle(.orange) }
+      else if fits < length { Text("This device may only have room for the first \(Self.clock(Double(fits))).").foregroundStyle(.orange) }
+      if let remark = place.remark(length) { Text(remark).foregroundStyle(.secondary) }
+    }
+    .font(.callout).accessibilityElement(children: .combine).accessibilityIdentifier("about")
+  }
+
+  private func progress(_ done: FilmProgress) -> some View {
+    VStack(alignment: .leading, spacing: 6) {
+      HStack {
+        ProgressView(value: done.done).accessibilityLabel("Export")
+        Button("Cancel") { recorder.cancelExport() }.buttonStyle(.borderless)
+      }
+      #if os(iOS)
+      let stay = kind == .film ? " Stay in the app: a video waits while you are in another." : ""
+      #else
+      let stay = ""
+      #endif
+      Text((done.left.map { Self.left($0) } ?? "Working out how long it takes.") + stay).font(.caption).foregroundStyle(.secondary)
+    }
   }
 
   private func row(_ take: Recorder.Take) -> some View {
@@ -140,6 +168,7 @@ struct RecordView: View {
     .buttonStyle(.plain)
   }
 
-  private static func words(_ seconds: Int) -> String { seconds < 60 ? "\(seconds) seconds" : seconds == 60 ? "1 minute" : "\(seconds / 60) minutes" }
-  private static func clock(_ seconds: Double) -> String { Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond)) }
+  private static func words(_ seconds: Int) -> String { seconds < 60 ? "\(seconds) seconds" : seconds == 60 ? "1 minute" : seconds == 3600 ? "1 hour" : "\(seconds / 60) minutes" }
+  private static func clock(_ seconds: Double) -> String { Duration.seconds(seconds).formatted(seconds < 3600 ? .time(pattern: .minuteSecond) : .time(pattern: .hourMinuteSecond)) }
+  private static func left(_ seconds: Double) -> String { seconds < 60 ? "Less than a minute left." : "About \(words(Int((seconds / 60).rounded(.up)) * 60)) left." }
 }

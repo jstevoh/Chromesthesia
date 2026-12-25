@@ -89,9 +89,7 @@ private func loudness(_ samples: some Collection<Float>) -> Double { 10 * log10(
   let url = place("film.mp4"), alone = place("alone.wav")
   defer { for file in [url, alone] { try? FileManager.default.removeItem(at: file) } }
   let art = try #require(FilmArt(quarters(blueGreen: 0.5), width: 640, height: 320))
-  let began = Date()
-  try await firstLight().export(to: url, seconds: 4, art: art)
-  print("a film of 4 s took \(Date().timeIntervalSince(began)) s")
+  _ = try await firstLight().film(to: url, FilmPlan(width: 640, height: 320, seconds: 4, pictureRate: 1_500_000), StillScene(art))
   try await firstLight().export(to: alone, seconds: 4)
 
   let film = AVURLAsset(url: url)

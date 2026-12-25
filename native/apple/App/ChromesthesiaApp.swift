@@ -31,7 +31,7 @@ struct ChromesthesiaApp: App {
         }
       }
     #else
-    WindowGroup { root.onChange(of: phase) { if phase == .background { recorder.outOfSight() } } }
+    WindowGroup { root.onChange(of: phase) { if phase == .background { recorder.outOfSight() } else { recorder.inSight() } } }
     #endif
   }
 
