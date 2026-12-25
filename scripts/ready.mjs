@@ -16,8 +16,8 @@ import { pathToFileURL } from 'node:url';
 
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 2 ** 28, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const APPLE = ['release', 'kit and Mac', 'iPhone', 'iPad'];
-// The same as `paths` in apple.yml, which starts that workflow; check:ready compares them.
-export const needsMacs = file => (file.startsWith('native/') && !file.endsWith('.md')) || file === '.github/workflows/apple.yml';
+// The same as `paths` in apple.yml and apple-simulators.yml, which start them; check:ready compares them.
+export const needsMacs = file => (file.startsWith('native/') && !file.endsWith('.md')) || /^\.github\/workflows\/apple[^/]*\.yml$/.test(file);
 
 /** What is missing before a merge, nothing when it may be merged. `jobs`: all of them on its newest commit. */
 export function missing(files, jobs) {
@@ -67,7 +67,7 @@ function pages(path, key) {
 function ask(number) {
   const pr = gh(`${REPO}/pulls/${number}`);
   const files = pages(`${REPO}/pulls/${number}/files`).flatMap(f => [f.filename, f.previous_filename ?? []].flat());
-  const runs = pages(`${REPO}/actions/runs?event=pull_request&head_sha=${pr.head.sha}`, 'workflow_runs').filter(r => ['.github/workflows/checks.yml', '.github/workflows/apple.yml'].includes(r.path));
+  const runs = pages(`${REPO}/actions/runs?event=pull_request&head_sha=${pr.head.sha}`, 'workflow_runs').filter(r => /^\.github\/workflows\/(checks|apple|apple-simulators)\.yml$/.test(r.path));
   const jobs = runs.flatMap(r => pages(`${REPO}/actions/runs/${r.id}/jobs`, 'jobs'));
   return { pr, found: missing(files, jobs) };
 }
