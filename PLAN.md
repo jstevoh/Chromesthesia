@@ -178,7 +178,9 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.62 | A video's own sound through the engine: the scanner's effects when asked, the master bus, the limiter, as on the web | | |
 | 2.50 | AUv3 on Mac and iPad: parameter tree, saved state, MIDI in, host tempo; `auval` passes; tried in GarageBand and Logic. Planned for version 1.1, as a free update; the app then goes from $7.99 to $9.99 for new buyers (a suggestion, not settled) | 2.44 to 2.48 | |
 | 2.05 | In-app purchases on the device only (StoreKit 2): the pack list, restore, a locked pack. *On hold with the packs* (the owner, 2026-12-24) | 2B | on hold |
-| 2.06 | Store listing: name, words, pictures, a preview video, privacy label, age rating, and the price ($4.99 at launch, then $7.99, one purchase for iPhone, iPad and Mac) | 2.44 to 2.48 | |
+| 2.06 | Store listing: name, words, privacy label, age rating and a plan for the pictures and the video are drafted, section 41. Left: the final screenshots and preview video, after 2.47 and 2.56, and entering it at Apple. Price: $4.99 at launch, then $7.99, one purchase for iPhone, iPad and Mac | 2.47, 2.56, 2.07 | in part |
+| 2.63 | A privacy manifest (`PrivacyInfo.xcprivacy`) for the app: the settings, free disk space, file dates and system clock it reads. Apple refuses an upload without one, so **before the first TestFlight build** | | |
+| 2.64 | The privacy page covers the app too, a support page with the contact address, and a link to the privacy page inside the app (guideline 5.1.1), on 2.56's About screen | 2.56 for the link | |
 | 2.07 | TestFlight: the job that builds, signs and uploads is written, section 40. Left: the owner's key, and the first build | the owner's key | in part |
 | 2.51 | Android on the core (Oboe), with a native screen of its own | 2.44 to 2.48 | |
 
@@ -2908,8 +2910,29 @@ every pull request and reads back what is in it: id, build number, iCloud, backg
 the app has its page in App Store Connect (Apple lets only a person make one), uploads, waits
 until the build is processed, and makes a group of our own testers that gets every build.
 
-**Not done:** the Mac app to TestFlight; the store page (2.06). If the repository goes private,
+**Not done:** the Mac app to TestFlight; the privacy manifest (2.63), without which Apple refuses the upload; the store page (2.06, section 41). If the repository goes private,
 GitHub's free plan ignores environments and their secrets: move the key first.
+
+## 41. The App Store page (drafted 2026-12-25)
+
+Roadmap 2.06. The draft, with every field, is a Claude Doc: https://claude.ai/artifact/8BKu8pnsrLioCFE9sjaP8Q.
+Change the words there, not here. Nothing has gone to Apple.
+
+- **The name** is "Chromesthesia: Image Synth" (26 of 30 characters): "Chromesthesia" alone belongs to an app
+  of 2016 for Philips Hue lights.
+- **The words** say only what the app on `main` does. The sequencer, MIDI, generated art, opening as it was left,
+  iCloud, sound in the background and one purchase for all three devices each have a line in the draft, to go in
+  when that part is in and has been tried on a real device. Paid packs and the plug-in are not mentioned.
+- **The privacy label** is "Data Not Collected", read from the code on `main` at `ad5c6c8`: no network request anywhere in
+  `native/`, no microphone, patches in the person's own iCloud. **A pull request that adds a network request,
+  analytics or crash reports to the app changes this answer.**
+- **The age rating** is 4+: every answer is no or none, also to the two questions Apple added in November 2026.
+- **Pictures:** seven a device, at 1320 × 2868 and 1206 × 2622 (iPhone), 2752 × 2064 (iPad) and 2880 × 1800 (Mac). From April 2027 an app
+  built with the iOS 27.1 SDK or later needs iPhone Duo's too. The video is 25 seconds of the app's own screen, because Apple allows
+  no hands in it. The camera's scene needs a real iPhone.
+
+Found while checking the app against Apple's rules: no privacy manifest (2.63), and no privacy link in the app nor
+a privacy page that speaks of it (2.64).
 
 ## Beside ChromaGlass
 
