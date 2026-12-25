@@ -51,7 +51,14 @@ rule(checks.jobs.share.concurrency?.queue === 'max' && /matrix\.share\.n/.test(c
 // The list in ready.mjs holds only as long as nothing that builds or checks the app reads those files.
 const files = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean), beside = files.filter(besideTheApp);
 const readers = files.filter(f => /^scripts\/(native[-/]|testflight-check|deploy-check|patch-app|live-headers)/.test(f) && f.endsWith('.mjs') || /^native\/.*\.(swift|sh|pbxproj|cpp|hpp|h|txt)$/.test(f) || /workflows\/(apple|testflight)/.test(f)).map(f => [f, fs.readFileSync(path.join(root, f), 'utf8')]);
-const read = beside.filter(f => !/^(plan\/|[A-Z]+\.md$)/.test(f)).flatMap(f => readers.filter(([, text]) => text.split('\n').some(l => !/^\s*(\/\/|\*|\/\*|#)/.test(l) && ` ${l}`.split(path.basename(f)).slice(0, -1).some(t => !/[\w-]$/.test(t)))).map(([r]) => `${r} names ${f}`));
+// Not in a comment, and not as the end of a longer name. A screen of the app may link to a page: it opens
+// the live address in the browser and never has the file. Only there, and only in a whole https address.
+const names = (reader, text, file) => text.split('\n').some(l => !/^\s*(\/\/|\*|\/\*|#)/.test(l)
+  && ` ${/^native\/apple\/App\/[\w/]+\.swift$/.test(reader) ? l.replace(/"https:\/\/[^\s"\\]+"/g, '""') : l}`.split(path.basename(file)).slice(0, -1).some(t => !/[\w-]$/.test(t)));
+const page = 'public/privacy.html', about = 'native/apple/App/AboutView.swift', link = 'Link("Privacy", destination: URL(string: "https://example.com/privacy.html")!)';
+rule(!names(about, link, page) && [[about, 'Bundle.main.url(forResource: "privacy.html", withExtension: nil)'], [about, String.raw`"\(site)/privacy.html"`], [about, String.raw`"https://\(host)/privacy.html"`], [about, `${link}; load("privacy.html")`], [about, '"file:///privacy.html"'],
+  ['native/apple/UITests/AboutTests.swift', link], ['native/apple/archive.sh', 'curl "https://example.com/privacy.html"'], ['scripts/native-files-check.mjs', "read('public/privacy.html')"]].every(([reader, text]) => names(reader, text, page)), 'a screen may link to a page by its whole address; every other mention counts');
+const read = beside.filter(f => !/^(plan\/|[A-Z]+\.md$)/.test(f)).flatMap(f => readers.filter(([r, text]) => names(r, text, f)).map(([r]) => `${r} names ${f}`));
 rule(beside.length > 50 && readers.length > 50 && !read.length, `none of ${beside.length} files counted as beside the app is named by the ${readers.length} that build and check it${read.length ? `: ${read.join(', ')}` : ''}`);
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ready-'));
