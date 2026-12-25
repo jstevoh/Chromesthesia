@@ -11,6 +11,8 @@ import os
   func start(filling shape: Double, _ onFrame: @escaping @Sendable (Pixels) -> Void)
   /// `seen` is false while the app is in the background, where an iPhone lets nothing be drawn.
   func follow(playing: Bool, seen: Bool)
+  /// Hands each whole frame to a recording too, from a thread of its own, until it is called with nil.
+  func film(_ give: (@Sendable (Frame) -> Void)?)
   func end()
 }
 
@@ -67,10 +69,6 @@ public final class Movie: LivePicture {
   @ObservationIgnored private var wanted: Double?
   /// Where it was on the way through the loop, by the device's clock. Nil when it stops or is moved.
   @ObservationIgnored private var onTheWay: (place: Double, at: Double)?
-  /// Where it went round to, until it is there.
-  @ObservationIgnored private var wentRound: (place: Double, at: Double)?
-  /// Seconds lost where it goes round, since `measureAgain`: the picture stands still while the player looks for the place.
-  @ObservationIgnored public private(set) var lost = 0.0
 
   /// Throws a `LiveTrouble` when a file is no video, or of a kind this device can't play.
   public init(_ files: [URL], keeping: AnyObject? = nil) async throws {
@@ -107,6 +105,8 @@ public final class Movie: LivePicture {
     if playing && seen { player.play() } else { player.pause() }
   }
 
+  public func film(_ give: (@Sendable (Frame) -> Void)?) { feed.films(give) }
+
   public func end() {
     watching?.cancel()
     feed.stop()
@@ -119,7 +119,6 @@ public final class Movie: LivePicture {
   public func go(to place: Double) {
     let to = min(length, max(0, place))
     onTheWay = nil
-    wentRound = nil
     wanted = to
     seconds = to
     seek()
@@ -151,7 +150,7 @@ public final class Movie: LivePicture {
     public var slowest = 0.0, behind = 0.0
   }
   public var pace: Pace { feed.measured() }
-  public func measureAgain() { feed.measureAgain(); lost = 0 }
+  public func measureAgain() { feed.measureAgain() }
   /// Seconds of sound the speakers have taken. A device that stops for a moment stops the sound too, and
   /// then nothing plays an old frame.
   public func counts(played: @escaping @Sendable () -> Double) { feed.counts(played) }
@@ -178,18 +177,12 @@ public final class Movie: LivePicture {
     guard !isSeeking, wanted == nil, now.isNumeric else { return }
     // Ten times a second is enough for the slider, and each time its bar is drawn again.
     if abs(seconds - now.seconds) >= 0.1 || (player.rate == 0 && seconds != now.seconds) { seconds = now.seconds }
-    guard player.rate > 0 else { onTheWay = nil; wentRound = nil; return }
-    if let to = wentRound {
-      lost += clock - to.at - (now.seconds - to.place)
-      wentRound = nil
-    }
+    guard player.rate > 0 else { onTheWay = nil; return }
     if now.seconds >= loop.upperBound - 0.02 {
       // A screen that hung just now tells of the end late. It goes on where it would have been by now, or it
       // would fall behind the sound each time.
       let late = onTheWay.map { max(0, $0.place + clock - $0.at - loop.upperBound) } ?? 0
-      let place = loop.lowerBound + late.truncatingRemainder(dividingBy: loop.upperBound - loop.lowerBound)
-      go(to: place)
-      wentRound = (place, clock)
+      go(to: loop.lowerBound + late.truncatingRemainder(dividingBy: loop.upperBound - loop.lowerBound))
     } else if now.seconds < loop.lowerBound - 0.1 {
       go(to: loop.lowerBound)
     } else {

@@ -28,6 +28,18 @@ final class PatchTests: XCTestCase {
     let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: rule), object: element)
     XCTAssertEqual(XCTWaiter().wait(for: [done], timeout: 60), .completed, what)
   }
+  /// The keyboard lifts the half-high sheet, and when it goes the sheet comes down again. A finger waits
+  /// for that; a tap here goes to where the button was when it was looked up, and misses.
+  private func tapOnceStill(_ button: XCUIElement) {
+    wait(app.keyboards.firstMatch, "the keyboard stayed", "exists == false")
+    var before = CGRect.null
+    for _ in 0..<20 where before != button.frame {
+      before = button.frame
+      sleep(1)
+    }
+    XCTAssertEqual(before, button.frame, "it does not stand still")
+    button.tap()
+  }
   private func openList() {
     app.buttons["patches"].tap()
     wait(app.buttons["Done"], "the list did not open")
@@ -76,7 +88,8 @@ final class PatchTests: XCTestCase {
     field.typeText("#patch=1.i1ZyyilNVfDILy1S0rE0iAUAz") // ["Blue Hour", 90]
     app.alerts.buttons["Open"].tap()
     wait(app.staticTexts["said"], "it did not say what it opened", "label CONTAINS 'Blue Hour'")
-    app.buttons["Done"].tap()
+    tapOnceStill(app.buttons["Done"])
+    wait(app.buttons["Done"], "the list did not close", "exists == false")
     wait(app.buttons["Patch: Blue Hour"], "the patch in the link is not the one playing")
   }
 }

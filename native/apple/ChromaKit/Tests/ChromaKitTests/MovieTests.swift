@@ -219,3 +219,65 @@ private func isLike(_ a: RGB, _ b: RGB) -> Bool { abs(Int(a.r) - Int(b.r)) < 40 
   defer { try? FileManager.default.removeItem(at: url) }
   await #expect(throws: LiveTrouble.self) { try await Movie([url]) }
 }
+
+/// The colour in the middle of each quarter of a film's picture.
+private func quarters(of art: FilmArt) throws -> [RGB] {
+  var made: CVPixelBuffer?
+  CVPixelBufferCreate(nil, art.width, art.height, kCVPixelFormatType_32BGRA, nil, &made)
+  let buffer = try #require(made)
+  art.draw([], into: buffer)
+  CVPixelBufferLockBaseAddress(buffer, .readOnly)
+  defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+  let base = CVPixelBufferGetBaseAddress(buffer)!.assumingMemoryBound(to: UInt8.self), row = CVPixelBufferGetBytesPerRow(buffer)
+  return [(1, 1), (3, 1), (1, 3), (3, 3)].map { x, y in let at = y * art.height / 4 * row + x * art.width / 4 * 4; return (base[at + 2], base[at + 1], base[at]) }
+}
+
+@Test func aFilmShowsAFrameUpright() throws {
+  let buffer = try frame([red, green, blue, white])
+  for (turn, seen) in [(CGImagePropertyOrientation.up, [red, green, blue, white]), (.right, [blue, red, white, green]), (.upMirrored, [green, red, white, blue])] {
+    for (w, h) in [(640, 360), (360, 640)] {
+      let shown = try quarters(of: try #require(FilmArt(Frame(buffer, turn: turn), width: w, height: h)))
+      #expect(zip(shown, seen).allSatisfy(isLike), "turn \(turn.rawValue) at \(w) by \(h): \(shown)")
+    }
+  }
+  #expect(try quarters(of: FilmArt(blackWidth: 320, height: 180)).allSatisfy { $0 == (0, 0, 0) })
+}
+
+/// A video plays while it is recorded: the film shows its frames, each at its time.
+@Test(.timeLimit(.minutes(1))) @MainActor func recordsTheFramesOfAVideo() async throws {
+  let source = try await video([red, red, red, red], [blue, blue, blue, blue]), url = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).mp4")
+  defer { for file in [source, url] { try? FileManager.default.removeItem(at: file) } }
+  let movie = try await Movie([source]), heard = Heard()
+  movie.isMuted = true
+  heard.listen(to: movie, filling: 16 / 9)
+  defer { movie.end() }
+  try await heard.wait { !$0.pixels.isEmpty }
+
+  // It stands still at its start, and its frame is there at once.
+  let recording = try Recording(to: url, sampleRate: 48000, art: FilmArt(blackWidth: 640, height: 360))
+  movie.film { recording.show($0) }
+  let sound = try #require(AVAudioPCMBuffer(pcmFormat: AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)!, frameCapacity: 4800))
+  sound.frameLength = 4800
+  for side in 0..<2 { sound.floatChannelData![side].update(repeating: 0.1, count: 4800) }
+  let began = Recording.now
+  var turned: Double?
+  for n in 0..<35 {
+    if n == 5 { movie.follow(playing: true, seen: true) }
+    recording.hear(sound, at: began + Double(n) / 10)
+    try await Task.sleep(for: .seconds(max(0, began + Double(n + 1) / 10 - Recording.now)))
+    if turned == nil, movie.player.currentTime().seconds >= 1 { turned = Recording.now - began }
+  }
+  movie.film(nil)
+  let film = try await recording.finish(), blueAt = try #require(turned, "the video did not play")
+  func colour(_ seconds: Double) async throws -> RGB {
+    let look = AVAssetImageGenerator(asset: AVURLAsset(url: film)) // one each time: it may not be shared between threads
+    look.requestedTimeToleranceBefore = .zero
+    look.requestedTimeToleranceAfter = .zero
+    let image = try await look.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image
+    return topLeft(try #require(Pixels(image, filling: 16 / 9)))
+  }
+  let (still, before, after) = (try await colour(0.3), try await colour(max(0.4, blueAt - 0.4)), try await colour(min(3.4, blueAt + 0.4)))
+  #expect(isLike(still, red), "standing still: \(still)")
+  #expect(isLike(before, red), "0.4 s before the video turns blue: \(before)")
+  #expect(isLike(after, blue), "0.4 s after: \(after)")
+}

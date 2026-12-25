@@ -106,11 +106,15 @@ final class PlayTests: XCTestCase {
     XCTAssertLessThanOrEqual(place.frame.maxY, app.buttons["play"].frame.minY, "the video's bar lies over the bar with Play")
     let start = place.value as? String ?? ""
     XCTAssertTrue(start.hasPrefix("0:00"), "it moves before Play: \(start)")
+    let pace = app.staticTexts["movie-pace"]
+    // Told by its frames, which only add up. Its place is at 0:00 again after 12 s, and a busy Mac that looked only
+    // once in 15 s saw just that.
+    let moving = NSPredicate(format: "label MATCHES %@", ".* new [0-9]{2,} .*")
+    XCTAssertFalse(moving.evaluate(with: pace), "its frames move before Play: \(pace.label)")
     app.buttons["play"].tap()
-    let moves = expectation(for: NSPredicate(format: "value != %@", start), evaluatedWith: place)
+    let moves = expectation(for: moving, evaluatedWith: pace)
     wait(for: [moves], timeout: 15)
     waitForSound()
-    let pace = app.staticTexts["movie-pace"]
     pace.tap() // counts from here: the first moment after Play is not what is measured
     sleep(1)
     let first = pace.label
@@ -134,16 +138,17 @@ final class PlayTests: XCTestCase {
     // what was dropped, so that the two clocks are still held to each other as closely.
     let missed = number("missed", in: told) - number("missed", in: first)
     // The video starts again every 12 s, and one that is slow to answer reads the second line later than that.
-    // And what the video lost where it went round, while the player looked for its start.
-    let lost = number("lost", in: told) - number("lost", in: first)
-    let apart = (sound + missed - lost - video).remainder(dividingBy: length)
-    measured("video clock: sound \(sound) missed \(missed) video \(video) lost \(lost) apart \(apart)")
-    XCTAssertEqual(apart, 0, accuracy: 0.4, "the sound played \(sound) s and missed \(missed) s while the video played \(video) s and lost \(lost) s")
+    let apart = (sound + missed - video).remainder(dividingBy: length)
+    measured("video clock: sound \(sound) missed \(missed) video \(video) apart \(apart)")
+    XCTAssertEqual(apart, 0, accuracy: 0.4, "the sound played \(sound) s and missed \(missed) s while the video played \(video) s")
     XCTAssertLessThan(missed, sound, "more sound is dropped than played")
     app.buttons["Stop"].tap()
     XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
     sleep(1)
     let stopped = place.value as? String
+    let shown = (stopped ?? "").prefix { $0 != " " }.split(separator: ":").compactMap { Double($0) }
+    XCTAssertEqual(shown.count, 2, "the slider says no time: \(stopped ?? "nothing")")
+    XCTAssertEqual(shown.reduce(0) { $0 * 60 + $1 }, number("video", in: pace.label), accuracy: 1.1, "the slider is not where the video is")
     sleep(3)
     XCTAssertEqual(place.value as? String, stopped, "it goes on after Stop")
     // A simulator has no camera, so what is tried is that the app says so and keeps its picture.
@@ -254,8 +259,10 @@ final class PlayTests: XCTestCase {
     XCTAssertEqual(pitch.value as? String, "60.0 Hz, B1")
     keep("14-drone-voices")
 
-    for _ in 0..<12 where !isOn.isHittable { list.swipeDown(velocity: .slow) }
-    XCTAssertTrue(isOn.isHittable, "the drone's switch is out of reach")
+    // All of its row: one that is half under the page's top can be hit, but not in its middle.
+    func isShown() -> Bool { isOn.isHittable && isOn.frame.minY >= list.frame.minY }
+    for _ in 0..<12 where !isShown() { list.swipeDown(velocity: .slow) }
+    XCTAssertTrue(isShown(), "the drone's switch is out of reach")
     isOn.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() // the switch's own end of the row
     wait(for: [expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: isOn)], timeout: 60)
   }

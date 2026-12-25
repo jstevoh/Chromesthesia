@@ -41,7 +41,16 @@ public struct Pixels: Sendable {
   /// the graphics chip took up to 1.1 s for one of these, and the points played what was gone.
   /// Its numbers are taken as they are, as a browser does.
   public init?(_ frame: Frame, filling shape: Double) {
-    let buffer = frame.buffer, w = Self.width, h = Self.height, aside = frame.turn.isOnItsSide
+    guard let data = Self.read(frame, filling: shape, w: Self.width, h: Self.height, order: [2, 1, 0, 3]) else { return nil }
+    width = Self.width
+    height = Self.height
+    rgba = data
+  }
+
+  /// The part of a frame that fills a view of this shape, upright and `w` by `h`. `order` says which of its blue,
+  /// green, red and nothing comes first, second, third and last.
+  static func read(_ frame: Frame, filling shape: Double, w: Int, h: Int, order: [UInt8]) -> [UInt8]? {
+    let buffer = frame.buffer, aside = frame.turn.isOnItsSide
     guard shape > 0, shape.isFinite, CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_32BGRA, CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { return nil }
     defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
     guard let start = CVPixelBufferGetBaseAddress(buffer) else { return nil }
@@ -64,12 +73,9 @@ public struct Pixels: Sendable {
       // The first memory again, now for an upright one: mirrored or as it is, then blue and red change places.
       var turned = vImage_Buffer(data: small.baseAddress, height: vImagePixelCount(h), width: vImagePixelCount(w), rowBytes: w * 4)
       let isTurned = isMirrored ? vImageHorizontalReflect_ARGB8888(&upright, &turned, alone) : vImageCopyBuffer(&upright, &turned, 4, alone)
-      return isTurned == kvImageNoError && vImagePermuteChannels_ARGB8888(&turned, &upright, [2, 1, 0, 3], alone) == kvImageNoError
+      return isTurned == kvImageNoError && vImagePermuteChannels_ARGB8888(&turned, &upright, order, alone) == kvImageNoError
     } }
-    guard isDone else { return nil }
-    width = w
-    height = h
-    rgba = data
+    return isDone ? data : nil
   }
 }
 

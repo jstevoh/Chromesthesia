@@ -33,7 +33,10 @@ final class Synth {
   /// Counts changes to the engine's numbers, so that the controls showing them follow.
   private var changes = 0
   /// The shape the picture is shown at, width over height.
-  @ObservationIgnored private var shape = 1.0
+  @ObservationIgnored private(set) var shape = 1.0
+  /// For the recorder: Stop was pressed, or the picture or its shape changed.
+  @ObservationIgnored var onStop: () -> Void = {}
+  @ObservationIgnored var onPicture: () -> Void = {}
 
   init() {
     let engine = Engine(sampleRate: 48000)
@@ -72,7 +75,10 @@ final class Synth {
     isPlaying = false
     isWaiting = false
     output.stopWhenQuiet()
+    onStop()
   }
+  /// Gives all that goes to the speakers to `ear` too, until it is called with nil.
+  func listen(_ ear: Speakers.Ear?) { output.listen(ear) }
 
   // MARK: The patch
 
@@ -176,5 +182,6 @@ final class Synth {
   }
   private func sample() {
     if let image = picture.image(for: shape), let pixels = Pixels(image, filling: shape) { engine.setPicture(pixels) }
+    onPicture()
   }
 }
