@@ -10,6 +10,7 @@ final class Midi {
   enum Channel: Hashable { case one(Int), each }
   private struct Kept: Codable {
     var output = MIDIPorts.Output.none, mode = Engine.MIDIMode.one, channel = 0, keys = true, bindings = MIDIKnobs.usual
+    var leader: MIDIPorts.Output?, sendsClock: Bool? // newer than the others: not in every device's file
   }
 
   private(set) var state = MIDIPorts.State()
@@ -35,7 +36,8 @@ final class Midi {
     ports.onChange = { [weak self] state in DispatchQueue.main.async { MainActor.assumeIsolated { self?.changed(to: state) } } }
     ports.onMessage = { [weak self] message in DispatchQueue.main.async { MainActor.assumeIsolated { self?.hear(message) } } }
     ports.open()
-    ports.send(synth.engine, to: kept.output)
+    send()
+    ports.follow(leader, with: synth.engine)
     synth.onStop.append { [weak self] in self?.stopped() }
   }
 
@@ -43,7 +45,7 @@ final class Midi {
 
   var output: MIDIPorts.Output {
     get { kept.output }
-    set { kept.output = newValue; ports.send(synth.engine, to: newValue); play() } // the new one starts with the notes that sound now
+    set { kept.output = newValue; send(); play() } // the new one starts with the notes that sound now
   }
   var channel: Channel {
     get { kept.mode == .each ? .each : .one(kept.channel) }
@@ -56,6 +58,7 @@ final class Midi {
     }
   }
   private func play() { synth.engine.sendMIDI(state.isSending ? kept.mode : .off, channel: kept.channel) }
+  private func send() { ports.send(synth.engine, to: output, clock: sendsClock && canSendClock) }
   private func changed(to next: MIDIPorts.State) {
     state = next
     play()
@@ -70,6 +73,20 @@ final class Midi {
   }
   /// The app ends: no note may stay on.
   func close() { ports.close() }
+
+  // MARK: One tempo with others
+
+  /// Whose clock leads this app.
+  var leader: MIDIPorts.Output {
+    get { kept.leader ?? MIDIPorts.Output.none }
+    set { kept.leader = newValue; ports.follow(newValue, with: synth.engine); send() }
+  }
+  var sendsClock: Bool {
+    get { kept.sendsClock ?? false }
+    set { kept.sendsClock = newValue; send() }
+  }
+  /// Whoever leads isn't sent a clock back: the two would run after each other.
+  var canSendClock: Bool { output != .none && output != leader }
 
   // MARK: In
 
@@ -92,6 +109,8 @@ final class Midi {
 
   private func take(_ m: MIDIPorts.Message) {
     switch m.status & 0xf0 {
+    case 0xf0: // the leader's Start, Continue and Stop
+      if m.status == 0xfc { if synth.isPlaying { synth.stop() } } else if !synth.isPlaying { synth.play() }
     case 0xb0:
       let wasLearning = knobs.learning != nil, engine = synth.engine
       knobs.turn(cc: Int(m.a), channel: Int(m.status & 15), to: Int(m.b), steps: engine[.named("isScanSpeedSynced")] >= 0.5 ? ["scanSpeed": 0.25] : [:]) {

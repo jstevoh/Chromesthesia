@@ -89,6 +89,37 @@ private func play(_ engine: Engine, heard: Double, _ each: (Int) -> Void = { _ i
   #expect(last < 1002)
 }
 
+/// One engine's clock through the system's MIDI to another that follows it.
+@Test func theTempoCrossesToAnotherApp() async throws {
+  let name = "ChromaKit clock \(UInt32.random(in: 0...UInt32.max))", heard = Mutex<[UInt8]>([])
+  let app = MIDIPorts(name: name), other = MIDIPorts(name: "\(name), other"), leads = Engine(sampleRate: 48000), follows = Engine(sampleRate: 48000)
+  other.onMessage = { m in if m.from == name, m.status >= 0xf0 { heard.withLock { $0.append(m.status) } } }
+  app.open(); other.open()
+  defer { app.close(); other.close() }
+  func until(_ what: String, _ done: () -> Bool) async throws {
+    for _ in 0..<1500 { if done() { return }; try await Task.sleep(for: .milliseconds(20)) }
+    try #require(Bool(false), "waited 30 s until \(what)")
+  }
+  other.follow(.device(name), with: follows)
+  app.send(leads, to: .apps, clock: true)
+  try await until("each sees the other") { app.state.isSending && other.state.inputs.contains(name) }
+  // The clock is begun on the thread that sends, a moment after that.
+  try await Task.sleep(for: .milliseconds(200))
+  #expect(follows.clockTempo == nil)
+  leads[.named("bpm")] = 133
+  leads.setPlaying(true)
+  var left = [Float](repeating: 0, count: 480), right = left
+  let from = HostClock.now + 0.3
+  for n in 0..<200 {
+    if n == 190 { leads.setPlaying(false) }
+    leads.render(left: &left, right: &right, frames: 480, heardAt: from + Double(n) / 100)
+  }
+  try await until("Stop has crossed") { heard.withLock { $0.contains(0xfc) } }
+  #expect(heard.withLock { $0 } == [0xfa, 0xfc])
+  let tempo = try #require(follows.clockTempo)
+  #expect(abs(tempo - 133) < 1, "133 beats a minute arrive as \(tempo)")
+}
+
 /// Through the system's own MIDI, as another app does it: one end sends to the other.
 @Test func notesAndKnobsCrossToAnotherApp() async throws {
   struct Seen { var app: [MIDIPorts.Message] = [], other: [MIDIPorts.Message] = [] }

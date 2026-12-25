@@ -3,6 +3,8 @@
 // The score is one command a line, in time order:
 //   set <key> <index> <value or choice>   formula <0|1> <text>   begin   end   fresh   play   stop
 //   midi <mode> <channel>                 the scanner's notes, told as "midi": [[ms, 3 bytes]...]
+//   clock <follows> <sends>   hear <second> <3 bytes>   one tempo with others; the first sample is heard at second 0,
+//   heard <second>                        or at this one, as the speakers tell it
 //   tap <voice> <step>, of the drone sequencer
 //   host <when it plays> <keys pick> <follows>   key <3 bytes>   song <tempo> <beat> <moves>, as a host tells them
 //   points   delay                        tells the pitches the points play now, and the samples the sound is late by
@@ -21,6 +23,8 @@
 //     effect <slot> <name> <slider>=<value>...   prepare   renew   trim <dB>   sounding <0|1>   run   block
 //   chroma-render notes      MIDI notes from voices alone (note_out.hpp), a line each:
 //     mode <mode> <channel>   off <ms>   taken <0|1>   voice <i> <ms> <on> <hz> <level> <strike: 0, 1, or - for none>
+//   chroma-render clock      another's MIDI clock alone (clock_in.hpp), a line each, in time order. Tells [tempo, beat] for each `at`:
+//     hear <second> <status> <a> <b>   at <second>   forget
 //   chroma-render sliders    every effect's sliders and their usual values, as JSON
 //   chroma-render formulas   one formula a line, each as "text" or "point <t i n w h>" first;
 //                            answers "= value" or "! what is wrong"
@@ -31,6 +35,7 @@
 //     level <volume> <heard: 0|1>   ceiling <dB>
 // Sounds are 32-bit floats at 48 kHz, left and right in turn.
 #include "chroma_core.h"
+#include "clock_in.hpp"
 #include "convolver.hpp"
 #include "effects.hpp"
 #include "formula.hpp"
@@ -47,6 +52,7 @@
 #include <new>
 #include <sstream>
 #include <thread>
+#include <utility>
 
 // Counts what is taken and given back, to show that the audio thread does neither.
 static thread_local long memory = 0; // this thread's, which is the one that renders
@@ -332,9 +338,33 @@ static int rack(const char *from, const char *to) {
   return 0;
 }
 
+static int clocked() {
+  chroma::ClockIn in;
+  std::cout.precision(12);
+  std::string line, what;
+  bool first = true;
+  std::cout << "[";
+  while (std::getline(std::cin, line)) {
+    std::istringstream w(line);
+    double second = 0;
+    int status = 0, a = 0, b = 0;
+    if (!(w >> what)) continue;
+    if (what == "forget") { in.forget(); continue; }
+    w >> second;
+    if (what == "hear") { w >> status >> a >> b; in.hear(static_cast<uint8_t>(status), static_cast<uint8_t>(a), static_cast<uint8_t>(b), second); continue; }
+    const auto song = in.at(second);
+    std::cout << (std::exchange(first, false) ? "" : ",") << "[" << song.tempo << ",";
+    if (song.moves) std::cout << song.beat; else std::cout << "null";
+    std::cout << "," << in.tempo() << "]";
+  }
+  std::cout << "]\n";
+  return 0;
+}
+
 int main(int argc, char **argv) {
   if (argc == 2 && !std::strcmp(argv[1], "sliders")) return sliders();
   if (argc == 2 && !std::strcmp(argv[1], "notes")) return notes();
+  if (argc == 2 && !std::strcmp(argv[1], "clock")) return clocked();
   if (argc == 5 && !std::strcmp(argv[1], "effects")) return effects(argv + 2);
   if (argc == 2 && !std::strcmp(argv[1], "formulas")) return formulas();
   if (argc == 7 && !std::strcmp(argv[1], "room")) { writeSound(argv[6], chroma::roomImpulse(48000, std::atof(argv[2]), std::atof(argv[3]), std::atof(argv[4]), static_cast<uint32_t>(std::strtoul(argv[5], nullptr, 10)))); return 0; }
@@ -355,6 +385,7 @@ int main(int argc, char **argv) {
   std::string midi;
   bool watching = false, moves = false;
   double tempo = -1, beat = 0; // a host's song
+  double heard = -1; // the second the first sample is heard at
   long clock = 0;
   int step = -1;
   float place = -1;
@@ -374,6 +405,9 @@ int main(int argc, char **argv) {
     else if (what == "midi") { int mode, channel; in >> mode >> channel; chroma_send_midi(engine, static_cast<ChromaMidiMode>(mode), channel); }
     else if (what == "host") { int plays; bool picks, follows; in >> plays >> picks >> follows; chroma_host(engine, static_cast<ChromaPlays>(plays), picks, follows); }
     else if (what == "key") { int s, a, b; in >> s >> a >> b; chroma_midi(engine, static_cast<uint8_t>(s), static_cast<uint8_t>(a), static_cast<uint8_t>(b)); }
+    else if (what == "heard") in >> heard;
+    else if (what == "clock") { bool follows, sends; in >> follows >> sends; chroma_follow_clock(engine, follows); chroma_send_clock(engine, sends); }
+    else if (what == "hear") { double at; int s, a, b; in >> at >> s >> a >> b; chroma_hear_clock(engine, static_cast<uint8_t>(s), static_cast<uint8_t>(a), static_cast<uint8_t>(b), at); }
     else if (what == "points") { // the pitches they play, 0 for one that is quiet
       ChromaPoint points[CHROMA_POINTS];
       chroma_read(engine, points);
@@ -398,7 +432,7 @@ int main(int argc, char **argv) {
         const int m = static_cast<int>(std::min<long>(block, n - k));
         if (tempo >= 0) chroma_song(engine, tempo, beat, moves);
         if (moves) beat += m / 48000.0 * tempo / 60;
-        cost.time(m, [&] { chroma_render(engine, left.data(), right.data(), m); });
+        cost.time(m, [&] { if (heard < 0) chroma_render(engine, left.data(), right.data(), m); else chroma_render_at(engine, left.data(), right.data(), m, heard + static_cast<double>(clock) / 48000); });
         takeMidi(midi, [&](ChromaMidi *to, int most) { return chroma_take_midi(engine, to, most); });
         clock += m;
         if (watching) {

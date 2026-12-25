@@ -98,6 +98,19 @@ void chroma_host(ChromaEngine *engine, ChromaPlays plays, bool keys_pick, bool f
 // that sample, in quarter notes. NAN for a beat and 0 for a tempo that the host doesn't know.
 void chroma_midi(ChromaEngine *engine, uint8_t status, uint8_t a, uint8_t b);
 void chroma_song(ChromaEngine *engine, double tempo, double beat, bool moving);
+// ---------- One tempo with others (the app), by MIDI clock ----------
+// Not for an engine in a host. `follows` has another's clock lead the steps, the synced scan and the synced
+// drone sequencer; without one, or before its Start, the engine goes on by itself, at its tempo once that is known.
+void chroma_follow_clock(ChromaEngine *engine, bool follows);
+// The clock's messages (0xF8, 0xFA, 0xFB, 0xFC, 0xF2; others do nothing), each with the second it is for, on the
+// clock chroma_render_at is given. From one thread at a time. A `status` of 0 forgets the one before, for another's clock.
+void chroma_hear_clock(ChromaEngine *engine, uint8_t status, uint8_t a, uint8_t b, double seconds);
+// The tempo of the clock that is heard, or 0. Any thread.
+double chroma_clock_tempo(const ChromaEngine *engine);
+// Leaves the engine's own clock among the messages of chroma_take_midi: `bytes` is then one of those above.
+// Each call begins it again from where the song is, so call it too when it is to go somewhere else.
+void chroma_send_clock(ChromaEngine *engine, bool sends);
+
 // Samples by which all that sounds comes late, for the host to make up for.
 int chroma_delay(const ChromaEngine *engine);
 

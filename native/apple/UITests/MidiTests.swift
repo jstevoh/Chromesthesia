@@ -39,6 +39,22 @@ private final class OtherApp: @unchecked Sendable {
       MIDISendEventList(output, to, list)
     }
   }
+  /// Start and so many seconds of a clock, each pulse dated for its moment.
+  func lead(at bpm: Double, for seconds: Double) {
+    var base = mach_timebase_info_data_t()
+    mach_timebase_info(&base)
+    let now = mach_absolute_time(), second = 1e9 * Double(base.denom) / Double(base.numer)
+    for pulse in 0..<Int(seconds * bpm / 60 * 24) { system(pulse == 0 ? [0xfa, 0xf8] : [0xf8], at: now + UInt64((0.2 + Double(pulse) / bpm * 60 / 24) * second)) }
+  }
+  func system(_ statuses: [UInt8], at time: UInt64 = 0) {
+    for status in statuses {
+      var list = MIDIEventList(), word = 0x1000_0000 | UInt32(status) << 16
+      withUnsafeMutablePointer(to: &list) { list in
+        _ = MIDIEventListAdd(list, MemoryLayout<MIDIEventList>.size, MIDIEventListInit(list, ._1_0), time, 1, &word)
+        MIDISendEventList(output, to, list)
+      }
+    }
+  }
   func count(_ kind: UInt8) -> Int { heard.withLock { $0[kind] ?? 0 } }
 }
 
@@ -106,6 +122,20 @@ final class MidiTests: XCTestCase {
     sleep(1)
     for note in [UInt8(62), 66, 69] { other.send(0x90, note, 100) } // D F♯ A
     wait(for: [expectation(for: NSPredicate(format: "label == %@", "Key, D Pentatonic Major"), evaluatedWith: app.staticTexts["midi-key"])], timeout: 60)
+
+    // Another app's clock leads this one: its Start plays, its tempo is told, its Stop stops.
+    let leader = app.descendants(matching: .any)["midi-leader"].firstMatch
+    leader.tap()
+    XCTAssertTrue(app.buttons["Other apps"].waitForExistence(timeout: 60), "the menu did not open")
+    app.buttons["Other apps"].tap()
+    XCTAssertTrue(app.staticTexts["midi-tempo"].waitForExistence(timeout: 60), "no tempo is told")
+    other.lead(at: 100, for: 20)
+    wait(for: [expectation(for: NSPredicate(format: "label == %@", "Its tempo, 100 BPM"), evaluatedWith: app.staticTexts["midi-tempo"])], timeout: 60)
+    wait(for: [expectation(for: NSPredicate(format: "label == 'Stop'"), evaluatedWith: play)], timeout: 60)
+    keep("20-midi-tempo")
+    sleep(20) // until the last pulse is out
+    other.system([0xfc])
+    wait(for: [expectation(for: NSPredicate(format: "label == 'Play'"), evaluatedWith: play)], timeout: 60)
 
     let speed = app.buttons["knob-scanSpeed"], list = app.collectionViews.firstMatch
     for _ in 0..<8 where !speed.isHittable { list.swipeUp(velocity: .slow) }

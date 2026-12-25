@@ -61,6 +61,11 @@ public:
       bend(v, at);
     }
   }
+  /// A message that is no note: the clock's.
+  void say(int status, int a, int b, double at) {
+    if (!hasRoom()) return;
+    put(status, a, b, at);
+  }
   /// Lets go of everything, after whatever is already on its way.
   void allOff(double at) {
     at = std::max(at, last);
@@ -91,6 +96,9 @@ private:
   bool hasRoom() const { return written.load(std::memory_order_relaxed) - read.load(std::memory_order_acquire) < ROOM - KEPT; }
   void emit(int status, int a, int b, double at) {
     last = std::max(last, at);
+    put(status, a, b, at);
+  }
+  void put(int status, int a, int b, double at) {
     const uint32_t k = written.load(std::memory_order_relaxed);
     queue[k % ROOM] = {at / 1000, {static_cast<uint8_t>(status), static_cast<uint8_t>(a), static_cast<uint8_t>(b)}};
     written.store(k + 1, std::memory_order_release);

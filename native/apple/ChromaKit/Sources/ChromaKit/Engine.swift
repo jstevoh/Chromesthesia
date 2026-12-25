@@ -144,6 +144,21 @@ public final class Engine: @unchecked Sendable {
     given.withLock { $0.isPlaying = playing }
   }
 
+  // MARK: One tempo with others, for the app: a plug-in has its host's
+
+  /// Another's MIDI clock leads the steps, the synced scan and the synced drone sequencer. Until one is heard, the engine goes by itself.
+  public func followClock(_ follows: Bool) { chroma_follow_clock(core, follows) }
+  /// One of that clock's messages and the second it is for. From one thread at a time.
+  func hearClock(_ status: UInt8, _ a: UInt8, _ b: UInt8, at second: Double) { chroma_hear_clock(core, status, a, b, second) }
+  func forgetClock() { chroma_hear_clock(core, 0, 0, 0, 0) }
+  /// The tempo of the clock that is heard, or nil before there is one.
+  public var clockTempo: Double? {
+    let tempo = chroma_clock_tempo(core)
+    return tempo > 0 ? tempo : nil
+  }
+  /// The engine's own clock goes out with its MIDI messages. Each call begins it again, for somebody else to follow.
+  public func sendClock(_ sends: Bool) { chroma_send_clock(core, sends) }
+
   // MARK: In a host
 
   /// When a plug-in sounds: always, while a key is held, or while the song moves.

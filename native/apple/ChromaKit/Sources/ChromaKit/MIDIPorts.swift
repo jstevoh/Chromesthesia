@@ -19,7 +19,7 @@ public enum HostClock {
 /// other apps, and sends the engine's notes to one of them. Every call to the system is made on a
 /// thread of its own, because the first can take seconds.
 public final class MIDIPorts: @unchecked Sendable { // what changes is the queue's own or behind a lock
-  /// Where the notes go.
+  /// Where the notes go, and whose clock is followed.
   public enum Output: Codable, Hashable, Sendable {
     case none
     /// To whichever app listens to this one, by its name.
@@ -49,7 +49,7 @@ public final class MIDIPorts: @unchecked Sendable { // what changes is the queue
   public var onMessage: @Sendable (Message) -> Void = { _ in }
   public var state: State { shared.withLock { $0.state } }
 
-  private struct Shared { var state = State(), names: [MIDIEndpointRef: String] = [:] }
+  private struct Shared { var state = State(), names: [MIDIEndpointRef: String] = [:], leader = Output.none, led: Engine? }
   private let shared = Mutex(Shared())
   private let name: String
   private let queue = DispatchQueue(label: "org.omnibrains.chromesthesia.midi", qos: .userInteractive)
@@ -59,10 +59,12 @@ public final class MIDIPorts: @unchecked Sendable { // what changes is the queue
   private var source = MIDIEndpointRef(), destination = MIDIEndpointRef() // this app, as others see it
   private var connected: Set<MIDIEndpointRef> = []
   private var output = Output.none, chosen = MIDIEndpointRef()
+  private var sendsClock = false
   private var engine: Engine?
   private var timer: (any DispatchSourceTimer)?
   private var waiting: [ChromaMidi] = [] // by date
   private var held: Set<UInt16> = [] // channel and note of those that sound where they were sent
+  private var isClocking = false // Start was sent, and no Stop
 
   public init(name: String) { self.name = name }
 
@@ -137,6 +139,7 @@ public final class MIDIPorts: @unchecked Sendable { // what changes is the queue
     if next != chosen {
       release()
       chosen = next
+      engine?.sendClock(sendsClock && next != 0) // whoever is new is told where the song is
     }
     tell {
       $0.inputs = Self.once(sources.compactMap { names[$0] })
@@ -166,20 +169,46 @@ public final class MIDIPorts: @unchecked Sendable { // what changes is the queue
       let at = packet.pointee.timeStamp == 0 ? arrived : HostClock.seconds(packet.pointee.timeStamp)
       for k in 0..<Int(packet.pointee.wordCount) {
         let word = words.loadUnaligned(fromByteOffset: 4 * k, as: UInt32.self)
-        guard word >> 28 == 2 else { continue } // a channel's message is one word; the port asks for MIDI 1.0
+        // One word is a channel's message, or the system's: the port asks for MIDI 1.0.
+        guard word >> 28 == 2 || word >> 28 == 1 else { continue }
+        if word >> 28 == 1 {
+          let status = UInt8(word >> 16 & 0xff)
+          guard [0xf2, 0xf8, 0xfa, 0xfb, 0xfc].contains(status) else { continue }
+          let sender = from.map { Output.device($0) } ?? Output.apps
+          let isLeader = shared.withLock { shared in
+            guard shared.leader == sender else { return false }
+            shared.led?.hearClock(status, UInt8(word >> 8 & 0x7f), UInt8(word & 0x7f), at: at)
+            return true
+          }
+          guard isLeader, status > 0xf8 else { continue } // Start, Continue and Stop are the app's too
+        }
         onMessage(Message(status: UInt8(word >> 16 & 0xff), a: UInt8(word >> 8 & 0x7f), b: UInt8(word & 0x7f), from: from, at: at, arrived: arrived))
       }
     }
   }
 
+  /// Another's clock leads this engine from now on: a device's by its name, or that of any app that sends to this one.
+  public func follow(_ leader: Output, with engine: Engine) {
+    shared.withLock {
+      if $0.leader != leader { engine.forgetClock() }
+      $0.leader = leader
+      $0.led = engine
+    }
+    queue.async { engine.followClock(leader != .none) }
+  }
+
   // MARK: Out
 
   /// Sends the engine's notes there from now on. Call `Engine.sendMIDI` when `State.isSending` says that it is there.
-  public func send(_ engine: Engine, to output: Output) {
+  /// `clock` has the engine's tempo go along, for the other to follow.
+  public func send(_ engine: Engine, to output: Output, clock: Bool = false) {
     queue.async { [self] in
       self.engine = engine
       self.output = output
+      let was = sendsClock
+      sendsClock = clock
       look()
+      if clock != was { engine.sendClock(clock && chosen != 0) }
       if output == .none { timer?.cancel(); timer = nil }
       else if timer == nil {
         let timer = DispatchSource.makeTimerSource(flags: .strict, queue: queue)
@@ -211,7 +240,8 @@ public final class MIDIPorts: @unchecked Sendable { // what changes is the queue
     case 0x80: if held.remove(key) == nil { return } // let go of already, or never sent there
     default: break
     }
-    var list = MIDIEventList(), word = 0x2000_0000 | UInt32(bytes.0) << 16 | UInt32(bytes.1) << 8 | UInt32(bytes.2)
+    if bytes.0 == 0xfa || bytes.0 == 0xfb { isClocking = true } else if bytes.0 == 0xfc { isClocking = false }
+    var list = MIDIEventList(), word = (bytes.0 >= 0xf0 ? 0x1000_0000 : 0x2000_0000) | UInt32(bytes.0) << 16 | UInt32(bytes.1) << 8 | UInt32(bytes.2)
     if chosen == 0 { return }
     withUnsafeMutablePointer(to: &list) { list in
       _ = MIDIEventListAdd(list, MemoryLayout<MIDIEventList>.size, MIDIEventListInit(list, ._1_0), HostClock.ticks(second), 1, &word)
@@ -223,6 +253,7 @@ public final class MIDIPorts: @unchecked Sendable { // what changes is the queue
     engine?.takeMIDI { _ in }
     waiting = []
     for key in held { send((0x80 | UInt8(key >> 8), UInt8(key & 127), 0), at: HostClock.now) }
+    if isClocking { send((0xfc, 0, 0), at: HostClock.now) }
   }
 
   /// A message of its own, for the tests.

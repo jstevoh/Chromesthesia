@@ -10,6 +10,7 @@
  "native-formula": 8,
  "native-files": 3,
  "native-midi": 3,
+ "native-clock": 14,
  "native-patches": 3,
  "native-plugin": 40,
  "safari-phone": 80,
