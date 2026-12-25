@@ -2970,7 +2970,7 @@ Change the words there, not here. Nothing has gone to Apple.
   which every app must have answered by 12 January 2027.
 - **Decided by the owner, 2026-12-25:** the copyright line is Plum Tree Art LLC's, and the app is sold in the
   European Union too. The contact details Apple shows there are typed in at Apple, never kept here.
-- **Pictures:** seven a device, at 1320 × 2868 and 1206 × 2622 (iPhone), 2752 × 2064 (iPad) and 2880 × 1800 (Mac). From April 2027 an app
+- **Pictures:** eight a device, at 1320 × 2868 and 1206 × 2622 (iPhone), 2752 × 2064 (iPad) and 2880 × 1800 (Mac). From April 2027 an app
   built with the iOS 27.1 SDK or later needs iPhone Duo's too. The video is 25 seconds of the app's own screen, because Apple allows
   no hands in it. The camera's scene needs a real iPhone.
 
