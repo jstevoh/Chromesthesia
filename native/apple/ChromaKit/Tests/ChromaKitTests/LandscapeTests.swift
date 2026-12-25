@@ -35,6 +35,18 @@ private func numbers(_ engine: Engine) -> [String] {
   #expect(Engine.ownKeys.isSuperset(of: ["soundMode", "landscapeReach", "landscapeSmooth"]))
 }
 
+/// The app opens in the mode it was left in, whichever one its patch has.
+@Test func theAppOpensInTheModeItWasLeftIn() throws {
+  let engine = Engine(sampleRate: 48000), next = Engine(sampleRate: 48000)
+  for (patch, mode) in [(try #require(Patch.web.first), "landscape"), (try #require(Patch.own.first), "points")] {
+    engine.load(patch)
+    engine[.named("soundMode")] = mode == "landscape" ? 1 : 0
+    let last = try #require(LastSound(data: LastSound(patch: patch, sound: engine.sound(of: patch), device: engine.device).data()))
+    next.load(last.sound)
+    #expect(next.mode == mode && next.isMoved(from: last.patch), "\(patch.name)")
+  }
+}
+
 @Test func aStrangersModeIsReadWithCare() throws {
   func read(_ data: String) throws -> PatchFile { try PatchFile(data: Data(#"{"app":"chromesthesia","version":1,"name":"x","data":\#(data)}"#.utf8)) }
   for bad in [#""soundMode":"teapot""#, #""soundMode":1"#, #""soundMode":null"#, #""landscapeReach":"far""#, #""landscapeReach":true"#, #""landscapeSmooth":[1]"#, #""scannerTrim":60"#] {

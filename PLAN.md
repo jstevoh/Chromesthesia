@@ -170,7 +170,7 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.52 | Camera and video as the picture, live: turned and mirrored as shown, a video's place, loop and sound, the three demo videos | | shipped, section 36 |
 | 2.53 | The patch browser as on the web, patches saved by name, opened from and shared as files and links, iCloud | | shipped, section 38 |
 | 2.57 | A patch link opens the app itself (universal links): the web page names the app, the app names the page | the owner's Apple team id, with 2.07 | |
-| 2.58 | The app opens on the sound it was left on, as the web does (1.27) | | |
+| 2.58 | The app opens on the sound it was left on, as the web does (1.27) | | shipped, section 36 |
 | 2.59 | On a Mac the app opened with the cursor in the path's formula and the controls scrolled down to it, where a key pressed changes the path. It opens at the top, with the keyboard on the picture | | shipped, section 36 |
 | 2.54 | Record and export: audio, and video of the picture with the points: shipped, section 39. Left: exporting a film of a video without playing it, and a video's own sound in a recording (after 2.62) | | in part |
 | 2.55 | MIDI in and out, Ableton Link, tempo from a clock | | |
@@ -182,15 +182,16 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.07 | TestFlight: the job that builds, signs and uploads is written, section 40. Left: the owner's key, and the first build | the owner's key | in part |
 | 2.51 | Android on the core (Oboe), with a native screen of its own | 2.44 to 2.48 | |
 
-**2B. The packs** (the in-app purchases). Built in the native engine, sold only in the
-apps; the free web version shows a short preview of each (the owner's decision, 2026-11-29).
-**On hold since 2026-12-24: the owner set the paid packs aside for now, so 2.08 to 2.12 and the
-lines under them wait, and version 1.0 ships without them.**
+**2B. Sound modes, and the packs.** Built in the native engine, only in the apps. **The new
+sound modes, 2.08 to 2.11, come with the app and are not sold apart (the owner, 2026-12-25). The
+website stays as it is.** Version 1.0 doesn't wait for them. **The paid packs, 2.12 and the lines
+under it, are still on hold (the owner, 2026-12-24).** When they resume, the free web version
+shows a short preview of each (the owner, 2026-11-29).
 
 | | PR | From |
 |---|---|---|
-| 2.08 | Terrain mode (S5), the strongest new sound, after 1.23 | 14i |
-| 2.09 | Score mode (S6): built for the Apple app only, included in its price, section 43 | 14j |
+| 2.08 | Landscape mode (S5, "terrain" in the research), and the choice of sound mode that 2.09 to 2.11 share: built, section 42. Left: heard and seen on a real device | 14i |
+| 2.09 | Score mode (S6) | 14j |
 | 2.10 | Motion plays notes (S8) and texture and edges (S9), one PR each | 14k, 14l |
 | 2.11 | Colour as instrument (S7) | 14d |
 | 2.12 onward | **Illusions pack:** S18 first, then the order in section 19, one illusion a PR, each with its paired picture as its showcase preset | 19 |
@@ -1592,7 +1593,7 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   *Found:* after Reset the scanner is about 15 LU quieter than a patch on the same picture
   (-34 against -19 LUFS, before and after this): its bare settings have no trim (fixed with
   1.56, section 31).
-- **14i. Terrain mode (S5).** Wave-terrain synthesis in an AudioWorklet: the image's
+- **14i. Terrain mode (S5). Built in the Apple app as landscape mode, section 42 (2.08).** Wave-terrain synthesis in an AudioWorklet: the image's
   luminance is the terrain, each scan formula is run at audio rate as an orbit, and the
   pixels it crosses are its waveform. Needs item 2's safe expression parser (14a).
   *Check:* a circle orbit at 220 Hz over N radial stripes: fundamental 220 Hz ±1 cent,
@@ -2753,9 +2754,19 @@ and changes between the device's cameras.
 the system gave it to the first text field, the path's formula, and scrolled the controls down to it.
 Clicking the picture now also leaves a formula. The Apple workflow opens the app, presses a key in it and reads
 where the keyboard is: on nothing before (the window itself), on the picture now, with the path as it was and the controls at
-the top. The fault itself showed in every picture from GitHub's Apple silicon Macs and in none from the
-Intel ones that run the tests now, and no Apple silicon Mac came for a try before and after (two tries, 40 and 80
-minutes). So a look at a real Mac is still owed, with 2.07 at the latest.
+the top. On an Apple silicon Mac, three openings each: before, the key replaced the path across with "9", with the controls
+scrolled down 655 points; now the path stays and they are at 0. The Intel Macs that run the tests never
+showed the fault itself, only that nothing had the keyboard, so the check asks that the picture has it.
+
+**It opens as it was left** (2.58), stopped: the patch with every control as it was, the drone,
+the paths, the volume and the limiter's ceiling. Before, each opening was First Light with the volume at its
+usual place. `ChromaKit/LastSound.swift` keeps the patch as it was loaded beside the sound as it was left, so the
+list still says "Changed since", and a patch opened from a link still saves the changed sound first.
+`Synth.keep` writes it once a second if something changed, and when the app is left. A first visit
+writes nothing until something is changed. It is read with a patch file's care. Not remembered, as on
+the web: the picture, and that it was playing.
+Checks: `opensOnTheSoundItWasLeftOn` (all fifty patches, each with a drone, every number to
+a part in a million million, which is how exactly Apple's JSON reads back what it wrote) and `testOpensAsItWasLeft` (the app is ended without a word and opened again).
 
 **The Rack (2.44)** is `native/core/src/rack*`: the web's four instruments, their bed, strum,
 cables, echo and reverb, number for number. The scanner plays it when a patch has one, and the
@@ -2911,33 +2922,41 @@ until the build is processed, and makes a group of our own testers that gets eve
 **Not done:** the Mac app to TestFlight; the store page (2.06). If the repository goes private,
 GitHub's free plan ignores environments and their secrets: move the key first.
 
-## 43. Score mode in the Apple app (2.09, 2026-12-25)
+## 42. Landscape mode, and the app's own sound modes (2026-12-25)
 
-The picture is a score. A line reads it from side to side, each row is a sine at a pitch of its
-own, high at the top, and a brighter row is louder: 14j, after Murzin's ANS and Meijer's vOICe. In
-the app only, and part of its price; the website has no such mode and plays such a patch by its points.
-`native/core/src/score.*` takes the place of the points and the Rack, before the effects.
+Roadmap 2.08, only in the Apple app. Bright is high ground, dark is low. Each point's formula
+gives a closed loop over the picture, and the heights along it are one turn of that voice's wave
+(`native/core/src/landscape.*`). Notes, gates, filter and pan stay the scanner's.
 
-- **Rows:** 64, 128 or 256, spread evenly over 1 to 9 octaves. Kept to a scale, the rows share out
-  its notes, and rows of one note are one sine, as loud as the brightest of them: as many sines on
-  one pitch would cancel each other.
-- **Detail** takes away what the rows around have too. Without it a bright sky is a wall of sound.
-  With it all the way up, the demo pictures of soft light were 20 dB quieter than the busy ones,
-  until what stands out was also lifted: now they are within 2.
-- **Sweep:** 0.5 to 120 s, to the right, to the left, or there and back; on the beat it takes the
-  nearest 1, 2, 4, 8... beats. Fade is how long a row rings after the line has left it.
-- **On the screen and in films** the line and the eight loudest rows that stand apart, with their notes.
-- **Four patches:** Night Score, Player Piano, There and Back, Radio Picture.
+- **The loop.** Where a formula comes back to where it was, the loop is that round. Where it only
+  comes near, the rest is closed evenly. A point that stands still gets a circle. *Reach* draws
+  the loop smaller around the point, *Smooth* takes the fine detail out.
+- **The wave** holds only the partials that fit under half the sample rate at the note it plays,
+  256 at most. A new one fades in, so moving points and pictures don't click.
+- **One choice for every mode**, `soundMode`: points or landscape now, score and colour to come.
+- **Settings of the app's own** (`Engine.ownKeys`) are not in the web's patch format. A saved
+  patch, file or link has them only when they are not as usual, so an older patch is unchanged and
+  a patch without them still opens on the website.
+- **Presets:** Ridge Walker, Valley Choir, Skyline (`app-patches.json`), in a group of their own.
 
-`npm run check:native-score` holds it to the method, as there is no web sound to compare with. 15 rows
-of 64, 128 and 256 play one sine each, under 0.01 cents from their pitch, all else 72 dB under. A white
-picture on D minor pentatonic plays its 16 notes and no other. A black one is silence (-200 dBFS).
-Dots across the picture are heard within 27 ms of the line. No change while it plays clicks (-94 dB at
-most, where a level that jumps by 3 dB is -79). 256 sines take the engine about as long as sixteen points do (5.9 %
-and 6.3 % of a core of the check's machine), with no memory taken. A patch with no mode plays the same samples as one that says points.
+*Check:* `check:native-landscape`, against the method, as there is no web version to hold it to.
 
-The app reads pictures at 320 by 180, so 256 rows are finer than what they read: they make smoother
-steps, not more detail. A taller picture for this mode is a possible next step.
+- A circle at 220 Hz over 3, 5, 8 and 16 stripes is strongest at 3, 5, 8 and 16 × 220 Hz, 0.002
+  cents off; everything else is 45 dB or more under. An even slope gives a sine, the rest 61 dB under.
+- Sixty partials of a hilly picture are within -72.8 dB of what the picture's heights say, -83.2
+  with Smooth at 60 %. It sees a Reach 2 % out (-17.8 dB) and a tuning 2 cents out.
+- On one flat colour there is no sound (-200 dB). What a high note folds back is 77 dB under.
+- Changing the mode while it plays makes no jump, and buffer sizes change nothing.
+- All 50 patches in landscape mode on one picture: 1.5 dB under their own level in the middle,
+  5.4 dB over at most. Supernova is 18 dB quieter, the only one more than 15 under.
+- Load: 16 % of a core of the check's machine with sixteen voices. No memory taken while it plays.
+- A patch with no mode gives the same samples as before this, all 50 of them.
+
+**Found, on main before this and not fixed:** with effects on, a buffer of 471 samples and one of
+64 differ by about -90 dB (Emerald Forest). Something in the effects is read at the buffer's start
+and not once a block. Too quiet to hear, but it breaks the rule in `native/README.md`.
+
+**Untried:** a real iPhone, iPad and Mac.
 
 ## Beside ChromaGlass
 
