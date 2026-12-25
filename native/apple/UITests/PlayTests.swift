@@ -221,7 +221,7 @@ final class PlayTests: XCTestCase {
     filter.tap()
     wait(for: [expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: filter)], timeout: 60)
     if app.frame.width < 500 { // on a phone the look covers the video
-      app.staticTexts["Colours and filters"].firstMatch.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+      app.staticTexts["Colours and filters"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
     }
     sleep(3)
     keep("22-filtered-video")
