@@ -69,34 +69,6 @@ final class MidiTests: XCTestCase {
     wait(for: [expectation(for: NSPredicate(format: "value == %@", value), evaluatedWith: element)], timeout: 60)
   }
 
-  /// TEMPORARY. Opens the app and its MIDI page until the page takes long, or for 26 minutes.
-  func testStall() throws {
-    continueAfterFailure = true // a look at the screen that takes too long is not what this is after
-    let other = OtherApp(), end = Date(timeIntervalSinceNow: 26 * 60), mark = URL(filePath: "/tmp/chromesthesia-tapped")
-    var times: [Double] = []
-    // The drone's page by turns, to tell a slow Mac from a slow MIDI page.
-    let pages = [("MIDI", "midi-output"), ("Drone", "drone-preset")]
-    while Date() < end, times.last ?? 0 < 60 {
-      app.launch()
-      XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 180), "the app did not open")
-      wait(60, until: "the other app sees Chromesthesia") { other.findsTheApp() }
-      app.buttons["sound"].tap()
-      let volume = app.sliders["volume"]
-      XCTAssertTrue(volume.waitForExistence(timeout: 60), "the controls did not open")
-      for data in stride(from: UInt8(40), through: 102, by: 2) { other.send(0xb0, 7, data) }
-      has("80 %", volume)
-      let from = Date(), (page, first) = pages[times.count % 2]
-      try Data().write(to: mark)
-      app.buttons[page].tap()
-      let there = app.descendants(matching: .any)[first].firstMatch.waitForExistence(timeout: 90)
-      try FileManager.default.removeItem(at: mark)
-      times.append(Date().timeIntervalSince(from))
-      let said = "opening \(times.count), \(page): \(Int(times.last! * 10)) tenths of a second, there \(there)\n"
-      let log = try FileHandle(forWritingTo: URL(filePath: "/tmp/chromesthesia-times"))
-      try log.seekToEnd(); try log.write(contentsOf: Data(said.utf8)); try log.close()
-    }
-  }
-
   func testMIDIWithAnotherApp() {
     let other = OtherApp()
     wait(60, until: "the other app sees Chromesthesia") { other.findsTheApp() }
