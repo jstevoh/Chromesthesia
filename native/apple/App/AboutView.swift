@@ -4,7 +4,6 @@ import SwiftUI
 /// What the app is and which version, the privacy policy and support, and the notices of other people's work in it.
 struct AboutView: View {
   @Environment(\.dismiss) private var dismiss
-  private static let site = "https://chromesthesia.web.app"
 
   var body: some View {
     NavigationStack {
@@ -18,9 +17,9 @@ struct AboutView: View {
             }
           }
           Section {
-            link("Privacy Policy", "hand.raised", "/privacy.html").accessibilityIdentifier("privacy")
-            link("Support", "questionmark.circle", "/support.html").accessibilityIdentifier("support")
-            link("Chromesthesia on the Web", "globe", "/")
+            link("Privacy Policy", "hand.raised", "https://chromesthesia.web.app/privacy.html").accessibilityIdentifier("privacy")
+            link("Support", "questionmark.circle", "https://chromesthesia.web.app/support.html").accessibilityIdentifier("support")
+            link("Chromesthesia on the Web", "globe", "https://chromesthesia.web.app/")
           } footer: { Text("Your pictures and what the camera sees stay on this device.") }
           Section {
             NavigationLink { Notices() } label: { Label("Other People’s Work", systemImage: "doc.text") }.accessibilityIdentifier("notices")
@@ -48,7 +47,7 @@ struct AboutView: View {
     return "Version \(info["CFBundleShortVersionString"] as? String ?? "?") (\(info["CFBundleVersion"] as? String ?? "?"))"
   }
   @ViewBuilder private func link(_ name: String, _ icon: String, _ page: String) -> some View {
-    if let url = URL(string: Self.site + page) { Link(destination: url) { Label(name, systemImage: icon) } }
+    if let url = URL(string: page) { Link(destination: url) { Label(name, systemImage: icon) } }
   }
 }
 

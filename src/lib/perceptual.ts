@@ -161,7 +161,7 @@ export function voiceBaseFreq(mode: PitchMode, i: number, n: number, baseFreq: n
  * Cents to put on voice i in 'picture' mode, where points level with each other play one
  * note: a few cents apart they add up like a section, not cancel by the luck of their phase.
  */
-export const unisonCents = (i: number, n: number) => ((i * 7) % n - (n - 1) / 2) * 16 / (n - 1);
+export const unisonCents = (i: number, n: number) => (n < 2 ? 0 : ((i * (n % 7 ? 7 : 5)) % n - (n - 1) / 2) * 16 / (n - 1));
 
 /** Semitones between neighbouring voices in 'octaves' mode. */
 export function voiceSpacingSemis(n: number, baseFreq: number, freqRange: number) {

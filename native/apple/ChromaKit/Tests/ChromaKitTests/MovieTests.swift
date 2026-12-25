@@ -277,8 +277,8 @@ private func quarters(of art: FilmArt) throws -> [RGB] {
     let time = CMTime(seconds: seconds, preferredTimescale: 600)
     let image: CGImage
     do { image = try await look.image(at: time).image } catch {
-      // -12431 means that the film has no picture at that time. It was so once, in PR 126, on a Mac that was slower than usual:
-      // an encoder that is behind gets no more pictures until it has caught up. It still fails here, and says what the film has.
+      // -12431 means that the film has no picture at that time. It was so in PR 121, when the first picture came
+      // after 0.3 s (RecordingTests, aFilmBeginsWithAPicture). It still fails here, and says what the film has.
       let shown = try? await AVURLAsset(url: film).loadTracks(withMediaType: .video).first?.load(.timeRange), pace = recording.pace
       Issue.record("""
         no picture at \(seconds) s: \(error). The film shows \(shown?.start.seconds ?? -1) to \(shown?.end.seconds ?? -1) s; the video turned blue at \(blueAt) s;

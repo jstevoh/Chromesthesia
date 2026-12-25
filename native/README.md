@@ -48,8 +48,9 @@ What matters to one part only stands at the top of that part's file, not here.
   taken on main renumbers its own.
 - **What takes time or memory** (a formula, a picture, a reverb) is made on another thread and
   handed over with `handoff.hpp`.
-- **A part that starts to read more of a patch** (the sequencer) checks it as the web's
-  `patchFormat.ts` does: until then `PatchFile` lets those settings through unread.
+- **A part that starts to read more of a patch** checks it as the web's `patchFormat.ts` does
+  (`Engine.canRead`): until then `PatchFile` lets those settings through unread.
+- **What a MIDI knob can move** is the web's list (`src/midi/targets.ts`), made into `midi.json` by `resources.mjs`. A control of which the engine has no number is left out.
 - **iCloud needs signing**, so only Release builds have its entitlement (`App/Release-*.entitlements`).
   A new entitlement goes into those two as well as `App/Chromesthesia.entitlements`, the Mac's Debug one.
 - **Something of the web changed that the app has a copy of** (`scripts/native/resources.mjs` says what)? Running it
