@@ -48,7 +48,7 @@ final class Recorder {
     #if DEBUG
     if CommandLine.arguments.contains("--no-recordings-yet") { try? FileManager.default.removeItem(at: Self.folder) } // the UI tests' first visit
     #endif
-    synth.onStop = { [weak self] in self?.playingStopped() }
+    synth.onStop.append { [weak self] in self?.playingStopped() }
     synth.onPicture = { [weak self] in self?.pictureChanged() }
   }
 

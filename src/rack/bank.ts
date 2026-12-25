@@ -15,12 +15,9 @@ export const DRONE_DIALS: RackDials = { timbre: 0.35, tone: 0.5, decay: 0.7, hol
 export const SEQ_DIALS: RackDials = { timbre: 0.4, tone: 0.55, decay: 0.5, hold: 0, body: 0.3, drift: 0.3, space: 0.3, size: 0.55, shimmer: 0, echo: 0.25, echoTime: 0.36, echoFeedback: 0.4 };
 
 export type BankMessage =
-  /** Which instrument each voice plays; null is silent, its oscillator playing instead. */
-  | { models: (RackModel | null)[]; dials: RackDials;
-      /** A voice that changes fades out first, as the drone's and the sequencer's do. Without
-       * it the voice is cut, which clicks: the native bank still does (PLAN 36), and
-       * check:native-rack compares the two that way. */
-      fade?: boolean }
+  /** Which instrument each voice plays; null is silent, its oscillator playing instead. One that
+   * changes as it sounds fades out first. */
+  | { models: (RackModel | null)[]; dials: RackDials }
   | { play: RackEvent }
   /** The drone's LFO on the voices' pitch: its speed and its swing in cents. */
   | { bend: { hz: number; cents: number } }
@@ -57,16 +54,16 @@ export class VoiceBank {
     if ('play' in m) this.push(m.play);
     else if ('bend' in m) this.lfo = m.bend;
     else if ('release' in m) { this.events.length = 0; this.waiting.forEach(w => { w.length = 0; }); this.voices.forEach(v => { v.open = false; }); }
-    else this.set(m.models, m.dials, m.fade);
+    else this.set(m.models, m.dials);
   }
 
-  private set(models: (RackModel | null)[], dials: RackDials, fade = false) {
+  private set(models: (RackModel | null)[], dials: RackDials) {
     this.asked = [...models];
     models.forEach((model, k) => {
       this.next[k] = { ...RACK_DEFAULT, ...dials, model: model ?? 'fold', attack: 0 };
       if (model === this.models[k]) { this.settings[k] = this.next[k]; this.play(k); }
       // A silent one has nothing to fade.
-      else if (!fade || !this.models[k] || this.voices[k].energy < 1e-5) this.handOver(k);
+      else if (!this.models[k] || this.voices[k].energy < 1e-5) this.handOver(k);
     });
   }
 
