@@ -162,6 +162,33 @@ private func isLike(_ a: RGB, _ b: RGB) -> Bool { abs(Int(a.r) - Int(b.r)) < 40 
   movie.end()
 }
 
+/// The screen can hang just as a video comes to its end. The video goes round late then, but not to its
+/// start: to where it would have been, or it falls behind the sound each time.
+@Test(.timeLimit(.minutes(1))) @MainActor func aLateLoopLosesNoTime() async throws {
+  let url = try await video([red, red, red, red], [blue, blue, blue, blue])
+  defer { try? FileManager.default.removeItem(at: url) }
+  let movie = try await Movie([url]), heard = Heard()
+  movie.isMuted = true
+  heard.listen(to: movie, filling: 16.0 / 9)
+  defer { movie.end() }
+  try await heard.wait { !$0.pixels.isEmpty }
+  movie.follow(playing: true, seen: true)
+  func place() -> Double { movie.player.currentTime().seconds }
+  func hang(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
+  var lost: [Double] = []
+  for stall in [0, 0.3, 0.5] {
+    try await heard.wait { _ in place() > 0.8 && place() < 1.6 }
+    let (began, from) = (CACurrentMediaTime(), place())
+    try await heard.wait { _ in place() > 1.85 }
+    if stall > 0 { hang(stall) }
+    try await heard.wait { _ in place() < 1.6 }
+    try await Task.sleep(for: .seconds(0.3))
+    lost.append((CACurrentMediaTime() - began - place() + from).remainder(dividingBy: movie.length))
+  }
+  print("seconds lost at the end of a video, the screen hanging for 0, 0.3 and 0.5 s: \(lost)")
+  #expect(lost.allSatisfy { abs($0) < 0.1 }, "seconds lost: \(lost)")
+}
+
 @Test @MainActor func aPassingColourChangesTheNotes() async throws {
   // Light ones: First Light keeps silent on anything darker than 0.4.
   let yellow: RGB = (240, 230, 60), cyan: RGB = (120, 240, 240)

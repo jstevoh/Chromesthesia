@@ -259,12 +259,29 @@ final class PlayTests: XCTestCase {
     XCTAssertEqual(pitch.value as? String, "60.0 Hz, B1")
     keep("14-drone-voices")
 
-    // All of its row: one that is half under the page's top can be hit, but not in its middle.
-    func isShown() -> Bool { isOn.isHittable && isOn.frame.minY >= list.frame.minY }
-    for _ in 0..<12 where !isShown() { list.swipeDown(velocity: .slow) }
-    XCTAssertTrue(isShown(), "the drone's switch is out of reach")
+    XCTAssertTrue(reach(isOn, in: list) { list.swipeDown(velocity: .slow) }, "the drone's switch is out of reach")
     isOn.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() // the switch's own end of the row
     wait(for: [expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: isOn)], timeout: 60)
+  }
+
+  /// Swipes until all of an element is in sight and the list stands still. A row half under the
+  /// list's edge is hittable to XCUITest too, and on a slow Mac so is one that still glides: a tap
+  /// then goes to what has come in its place, or only stops the list.
+  private func reach(_ element: XCUIElement, in list: XCUIElement, _ swipe: () -> Void) -> Bool {
+    for _ in 0..<12 {
+      if element.isHittable {
+        var place = element.frame
+        for _ in 0..<20 {
+          usleep(300_000)
+          let now = element.frame
+          if now == place { break }
+          place = now
+        }
+        if element.isHittable && list.frame.minY <= place.minY && place.maxY <= list.frame.maxY { return true }
+      }
+      swipe()
+    }
+    return false
   }
 
   /// Moves a slider's thumb from where it stands to near the end, as slowly as a finger.

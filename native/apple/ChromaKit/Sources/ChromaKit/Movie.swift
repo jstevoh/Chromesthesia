@@ -67,6 +67,8 @@ public final class Movie: LivePicture {
   @ObservationIgnored private var watching: Task<Void, Never>?
   @ObservationIgnored private var isSeeking = false
   @ObservationIgnored private var wanted: Double?
+  /// Where it was on the way through the loop, by the device's clock. Nil when it stops or is moved.
+  @ObservationIgnored private var onTheWay: (place: Double, at: Double)?
 
   /// Throws a `LiveTrouble` when a file is no video, or of a kind this device can't play.
   public init(_ files: [URL], keeping: AnyObject? = nil) async throws {
@@ -116,6 +118,7 @@ public final class Movie: LivePicture {
 
   public func go(to place: Double) {
     let to = min(length, max(0, place))
+    onTheWay = nil
     wanted = to
     seconds = to
     seek()
@@ -170,10 +173,20 @@ public final class Movie: LivePicture {
 
   /// Keeps the slider and the loop.
   private func follow() {
-    let now = player.currentTime()
+    let now = player.currentTime(), clock = CACurrentMediaTime()
     guard !isSeeking, wanted == nil, now.isNumeric else { return }
     // Ten times a second is enough for the slider, and each time its bar is drawn again.
     if abs(seconds - now.seconds) >= 0.1 || (player.rate == 0 && seconds != now.seconds) { seconds = now.seconds }
-    if player.rate > 0 && (now.seconds >= loop.upperBound - 0.02 || now.seconds < loop.lowerBound - 0.1) { go(to: loop.lowerBound) }
+    guard player.rate > 0 else { onTheWay = nil; return }
+    if now.seconds >= loop.upperBound - 0.02 {
+      // A screen that hung just now tells of the end late. It goes on where it would have been by now, or it
+      // would fall behind the sound each time.
+      let late = onTheWay.map { max(0, $0.place + clock - $0.at - loop.upperBound) } ?? 0
+      go(to: loop.lowerBound + late.truncatingRemainder(dividingBy: loop.upperBound - loop.lowerBound))
+    } else if now.seconds < loop.lowerBound - 0.1 {
+      go(to: loop.lowerBound)
+    } else {
+      onTheWay = (now.seconds, clock)
+    }
   }
 }
