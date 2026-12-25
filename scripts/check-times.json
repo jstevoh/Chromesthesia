@@ -18,6 +18,7 @@
  "native-midi": 3,
  "native-clock": 14,
  "native-patches": 3,
+ "native-plate": 18,
  "native-plugin": 40,
  "native-desktop": 45,
  "native-surface": 25,
