@@ -30,7 +30,7 @@ final class FrameFeed: @unchecked Sendable { // everything below `queue` is used
   func start() {
     queue.async { [self] in
       clock?.cancel()
-      let clock = DispatchSource.makeTimerSource(queue: queue)
+      let clock = DispatchSource.makeTimerSource(flags: .strict, queue: queue)
       clock.schedule(deadline: .now(), repeating: .milliseconds(12), leeway: .milliseconds(2))
       clock.setEventHandler { [weak self] in self?.look() }
       clock.resume()

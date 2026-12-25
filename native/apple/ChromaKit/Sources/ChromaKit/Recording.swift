@@ -172,7 +172,9 @@ public final class Recording: @unchecked Sendable { // all that changes belongs 
     self.points = points
     file = try TakeFile(url, sampleRate: sampleRate, size: art.map { ($0.width, $0.height) }, live: true)
     guard art != nil else { return }
-    let timer = DispatchSource.makeTimerSource(queue: queue)
+    // Strict: the system puts off other clocks by up to 0.1 s, to wake up less often, and a film then has 20
+    // pictures a second at uneven times.
+    let timer = DispatchSource.makeTimerSource(flags: .strict, queue: queue)
     timer.schedule(deadline: .now(), repeating: 1 / Double(TakeFile.framesPerSecond), leeway: .milliseconds(2))
     timer.setEventHandler { [weak self] in self?.look(at: Self.now) }
     self.timer = timer
