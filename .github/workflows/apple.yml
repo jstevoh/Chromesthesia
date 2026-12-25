@@ -1,31 +1,31 @@
 name: Apple
-# The native app, on several of GitHub's Macs side by side (roadmap 2.80).
+# The native app, on two of GitHub's Macs side by side (roadmap 2.80), on every push that changes it:
 #   release        the build for the App Store, short of its signature
 #   kit and Mac    the kit's tests, and the Mac app built and opened
-#   iPhone, iPad   the app used in a simulator
-# A push runs the first two. The label `full` adds the simulators, at once and on every push after it.
+# The app used on an iPhone and an iPad is apple-simulators.yml, which waits for the label `full`.
 # `node scripts/ready.mjs <pull request>` says whether all four passed on its newest commit: only then
 # may it be merged. That is no job here, because a job would wait for a machine to say so.
-# Each job builds for itself: a build takes 2 minutes, waiting for another Mac's took 15.
-# It runs only when the native code changes. The account has 5 Macs at once, for all its repositories.
-# They are free while this one is public, and count ten times over once it is private.
+#
+# mac-1 and mac-2 are this repository's two Macs: a job waits for its own, whichever pull request had it
+# before. The account has 5 for all its repositories, and ChromaGlass goes first until its show on
+# 2027-01-19 (the owner, 2026-12-25). After it, more groups are more Macs at once.
+# They are free while this repository is public, and count ten times over once it is private.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled]
-    paths: ['native/**', '!native/**.md', '.github/workflows/apple.yml']
+    paths: ['native/**', '!native/**.md', '.github/workflows/apple*.yml']
 permissions:
   contents: read
+concurrency:
+  group: apple-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 defaults:
   run:
     working-directory: native/apple
-# A push stops what still runs of the one before. Each job stops only its own kind, so that the label,
-# which starts the simulators, leaves the other two alone, and any other label stops nothing.
 jobs:
   # The archive that will go to TestFlight, short of its signature (roadmap 2.07). A job of its own:
   # it needs no simulator and is done long before the tests are.
   release:
-    if: github.event.action != 'labeled'
-    concurrency: { group: 'apple-release-${{ github.event.pull_request.number }}', cancel-in-progress: true }
+    concurrency: { group: mac-1, queue: max }
     runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
@@ -34,8 +34,7 @@ jobs:
   # Each app is tried even when a step before it failed, so that one run tells everything.
   kit:
     name: kit and Mac
-    if: github.event.action != 'labeled'
-    concurrency: { group: 'apple-kit-${{ github.event.pull_request.number }}', cancel-in-progress: true }
+    concurrency: { group: mac-2, queue: max }
     # Intel comes at once. Apple silicon (macos-26) runs these tests in a third of the time, but for
     # about half the jobs on 2026-12-23 no such Mac came, after 40 to 60 minutes (PLAN 36).
     runs-on: macos-26-intel
@@ -76,30 +75,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with: { name: shots-mac, path: native/apple/shots, retention-days: 7 }
-      - name: Print the pictures
-        if: ${{ !cancelled() }}
-        run: ./print-pictures.sh
-  simulator:
-    name: ${{ matrix.device }}
-    if: contains(github.event.pull_request.labels.*.name, 'full') && (github.event.action != 'labeled' || github.event.label.name == 'full')
-    strategy:
-      fail-fast: false
-      matrix:
-        device: [iPhone, iPad]
-    concurrency: { group: 'apple-${{ matrix.device }}-${{ github.event.pull_request.number }}', cancel-in-progress: true }
-    runs-on: macos-26-intel
-    timeout-minutes: 80
-    steps:
-      - uses: actions/checkout@v7
-      - name: Build for the simulator
-        timeout-minutes: 12
-        run: set -o pipefail; xcodebuild build-for-testing -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) -quiet
-      - name: Use it
-        timeout-minutes: 60 # most take 20 to 30, but starting the simulator alone once took 23
-        run: ./use-app.sh ${{ matrix.device }}
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with: { name: "shots-${{ matrix.device }}", path: native/apple/shots, retention-days: 7 }
       - name: Print the pictures
         if: ${{ !cancelled() }}
         run: ./print-pictures.sh

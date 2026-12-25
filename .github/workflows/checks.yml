@@ -12,7 +12,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  # Another label than `full` starts nothing, so it must stop nothing either.
+  # Another label than `full` starts nothing, so it must stop nothing either. Set `full` some seconds after opening
+  # a pull request: should the event of the opening come last, its short run would stop the full one.
   group: checks-${{ (github.event.action != 'labeled' || github.event.label.name == 'full') && github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 jobs:
@@ -57,6 +58,9 @@ jobs:
     needs: build
     if: needs.build.outputs.shares != '[]'
     name: share ${{ matrix.share.n }}
+    # One full set at a time for all pull requests, and one for main: 14 machines at most. ChromaGlass goes
+    # first on the account's 40 until its show on 2027-01-19 (the owner, 2026-12-25; roadmap 2.80).
+    concurrency: { group: "share-${{ matrix.share.n }}-${{ github.event_name == 'pull_request' && 'pull' || 'main' }}", queue: max }
     runs-on: ubuntu-latest
     container: ${{ matrix.share.container }} # none, but for the shares in Safari's engine
     timeout-minutes: 45

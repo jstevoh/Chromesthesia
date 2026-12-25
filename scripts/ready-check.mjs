@@ -36,11 +36,17 @@ for (const name of passed.map(j => j.name)) {
 rule(!missing(app, [...passed, { name: 'iPhone', id: 9, status: 'completed', conclusion: 'skipped' }]).length, 'a job that a later event skipped keeps its answer on the same commit');
 rule(!missing(['src/App.tsx'], passed.slice(0, 1)).length && missing(['src/App.tsx'], []).length === 1, 'the web app needs no Mac');
 
-const apple = YAML.parse(fs.readFileSync(path.join(root, '.github/workflows/apple.yml'), 'utf8'));
-rule(JSON.stringify(apple.on.pull_request.paths) === '["native/**","!native/**.md",".github/workflows/apple.yml"]' && needsMacs('native/a/b.swift') && !needsMacs('native/a/b.md') && needsMacs('.github/workflows/apple.yml') && !needsMacs('src/a.ts'), 'the Apple workflow starts for the files that need it');
-const device = apple.jobs.simulator.strategy.matrix.device;
-rule(JSON.stringify([apple.jobs.release.name ?? 'release', apple.jobs.kit.name, ...device]) === '["release","kit and Mac","iPhone","iPad"]', "its jobs have the names that are asked for");
-rule(Object.values(apple.jobs).every(j => /^(macos-(26|15)(-intel)?|xcode-27)$/.test(j['runs-on'])), 'free standard Macs only');
+const flow = file => YAML.parse(fs.readFileSync(path.join(root, '.github/workflows', file), 'utf8'));
+const apple = flow('apple.yml'), simulators = flow('apple-simulators.yml'), checks = flow('checks.yml');
+rule([apple, simulators].every(y => JSON.stringify(y.on.pull_request.paths) === '["native/**","!native/**.md",".github/workflows/apple*.yml"]') && ['native/a/b.swift', '.github/workflows/apple.yml', '.github/workflows/apple-simulators.yml'].every(needsMacs) && !['native/a/b.md', 'src/a.ts', '.github/workflows/checks.yml'].some(needsMacs), 'the Apple workflows start for the files that need them');
+const macs = [apple.jobs.release, apple.jobs.kit, simulators.jobs.simulator], device = simulators.jobs.simulator.strategy.matrix.device;
+rule(JSON.stringify([apple.jobs.release.name ?? 'release', apple.jobs.kit.name, ...device]) === '["release","kit and Mac","iPhone","iPad"]' && Object.keys(apple.jobs).length === 2 && Object.keys(simulators.jobs).length === 1, 'their jobs have the names that are asked for');
+rule(macs.every(j => /^(macos-(26|15)(-intel)?|xcode-27)$/.test(j['runs-on'])), 'free standard Macs only');
+// A group runs one job at a time in the whole repository, and `queue: max` keeps every other waiting: without
+// it the newest one waiting would cancel the one before it.
+const groups = new Set(macs.flatMap(j => j.concurrency.group.match(/mac-\d/g)));
+rule(groups.size === 2 && macs.every(j => j.concurrency.queue === 'max' && !j.concurrency['cancel-in-progress']), `at most ${groups.size} Macs at once, and none is cancelled for waiting`);
+rule(checks.jobs.share.concurrency?.queue === 'max' && /matrix\.share\.n/.test(checks.jobs.share.concurrency.group), 'one full set of web checks at a time for pull requests, and one for main');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ready-'));
 const git = (...args) => execFileSync('git', ['-c', 'user.name=check', '-c', 'user.email=check@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();

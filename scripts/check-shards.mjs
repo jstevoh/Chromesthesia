@@ -31,7 +31,7 @@ export function readChecks(root) {
   return { scripts, all, orphans };
 }
 
-const APP_FILES = /^(native\/|plan\/|PLAN\.md$|scripts\/(native[-/]|fixtures\/native-)|\.github\/workflows\/(apple|testflight)\.yml$)/;
+const APP_FILES = /^(native\/|plan\/|PLAN\.md$|scripts\/(native[-/]|fixtures\/native-)|\.github\/workflows\/(apple|apple-simulators|testflight)\.yml$)/;
 const APP_LINES = { 'package.json': /^\s*"check:native-[\w-]+": "node scripts\/native-[\w-]+-check\.mjs",?$/, 'scripts/check-times.json': /^\s*"native-[\w-]+": \d+,?$/ };
 const APP_CHECKS = /^check:(native-.*|testflight|deploy|shards|ready|plan)$/;
 
