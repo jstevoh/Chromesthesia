@@ -259,8 +259,10 @@ final class PlayTests: XCTestCase {
     XCTAssertEqual(pitch.value as? String, "60.0 Hz, B1")
     keep("14-drone-voices")
 
-    for _ in 0..<12 where !isOn.isHittable { list.swipeDown(velocity: .slow) }
-    XCTAssertTrue(isOn.isHittable, "the drone's switch is out of reach")
+    // All of its row: one that is half under the page's top can be hit, but not in its middle.
+    func isShown() -> Bool { isOn.isHittable && isOn.frame.minY >= list.frame.minY }
+    for _ in 0..<12 where !isShown() { list.swipeDown(velocity: .slow) }
+    XCTAssertTrue(isShown(), "the drone's switch is out of reach")
     isOn.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() // the switch's own end of the row
     wait(for: [expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: isOn)], timeout: 60)
   }

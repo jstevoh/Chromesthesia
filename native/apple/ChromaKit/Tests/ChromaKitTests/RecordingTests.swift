@@ -156,7 +156,9 @@ private func tenth(_ value: Float) throws -> AVAudioPCMBuffer {
   #expect(abs(try await film.load(.duration).seconds - 2) < 0.1)
   #expect(try await film.loadTracks(withMediaType: .audio).count == 1)
   let pictures = try #require(try await film.loadTracks(withMediaType: .video).first), rate = try await pictures.load(.nominalFrameRate)
-  #expect(rate > 15, "\(rate) pictures a second") // 30, on a Mac that is not busy
+  // 30, on a Mac that is not busy. When it is fewer: was no picture drawn, or did the encoder not take it?
+  let pace = recording.pace, gaps = zip(pace.looks.dropFirst(), pace.looks).map { Int(($0 - $1) * 1000) }
+  #expect(rate > 15, "\(rate) pictures a second: \(pace.looks.count) drawn, first at \(pace.looks.first ?? -1) s, ms between them \(gaps); the encoder refused \(pace.refused)")
 }
 
 @Test(.timeLimit(.minutes(1))) func nothingPlayedIsNoRecording() async throws {

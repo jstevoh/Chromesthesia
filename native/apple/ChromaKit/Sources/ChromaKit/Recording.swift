@@ -23,6 +23,8 @@ final class TakeFile {
   private let film: Film?
   /// Samples written to each side.
   private(set) var samples: Int64 = 0
+  /// Pictures the encoder was behind for, for the checks.
+  private(set) var refused = 0
   private var picturesEnded = false, soundEnded = false
 
   private struct Film {
@@ -93,7 +95,7 @@ final class TakeFile {
   }
 
   func add(_ points: [ScanPoint], on art: FilmArt, at seconds: Double) throws {
-    guard let film, film.pictures.isReadyForMoreMediaData, let pool = film.adaptor.pixelBufferPool else { return }
+    guard let film, film.pictures.isReadyForMoreMediaData, let pool = film.adaptor.pixelBufferPool else { return refused += 1 }
     var made: CVPixelBuffer?
     guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made) == kCVReturnSuccess, let made else { return }
     art.draw(points, into: made)
@@ -157,6 +159,9 @@ public final class Recording: @unchecked Sendable { // all that changes belongs 
   private var began: Double?
   private var problem: (any Error)?
   private var isOver = false
+  /// When each picture was drawn, in seconds from the first sound, for the checks.
+  private var looks: [Double] = []
+  var pace: (looks: [Double], refused: Int) { queue.sync { (looks, file.refused) } }
 
   public static var now: Double { AVAudioTime.seconds(forHostTime: mach_absolute_time()) }
 
@@ -203,6 +208,7 @@ public final class Recording: @unchecked Sendable { // all that changes belongs 
     let frame = next.withLock { next in defer { next = nil }; return next }
     let art = frame.flatMap { FilmArt($0, width: last.width, height: last.height) } ?? last
     self.art = art
+    looks.append(time - began)
     do { try file.add(points(), on: art, at: time - began) } catch { problem = error }
   }
 
