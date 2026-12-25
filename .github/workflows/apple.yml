@@ -70,6 +70,14 @@ jobs:
         if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
         timeout-minutes: 10 # takes 1, and 4 with the video maker's, which write long films
         run: /usr/bin/time -l swift test --skip-build --package-path ChromaKit --no-parallel --filter '/(Recording|Film)\w*\.swift'
+      # Roadmap 2.77: a film shown on surfaces like ChromaGlass's plate, and heard. No speakers: this Mac may have none.
+      - name: Play a plate as ChromaGlass will
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8 # not timed yet; builds the engine once more, for release
+        run: |
+          set -o pipefail
+          swift run --package-path ChromaKit -c release plate-player App/Videos/lava-wide.mp4 --size 1920x1080 --seconds 8 --silent | tee "$RUNNER_TEMP/plate.txt"
+          awk '/^plate/ { read = $10; refused = $12 } /^sound/ { loudest = $3 } END { exit !(read > 20 && refused == 0 && loudest > 0.01) }' "$RUNNER_TEMP/plate.txt"
       - name: Build the Mac app
         id: mac
         if: ${{ !cancelled() }}

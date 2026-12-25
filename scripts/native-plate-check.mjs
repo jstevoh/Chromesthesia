@@ -1,4 +1,4 @@
-// The native engine playing another program's frames, as it will ChromaGlass's plate (roadmap 2.77, PLAN 45):
+// The native engine playing another program's frames, as it will ChromaGlass's plate (roadmap 2.77, plan/2.77.md):
 // native/core/src/shrink.cpp. The rest of that work, ChromaInside, has tests of its own (swift test).
 //   reads     a 3840 x 2160 frame made small is nearer to the mean of all its pixels than the small picture the web scans,
 //             Chromium's: as 8 bits and as half floats, with room after each row, and at a size that divides by nothing

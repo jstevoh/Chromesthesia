@@ -1,5 +1,5 @@
 // A large frame that another program drew, made small enough to scan. ChromaGlass's plate is up to
-// 3840 x 2160 in half floats and comes 60 times a second (PLAN 45), so only some of its pixels are
+// 3840 x 2160 in half floats and comes 60 times a second (plan/2.77.md), so only some of its pixels are
 // read: up to four by four, evenly spread, for each one of the small picture. On the processor,
 // because the graphics chip is busy with the plate itself and answers late.
 #include "chroma_core.h"
