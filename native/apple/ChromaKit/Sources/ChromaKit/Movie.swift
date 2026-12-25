@@ -77,7 +77,6 @@ public final class Movie: LivePicture {
   @ObservationIgnored private let feed = FrameFeed()
   /// Where its sound goes: into an engine, or straight to the speakers when there is none.
   @ObservationIgnored private var engine: Engine?
-  @ObservationIgnored private var latency: @Sendable () -> Double = { 0 }
   @ObservationIgnored private var sound: VideoSound?
   @ObservationIgnored private var watching: Task<Void, Never>?
   @ObservationIgnored private var isSeeking = false
@@ -115,10 +114,9 @@ public final class Movie: LivePicture {
     player.allowsExternalPlayback = false // on a television the points would have no picture under them
   }
 
-  /// Call it before `start`. `latency` is asked from the sound's own threads: the seconds from the engine to the ear.
-  public func sounds(through engine: Engine, latency: @escaping @Sendable () -> Double = { 0 }) {
+  /// Call it before `start`.
+  public func sounds(through engine: Engine) {
     self.engine = engine
-    self.latency = latency
   }
   private func setLevel() {
     player.volume = sound == nil ? Float(volume) : 1
@@ -224,7 +222,7 @@ public final class Movie: LivePicture {
     ])
     item.add(output)
     sound?.end()
-    sound = engine.map { VideoSound(engine: $0, output: output, latency: latency) }
+    sound = engine.map { VideoSound(engine: $0, output: output) }
     item.audioMix = sound?.mix(for: clips[best].sounds)
     if item.audioMix == nil { sound = nil }
     setLevel()

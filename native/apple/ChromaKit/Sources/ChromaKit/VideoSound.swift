@@ -12,8 +12,6 @@ final class VideoSound: @unchecked Sendable {
   private let engine: Mutex<Engine?>
   /// Tells which moment of the video is shown now.
   private let output: AVPlayerItemVideoOutput
-  /// Seconds from the engine to the ear.
-  private let latency: @Sendable () -> Double
   /// How the pieces came, for the checks.
   private let pieces = Mutex(Movie.Pieces())
   var measured: Movie.Pieces { pieces.withLock { $0 } }
@@ -23,10 +21,9 @@ final class VideoSound: @unchecked Sendable {
   private var left: [Float] = [], right: [Float] = []
   private var lastEnd = Double.nan
 
-  init(engine: Engine, output: AVPlayerItemVideoOutput, latency: @escaping @Sendable () -> Double) {
+  init(engine: Engine, output: AVPlayerItemVideoOutput) {
     self.engine = Mutex(engine)
     self.output = output
-    self.latency = latency
   }
 
   func end() {
@@ -91,7 +88,9 @@ final class VideoSound: @unchecked Sendable {
       left.withUnsafeMutableBufferPointer { left in right.withUnsafeMutableBufferPointer { right in Self.read(sides, frames, left, right) } }
       let jumps = isFresh || !(abs(start - lastEnd) < 0.002)
       // The picture's clock says when it is heard. Just after a jump that clock can still stand at the old place.
-      let ahead = end - output.itemTime(forHostTime: CACurrentMediaTime()).seconds - latency()
+      // It has to leave the engine sooner than that, by the way from there to the ear.
+      let latency = engine.withLockIfAvailable { $0?.latency ?? 0 } ?? 0 // held only while the video ends
+      let ahead = end - output.itemTime(forHostTime: CACurrentMediaTime()).seconds - latency
       left.withUnsafeBufferPointer { left in right.withUnsafeBufferPointer { right in
         input.write(left: left.baseAddress!, right: right.baseAddress!, frames: frames, ahead: ahead > 0 && ahead < 2 ? ahead : 0, isFresh: jumps)
       } }

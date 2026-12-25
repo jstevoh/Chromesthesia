@@ -292,7 +292,7 @@ final class Synth {
     if let movie = next.live as? Movie {
       movie.counts(played: output.played)
       movie.isThroughEffects = isVideoThroughEffects
-      movie.sounds(through: engine, latency: output.latency)
+      movie.sounds(through: engine)
     }
     next.live?.start(filling: shape) { [engine] in engine.setPicture($0) }
     sample()
