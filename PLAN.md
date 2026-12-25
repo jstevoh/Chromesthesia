@@ -3012,7 +3012,7 @@ ideas, write new code here. Since the same day this repo is under the same licen
 (item 22), so sharing ChromaGlass code here could now be allowed; that is the owner's
 call, and until they make it the rewrite rule stands.
 
-## 41. The look of the Apple app (2026-12-25)
+## 42. The look of the Apple app (2026-12-25)
 
 Roadmap 2.56, its first half. The app drew every point white, showed a picture one way only and
 had nothing but our eight demos and the person's own. In the picture's menu now:
@@ -3042,7 +3042,7 @@ The app has to do the same or every picture after it is another.
 
 *Seen on the way:* `App.tsx` is 260 lines shorter: the pictures are in `src/art/generated.ts`, the palettes in `src/lib/palettes.ts`.
 
-## 42. First visit, legend and About in the Apple app (2026-12-25)
+## 43. First visit, legend and About in the Apple app (2026-12-25)
 
 The second half of roadmap 2.56, and the app's half of 2.64.
 
