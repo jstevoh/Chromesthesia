@@ -25,7 +25,6 @@ jobs:
       - run: ./archive.sh "$RUNNER_TEMP/release" 7.1 ABCDE12345
   # Each app is tried even when a step before it failed, so that one run tells everything.
   apps:
-    if: false # for now: only to see that it compiles, until this pull request's turn on the Macs
     # Intel comes at once. Apple silicon (macos-26) runs these tests in a third of the time, but for
     # about half the jobs on 2026-12-23 no such Mac came, after 40 to 60 minutes (PLAN 36).
     runs-on: macos-26-intel
