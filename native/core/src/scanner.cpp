@@ -75,7 +75,7 @@ void Scanner::scan(const std::optional<Reading> readings[], const Settings &s, d
     const Reading &c = *readings[i];
     const Colour colour = readColour(c.r, c.g, c.b, colours, v.hue);
     if (colour.hasHue) v.hue = colour.hue;
-    const double traits[TRAITS] = {colour.brightness, colour.hue, colour.saturation, colour.lightness, c.x, c.y, 1 - c.y};
+    double traits[TRAITS] = {colour.brightness, colour.hue, colour.saturation, colour.lightness, c.x, c.y, 1 - c.y};
     const auto mapped = [&](int id) { return traits[s.choice(id, i)]; };
 
     const Pitch pitch = pitchOf({mode, s.choice<HueWheel>(CHROMA_HUE_WHEEL), colours, i, voiceCount, s.get(CHROMA_BASE_FREQ), s.get(CHROMA_FREQ_RANGE),
@@ -84,18 +84,26 @@ void Scanner::scan(const std::optional<Reading> readings[], const Settings &s, d
     v.offset = pitch.offset;
     double hz = pitch.hz;
     int place = -1;
-    if (byColour && palette.count) {
-      // A voice keeps its colour a tenth of a second, or a fine pattern would only buzz.
-      const bool settled = v.isTone() && v.colour < palette.count && !step && now - v.since < 0.1 * rate;
-      place = settled ? v.colour : palette.nearest(oklab(c.r, c.g, c.b), v.colour);
-      // The colour has the instrument and the octave, so the note is the height's where it was the hue's.
-      const double trait = s.choice(CHROMA_MAP_FREQUENCY, i) == HUE ? traits[HEIGHT] : mapped(CHROMA_MAP_FREQUENCY);
-      hz = colourPitch(place, palette.count, s.get(CHROMA_COLOUR_SPREAD), s.get(CHROMA_BASE_FREQ), s.get(CHROMA_FREQ_RANGE), trait);
+    double amp = mapped(CHROMA_MAP_AMPLITUDE);
+    if (byColour) {
+      const Lab under = oklab(c.r, c.g, c.b);
+      if (palette.count) {
+        // A voice keeps its colour a tenth of a second, or a fine pattern would only buzz.
+        // In the black it keeps it too, so that a fading note stays what it was.
+        const bool settled = v.isTone() && v.colour < palette.count && ((!step && now - v.since < 0.1 * rate) || lit(under) == 0);
+        place = settled ? v.colour : palette.nearest(under, v.colour);
+        // A deep blue is as good an instrument as a yellow: light counts against the colour's own.
+        traits[BRIGHTNESS] = traits[LIGHTNESS] = std::clamp(0.7 + 1.5 * (under.L - palette.of[place].at.L), 0.0, 1.0);
+        // The colour has the instrument and the octave, so the note is the height's where it was the hue's.
+        const double trait = s.choice(CHROMA_MAP_FREQUENCY, i) == HUE ? traits[HEIGHT] : mapped(CHROMA_MAP_FREQUENCY);
+        hz = colourPitch(place, palette.count, s.get(CHROMA_COLOUR_SPREAD), s.get(CHROMA_BASE_FREQ), s.get(CHROMA_FREQ_RANGE), trait);
+      }
+      amp = place >= 0 && s.on(CHROMA_COLOUR_ON, place) ? mapped(CHROMA_MAP_AMPLITUDE) * lit(under) : 0;
     }
     if (s.on(CHROMA_SCALE_LOCKED) || s.on(CHROMA_SEQUENCER_ENABLED))
       hz += (quantize(hz, SCALES[s.choice(CHROMA_SCALE)], s.choice(CHROMA_ROOT_NOTE)) - hz) * s.get(CHROMA_QUANTIZE_AMOUNT);
 
-    const double amp = place < 0 || s.on(CHROMA_COLOUR_ON, place) ? mapped(CHROMA_MAP_AMPLITUDE) : 0, weight = loudnessWeight(hz, s.get(CHROMA_LOUDNESS_CONTOUR));
+    const double weight = loudnessWeight(hz, s.get(CHROMA_LOUDNESS_CONTOUR));
     weights += weight * weight; weighed++;
     // It takes more light to open a gate than to keep it open, or it chatters at an edge.
     const bool bright = amp > (v.on ? std::max(0.02, threshold * 0.6) : threshold);

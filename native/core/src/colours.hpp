@@ -17,7 +17,11 @@ constexpr int INSTRUMENTS = 6;
 extern const char *const INSTRUMENT_NAMES[INSTRUMENTS];
 extern const Partials INSTRUMENT_TONES[INSTRUMENTS];
 
-/// A picture's main colours from dark to light, which is also from low to high.
+/// Black is silence: how much of a colour's light counts, 0 for black, 1 from a deep navy up.
+double lit(const Lab &colour);
+
+/// A picture's main colours from dark to light, which is also from low to high. Black is none of
+/// them, so an all black picture has no colour.
 struct Palette {
   struct One {
     Lab at;

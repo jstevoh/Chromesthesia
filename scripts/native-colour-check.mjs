@@ -6,6 +6,7 @@
 //   height       up a picture of one colour: an octave, and never a step down
 //   tone         each instrument's partials are its recipe's; a row of stripes gives its own partial
 //   off          a colour switched off is silent, and the others play on
+//   black        silent and none of the colours; every other colour about as loud as the next
 //   border       a point goes from one colour to the next: no click, against a cut without the fade
 //   video        noise and a slow drift change no colour's place; a cut is as if new
 //   order        what was shown or played before makes no difference to a new picture
@@ -23,7 +24,7 @@ const need = (ok, what) => { if (!ok) fails.push(what); };
 const tool = buildEngine(), at = (name) => path.join(work, name);
 
 // ---------- Pictures ----------
-const PAINTS = { black: [10, 10, 14], navy: [16, 24, 96], red: [214, 32, 32], green: [30, 160, 50], blue: [40, 90, 235], violet: [170, 60, 210], orange: [245, 150, 30], yellow: [250, 225, 40], cyan: [60, 215, 225], white: [245, 245, 245] };
+const PAINTS = { grey: [60, 60, 64], navy: [16, 24, 96], red: [214, 32, 32], green: [30, 160, 50], black: [8, 8, 12], blue: [40, 90, 235], violet: [170, 60, 210], orange: [245, 150, 30], yellow: [250, 225, 40], cyan: [60, 215, 225], white: [245, 245, 245] };
 const paint = (colour) => { const p = Buffer.alloc(W * H * 4, 255); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) p.set(colour(x, y), (y * W + x) * 4); return p; };
 const bands = (names) => paint((x) => PAINTS[names[Math.floor(x * names.length / W)]]);
 let files = 0;
@@ -76,20 +77,20 @@ const lineAt = (x, y) => [`formula 0 w * ${x}`, `formula 1 h * ${y}`];
 
 const cases = {
   found() {
-    const want = { black: 'Clarinet', red: 'Reed', green: 'Organ', blue: 'Flute', violet: 'Glass', yellow: 'Strings' };
-    const { colours: [all] } = play(bands(['yellow', 'red', 'black', 'violet', 'green', 'blue']), {}, ['set colourCount 0 6', 'colours']);
+    const want = { grey: 'Clarinet', red: 'Reed', green: 'Organ', blue: 'Flute', violet: 'Glass', yellow: 'Strings' };
+    const { colours: [all] } = play(bands(['yellow', 'red', 'grey', 'violet', 'green', 'blue']), {}, ['set colourCount 0 6', 'colours']);
     need(all.length === 6 && new Set(all.map(c => c.instrument)).size === 6, `six paints gave ${JSON.stringify(all)}`);
     for (const [name, rgb] of Object.entries(PAINTS)) if (want[name]) {
       const c = all.find(c => c.rgb.every((v, k) => Math.abs(v - rgb[k]) <= 1));
       need(c?.instrument === want[name] && Math.abs(c.share - 1 / 6) <= 1 / 64, `${name} came out as ${JSON.stringify(c)}, not ${want[name]}`);
     }
-    need(all[0].instrument === 'Clarinet' && all.at(-1).instrument === 'Strings', 'black is not the lowest, or yellow not the highest');
+    need(all[0].instrument === 'Clarinet' && all.at(-1).instrument === 'Strings', 'grey is not the lowest, or yellow not the highest');
     const { colours: [one, two] } = play(bands(['red']), {}, ['colours', `picture ${file(bands(['navy', 'orange']))}`, 'colours']);
     need(one.length === 1 && two.length === 2, `one paint gave ${one.length} colours, and two gave ${two.length}`);
     return `6 of 6 paints, each its instrument: ${all.map(c => c.instrument).join(', ')}`;
   },
   apart() {
-    const names = Object.keys(PAINTS);
+    const names = Object.keys(PAINTS).filter(n => n !== 'black');
     let least = Infinity, which = '', old = Infinity;
     for (let a = 0; a < names.length; a++) for (let b = a + 1; b < names.length; b++) {
       const { sound, colours: [c] } = play(bands([names[a], names[b]]), {}, [...COLOUR, 'set colourCount 0 2', 'colours', 'set ampMod 0 5', ...lineAt(0.25, 0.5), 'play', 'run 19200', ...lineAt(0.75, 0.5), 'run 19200']);
@@ -105,10 +106,10 @@ const cases = {
     old = Math.abs(Math.log2(pitch[0] / pitch[1]));
     need(least >= 1, `${which} are only ${least.toFixed(2)} octaves apart`);
     need(f > 0 && old < 0.1, `Points told the two colours apart by ${old.toFixed(2)} octaves already`);
-    return `45 pairs of paints, the least ${least.toFixed(2)} octaves (${which}); in Points ${old.toFixed(2)}`;
+    return `36 pairs of paints, the least ${least.toFixed(2)} octaves (${which}); in Points ${old.toFixed(2)}`;
   },
   octaves() {
-    const names = ['black', 'navy', 'red', 'violet', 'green', 'yellow'];
+    const names = ['grey', 'navy', 'red', 'violet', 'green', 'yellow'];
     let most = 0, n = 0;
     for (const spread of [0, 1, 2]) for (const count of [6, 3]) {
       const row = names.slice(0, count);
@@ -138,7 +139,7 @@ const cases = {
   tone() {
     const src = fs.readFileSync(new URL('../native/core/src/colours.cpp', import.meta.url), 'utf8'), recipes = [...src.matchAll(/^ {2}\{"(\w+)", -?\d+, \{([^}]+)\}\}/gm)].map(m => [m[1], m[2].split(',').map(Number)]);
     need(recipes.length === 6, 'the recipes were not read');
-    const names = ['black', 'blue', 'red', 'violet', 'green', 'yellow'];
+    const names = ['grey', 'blue', 'red', 'violet', 'green', 'yellow'];
     const listen = (picture, x, hz, more = []) => { const s = play(picture, {}, [...COLOUR, 'set colourCount 0 6', ...more, ...lineAt(x, 0.02), 'play', 'run 48000']).sound; return PARTIALS.map(k => strength(mono(s, 0.2, 0.9), k * hz)); };
     const picture = bands(names), { colours: [c] } = play(picture, {}, ['set colourCount 0 6', 'colours']);
     let worst = 0;
@@ -163,11 +164,20 @@ const cases = {
     need(out[0] > -60 && out[1] < -90 && out[2] > -60 && out[3] === out[2], `on, off, the other, the other: ${out.map(v => v.toFixed(1))} dB`);
     return `on ${out[0].toFixed(0)} dB, off ${out[1].toFixed(0)}; the other colour the same`;
   },
+  black() {
+    const run = (names, x) => play(bands(names), {}, [...COLOUR, 'set colourCount 0 2', ...lineAt(x, 0.5), 'colours', 'play', 'run 48000']);
+    const over = run(['black', 'orange'], 0.25), beside = run(['black', 'orange'], 0.75), all = run(['black'], 0.5), [a, b, c] = [over, beside, all].map(r => db(rms(mono(r.sound, 0.3, 1))));
+    need(a < -90 && c < -90 && b > -60 && beside.colours[0].length === 1 && all.colours[0].length === 0, `black, orange, all black: ${[a, b, c].map(v => v.toFixed(1))} dB`);
+    // Every other colour is heard about as well as the next, a deep navy as a yellow.
+    const loud = ['navy', 'red', 'green', 'yellow'].map(n => db(rms(mono(run([n], 0.5).sound, 0.3, 1)))), apart = Math.max(...loud) - Math.min(...loud);
+    need(apart < 3, `the colours alone are ${loud.map(v => v.toFixed(1))} dB`);
+    return `silent (${a.toFixed(0)} dB), and no colour of its own; navy to yellow within ${apart.toFixed(1)} dB`;
+  },
   border() {
     // The steepest bend in the sound, which is what a click is, as the point crosses over and at rest.
     const bend = (x) => { let most = 0; for (let k = 2; k < x.length; k++) most = Math.max(most, Math.abs(x[k] - 2 * x[k - 1] + x[k - 2])); return most; };
     let worst = 0, cut = 0;
-    for (const [a, b] of [['navy', 'orange'], ['red', 'cyan'], ['black', 'white'], ['green', 'violet']]) for (const run of [19200, 19301, 19444]) {
+    for (const [a, b] of [['navy', 'orange'], ['red', 'cyan'], ['grey', 'white'], ['green', 'violet']]) for (const run of [19200, 19301, 19444]) {
       const { sound } = play(bands([a, b]), {}, [...COLOUR, 'set colourCount 0 2', ...lineAt(0.25, 0.5), 'play', `run ${run}`, ...lineAt(0.75, 0.5), 'run 19200']);
       const x = mono(sound), rest = Math.max(bend(x.subarray(12000, run - 200)), bend(x.subarray(run + 9000))), over = bend(x.subarray(run - 200, run + 9000));
       worst = Math.max(worst, over / rest);

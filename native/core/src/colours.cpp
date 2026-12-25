@@ -43,6 +43,7 @@ std::vector<Bin> gather(const std::vector<Lab> &labs, const std::vector<std::arr
   const auto step = [](double v, double lo, double hi) { return std::clamp(static_cast<int>((v - lo) / (hi - lo) * SIDE), 0, SIDE - 1); };
   for (size_t k = 0; k < labs.size(); k++) {
     const Lab &c = labs[k];
+    if (lit(c) < 0.5) continue;
     int &at = place[static_cast<size_t>((step(c.L, 0, 1.0001) * SIDE + step(c.a, -0.3, 0.3)) * SIDE + step(c.b, -0.32, 0.28))];
     if (at < 0) { at = static_cast<int>(bins.size()); bins.push_back({}); }
     Bin &b = bins[static_cast<size_t>(at)];
@@ -179,8 +180,10 @@ Palette paletteOf(const std::vector<Bin> &bins, const std::vector<Lab> &labs, in
   }
   giveInstruments(p, old, was);
 
+  if (!p.count) return p;
   int many[MOST_COLOURS][DOWN]{};
-  for (int y = 0; y < DOWN; y++) for (int x = 0; x < ACROSS; x++) many[closest(centres, labs[static_cast<size_t>(y * ACROSS + x)])][y]++;
+  for (int y = 0; y < DOWN; y++) for (int x = 0; x < ACROSS; x++)
+    if (const Lab &c = labs[static_cast<size_t>(y * ACROSS + x)]; lit(c) >= 0.5) many[closest(centres, c)][y]++;
   for (int k = 0; k < p.count; k++) p.of[k].row = rowTone(labs, static_cast<int>(std::max_element(many[k], many[k] + DOWN) - many[k]), INSTRUMENT_TONES[p.of[k].instrument]);
   return p;
 }
@@ -211,6 +214,8 @@ const Palettes &PaletteMaker::read(const uint8_t *rgba, int w, int h) {
   before = std::move(labs);
   return palettes;
 }
+
+double lit(const Lab &c) { const double x = std::clamp((c.L - 0.2) / 0.08, 0.0, 1.0); return x * x * (3 - 2 * x); }
 
 int Palette::nearest(const Lab &c, int had) const {
   int best = 0;
