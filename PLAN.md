@@ -23,6 +23,12 @@ and share it. This roadmap is that order. Each line is one PR. The numbered sect
 further down keep the findings, fixes and measurements; a roadmap line names the
 section it comes from, and its PR marks the line shipped here and in that section.
 
+**Lines that are still open have a file each**, `plan/<number>.md`: what it is, its state, and what its
+pull requests found and measured. `node scripts/plan.mjs` lists them. The tables below hold only what had shipped
+by 2026-12-25; a line that ships from now on stays in its file, marked shipped. So two pull requests never
+change the same lines of this file, and nobody adds to it for a line of the roadmap: the coordinator
+hands out the numbers. What is new and belongs to no line gets a file and a number too.
+
 **What runs now.** The owner decides when each phase starts. **Phase 1 is finished (2026-12-23):**
 every line has shipped, and the owner found sound and menus working on their iPhone (the exit
 bar, below).
@@ -153,7 +159,7 @@ the AUv3 plug-in. Android follows on the same engine. Price, settled by the owne
 $4.99 at launch, then $7.99, paid once for iPhone, iPad and Mac. The app's code lives in this repository while it is
 public (the owner's choice, 2026-12-23); the paid packs do not. The web version stays free.
 
-**2A. The Apple app.** Parts with nothing unshipped under "Needs" can be built side by side.
+**2A. The Apple app.** Its open lines are in `plan/`. Parts with nothing unshipped under "Needs" can be built side by side.
 
 | | PR | Needs | |
 |---|---|---|---|
@@ -165,38 +171,21 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.44 | The Rack in the core: its voices, cables, bed, strum and space; its eleven patches appear in the app (`check:native-rack`) | | shipped, section 36 |
 | 2.45 | The twenty-four effects in the core, and each patch's trim (`levels.ts`), which was measured through them | | shipped, section 36, with its menus and sliders on the screen |
 | 2.46 | The drone in the core and its presets: shipped, section 36. Its screen, with its effects: shipped, section 36 | | shipped |
-| 2.47 | The drone sequencer in the core and its presets: shipped, section 36. Its screen, with the step grid and its effects: shipped, section 36 | 2.46 | shipped |
 | 2.48 | The master bus in the core: filter, saturation, glue, reverb | | shipped, section 36, with its sliders on the screen |
 | 2.52 | Camera and video as the picture, live: turned and mirrored as shown, a video's place, loop and sound, the three demo videos | | shipped, section 36 |
 | 2.53 | The patch browser as on the web, patches saved by name, opened from and shared as files and links, iCloud | | shipped, section 38 |
-| 2.57 | A patch link opens the app itself (universal links): the web page names the app, the app names the page | the owner's Apple team id, with 2.07 | |
 | 2.58 | The app opens on the sound it was left on, as the web does (1.27) | | shipped, section 36 |
 | 2.59 | On a Mac the app opened with the cursor in the path's formula and the controls scrolled down to it, where a key pressed changes the path. It opens at the top, with the keyboard on the picture | | shipped, section 36 |
-| 2.54 | Record and export: audio, and video of the picture with the points: shipped, section 39. Left: exporting a film of a video without playing it, and a video's own sound in a recording (after 2.62) | | in part |
-| 2.55 | MIDI in and out: the points' notes to a synth or another app, knobs on the controls, a keyboard for the key | | shipped, section 41 |
-| 2.60 | One tempo with others: MIDI clock in and out, then Ableton Link (its licence first) | 2.47 | |
-| 2.61 | Bluetooth MIDI: iOS pairs a device only inside an app, with a screen Apple provides | | |
-| 2.56 | The rest of the look: palettes, background filters, visuals, generated art, first visit, the legend, an About screen with `native/THIRD-PARTY.md` | | |
-| 2.62 | A video's own sound through the engine: the scanner's effects when asked, the master bus, the limiter, as on the web | | |
-| 2.50 | AUv3 on Mac and iPad: parameter tree, saved state, MIDI in, host tempo; `auval` passes; tried in GarageBand and Logic. Planned for version 1.1, as a free update; the app then goes from $7.99 to $9.99 for new buyers (a suggestion, not settled) | 2.44 to 2.48 | |
-| 2.05 | In-app purchases on the device only (StoreKit 2): the pack list, restore, a locked pack. *On hold with the packs* (the owner, 2026-12-24) | 2B | on hold |
-| 2.06 | Store listing: name, words, pictures, a preview video, privacy label, age rating, and the price ($4.99 at launch, then $7.99, one purchase for iPhone, iPad and Mac) | 2.44 to 2.48 | |
 | 2.63 | A privacy manifest (`PrivacyInfo.xcprivacy`) for the app: why it uses its settings, the free disk space, file dates and the system clock. Apple refuses an upload without one | | shipped, section 40 |
-| 2.07 | TestFlight: the job that builds, signs and uploads is written, section 40. Left: the owner's key, and the first build | the owner's key | in part |
-| 2.79 | Move the Apple jobs to Xcode 27, which Apple wants for uploads from April 2027 and which runs only on Apple silicon; ours use GitHub's Intel Macs. The plan is in section 40 | 2.07 | |
-| 2.51 | Android on the core (Oboe), with a native screen of its own | 2.44 to 2.48 | |
 
 **2B. The packs** (the in-app purchases). Built in the native engine, sold only in the
 apps; the free web version shows a short preview of each (the owner's decision, 2026-11-29).
-**On hold since 2026-12-24: the owner set the paid packs aside for now, so 2.08 to 2.12 and the
-lines under them wait, and version 1.0 ships without them.**
+**On hold since 2026-12-24: the owner set the paid packs aside for now, so 2.12 and the lines under
+it wait, and version 1.0 ships without them.** 2.08 to 2.11 were packs too. Since 2026-12-25 they are
+features of the app, included in its price, and are being built: see `plan/`.
 
 | | PR | From |
 |---|---|---|
-| 2.08 | Terrain mode (S5), the strongest new sound, after 1.23 | 14i |
-| 2.09 | Score mode (S6) | 14j |
-| 2.10 | Motion plays notes (S8) and texture and edges (S9), one PR each | 14k, 14l |
-| 2.11 | Colour as instrument (S7) | 14d |
 | 2.12 onward | **Illusions pack:** S18 first, then the order in section 19, one illusion a PR, each with its paired picture as its showcase preset | 19 |
 | | **Preset and scan-art packs:** patches with pictures drawn for them | new |
 | | **Pro I/O:** MIDI out to a DAW (1.43), a mixer with stems (14g), tempo and MIDI clock (14f) | 14b, 14f, 14g |
@@ -217,14 +206,7 @@ similar products.
 
 The marketing plan is a Claude Doc, https://claude.ai/artifact/FH8UbVAfmPRWYgAFSY8toP,
 with a pointer at `marketing/marketing-plan.md` in the project files. The pieces that are
-code or files in this repository:
-
-| | PR | From |
-|---|---|---|
-| 3.01 | The omnibrains.org page matched to what ships (once its repository is reachable) | 15 |
-| 3.02 | A press kit page: icon, screenshots, clips from the bounce, a one-paragraph description | new |
-| 3.03 | The same static build as a free Hugging Face Space | 20 |
-| 3.04 | A small "made with Chromesthesia" mark on bounces and share links, off with a tap | new |
+code or files in this repository are 3.01 to 3.04, in `plan/`.
 
 ### Backlog
 
@@ -2970,42 +2952,6 @@ with the projector (2.70 to 2.72).
 
 **Not done:** the Mac app to TestFlight; the store page (2.06). If the repository goes private,
 GitHub's free plan ignores environments and their secrets: move the key first.
-
-## 41. MIDI in the Apple app (2026-12-23)
-
-Roadmap 2.55. It does what the web's MIDI does (14b), and on an iPhone and iPad too, where the
-browser has none.
-
-- **Notes out** (`core/src/note_out.hpp`) are made in the engine, on the audio thread, from the same
-  gates that open the voices, so they don't depend on the screen. Each is dated for the moment it
-  is heard, the headphones' delay included. The Rack's strikes keep their strum.
-- **Knobs and keys** (`ChromaKit/MIDIControl.swift`): soft takeover, learning, and a chord that picks
-  the scale. The 22 controls (the drone sequencer's volume too), their ranges and the usual knobs are made from `src/midi/targets.ts`.
-- **The ports** (`ChromaKit/MIDIPorts.swift`). Every device is listened to at once, nothing to connect. Other
-  apps see "Chromesthesia" as an input and an output, so a DAW on the same device needs no virtual cable.
-  All calls to the system are made off the main thread, as with the speakers.
-- **No note is left on**: at Stop, when another output or channel is chosen, when the app quits, and
-  when a phone call stops the sound before the engine can end its notes.
-- **The page** is MIDI, in the sound controls. The settings belong to the device, not to a patch.
-
-Not tried: a real keyboard, knob box or DAW, and MIDI over Bluetooth (2.61).
-
-Checks: `check:native-midi` (seconds) gives the engine and the web the same voices, and holds a fixture
-of knobs, keys and chords to the web; ChromaKit's tests hold the app to it, and send notes
-and knobs between two ends of the system's own MIDI. `check:native-sound` compares the messages of every
-patch and setting. `MidiTests.swift` plays another app on the simulator.
-
-| Measured | before | after |
-|---|---|---|
-| MIDI messages of 72 patches and settings, against the web's | none | 6,412, each at most 0.000 ms away |
-| The same voices given to both: on one channel, on sixteen, and struck by the Rack | | the same bytes at the same times, no note left on |
-| Knob turns, and chords, that do as on the web | | 1,591 of 1,591, and 306 of 306 |
-| Notes and knobs between two ends of GitHub's Mac's own MIDI | | all cross, and every note is let go |
-| ChromaKit's tests of it | | 5 |
-| The MIDI page to open on a busy iPhone simulator, tap to there, 29 times, and the drone's page by turns, 28 times | | 6.0 s in the middle and 8.7 at most; the drone's 5.5 and 9.3 |
-
-*Unexplained:* in one run of the UI tests on GitHub's Mac the app stood still for 90 s after the MIDI
-page was opened. The simulator's own services had the whole Mac then. It never did it again, in 120 openings.
 
 ## Beside ChromaGlass
 
