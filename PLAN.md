@@ -2947,8 +2947,8 @@ gives a closed loop over the picture, and the heights along it are one turn of t
   with Smooth at 60 %. It sees a Reach 2 % out (-17.8 dB) and a tuning 2 cents out.
 - On one flat colour there is no sound (-200 dB). What a high note folds back is 77 dB under.
 - Changing the mode while it plays makes no jump, and buffer sizes change nothing.
-- All 50 patches in landscape mode on one picture: 1.5 dB under their own level in the middle.
-  Most are within 6 dB; Supernova is 18 dB quieter.
+- All 50 patches in landscape mode on one picture: 1.5 dB under their own level in the middle,
+  5.4 dB over at most. Supernova is 18 dB quieter, the only one more than 15 under.
 - Load: 16 % of a core of the check's machine with sixteen voices. No memory taken while it plays.
 - A patch with no mode gives the same samples as before this, all 50 of them.
 

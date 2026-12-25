@@ -215,7 +215,7 @@ final class PlayTests: XCTestCase {
     XCTAssertTrue(reach.waitForExistence(timeout: 60), "Landscape has no controls")
     XCTAssertEqual(reach.value as? String, "35 %")
     drag(reach, from: 0.35)
-    keep("15-landscape")
+    keep("16-landscape")
   }
 
   func testChangesAnEffectAndTheReverb() {
