@@ -114,15 +114,15 @@ final class Projector {
       if window.frame != screen.frame { window.setFrame(screen.frame, display: true) }
       return
     }
-    let window = Wall(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
-    window.backgroundColor = .black
-    window.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 1) // over that screen's menu bar
-    window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
-    window.contentView = NSHostingView(rootView: ShowView(name: screen.localizedName, given: id).environment(synth).preferredColorScheme(.dark))
-    window.setFrame(screen.frame, display: true)
-    self.window = window
-    window.orderFrontRegardless()
+    let wall = Wall(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+    wall.isReleasedWhenClosed = false
+    wall.backgroundColor = .black
+    wall.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 1) // over that screen's menu bar
+    wall.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+    wall.contentView = NSHostingView(rootView: ShowView(name: screen.localizedName, given: id).environment(synth).preferredColorScheme(.dark))
+    wall.setFrame(screen.frame, display: true)
+    window = wall
+    wall.orderFrontRegardless()
   }
   private func close() {
     guard let window else { return }

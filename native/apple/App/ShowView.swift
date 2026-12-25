@@ -62,7 +62,10 @@ private struct WallVideo: View {
     private var kind: CMVideoFormatDescription?
     private var turn = CGImagePropertyOrientation.up
 
-    init() { screen = layer.screen.sampleBufferRenderer }
+    @MainActor init() {
+      layer.screen.videoGravity = .resizeAspectFill
+      screen = layer.screen.sampleBufferRenderer
+    }
 
     func show(_ frame: Frame) {
       if frame.turn != turn {
@@ -87,7 +90,6 @@ private final class TurnedLayer: CALayer {
   override init() {
     super.init()
     masksToBounds = true
-    screen.videoGravity = .resizeAspectFill
     addSublayer(screen)
   }
   override init(layer: Any) { super.init(layer: layer) }
