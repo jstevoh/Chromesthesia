@@ -1578,7 +1578,7 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   *Found:* after Reset the scanner is about 15 LU quieter than a patch on the same picture
   (-34 against -19 LUFS, before and after this): its bare settings have no trim (fixed with
   1.56, section 31).
-- **14i. Terrain mode (S5).** Wave-terrain synthesis in an AudioWorklet: the image's
+- **14i. Terrain mode (S5). Built in the Apple app as landscape mode, `plan/2.08.md`.** Wave-terrain synthesis in an AudioWorklet: the image's
   luminance is the terrain, each scan formula is run at audio rate as an orbit, and the
   pixels it crosses are its waveform. Needs item 2's safe expression parser (14a).
   *Check:* a circle orbit at 220 Hz over N radial stripes: fundamental 220 Hz ±1 cent,

@@ -33,8 +33,8 @@ private func contents(_ link: String) throws -> NSArray {
 
 @Test func opensTheWebsLinks() throws {
   let web = Web.says
-  #expect(web.links.count == Patch.shipped.count)
-  for patch in Patch.shipped {
+  #expect(web.links.count == Patch.web.count)
+  for patch in Patch.web {
     let file = try PatchFile(link: #require(web.links[patch.name]))
     #expect(file.name == patch.name && file.leftOut == 0)
     // As on the web: "no preset chosen" is null in a link, whether the patch said so or not.
@@ -48,7 +48,7 @@ private func contents(_ link: String) throws -> NSArray {
 
 @Test func makesTheWebsLinks() throws {
   var longest = 0
-  for patch in Patch.shipped {
+  for patch in Patch.web {
     let link = try #require(PatchFile(patch).link()).absoluteString
     longest = max(longest, link.count)
     #expect(link.hasPrefix("https://chromesthesia.web.app/#patch=1."))
@@ -192,7 +192,7 @@ private func moveEveryControl(of engine: Engine, rack: Bool) -> Int {
 @Test func standsUnderTheWebsHeadings() {
   let groups = Patch.grouped(Patch.shipped)
   #expect(groups.flatMap(\.patches).count == Patch.shipped.count)
-  #expect(groups.map(\.group) == ["Rack patches, Fold", "Rack patches, Ladder", "Rack patches, String", "Rack patches, Bell", "Classic patches, free-flowing", "Classic patches, in steps"])
+  #expect(groups.map(\.group) == ["Landscape patches, only in the app", "Rack patches, Fold", "Rack patches, Ladder", "Rack patches, String", "Rack patches, Bell", "Classic patches, free-flowing", "Classic patches, in steps"])
   #expect(Patch.shipped.filter { $0.matches("harp rack") }.map(\.name) == ["Wind Harp"])
   #expect(Patch.shipped.allSatisfy { $0.matches("  ") } && !Patch.shipped.contains { $0.matches("zzz") })
 }

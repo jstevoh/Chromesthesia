@@ -1,8 +1,8 @@
 // Every number the engine plays by: P(id, NAME, key, how many, min, max, usual).
 //
 // `key` is the name in a saved patch (src/patch/patchFormat.ts), so a patch made on the web
-// opens here; the few that no patch holds (droneTrim, in dB) are listed in
-// scripts/native-patches-check.mjs. The ids are for good: hosts save them with a song (AUv3), so add at the end,
+// opens here; the few that no patch holds (droneTrim, in dB), and those the web hasn't
+// (soundMode, which says what plays the picture), are listed in scripts/native-patches-check.mjs. The ids are for good: hosts save them with a song (AUv3), so add at the end,
 // never renumber, and never reuse one. A list of choices holds the place in the list, whose
 // names are in params.cpp. An effect's sliders are numbers 0 to 4 of its slot's `...Params`;
 // chroma_effect_slider has their names. The drone sequencer's sixteen steps in each of four voices
@@ -185,5 +185,8 @@
   P(169, SEQ_CHARACTER_PARAMS, "seqCharacterParams", 5, 0, 1, 0.5) \
   P(170, SEQ_MOVEMENT_PARAMS, "seqMovementParams", 5, 0, 1, 0.5) \
   P(171, SEQ_DIFFUSION_PARAMS, "seqDiffusionParams", 5, 0, 1, 0.5) \
-  P(172, SEQ_TEXTURE_PARAMS, "seqTextureParams", 5, 0, 1, 0.5)
+  P(172, SEQ_TEXTURE_PARAMS, "seqTextureParams", 5, 0, 1, 0.5) \
+  P(173, SOUND_MODE, "soundMode", 1, 0, 1, 0) \
+  P(174, LANDSCAPE_REACH, "landscapeReach", 1, 0.02, 1, 0.35) \
+  P(175, LANDSCAPE_SMOOTH, "landscapeSmooth", 1, 0, 1, 0.25)
 // clang-format on

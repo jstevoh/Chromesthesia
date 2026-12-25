@@ -18,6 +18,7 @@ constexpr const char *TRAIT_NAMES[] = {"brightness", "hue", "saturation", "light
 constexpr const char *RACK_NAMES[] = {"none", "fold", "ladder", "string", "bell"}; // none: the oscillators, or no bed
 constexpr const char *CABLE_FROM_NAMES[] = {"light", "slow", "steps", "note"};
 constexpr const char *CABLE_TO_NAMES[] = {"timbre", "tone", "decay", "body", "hold", "space", "shimmer", "echo"};
+constexpr const char *SOUND_MODES[] = {"points", "landscape"}; // what makes the scanner's sound: the app's own
 template <int N> const char *nthOf(const char *const (&names)[N], int n) { return n >= 0 && n < N ? names[n] : nullptr; }
 
 const char *choice(int id, int n) {
@@ -26,6 +27,7 @@ const char *choice(int id, int n) {
     case CHROMA_HUE_WHEEL: return nthOf(HUE_WHEELS, n);
     case CHROMA_COLOUR_MODE: return nthOf(COLOUR_MODES, n);
     case CHROMA_VOICE_COUNT: return nthOf(VOICE_COUNT_NAMES, n);
+    case CHROMA_SOUND_MODE: return nthOf(SOUND_MODES, n);
     case CHROMA_VOICE_WAVE: return nthOf(WAVE_NAMES, n);
     case CHROMA_DRONE_WAVE: case CHROMA_SEQ_WAVE: return nthOf(HELD_WAVE_NAMES, n);
     case CHROMA_DRONE_LFO_TARGET: return nthOf(LFO_TARGETS, n);
@@ -54,6 +56,7 @@ constexpr bool isSwitch(int id) {
     case CHROMA_SEQ_CHARACTER_EFFECT: case CHROMA_SEQ_MOVEMENT_EFFECT: case CHROMA_SEQ_DIFFUSION_EFFECT: case CHROMA_SEQ_TEXTURE_EFFECT:
     case CHROMA_SEQ_ENABLED: case CHROMA_SEQ_LINKED: case CHROMA_SEQ_SYNCED: case CHROMA_SEQ_GENERATIVE: case CHROMA_SEQ_STEP_ON:
     case CHROMA_SEQ_WAVE: case CHROMA_SEQ_RACK_CABLE_FROM: case CHROMA_SEQ_RACK_CABLE_TO:
+    case CHROMA_SOUND_MODE:
       return true;
     default: return id >= CHROMA_MAP_FREQUENCY && id <= CHROMA_MAP_RELEASE;
   }
