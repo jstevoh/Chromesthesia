@@ -180,7 +180,7 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.05 | In-app purchases on the device only (StoreKit 2): the pack list, restore, a locked pack. *On hold with the packs* (the owner, 2026-12-24) | 2B | on hold |
 | 2.06 | Store listing: name, words, privacy label, age rating and a plan for the pictures and the video are drafted, section 41. Left: the final screenshots and preview video, after 2.47 and 2.56, and entering it at Apple. Price: $4.99 at launch, then $7.99, one purchase for iPhone, iPad and Mac | 2.47, 2.56, 2.07 | in part |
 | 2.63 | A privacy manifest (`PrivacyInfo.xcprivacy`) for the app: the settings, free disk space, file dates and system clock it reads. Apple refuses an upload without one, so **before the first TestFlight build** | | |
-| 2.64 | The privacy page covers the app too, a support page with the contact address, and a link to the privacy page inside the app (guideline 5.1.1), on 2.56's About screen | 2.56 for the link | |
+| 2.64 | The privacy page covers the app too, and there is a support page, `/support.html`: shipped, section 41. Left: a link to `/privacy.html` inside the app (guideline 5.1.1), on 2.56's About screen | 2.56 | in part |
 | 2.07 | TestFlight: the job that builds, signs and uploads is written, section 40. Left: the owner's key, and the first build | the owner's key | in part |
 | 2.51 | Android on the core (Oboe), with a native screen of its own | 2.44 to 2.48 | |
 
@@ -2931,8 +2931,11 @@ Change the words there, not here. Nothing has gone to Apple.
   built with the iOS 27.1 SDK or later needs iPhone Duo's too. The video is 25 seconds of the app's own screen, because Apple allows
   no hands in it. The camera's scene needs a real iPhone.
 
-Found while checking the app against Apple's rules: no privacy manifest (2.63), and no privacy link in the app nor
-a privacy page that speaks of it (2.64).
+Found while checking the app against Apple's rules: no privacy manifest (2.63), no privacy link in the app, no
+support page, and a privacy page that spoke only of the website (2.64). The two pages are done:
+`public/privacy.html` has a part of its own for the app, and `public/support.html` has the same contact address and
+answers for no sound, the camera, recordings and links. `check:consent` holds both to it, on a phone and a desktop.
+A change to what the app keeps or sends goes on the privacy page too.
 
 ## Beside ChromaGlass
 
