@@ -355,23 +355,36 @@ final class PlayTests: XCTestCase {
 
   /// The colours, a filter and a picture that the app makes itself.
   func testTrialOfTheTiles() {
-    for trial in 0..<4 {
+    let ids = ["palette-Cyberpunk", "palette-Sunset", "palette-Monochrome", "filter-none", "filter-lens-flare", "filter-trippy", "filter-subtle-blur", "filter-high-contrast", "filter-dreamy"]
+    // As it failed; the stage's picture kept inside its edges; not playing; one of our pictures.
+    for (trial, inside, makes, plays) in [(0, 0, true, true), (1, 1, true, true), (2, 0, true, false), (3, 0, false, true)] {
+      func tell(_ when: String) {
+        let all = ids.map { id -> String in let one = app.buttons[id]; return one.exists ? "\(id.split(separator: "-", maxSplits: 1)[1]) \(one.isHittable) \(Int(one.frame.midX)),\(Int(one.frame.midY))" : "\(id) missing" }
+        measured("trial \(trial) inside \(inside) makes \(makes) plays \(plays), \(when): \(all.joined(separator: "; "))")
+      }
       app.terminate()
-      app.launchArguments = ["--first-visit", "-hasPlayed", "YES", "-lookTrial", "\(trial)"]
+      app.launchArguments = ["--first-visit", "-hasPlayed", "YES", "-lookTrial", "\(inside)"]
       app.launch()
       XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 180))
+      if makes {
+        app.buttons["picture"].tap()
+        app.buttons["Make a New Picture"].tap()
+        wait(for: [expectation(for: NSPredicate(format: "label == 'Picture: New Picture'"), evaluatedWith: app.descendants(matching: .any)["stage"].firstMatch)], timeout: 60)
+      }
+      if plays { app.buttons["play"].tap() }
       app.buttons["picture"].tap()
       app.buttons["Colours and Filters"].tap()
-      XCTAssertTrue(app.buttons["palette-Sunset"].waitForExistence(timeout: 60))
-      sleep(3)
-      for round in ["opened", "swiped"] {
-        for id in ["palette-Sunset", "palette-Monochrome", "filter-none", "filter-lens-flare", "filter-trippy", "filter-subtle-blur", "filter-high-contrast", "filter-dreamy"] {
-          let all = app.descendants(matching: .any).matching(identifier: id), one = app.buttons[id]
-          measured("trial \(trial) \(round) \(id): \(all.count) such, exists \(one.exists), hittable \(one.exists && one.isHittable), frame \(one.exists ? "\(one.frame)" : "none")")
-        }
-        app.collectionViews.firstMatch.swipeUp(velocity: .slow)
-      }
-      if trial == 0 { measured("tree: " + app.collectionViews.firstMatch.debugDescription.prefix(6000)) }
+      let sunset = app.buttons["palette-Sunset"], trippy = app.buttons["filter-trippy"]
+      XCTAssertTrue(sunset.waitForExistence(timeout: 60))
+      tell("opened")
+      sunset.tap()
+      sleep(2)
+      tell("after Sunset")
+      if trial == 0 { measured("tree: " + app.debugDescription.prefix(14000)) }
+      trippy.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+      sleep(2)
+      measured("trial \(trial): a finger on Psychedelic, selected \(trippy.isSelected)")
+      tell("after the finger")
       keep("30-trial-\(trial)")
     }
   }
