@@ -8,16 +8,27 @@ private func video() async throws -> URL {
   let url = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).mp4"), rate = 44100.0
   let file = try TakeFile(url, sampleRate: rate, size: (320, 180), live: false), art = FilmArt(blackWidth: 320, height: 180)
   let format = try #require(AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2))
-  func wait(_ ready: () -> Bool) async throws { while !ready() { try file.check(); try await Task.sleep(for: .milliseconds(2)) } }
-  for n in 0..<90 {
-    try await wait { file.takesPictures }
-    try file.add([], on: art, at: Double(n) / 30)
+  func piece(_ n: Int) throws -> AVAudioPCMBuffer {
     let sound = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1470)), sides = try #require(sound.floatChannelData)
     sound.frameLength = 1470
     for k in 0..<1470 { let t = Double(n * 1470 + k) / rate; for (side, hertz) in [440.0, 660].enumerated() { sides[side][k] = t < 1 ? 0 : Float(0.25 * sin(2 * .pi * hertz * t)) } }
-    if n == 89 { file.endPictures() }
-    try await wait { file.takesSound }
-    try file.add(sound)
+    return sound
+  }
+  // Whichever the encoder takes: it may refuse pictures until it has more sound, or the other way round.
+  var pictures = 0, sounds = 0
+  while pictures < 90 || sounds < 90 {
+    if pictures < 90, file.takesPictures {
+      try file.add([], on: art, at: Double(pictures) / 30)
+      pictures += 1
+      if pictures == 90 { file.endPictures() }
+    } else if sounds < 90, file.takesSound {
+      try file.add(piece(sounds))
+      sounds += 1
+      if sounds == 90 { file.endSound() }
+    } else {
+      try file.check()
+      try await Task.sleep(for: .milliseconds(2))
+    }
   }
   try await file.close()
   return url
@@ -62,7 +73,9 @@ private final class Speakers: @unchecked Sendable { // everything is the queue's
 
 /// Its own sound comes out of the engine, at its place, and does what the switches say.
 @Test(.timeLimit(.minutes(1))) @MainActor func aVideosSoundGoesThroughTheEngine() async throws {
-  let url = try await video()
+  let began = ContinuousClock.now, url = try await video()
+  func say(_ what: String) { print("a video's sound, \((ContinuousClock.now - began) / .seconds(1)) s in: \(what)") }
+  say("the video is made")
   defer { try? FileManager.default.removeItem(at: url) }
   let engine = Engine(sampleRate: 48000)
   engine[.named("isSynthMatrixEnabled")] = 0
@@ -77,13 +90,16 @@ private final class Speakers: @unchecked Sendable { // everything is the queue's
   defer { speakers.stop() }
   movie.follow(playing: true, seen: true)
 
+  say("it is told to play")
+
   // Where the video was, by the clock, over two rounds and a half.
   var places: [(clock: Double, place: Double)] = []
   while places.last.map({ $0.clock - places[0].clock < 8 }) ?? true {
     if movie.player.rate > 0 { places.append((CACurrentMediaTime(), movie.player.currentTime().seconds)) }
     try await Task.sleep(for: .milliseconds(4))
-    try #require(speakers.now < 40, "the video never played")
+    try #require(speakers.now < 25, "in 25 s the video played \(places.count) looks long; \(movie.pieces)")
   }
+  say("it has played")
   let pieces = movie.pieces
   print("a video's sound came in \(pieces.count) pieces of at most \(pieces.longest), \(pieces.leastAhead) to \(pieces.mostAhead) s ahead, with \(pieces.jumps) jumps")
 
