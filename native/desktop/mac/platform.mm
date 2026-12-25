@@ -6,6 +6,7 @@
 #import <AppKit/AppKit.h>
 #import <ImageIO/ImageIO.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#include <algorithm>
 #include <cmath>
 
 #define JOINED(a, b) a##b

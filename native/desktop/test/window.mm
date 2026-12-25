@@ -9,7 +9,9 @@
 #import <AppKit/AppKit.h>
 #import <AudioToolbox/AudioToolbox.h>
 #import <AudioUnit/AUCocoaUIView.h>
+#include <cmath>
 #include <cstdio>
+#include <string>
 
 using namespace Steinberg;
 

@@ -2,6 +2,7 @@
 // letters (mac/platform.mm).
 #include "window.hpp"
 #include <cairo.h>
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 

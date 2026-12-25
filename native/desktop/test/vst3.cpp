@@ -8,6 +8,7 @@
 #include "public.sdk/source/vst/utility/stringconvert.h"
 #include "pluginterfaces/base/funknownimpl.h"
 #include <cstdio>
+#include <string>
 
 namespace Steinberg {
 DEF_CLASS_IID(ITest)

@@ -4,6 +4,7 @@
 #include "chroma_core.h"
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace chroma::desktop {

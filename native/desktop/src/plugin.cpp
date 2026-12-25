@@ -3,6 +3,7 @@
 #include "window.hpp"
 #include <clap/clap.h>
 #include <clapwrapper/auv2.h>
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 

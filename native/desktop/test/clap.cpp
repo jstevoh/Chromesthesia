@@ -1,6 +1,7 @@
 // A small host for the plug-in as a CLAP, which is what the VST3 and the Audio Unit wrap:
 //   chroma-clap-test <the .clap's code>
 #include <algorithm>
+#include <cstdint>
 #include <clap/clap.h>
 #include <cmath>
 #include <cstdio>
