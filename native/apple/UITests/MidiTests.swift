@@ -3,7 +3,7 @@ import Synchronization
 import XCTest
 
 /// Another app on the same device: it sends knobs and keys to Chromesthesia, and listens to its notes.
-private final class OtherApp: @unchecked Sendable {
+final class OtherApp: @unchecked Sendable {
   private var client = MIDIClientRef(), output = MIDIPortRef(), input = MIDIPortRef(), to = MIDIEndpointRef()
   private let heard = Mutex<[UInt8: Int]>([:]) // by kind of message
 

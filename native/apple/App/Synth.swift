@@ -19,6 +19,8 @@ final class Synth {
   /// Something for the person to read: why there is no sound, or what was opened.
   var trouble: String?
   private(set) var picture: Picture
+  /// A video that a pad asked for, until it is open.
+  @ObservationIgnored private var coming: (name: String, opening: Task<Void, Never>)?
   /// The points' colours and the picture's filter. A patch keeps them, so they are part of what is saved.
   var look = Look() {
     didSet {
@@ -350,6 +352,22 @@ final class Synth {
       if !isPlaying { play() }
     }
     show(Picture(name: "New Picture", image: image))
+  }
+
+  /// The next of ours, pictures and then videos, for a pad on stage. After one of the person's own comes the first.
+  func nextPicture() {
+    let names = Picture.demos.map(\.name) + Picture.films.map(\.name), at = names.firstIndex(of: coming?.name ?? picture.name) ?? -1, next = (at + 1) % names.count
+    coming?.opening.cancel()
+    coming = nil
+    guard next >= Picture.demos.count else { return show(Picture.demos[next]) }
+    let film = Picture.films[next - Picture.demos.count], before = picture
+    coming = (film.name, Task {
+      let opened = try? await Picture.film(film)
+      if Task.isCancelled { opened?.live?.end(); return } // pressed again: another one comes
+      coming = nil
+      guard let opened else { return trouble = "That could not be opened." }
+      if picture == before { show(opened) } else { opened.live?.end() } // something else was chosen by hand
+    })
   }
 
   func show(_ next: Picture) {
