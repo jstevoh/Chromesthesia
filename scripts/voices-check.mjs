@@ -1,17 +1,22 @@
-// Check for the number of voices (PLAN 14m, research S10, roadmap 1.32).
-//   same    - with 16 voices every pitch is what it was before the choice was there
-//   apart   - the notes 16, 8 and 4 voices play on a busy picture, each rendered in an
+// Check for the number of voices (PLAN 14m, research S10, roadmap 1.32, 1.70).
+//   same    - with 16 voices every pitch is what it was before the choice was there, and 4 and
+//             8 play what they did when they were the only other choices (a fixture)
+//   any     - every count from 1 to 16: its voices follow different places of the path, are in
+//             order from high to low, stay in earshot, detune apart, and share out the Rack's
+//             voices with the bass on the lowest; one point is never at the picture's edge;
+//             a patch with more than 16, from the app, opens with 16, and older switches fit
+//   apart   - the notes each number of voices plays on a busy picture, each rendered in an
 //             OfflineAudioContext with its own tone: how many have a spectral peak to
 //             themselves, with nothing within 3 semitones (about the ear's critical band).
 //             With 4, one colour under every point is still four notes an octave apart.
 //   gate    - Play on change over stripes and over even colour: notes against changes
 //   level   - the built app's Export WAV of Classic and Rack patches, on a busy picture: the
-//             loudness with 8 and with 4 voices against the patch's own 16
-//   app     - in a built dist/, on a 1440 px desktop and a 390 px phone: tap 4; four
+//             loudness with 8, 4, 2 and 1 voices against the patch's own 16
+//   app     - in a built dist/, on a 1440 px desktop and a 390 px phone: 8, 4, 11, 1; as many
 //             oscillators move, live and in an export, and MIDI plays four channels; the
 //             switches, the legend, a reload and the way back to 16; Play on change is
 //             silent on one colour; the panel fits and its targets are 44 px for a finger
-//   node scripts/voices-check.mjs [distDir] [--app] [--shots dir]        (about 75 s)
+//   node scripts/voices-check.mjs [distDir] [--app] [--shots dir]        (about 100 s, 180 beside other checks)
 import { createRequire } from 'node:module';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -24,7 +29,7 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
 const dir = path.resolve(args.find((a, i) => !a.startsWith('--') && (si < 0 || i !== si + 1)) || 'dist');
 const fails = [], out = {};
 const bundle = (format, globalName) => esbuild.buildSync({
-  stdin: { contents: ['lib/perceptual', 'voices/voices', 'voices/onChange', 'legend/noteLegend'].map(f => `export * from './src/${f}';`).join('\n'), resolveDir: path.resolve(import.meta.dirname, '..'), loader: 'ts' },
+  stdin: { contents: ['lib/perceptual', 'lib/formula', 'voices/voices', 'voices/onChange', 'legend/noteLegend', 'patch/patchFormat', 'presets/scanPatterns'].map(f => `export * from './src/${f}';`).join('\n'), resolveDir: path.resolve(import.meta.dirname, '..'), loader: 'ts' },
   bundle: true, write: false, format, globalName, platform: 'neutral',
 }).outputFiles[0].text;
 const V = await import('data:text/javascript;base64,' + Buffer.from(bundle('esm')).toString('base64'));
@@ -41,10 +46,63 @@ for (const mode of ['octaves', 'linear', 'picture']) for (const traitIsHue of [t
 out.same = { tried, differ };
 if (differ) fails.push(`16 voices: ${differ} of ${tried} pitches are not what they were`);
 
+/** What 4 and 8 voices play, as text: written by `--write-few` from the code of roadmap 1.32. */
+const FEW = path.join(import.meta.dirname, 'fixtures/few-voices-1.json');
+const fewNow = () => {
+  const said = {}; seed = 1234;
+  for (const count of [4, 8]) for (let i = 0; i < count; i++) {
+    said[`${count}/${i}`] = [V.pathPlace(i, count), V.rackVoiceOf(i, count), V.filterOctaves(i, count), V.toneName(i), V.unisonCents(i, count), V.fixedLevelLift(count),
+      ...['octaves', 'linear', 'picture'].flatMap(mode => [true, false].flatMap(traitIsHue => Array.from({ length: 12 }, (_, k) =>
+        V.pitchOf(count, { mode, i, baseFreq: 30 + rnd() * 800, freqRange: rnd() * 2000, freqMod: rnd() * 600, pitchModSemis: 24 * rnd(), trait: rnd(), traitIsHue, hasHue: k % 7 > 0, rootPc: k, prevOffset: k % 3 ? 24 * rnd() - 12 : null }).freq)))];
+  }
+  return said;
+};
+if (args.includes('--write-few')) { fs.writeFileSync(FEW, JSON.stringify(fewNow()).replaceAll('],"', '],\n"') + '\n'); process.exit(); }
+const was = JSON.parse(fs.readFileSync(FEW, 'utf8')), is = fewNow();
+out.same.few = Object.keys(was).filter(k => JSON.stringify(was[k]) !== JSON.stringify(is[k]));
+if (out.same.few.length) fails.push(`4 and 8 voices: ${out.same.few} don't play what they did`);
+
+// ---- any
+{
+  const bad = [], say = (n, s) => bad.push(`${n}: ${s}`), ALL = Array.from({ length: 16 }, (_, k) => k + 1);
+  for (const n of ALL) {
+    const each = (f) => Array.from({ length: n }, (_, i) => f(i)), places = each(i => V.pathPlace(i, n)), rack = each(i => V.rackVoiceOf(i, n));
+    if (new Set(places).size !== n || places.some(p => !Number.isInteger(p) || p < 0 || p > 15)) say(n, `places ${places}`);
+    const whole = Array.from({ length: 16 }, (_, i) => V.rackVoiceOf(i, n)); // the unused too: each is told to be quiet
+    if (new Set(whole).size !== 16 || whole.some(p => !(p >= 0 && p < 16))) say(n, `Rack voices ${whole}`);
+    const bass = rack.filter(k => k >= 12).length;
+    if (bass !== V.bassVoices(n) || (n > 1) !== (rack[n - 1] === 15) || bass > 4) say(n, `${bass} voices on the bass`);
+    const cents = each(i => V.unisonCents(i, n));
+    if (cents.some(c => !(Math.abs(c) <= 8.001)) || new Set(cents.map(c => c.toFixed(6))).size !== n) say(n, `detuned by ${cents}`);
+    if (n < 16) for (const [baseFreq, freqRange] of [[220, 440], [110, 880], [65, 300], [440, 1200], [55, 110], [20, 0], [2000, 2000]]) {
+      const f = each(i => V.bandCentre(i, n, baseFreq, freqRange));
+      if (f.some((x, i) => !(x > 64 && x < 2101) || (i && !(x < f[i - 1])))) say(n, `resting pitches ${f}`);
+      for (const mode of ['octaves', 'linear', 'picture']) for (const traitIsHue of [true, false]) for (const trait of [0, 0.5, 1]) {
+        const { freq } = V.pitchOf(n, { mode, i: n - 1, baseFreq, freqRange, freqMod: 200, pitchModSemis: 12, trait, traitIsHue, hasHue: true, rootPc: 0, prevOffset: null });
+        if (!(freq >= 20 && freq < 8000)) say(n, `${mode} plays ${freq} Hz`);
+      }
+    }
+  }
+  // One point: how much of the time it is held at the picture's edge, over the shipped paths,
+  // against the path's middle point of sixteen (one path is bigger than this small picture).
+  const onEdge = V.SCAN_PRESETS.filter(({ formulaX, formulaY }) => {
+    const fx = V.parseFormula(formulaX), fy = V.parseFormula(formulaY);
+    const share = Array.from({ length: 16 }, (_, i) => { let edge = 0; for (let t = 0; t < 60; t += 0.25) { const x = fx(t, i, 16, 320, 180), y = fy(t, i, 16, 320, 180); if (!(x > 1 && x < 319 && y > 1 && y < 179)) edge++; } return edge / 240; });
+    return share[V.pathPlace(0, 1)] > [...share].sort((a, b) => a - b)[8] + 0.05;
+  }).map(p => p.name);
+  if (onEdge.length) say(1, `held at the edge on ${onEdge}`);
+  const read = (data) => V.readFields(V.PATCH, data), eight = [true, false, true, true, true, true, true, false];
+  const opened = { more: read({ voiceCount: 24 }).voiceCount, old: read({ voiceCount: 8, fewVoicesOn: eight }).fewVoicesOn, odd: read({ voiceCount: '8' }).voiceCount };
+  if (opened.more !== 16 || opened.odd !== undefined || String(opened.old) !== String(eight)) say('patches', JSON.stringify(opened));
+  if (String(V.fewOn(eight, 10)) !== String([...eight, true, true]) || String(V.fewOn(V.switchFew(eight, [false, true]), 8)) !== String([false, true, ...eight.slice(2)])) say('switches', 'not kept');
+  out.any = { paths: V.SCAN_PRESETS.length, bad };
+  fails.push(...bad);
+}
+
 // ---- apart. The pictures' colours are what sixteen points far apart would find on a busy one.
 const PATCHES = [[220, 440], [110, 880], [65, 300], [440, 1200], [55, 110]];
 const chords = {}; let sameColour = Infinity, offWheel = 0;
-for (const count of V.VOICE_COUNTS) {
+for (const count of [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 16]) {
   chords[count] = []; seed = 77;
   for (let moment = 0; moment < 30; moment++) {
     const [baseFreq, freqRange] = PATCHES[moment % PATCHES.length], hues = Array.from({ length: 16 }, rnd);
@@ -97,8 +155,8 @@ const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-requ
   }, chords);
   await pg.close();
 }
-for (const [n, least] of [[8, 0.6], [4, 0.95]]) if (out.apart[n].share < least) fails.push(`${n} voices: only ${(100 * out.apart[n].share).toFixed(0)} % have a peak to themselves`);
-if (Math.abs(out.apart[4].db - out.apart[16].db) > 2 || Math.abs(out.apart[8].db - out.apart[16].db) > 2) fails.push('the tones of fewer voices are not as loud as sixteen');
+for (const [n, least] of [[8, 0.6], [7, 0.6], [6, 0.6], [5, 0.6], [4, 0.95], [3, 0.95], [2, 0.95], [1, 0.95]]) if (out.apart[n].share < least) fails.push(`${n} voices: only ${(100 * out.apart[n].share).toFixed(0)} % have a peak to themselves`);
+if (Object.values(out.apart).some(a => Math.abs(a.db - out.apart[16].db) > 2)) fails.push('the tones of fewer voices are not as loud as sixteen');
 
 // ---- gate: 60 scans a second for 8 s
 const listen = (colourAt, amount = 0.12) => {
@@ -169,7 +227,7 @@ async function open(o) {
   const optical = async () => { if (!await pg.$('[data-testid="voices"]')) await panel('Optical Settings'); };
   const picture = async (p) => { await optical(); await pg.setInputFiles('#image-input-settings', p); await pg.waitForTimeout(900); };
   const patch = async (label) => { await optical(); await pg.locator('select:has(option:text("Select a Patch Preset..."))').selectOption({ label }); await pg.waitForTimeout(300); };
-  const count = async (n) => { await optical(); if (!await click(`[data-testid="voices"] [aria-label="${n} voices"]`)) throw new Error('no choice of voices in the Optical panel'); await pg.waitForTimeout(400); };
+  const count = async (n) => { await optical(); const slider = pg.locator('[data-testid="voices"] [aria-label="Number of points"]'); if (!await slider.count()) throw new Error('no choice of points in the Optical panel'); await slider.fill(String(n)); await pg.waitForTimeout(400); };
   const save = async () => {
     await pg.evaluate(() => { window.__h.export = []; });
     await panel('Recording Settings');
@@ -196,8 +254,9 @@ async function level(names) {
   await a.picture(BUSY);
   for (const name of names) {
     await a.patch(name); const r = (out.level ??= {})[name] = {};
-    for (const n of [16, 8, 4]) { await a.count(n); r[n] = loudness(await a.save()); }
-    for (const n of [8, 4]) if (Math.abs(r[n] - r[16]) > 4) fails.push(`${name}: ${n} voices play at ${r[n].toFixed(1)} LUFS, 16 at ${r[16].toFixed(1)}`);
+    for (const n of [16, 8, 4, 2, 1]) { await a.count(n); r[n] = loudness(await a.save()); }
+    // One voice is as loud as its one point is bright, and a lone pluck has rests: 6 LU for it, 4 for the others.
+    for (const n of [8, 4, 2, 1]) if (Math.abs(r[n] - r[16]) > (n === 1 ? 6 : 4)) fails.push(`${name}: ${n} voices play at ${r[n].toFixed(1)} LUFS, 16 at ${r[16].toFixed(1)}`);
   }
   await a.ctx.close();
 }
@@ -216,7 +275,7 @@ async function visit(name, o) {
   await a.patch('Neon Pulse'); await click('button[title="Play"]'); const own = await a.switches(), playing = own.filter(Boolean).length;
   if (own.length !== 16 || playing === 16) fail(`the patch opens with ${playing} of ${own.length} voices on (the check is broken)`);
   r.before = await a.moving(playing); await shot('16');
-  for (const n of [8, 4]) {
+  for (const n of [11, 1, 8, 4]) {
     await a.count(n); await pg.evaluate(() => { window.__h.midi = []; });
     const s = r[n] = { moving: await a.moving(n), switches: (await a.switches()).length };
     await pg.waitForTimeout(1500);
@@ -224,6 +283,8 @@ async function visit(name, o) {
     if (s.moving !== n || s.switches !== n) fail(`${n} tapped: ${s.moving} oscillators move, ${s.switches} switches`);
     if (!s.channels.length || s.channels.some(c => c >= n)) fail(`${n} voices play MIDI channels ${s.channels}`);
   }
+  // The buttons beside the slider, there and back.
+  for (const [label, want] of [['One point more', 5], ['One point fewer', 4]]) { await click(`[data-testid="voices"] [aria-label="${label}"]`); await pg.waitForTimeout(300); const n = (await a.switches()).length; if (n !== want) fail(`${label}: ${n} points, not ${want}`); }
   await a.save(); r.exported = await exported(pg); if (r.exported !== 4) fail(`an export has ${r.exported} voices, not 4`);
   await a.optical(); await click('[data-testid="voices"] [aria-label="Voice 2"]'); await pg.waitForTimeout(400);
   r.oneOff = await a.moving(3); if (r.oneOff !== 3) fail(`voice 2 off: ${r.oneOff} oscillators move`);
