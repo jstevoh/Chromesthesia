@@ -1,6 +1,4 @@
-import PhotosUI
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// The picture fills the screen. On a phone the bar at the bottom opens each menu as a sheet;
 /// with more room the controls stay open beside it.
@@ -16,20 +14,33 @@ struct MainView: View {
   private var isWide: Bool { width == .regular }
   #else
   private let isWide = true
+  /// Whether the keyboard is on the picture.
+  @FocusState private var isOnPicture: Bool
   #endif
 
   var body: some View {
     // Side by side, not SwiftUI's inspector: on an iPad that lies over the picture and hides points.
     HStack(spacing: 0) {
       StageView()
+        #if os(macOS)
+        // Something must take the keyboard as the window opens, or the first text field does: the
+        // path's formula, where a key pressed changes the path. A click here leaves the formula.
+        .focusable(interactions: .edit).focusEffectDisabled().focused($isOnPicture)
+        #endif
         .overlay(alignment: .top) { TroubleView() }
         .overlay(alignment: .bottom) {
-          Transport(showPatches: { sheet = .patches }, showSound: { if isWide { withAnimation { showsControls.toggle() } } else { sheet = .sound } })
-            .padding(.horizontal, 12).padding(.bottom, 8)
+          VStack(spacing: 8) {
+            LiveBar()
+            Transport(showPatches: { sheet = .patches }, showSound: { if isWide { withAnimation { showsControls.toggle() } } else { sheet = .sound } })
+          }
+          .padding(.horizontal, 12).padding(.bottom, 8)
         }
       if isWide && showsControls { SoundControls(page: $page).frame(width: 320).transition(.move(edge: .trailing)) }
     }
     .background(Color.panel)
+    #if os(macOS)
+    .defaultFocus($isOnPicture, true)
+    #endif
     .sheet(item: $sheet) { which in
       switch which {
       case .patches: PatchList(isWide: isWide)
@@ -76,46 +87,10 @@ private struct Transport: View {
 }
 
 /// The system's glass where there is one, its older blur elsewhere.
-private struct Glass: ViewModifier {
+struct Glass: ViewModifier {
   func body(content: Content) -> some View {
     if #available(iOS 26, macOS 26, *) { content.glassEffect(.regular.tint(.black.opacity(0.45)), in: .capsule) }
     else { content.background(.black.opacity(0.35), in: Capsule()).background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().strokeBorder(.white.opacity(0.14))) }
-  }
-}
-
-/// A photo, a file, or one of ours.
-private struct PictureMenu: View {
-  @Environment(Synth.self) private var synth
-  @State private var choosesPhoto = false
-  @State private var choosesFile = false
-  @State private var photo: PhotosPickerItem?
-
-  var body: some View {
-    Menu {
-      Button("Choose a Photo", systemImage: "photo.on.rectangle") { choosesPhoto = true }
-      Button("Open a File", systemImage: "folder") { choosesFile = true }
-      Section("Pictures to try") { ForEach(Picture.demos) { demo in Button(demo.name) { synth.show(demo) } } }
-    } label: { Image(systemName: "photo").font(.title3).frame(width: 48, height: 48).contentShape(Rectangle()) }
-    .menuStyle(.button).menuIndicator(.hidden)
-    .fixedSize()
-    .accessibilityLabel("Picture").accessibilityIdentifier("picture")
-    .photosPicker(isPresented: $choosesPhoto, selection: $photo, matching: .images)
-    .fileImporter(isPresented: $choosesFile, allowedContentTypes: [.image]) { result in
-      guard case .success(let url) = result else { return }
-      let allowed = url.startAccessingSecurityScopedResource()
-      defer { if allowed { url.stopAccessingSecurityScopedResource() } }
-      open(try? Data(contentsOf: url), name: url.deletingPathExtension().lastPathComponent)
-    }
-    .onChange(of: photo) { _, picked in
-      guard let picked else { return }
-      photo = nil
-      Task { open(try? await picked.loadTransferable(type: Data.self), name: "Your photo") }
-    }
-  }
-
-  private func open(_ data: Data?, name: String) {
-    if let picture = data.flatMap({ Picture(name: name, data: $0) }) { synth.show(picture) }
-    else { synth.trouble = "That picture could not be opened." }
   }
 }
 

@@ -43,6 +43,8 @@ if [ "$failed" != 0 ]; then
   echo "what the simulator says of the app's comings and goings"
   xcrun simctl spawn "$id" log show --last 25m --style compact --predicate '(process == "SpringBoard" OR process == "runningboardd" OR process == "launchd_sim") AND eventMessage CONTAINS "org.omnibrains.chromesthesia" AND NOT eventMessage CONTAINS "uitests"' 2>/dev/null |
     grep -iE "launch|exit|terminat|crash|watchdog|kill|foreground|died|denied|fail" | cut -c1-300 | tail -120 || true
+  echo "what the app says itself"
+  xcrun simctl spawn "$id" log show --last 45m --style compact --predicate 'subsystem == "org.omnibrains.chromesthesia"' 2>/dev/null | cut -c1-300 | tail -40 || true
 fi
 xcrun simctl shutdown "$id" || true
 xcrun xcresulttool get test-results tests --path "$kind.xcresult" | jq -r '.. | objects | if .nodeType? == "Test Case" then "\(.result): \(.name), \(.duration)" elif .nodeType? == "Failure Message" then "  \(.name)" else empty end' || true
@@ -52,7 +54,8 @@ mkdir -p shots
 # "1-opens_0_<id>.png" in the manifest becomes iPhone-1-opens.png.
 jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' "$kind-pictures/manifest.json" |
   while IFS=$'\t' read -r file name; do
-    case $file in *.png) cp "$kind-pictures/$file" "shots/$kind-${name%%_*}.png" ;; esac
+    case $file in *.png) cp "$kind-pictures/$file" "shots/$kind-${name%%_*}.png" ;;
+      *) if [ "${name%%_*}" = measured ]; then echo "$kind $(cat "$kind-pictures/$file")"; fi ;; esac
   done
 # When a test failed: each of its steps with the time it began, and what was on the screen at the end.
 if [ "$failed" != 0 ]; then
