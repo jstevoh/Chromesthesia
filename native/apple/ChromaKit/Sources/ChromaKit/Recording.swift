@@ -26,6 +26,9 @@ final class TakeFile {
   /// Pictures the encoder was behind for, for the checks.
   private(set) var refused = 0
   private var picturesEnded = false, soundEnded = false
+  /// The last picture the encoder took, and when it is shown.
+  private var last: (picture: CVPixelBuffer, at: Double)?
+  var hasPictures: Bool { last != nil }
 
   private struct Film {
     let writer: AVAssetWriter, sound: AVAssetWriterInput, pictures: AVAssetWriterInput, adaptor: AVAssetWriterInputPixelBufferAdaptor
@@ -99,7 +102,29 @@ final class TakeFile {
     var made: CVPixelBuffer?
     guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made) == kCVReturnSuccess, let made else { return }
     art.draw(points, into: made)
-    if !film.adaptor.append(made, withPresentationTime: CMTime(seconds: seconds, preferredTimescale: 48000)) { throw RecordingProblem(film.writer.error, writing: url) }
+    // The first is shown from the very start, however late it came: on a busy device the encoder isn't ready
+    // at once, and until its first picture a film has none at all, not even for its thumbnail.
+    try append(made, at: last == nil ? 0 : seconds)
+  }
+
+  private func append(_ picture: CVPixelBuffer, at seconds: Double) throws {
+    guard let film else { return }
+    if !film.adaptor.append(picture, withPresentationTime: CMTime(seconds: seconds, preferredTimescale: 48000)) { throw RecordingProblem(film.writer.error, writing: url) }
+    last = (picture, seconds)
+  }
+
+  /// Until the encoder has caught up, but not for ever.
+  func untilItTakesPictures() async throws {
+    let asked = Recording.now
+    while !takesPictures, film?.writer.status == .writing, Recording.now - asked < 5 { try await Task.sleep(for: .milliseconds(5)) }
+  }
+
+  /// The last picture stays until the sound ends, also when the encoder was too far behind for those after it.
+  private func holdLastPicture() async throws {
+    let end = Double(samples) / sampleRate - 1 / Double(Self.framesPerSecond)
+    guard !picturesEnded, let last, end - last.at > 0.001 else { return }
+    try await untilItTakesPictures()
+    if takesPictures { try append(last.picture, at: end) }
   }
 
   /// No picture comes any more, so the encoder must not wait for one.
@@ -117,8 +142,9 @@ final class TakeFile {
   func close() async throws {
     sound?.close()
     guard let film else { return }
-    endPictures()
     endSound()
+    try await holdLastPicture()
+    endPictures()
     film.writer.endSession(atSourceTime: CMTime(value: samples, timescale: Int32(sampleRate)))
     await film.writer.finishWriting()
     if film.writer.status != .completed { throw RecordingProblem(film.writer.error, writing: url) }
@@ -219,14 +245,19 @@ public final class Recording: @unchecked Sendable { // all that changes belongs 
 
   /// The finished file. A recording with no sound in it is none.
   public func finish() async throws -> URL {
-    let (nothing, problem) = queue.sync {
+    let (nothing, problem, art) = queue.sync {
       isOver = true
       timer?.cancel()
-      return (file.samples == 0, self.problem)
+      return (file.samples == 0, self.problem, self.art)
     }
     if nothing {
       file.discard()
       throw problem ?? RecordingProblem("Nothing was played, so nothing was recorded.")
+    }
+    // Stopped before the encoder took a picture.
+    if let art, problem == nil, !file.hasPictures {
+      try await file.untilItTakesPictures()
+      try file.add(points(), on: art, at: 0)
     }
     // What was written before the trouble is kept when it can be.
     try await file.close()

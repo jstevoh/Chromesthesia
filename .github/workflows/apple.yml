@@ -25,7 +25,6 @@ jobs:
   # The archive that will go to TestFlight, short of its signature (roadmap 2.07). A job of its own:
   # it needs no simulator and is done long before the tests are.
   release:
-    if: false
     concurrency: { group: mac-1, queue: max }
     runs-on: macos-26-intel
     timeout-minutes: 30
@@ -39,16 +38,43 @@ jobs:
     # Intel comes at once. Apple silicon (macos-26) runs these tests in a third of the time, but for
     # about half the jobs on 2026-12-23 no such Mac came, after 40 to 60 minutes (PLAN 36).
     runs-on: macos-26-intel
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - name: Probe, the old code
-        timeout-minutes: 8
-        run: swift test --package-path ChromaKit --no-parallel --filter 'probe'
-      - name: Probe, the new code
-        timeout-minutes: 8
+      - name: Test the kit
+        timeout-minutes: 12 # takes 3 to 4
+        # One at a time: beside the patches' two minutes of sound on every core, a video's frames came
+        # 0.23 s late, and how late they come is what its test measures. A film is recorded in real time too.
+        run: swift test --package-path ChromaKit --no-parallel
+      - name: Build the Mac app
+        id: mac
         if: ${{ !cancelled() }}
+        timeout-minutes: 12 # takes 2 to 3; xcodebuild once hung here for 35
+        run: set -o pipefail; xcodebuild build -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet
+      - name: Open the Mac app
+        if: ${{ !cancelled() && steps.mac.outcome == 'success' }}
         run: |
-          git -C "$GITHUB_WORKSPACE" apply native/apple/probe.patch
-          git -C "$GITHUB_WORKSPACE" diff --stat
-          swift test --package-path ChromaKit --no-parallel --filter 'probe|aFilmHas|theShortest|recordsAFilm|recordsTheFrames|exportsAFilm'
+          mkdir -p shots
+          open build/Build/Products/Debug/Chromesthesia.app
+          sleep 8
+          pgrep -x Chromesthesia
+          screencapture -x shots/Mac-1-opens.png
+          pkill -x Chromesthesia
+      # Roadmap 2.59: the path's formula took the keyboard as the app opened. KeyViewProxy is how AppKit sees a
+      # SwiftUI view that has it, here the picture. AppKitWindow would mean nobody has, so that a formula may.
+      - name: Press a key as the Mac app opens
+        if: ${{ !cancelled() && steps.mac.outcome == 'success' }}
+        timeout-minutes: 3
+        run: |
+          open --stdout "$RUNNER_TEMP/opening.txt" build/Build/Products/Debug/Chromesthesia.app --args -checkOpening YES
+          for try in {1..60}; do if grep -q '^opening:' "$RUNNER_TEMP/opening.txt" 2> /dev/null; then break; fi; sleep 1; done
+          screencapture -x shots/Mac-2-key.png
+          pkill -x Chromesthesia
+          cat "$RUNNER_TEMP/opening.txt"
+          grep -q '^opening: a key leaves the path alone; the keyboard is on KeyViewProxy; scrolled \[0\]' "$RUNNER_TEMP/opening.txt"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with: { name: shots-mac, path: native/apple/shots, retention-days: 7 }
+      - name: Print the pictures
+        if: ${{ !cancelled() }}
+        run: ./print-pictures.sh
