@@ -1,7 +1,7 @@
 // Makes what the native apps ship from the web app's own source: the patches in the saved
-// format, the demo pictures and the icon. Run after a patch or a demo picture changes:
+// format, the demo pictures and videos and the icon. Run after a patch or a demo picture changes:
 //   node scripts/native/resources.mjs            all of it
-//   node scripts/native/resources.mjs patches    the patches, drones, sequences, their format and the effects' menus alone, no browser
+//   node scripts/native/resources.mjs patches    the patches, drones, sequences, their format, the effects' menus and the videos alone, no browser
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +24,13 @@ export function patchFile() {
     return JSON.stringify({ name: p.name, description: p.description, ...(trimOf(p.name) && { trim: trimOf(p.name) }), data });
   });
   return `[\n${all.join(',\n')}\n]\n`;
+}
+
+/** The demo videos: [the web's file, the apps' copy of it]. */
+export const FILMS = fs.readdirSync(path.join(root, 'src/demos/clips')).map(f => [path.join(root, 'src/demos/clips', f), path.join(apple, 'App/Videos', f)]);
+function films() {
+  fs.mkdirSync(path.join(apple, 'App/Videos'), { recursive: true });
+  for (const [from, to] of FILMS) fs.copyFileSync(from, to);
 }
 
 /**
@@ -124,6 +131,7 @@ async function pictures() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   fs.writeFileSync(PATCH_FILE, patchFile());
+  films();
   fs.writeFileSync(DRONE_FILE, droneFile());
   fs.writeFileSync(FORMAT_FILE, formatFile());
   fs.writeFileSync(SEQUENCE_FILE, sequenceFile());

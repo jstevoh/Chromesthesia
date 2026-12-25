@@ -86,6 +86,7 @@ public final class Engine: @unchecked Sendable {
     }
   }
 
+  /// This one may come from any thread, one at a time.
   public func setPicture(_ pixels: Pixels) {
     pixels.rgba.withUnsafeBufferPointer { chroma_set_picture(core, $0.baseAddress, Int32(pixels.width), Int32(pixels.height)) }
   }

@@ -7,6 +7,7 @@ final class PlayTests: XCTestCase {
 
   override func setUp() async throws {
     continueAfterFailure = false
+    app.launchArguments = ["--measure-video"] // a line of numbers in a video's bar, for testPlaysAVideo
     app.launch()
     // Until it has opened. GitHub's Intel Mac has taken over two minutes, nearly all of it the
     // simulator loading the system's libraries before the app's own code runs.
@@ -34,10 +35,16 @@ final class PlayTests: XCTestCase {
     keep("1-opens")
     play.tap()
     XCTAssertTrue(app.buttons["Stop"].waitForExistence(timeout: 5), "Play did not answer")
-    let sounds = expectation(for: NSPredicate(format: "label == 'Stop' AND NOT (value == 'Waiting for the speakers')"), evaluatedWith: play)
-    wait(for: [sounds], timeout: 60) // the sound has started
-    sleep(2)
+    waitForSound()
+    let points = app.staticTexts["points-drawn"]
+    XCTAssertTrue(points.waitForExistence(timeout: 10))
+    let first = points.label
+    sleep(4)
+    let told = points.label
     keep("2-plays")
+    measured("points: \(first) | \(told)")
+    // Four times a second in GitHub's simulators, which are told to move less; as often as the screen elsewhere.
+    XCTAssertGreaterThan(number("drawn", in: told) - number("drawn", in: first), 10, "the points stand still on the screen: \(first) | \(told)")
     app.buttons["Stop"].tap()
     XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
   }
@@ -67,7 +74,11 @@ final class PlayTests: XCTestCase {
     XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 20), "the list did not open")
     let inReach = expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: app.buttons["Done"])
     wait(for: [inReach], timeout: 20)
-    for _ in 0..<8 where !patch.isHittable { app.swipeUp(velocity: .slow) }
+    // Three rows at a time, held at the end so that the list stops there. A swipe over the whole iPad once took
+    // it from the first patches past the eighth, and every swipe after that went further away.
+    for _ in 0..<12 where !patch.isHittable {
+      app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)), withVelocity: .slow, thenHoldForDuration: 0.2)
+    }
     XCTAssertTrue(patch.isHittable, "the patch is not in the list")
     keep("3-patches")
     patch.tap()
@@ -80,6 +91,82 @@ final class PlayTests: XCTestCase {
     app.buttons["Night City"].tap()
     sleep(2)
     keep("4-another-picture")
+  }
+
+  func testPlaysAVideo() {
+    app.buttons["picture"].tap()
+    app.buttons["Koi Pond"].tap()
+    let place = app.sliders["movie-place"]
+    // The system's media service opens the file. On a busy Mac at GitHub it took over 30 s, as the speakers do
+    // there (waitForSound). Until then the app has to say what it is doing.
+    if !place.waitForExistence(timeout: 20) {
+      XCTAssertEqual(app.buttons["picture"].label, "Picture, opening", "the video did not open, and the app doesn't say so")
+      XCTAssertTrue(place.waitForExistence(timeout: 40), "the video did not open")
+    }
+    XCTAssertLessThanOrEqual(place.frame.maxY, app.buttons["play"].frame.minY, "the video's bar lies over the bar with Play")
+    let start = place.value as? String ?? ""
+    XCTAssertTrue(start.hasPrefix("0:00"), "it moves before Play: \(start)")
+    app.buttons["play"].tap()
+    let moves = expectation(for: NSPredicate(format: "value != %@", start), evaluatedWith: place)
+    wait(for: [moves], timeout: 15)
+    waitForSound()
+    let pace = app.staticTexts["movie-pace"]
+    pace.tap() // counts from here: the first moment after Play is not what is measured
+    sleep(1)
+    let first = pace.label
+    sleep(4)
+    let told = pace.label
+    measured("video pace: \(first) | \(told)")
+    keep("7-video")
+    XCTAssertLessThan(number("behind", in: told), 0.25, "the points play an old frame: \(told)")
+    let drawn = number("drawn", in: told) - number("drawn", in: first)
+    XCTAssertGreaterThan(drawn, 10, "the points stand still on the screen: \(first) | \(told)")
+    // First Light's points are at h/2 + sin(t * 0.9 + i * 0.55) * 0.3 h, and t gains 0.36 a second:
+    // where the first two are tells how long the engine has played.
+    func played(_ words: String) -> Double {
+      let y = words.split(separator: " ").suffix(2).compactMap { Double($0) }.map { ($0 - 0.5) / 0.3 }
+      return atan2(y[0], (y[1] - y[0] * cos(0.55)) / sin(0.55)) / (0.9 * 0.36)
+    }
+    let turn = 2 * Double.pi / (0.9 * 0.36), length = 12.0
+    let sound = (played(told) - played(first) + turn).truncatingRemainder(dividingBy: turn)
+    let video = number("video", in: told) - number("video", in: first)
+    // A Mac that is short of time drops sound (GitHub's once dropped 0.5 s of 15), and the video goes on. The app counts
+    // what was dropped, so that the two clocks are still held to each other as closely.
+    let missed = number("missed", in: told) - number("missed", in: first)
+    // The video starts again every 12 s, and one that is slow to answer reads the second line later than that.
+    let apart = (sound + missed - video).remainder(dividingBy: length)
+    measured("video clock: sound \(sound) missed \(missed) video \(video) apart \(apart)")
+    XCTAssertEqual(apart, 0, accuracy: 0.4, "the sound played \(sound) s and missed \(missed) s while the video played \(video) s")
+    XCTAssertLessThan(missed, sound, "more sound is dropped than played")
+    app.buttons["Stop"].tap()
+    XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))
+    sleep(1)
+    let stopped = place.value as? String
+    sleep(3)
+    XCTAssertEqual(place.value as? String, stopped, "it goes on after Stop")
+    // A simulator has no camera, so what is tried is that the app says so and keeps its picture.
+    app.buttons["picture"].tap()
+    app.buttons["Use the Camera"].tap()
+    XCTAssertTrue(app.staticTexts["There is no camera on this device."].waitForExistence(timeout: 10))
+    XCTAssertTrue(place.exists, "the video is gone")
+    keep("8-no-camera")
+  }
+
+  /// Numbers for the log, where use-app.sh prints them.
+  private func measured(_ words: String) {
+    let note = XCTAttachment(string: words)
+    note.name = "measured"
+    note.lifetime = .keepAlways
+    add(note)
+  }
+  private func waitForSound() {
+    let sounds = expectation(for: NSPredicate(format: "label == 'Stop' AND NOT (value == 'Waiting for the speakers')"), evaluatedWith: app.buttons["play"])
+    wait(for: [sounds], timeout: 60)
+  }
+  /// The number after a word in the app's line of measures.
+  private func number(_ name: String, in words: String) -> Double {
+    let all = words.split(separator: " ")
+    return all.firstIndex { $0 == name }.flatMap { Double(all[$0 + 1]) } ?? .infinity
   }
 
   func testMovesAControl() {
@@ -165,16 +252,29 @@ final class PlayTests: XCTestCase {
     XCTAssertEqual(pitch.value as? String, "60.0 Hz, B1")
     keep("14-drone-voices")
 
-    for _ in 0..<12 where !isClear(isOn, in: list) { list.swipeDown(velocity: .slow) }
-    XCTAssertTrue(isClear(isOn, in: list), "the drone's switch is out of reach")
+    XCTAssertTrue(reach(isOn, in: list) { list.swipeDown(velocity: .slow) }, "the drone's switch is out of reach")
     isOn.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() // the switch's own end of the row
     wait(for: [expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: isOn)], timeout: 60)
   }
 
-  /// All of it in sight. A row half under the list's edge is hittable to XCUITest too, and a tap on
-  /// its middle then goes to what lies over it.
-  private func isClear(_ element: XCUIElement, in list: XCUIElement) -> Bool {
-    element.isHittable && list.frame.minY <= element.frame.minY && element.frame.maxY <= list.frame.maxY
+  /// Swipes until all of an element is in sight and the list stands still. A row half under the
+  /// list's edge is hittable to XCUITest too, and on a slow Mac so is one that still glides: a tap
+  /// then goes to what has come in its place, or only stops the list.
+  private func reach(_ element: XCUIElement, in list: XCUIElement, _ swipe: () -> Void) -> Bool {
+    for _ in 0..<12 {
+      if element.isHittable {
+        var place = element.frame
+        for _ in 0..<20 {
+          usleep(300_000)
+          let now = element.frame
+          if now == place { break }
+          place = now
+        }
+        if element.isHittable && list.frame.minY <= place.minY && place.maxY <= list.frame.maxY { return true }
+      }
+      swipe()
+    }
+    return false
   }
 
   /// Moves a slider's thumb from where it stands to near the end, as slowly as a finger.
