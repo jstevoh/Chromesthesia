@@ -30,7 +30,9 @@ trap 'rm -rf "$home"' EXIT
 mkdir -p "$(dirname "$home")"
 cp -R "$out/$name.component" "$home"
 [ -z "${CI:-}" ] || killall -9 AudioComponentRegistrar 2> /dev/null || true # so that it looks again
-for try in {1..30}; do if auval -a 2> /dev/null | grep -q 'aumu ChrD OmBr'; then break; fi; sleep 1; done
+isListed=
+for try in {1..15}; do if auval -a 2> /dev/null | grep -q 'aumu ChrD OmBr'; then isListed=1; break; fi; sleep 1; done # auval -a itself takes 2 s
+[ -n "$isListed" ] || echo "note  macOS doesn't list the Audio Unit, so auval and window-au will fail. AudioComponentRegistrar may not see a Components folder that was made after it began: log out and in, or restart it, and try again"
 
 # try <what> <command>: all at once, each to a file of its own.
 names=() ids=()
