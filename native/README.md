@@ -9,7 +9,10 @@ The order of work is `PLAN.md`, roadmap 2A, and `plan/`; what is built and measu
 | `core/include/chroma_params.h` | Every number the engine plays by, once: id, name in a saved patch, range, usual value |
 | `core/tools/render.cpp` | The engine from the command line, for the checks |
 | `apple/ChromaKit/` | The engine in Swift's terms, patches, reading a picture, a video's frames. The plug-in shares it, so nothing here draws or opens the speakers for the engine |
-| `apple/ChromaKit/…/ChromaUnit/` | The plug-in (AUv3) without its window: what a host plays, moves and saves. `Controls.swift` lists every control a host sees |
+| `apple/ChromaKit/…/ChromaUnit/` | The plug-in (AUv3) without its window: what a host plays, moves and saves |
+| `apple/ChromaKit/…/ChromaKit/Controls.swift` | Every control a host sees: the plug-in's and ChromaGlass's |
+| `apple/ChromaKit/…/ChromaInside/` | Chromesthesia inside another program, first ChromaGlass: `Chromesthesia` plays, `PlateDoor` takes live frames, `Panel` is its controls in JSON, `Speakers` opens a device. It draws nothing |
+| `apple/ChromaKit/…/plate-player/` | That, tried on a Mac from a film: `swift run -c release plate-player film.mp4`. Its options are at the top of the file |
 | `apple/PlugIn/` | The plug-in's window. It shows the app's own screens: the project file names each file of `App/` that it takes, so a new one that they need is added there |
 | `apple/App/` | The app. `Synth.swift` is the one place the screens change anything |
 | `apple/ChromaKit/…/Recording.swift` | WAV files and films, live and exported. `FilmArt.swift` draws a film's pictures |
@@ -29,7 +32,7 @@ says what it measures, and that is where to write it: a list here clashed in eve
 Those that compare sounds take a name after `--` and run only the cases that have it.
 
 `.github/workflows/apple.yml` runs ChromaKit's tests (`swift test --no-parallel`: one measures how soon a
-video's frame comes), opens the Mac app and presses a key in it, and, with the label `full`, uses the app on an
+video's frame comes), plays a film as a plate with `plate-player`, opens the Mac app and presses a key in it, and, with the label `full`, uses the app on an
 iPhone and an iPad simulator. Each job keeps its pictures;
 `node scripts/native/pictures.mjs <job id> <folder>` fetches them. `node scripts/ready.mjs <pull request>` says
 whether all of it passed, and merges.
@@ -47,7 +50,7 @@ What matters to one part only stands at the top of that part's file, not here.
   `scripts/fixtures/native-params.json`. Once the plug-in has shipped,
   an id is never moved or reused: songs hold them. Until then, a branch that finds its ids
   taken on main renumbers its own.
-- **A new control on a page of the app** goes into `Controls.swift` too, for the plug-in's host. What a host sees is for good
+- **A new control on a page of the app** goes into `Controls.swift` too, for the plug-in's host and ChromaGlass. What a host sees is for good
   once the plug-in has shipped: its address (the id, and which one), its range and the order of its choices.
 - **What takes time or memory** (a formula, a picture, a reverb) is made on another thread and
   handed over with `handoff.hpp`.

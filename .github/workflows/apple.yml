@@ -46,6 +46,14 @@ jobs:
         # One at a time: beside the patches' two minutes of sound on every core, a video's frames came
         # 0.23 s late, and how late they come is what its test measures. A film is recorded in real time too.
         run: swift test --package-path ChromaKit --no-parallel
+      # Roadmap 2.77: a film shown on surfaces like ChromaGlass's plate, and heard. No speakers: this Mac may have none.
+      - name: Play a plate as ChromaGlass will
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8 # not timed yet; builds the engine once more, for release
+        run: |
+          set -o pipefail
+          swift run --package-path ChromaKit -c release plate-player App/Videos/lava-wide.mp4 --size 1920x1080 --seconds 8 --silent | tee "$RUNNER_TEMP/plate.txt"
+          awk '/^plate/ { read = $10; refused = $12 } /^sound/ { loudest = $3 } END { exit !(read > 20 && refused == 0 && loudest > 0.01) }' "$RUNNER_TEMP/plate.txt"
       - name: Build the Mac app
         id: mac
         if: ${{ !cancelled() }}

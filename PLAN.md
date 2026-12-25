@@ -217,7 +217,6 @@ Not scheduled. Each is still one PR when it comes up.
 - Drawn scan paths and multi-touch (14c).
 - Hugging Face models in the browser: depth for terrain, segmentation, mood tagging
   (20); the illusion dataset (20).
-- The sixteen-point scanner as a ChromaGlass sound source (Beside ChromaGlass).
 - The illusions the stores can't show well: S19 headphone ghost pitch, S23 inverted
   correspondences.
 - The rest of the hue tracker (17, still to do), the auto wave shape on OKLab hue.
@@ -3038,8 +3037,8 @@ ChromaGlass (`jstevoh/chromaglass`) is this app's successor for the picture: its
 shared. Three of its modules show how to fix items here (rewritten, not copied; see 19): `plateDrone.ts`
 (typed parameters, glides, no clipper) for items 5 and 6, `midi.ts` (bindings and soft
 takeover) for 14b, and its WebM and MP4 muxers for item 9. In the other direction,
-this app's sixteen-point scanner could become a ChromaGlass sound source that plays the
-plate. A fuller module map, both ways, is in the project files at
+this app's sixteen-point scanner becomes a ChromaGlass sound source that plays the
+plate (`plan/2.77.md`, `plan/2.78.md`). A fuller module map, both ways, is in the project files at
 `handoff/chromaglass-crossover-2026-11-29.md`. ChromaGlass is under the BSL 1.1 since
 1.3.0, so the owner decided on 2026-11-29 to rewrite, not copy: read its modules for
 ideas, write new code here. Since the same day this repo is under the same licence
