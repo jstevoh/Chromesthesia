@@ -7,6 +7,7 @@ struct LookControls: View {
   @Environment(Synth.self) private var synth
   /// The picture in small, for the filters' samples.
   @State private var sample: CGImage?
+  private let trial = UserDefaults.standard.integer(forKey: "lookTrial")
   private let columns = [GridItem(.adaptive(minimum: 120), spacing: 8)]
 
   var body: some View {
@@ -69,10 +70,10 @@ struct LookControls: View {
   private func filter(_ one: PictureFilter) -> some View {
     tile(one.name, isOn: synth.look.filter == one, choose: { synth.look.filter = one }) {
       Group {
-        if let sample { Image(decorative: sample, scale: 1).resizable().scaledToFill() }
+        if let sample = trial == 1 ? synth.picture.image(for: 1).flatMap(Self.small) : sample { Image(decorative: sample, scale: 1).resizable().scaledToFill().allowsHitTesting(trial != 2) }
         else { LinearGradient(colors: [.indigo, .pink, .orange, .yellow, .teal], startPoint: .topLeading, endPoint: .bottomTrailing) }
       }
-      .frame(maxWidth: .infinity).frame(height: 44).modifier(Filtered(filter: one)).clipShape(RoundedRectangle(cornerRadius: 6))
+      .frame(maxWidth: .infinity).frame(height: 44).modifier(Filtered(filter: trial == 3 ? .plain : one)).clipShape(RoundedRectangle(cornerRadius: 6))
     }
     .accessibilityIdentifier("filter-\(one.id)")
   }

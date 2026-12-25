@@ -1,0 +1,25 @@
+name: Look trial
+# For one run only: why the iPad says that the filters can't be touched (PR 121). Not for main.
+on:
+  push:
+    branches: [claude/project-thread-pegmug]
+    paths: ['.github/workflows/look-trial.yml']
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: native/apple
+jobs:
+  trial:
+    concurrency: { group: mac-2, queue: max }
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo mdutil -a -i off
+      - run: set -o pipefail; xcodebuild build-for-testing -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) -quiet
+      - run: ./use-app.sh iPad
+        env:
+          ONLY: -only-testing:UITests/PlayTests/testTrialOfTheTiles -only-testing:UITests/PlayTests/testTellsAboutItself -only-testing:UITests/PlayTests/testPlaysAVideo -only-testing:UITests/PlayTests/testChoosesAPatchAndAPicture
+      - if: ${{ !cancelled() }}
+        run: ./print-pictures.sh

@@ -354,6 +354,28 @@ final class PlayTests: XCTestCase {
   }
 
   /// The colours, a filter and a picture that the app makes itself.
+  func testTrialOfTheTiles() {
+    for trial in 0..<4 {
+      app.terminate()
+      app.launchArguments = ["--first-visit", "-hasPlayed", "YES", "-lookTrial", "\(trial)"]
+      app.launch()
+      XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 180))
+      app.buttons["picture"].tap()
+      app.buttons["Colours and Filters"].tap()
+      XCTAssertTrue(app.buttons["palette-Sunset"].waitForExistence(timeout: 60))
+      sleep(3)
+      for round in ["opened", "swiped"] {
+        for id in ["palette-Sunset", "palette-Monochrome", "filter-none", "filter-lens-flare", "filter-trippy", "filter-subtle-blur", "filter-high-contrast", "filter-dreamy"] {
+          let all = app.descendants(matching: .any).matching(identifier: id), one = app.buttons[id]
+          measured("trial \(trial) \(round) \(id): \(all.count) such, exists \(one.exists), hittable \(one.exists && one.isHittable), frame \(one.exists ? "\(one.frame)" : "none")")
+        }
+        app.collectionViews.firstMatch.swipeUp(velocity: .slow)
+      }
+      if trial == 0 { measured("tree: " + app.collectionViews.firstMatch.debugDescription.prefix(6000)) }
+      keep("30-trial-\(trial)")
+    }
+  }
+
   func testChangesTheLook() {
     app.buttons["picture"].tap()
     let make = app.buttons["Make a New Picture"]
