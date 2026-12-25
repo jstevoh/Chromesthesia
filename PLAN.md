@@ -182,14 +182,15 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.07 | TestFlight: the job that builds, signs and uploads is written, section 40. Left: the owner's key, and the first build | the owner's key | in part |
 | 2.51 | Android on the core (Oboe), with a native screen of its own | 2.44 to 2.48 | |
 
-**2B. The packs** (the in-app purchases). Built in the native engine, sold only in the
-apps; the free web version shows a short preview of each (the owner's decision, 2026-11-29).
-**On hold since 2026-12-24: the owner set the paid packs aside for now, so 2.08 to 2.12 and the
-lines under them wait, and version 1.0 ships without them.**
+**2B. Sound modes, and the packs.** Built in the native engine, only in the apps. **The new
+sound modes, 2.08 to 2.11, come with the app and are not sold apart (the owner, 2026-12-25). The
+website stays as it is.** Version 1.0 doesn't wait for them. **The paid packs, 2.12 and the lines
+under it, are still on hold (the owner, 2026-12-24).** When they resume, the free web version
+shows a short preview of each (the owner, 2026-11-29).
 
 | | PR | From |
 |---|---|---|
-| 2.08 | Terrain mode (S5), the strongest new sound, after 1.23 | 14i |
+| 2.08 | Landscape mode (S5, "terrain" in the research), and the choice of sound mode that 2.09 to 2.11 share: built, section 42. Left: heard and seen on a real device | 14i |
 | 2.09 | Score mode (S6) | 14j |
 | 2.10 | Motion plays notes (S8) and texture and edges (S9), one PR each | 14k, 14l |
 | 2.11 | Colour as instrument (S7) | 14d |
@@ -1592,7 +1593,7 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   *Found:* after Reset the scanner is about 15 LU quieter than a patch on the same picture
   (-34 against -19 LUFS, before and after this): its bare settings have no trim (fixed with
   1.56, section 31).
-- **14i. Terrain mode (S5).** Wave-terrain synthesis in an AudioWorklet: the image's
+- **14i. Terrain mode (S5). Built in the Apple app as landscape mode, section 42 (2.08).** Wave-terrain synthesis in an AudioWorklet: the image's
   luminance is the terrain, each scan formula is run at audio rate as an orbit, and the
   pixels it crosses are its waveform. Needs item 2's safe expression parser (14a).
   *Check:* a circle orbit at 220 Hz over N radial stripes: fundamental 220 Hz ±1 cent,
@@ -2910,6 +2911,42 @@ until the build is processed, and makes a group of our own testers that gets eve
 
 **Not done:** the Mac app to TestFlight; the store page (2.06). If the repository goes private,
 GitHub's free plan ignores environments and their secrets: move the key first.
+
+## 42. Landscape mode, and the app's own sound modes (2026-12-25)
+
+Roadmap 2.08, only in the Apple app. Bright is high ground, dark is low. Each point's formula
+gives a closed loop over the picture, and the heights along it are one turn of that voice's wave
+(`native/core/src/landscape.*`). Notes, gates, filter and pan stay the scanner's.
+
+- **The loop.** Where a formula comes back to where it was, the loop is that round. Where it only
+  comes near, the rest is closed evenly. A point that stands still gets a circle. *Reach* draws
+  the loop smaller around the point, *Smooth* takes the fine detail out.
+- **The wave** holds only the partials that fit under half the sample rate at the note it plays,
+  256 at most. A new one fades in, so moving points and pictures don't click.
+- **One choice for every mode**, `soundMode`: points or landscape now, score and colour to come.
+- **Settings of the app's own** (`Engine.ownKeys`) are not in the web's patch format. A saved
+  patch, file or link has them only when they are not as usual, so an older patch is unchanged and
+  a patch without them still opens on the website.
+- **Presets:** Ridge Walker, Valley Choir, Skyline (`app-patches.json`), in a group of their own.
+
+*Check:* `check:native-landscape`, against the method, as there is no web version to hold it to.
+
+- A circle at 220 Hz over 3, 5, 8 and 16 stripes is strongest at 3, 5, 8 and 16 × 220 Hz, 0.002
+  cents off; everything else is 45 dB or more under. An even slope gives a sine, the rest 61 dB under.
+- Sixty partials of a hilly picture are within -72.8 dB of what the picture's heights say, -83.2
+  with Smooth at 60 %. It sees a Reach 2 % out (-17.8 dB) and a tuning 2 cents out.
+- On one flat colour there is no sound (-200 dB). What a high note folds back is 77 dB under.
+- Changing the mode while it plays makes no jump, and buffer sizes change nothing.
+- All 50 patches in landscape mode on one picture: 1.5 dB under their own level in the middle.
+  Most are within 6 dB; Supernova is 18 dB quieter.
+- Load: 16 % of a core of the check's machine with sixteen voices. No memory taken while it plays.
+- A patch with no mode gives the same samples as before this, all 50 of them.
+
+**Found, on main before this and not fixed:** with effects on, a buffer of 471 samples and one of
+64 differ by about -90 dB (Emerald Forest). Something in the effects is read at the buffer's start
+and not once a block. Too quiet to hear, but it breaks the rule in `native/README.md`.
+
+**Untried:** a real iPhone, iPad and Mac.
 
 ## Beside ChromaGlass
 
