@@ -38,7 +38,7 @@ public struct FilmResult: Equatable, Sendable {
 extension Engine {
   /// Plays from the start into a film, as fast as the device can. Only an engine nobody else plays; it needs its
   /// picture first. Leaves nothing behind when it fails or is cancelled.
-  public func film(to url: URL, _ plan: FilmPlan, _ scene: some FilmScene, gate: FilmGate = FilmGate(), free: @Sendable (URL) -> Int64 = FilmPlan.free, progress: @Sendable (FilmProgress) -> Void = { _ in }) async throws -> FilmResult {
+  public func film(to url: URL, _ plan: FilmPlan, _ scene: some FilmScene, gate: FilmGate = FilmGate(), free: @Sendable (URL) -> Int64 = FilmPlan.free, progress: @escaping @Sendable (FilmProgress) -> Void = { _ in }) async throws -> FilmResult {
     let folder = FilmPlan.workshop.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -254,8 +254,8 @@ private struct FilmMaker<Scene: FilmScene> {
   }
 
   private static func wasInterrupted(_ error: any Error) -> Bool {
-    guard let error = error as? AVError else { return false }
-    return [.operationInterrupted, .mediaServicesWereReset, .sessionWasInterrupted].contains(error.code)
+    // Operation interrupted, or the system's media services started again. By number: a Mac has no name for each.
+    (error as? AVError).map { [-11847, -11819].contains($0.code.rawValue) } ?? false
   }
   private static func size(_ url: URL) -> Int64 { Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
 }

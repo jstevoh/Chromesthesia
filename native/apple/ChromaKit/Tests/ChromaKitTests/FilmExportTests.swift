@@ -92,13 +92,13 @@ private func far(_ a: Pixels, _ b: Pixels) -> Int { zip(a.rgba, b.rgba).filter {
     }
   }
   for seconds in [9.9, 10.0, 12, 16, 20, 22.5] { #expect(far(try await picture(plain, at: seconds), try await picture(left, at: seconds)) < 200, "another picture at \(seconds) s") }
-  #expect(!FileManager.default.fileExists(atPath: FilmPlan.workshop.path) || (try FileManager.default.contentsOfDirectory(atPath: FilmPlan.workshop.path)).isEmpty)
+  #expect((try? FileManager.default.contentsOfDirectory(atPath: FilmPlan.workshop.path))?.isEmpty ?? true)
 }
 
 @Test(.timeLimit(.minutes(1))) func aFullDiskKeepsWhatFits() async throws {
   let url = place("short.mp4"), plan = small(60), room = 3 * plan.bytes(of: 20) + FilmPlan.spare + 1000
   defer { try? FileManager.default.removeItem(at: url) }
-  func free(_ folder: URL) -> Int64 {
+  @Sendable func free(_ folder: URL) -> Int64 {
     let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? []
     return room - files.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
   }
