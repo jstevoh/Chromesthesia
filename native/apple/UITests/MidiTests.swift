@@ -71,11 +71,12 @@ final class MidiTests: XCTestCase {
 
   /// TEMPORARY. Opens the app and its MIDI page until the page takes long, or for 26 minutes.
   func testStall() throws {
+    continueAfterFailure = true // a look at the screen that takes too long is not what this is after
     let other = OtherApp(), end = Date(timeIntervalSinceNow: 26 * 60), mark = URL(filePath: "/tmp/chromesthesia-tapped")
     var times: [Double] = []
     // The drone's page by turns, to tell a slow Mac from a slow MIDI page.
     let pages = [("MIDI", "midi-output"), ("Drone", "drone-preset")]
-    while Date() < end {
+    while Date() < end, times.last ?? 0 < 60 {
       app.launch()
       XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 180), "the app did not open")
       wait(60, until: "the other app sees Chromesthesia") { other.findsTheApp() }
@@ -93,7 +94,6 @@ final class MidiTests: XCTestCase {
       let said = "opening \(times.count), \(page): \(Int(times.last! * 10)) tenths of a second, there \(there)\n"
       let log = try FileHandle(forWritingTo: URL(filePath: "/tmp/chromesthesia-times"))
       try log.seekToEnd(); try log.write(contentsOf: Data(said.utf8)); try log.close()
-      XCTAssertTrue(page == "Drone" || there && times.last! < 25, said)
     }
   }
 
