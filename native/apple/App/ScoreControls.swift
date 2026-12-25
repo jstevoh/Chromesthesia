@@ -16,7 +16,7 @@ struct ScoreControls: View {
       Dial("Light needed for a note", "triggerThreshold", 0...1, .percent)
       Dial("Fade", "scoreFade", 0.01...4, .seconds, byEar: true)
       Dial("Stereo width", "scoreWidth", 0...1, .percent)
-    } header: { Text("Score") } footer: { Text("The line reads the picture. Higher in the picture is a higher note, and brighter is louder. Detail leaves out what is evenly bright.") }
+    } header: { Text("Score") } footer: { Text("Detail leaves out what is evenly bright, such as a clear sky.") }
     Section("Pitch") {
       Dial("Lowest", "scoreLow", 30...1000, .pitch, byEar: true)
       Dial("Range", "scoreOctaves", 1...8, .said { String(format: "%.1f octaves", $0) })

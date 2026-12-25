@@ -63,6 +63,7 @@ public struct FilmArt: Sendable {
     context.translateBy(x: 0, y: Double(height))
     context.scaleBy(x: scale, y: -scale)
     let size = CGSize(width: Double(width) / scale, height: Double(height) / scale)
+    for point in scan.points { draw(point.loop, in: context, size) } // under them all
     if let playhead = scan.playhead { draw(playhead: playhead * size.width, in: context, size) }
     for point in scan.points { draw(point, beside: scan.playhead != nil, in: context, size) }
   }
@@ -73,6 +74,18 @@ public struct FilmArt: Sendable {
     context.fill(CGRect(x: x - 2, y: 0, width: 4, height: size.height))
     context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.9))
     context.fill(CGRect(x: x - 1, y: 0, width: 2, height: size.height))
+  }
+
+  /// The loop that is a point's wave, in landscape mode.
+  private func draw(_ loop: [SIMD2<Double>], in context: CGContext, _ size: CGSize) {
+    guard let path = LoopArt.path(loop, size) else { return }
+    for line in LoopArt.lines {
+      context.addPath(path)
+      context.setStrokeColor(CGColor(srgbRed: line.light, green: line.light, blue: line.light, alpha: line.alpha))
+      context.setLineWidth(line.width)
+      context.setLineJoin(.round)
+      context.strokePath()
+    }
   }
 
   /// `beside`: its name stands to the right of it, clear of the line that a score is read by.

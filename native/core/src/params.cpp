@@ -17,7 +17,7 @@ constexpr const char *TRAIT_NAMES[] = {"brightness", "hue", "saturation", "light
 constexpr const char *RACK_NAMES[] = {"none", "fold", "ladder", "string", "bell"}; // none: the oscillators, or no bed
 constexpr const char *CABLE_FROM_NAMES[] = {"light", "slow", "steps", "note"};
 constexpr const char *CABLE_TO_NAMES[] = {"timbre", "tone", "decay", "body", "hold", "space", "shimmer", "echo"};
-constexpr const char *SOUND_MODES[] = {"points", "landscape", "score"};
+constexpr const char *SOUND_MODES[] = {"points", "landscape", "score"}; // what makes the scanner's sound: the app's own
 constexpr const char *SCORE_ROWS_NAMES[] = {"64", "128", "256"};
 constexpr const char *SCORE_DIRECTIONS[] = {"right", "left", "both"};
 template <int N> const char *nthOf(const char *const (&names)[N], int n) { return n >= 0 && n < N ? names[n] : nullptr; }
@@ -28,10 +28,10 @@ const char *choice(int id, int n) {
     case CHROMA_HUE_WHEEL: return nthOf(HUE_WHEELS, n);
     case CHROMA_COLOUR_MODE: return nthOf(COLOUR_MODES, n);
     case CHROMA_VOICE_COUNT: return nthOf(VOICE_COUNT_NAMES, n);
+    case CHROMA_SOUND_MODE: return nthOf(SOUND_MODES, n);
     case CHROMA_VOICE_WAVE: return nthOf(WAVE_NAMES, n);
     case CHROMA_DRONE_WAVE: return nthOf(HELD_WAVE_NAMES, n);
     case CHROMA_DRONE_LFO_TARGET: return nthOf(LFO_TARGETS, n);
-    case CHROMA_SOUND_MODE: return nthOf(SOUND_MODES, n);
     case CHROMA_SCORE_ROWS: return nthOf(SCORE_ROWS_NAMES, n);
     case CHROMA_SCORE_DIRECTION: return nthOf(SCORE_DIRECTIONS, n);
     case CHROMA_SCALE: return n >= 0 && n < SCALE_COUNT ? SCALES[n].name : nullptr;

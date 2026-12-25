@@ -8,7 +8,7 @@
 //             there and back, and on the beat
 //   sides     the sound goes from the left speaker to the right with the playhead
 //   screen    the playhead and the notes shown are where the sound is
-//   level     the demo pictures as a score, against the shipped patches over the same pictures
+//   level     the demo pictures as a score, against the shipped patches over the same pictures; the app's score patches
 //   clicks    nothing jumps as the mode, the rows, the scale and the pitches change
 //   buffers   asked for 1 to 4096 samples at a time: the same samples
 //   memory    none taken or given back while it plays; load: the share of the time it takes
@@ -169,6 +169,10 @@ const usual = { volume: 0.5, soundMode: 'score' }, mean = (all) => all.reduce((s
     Promise.all(demos.map(p => Promise.all(some.map(o => play(p, ['begin', ...scoreOf(savedPatch(o)), `set scannerTrim 0 ${trimOf(o.name)}`, 'set volume 0 0.5', 'fresh', 'play', `run ${4 * SR}`]).then(loudness))).then(mean))),
   ]);
   console.log(`level       ${demos.map((p, i) => `${p.name.replace('-wide.jpg', '')} ${scores[i].toFixed(1)}`).join(', ')} LUFS; ${some.length} patches over them ${mean(patches).toFixed(1)}`);
+  const own = JSON.parse(fs.readFileSync(path.join(root, 'native/apple/ChromaKit/Sources/ChromaKit/Resources/app-patches.json'))).filter(p => p.data.soundMode === 'score');
+  const loud = await Promise.all(own.map(o => Promise.all(demos.map(p => play(p, ['begin', ...scoreOf(o.data), `set scannerTrim 0 ${o.trim}`, 'set volume 0 0.5', 'fresh', 'play', `run ${8 * SR}`]).then(loudness))).then(mean)));
+  console.log(`            ${own.map((o, i) => `${o.name} ${loud[i].toFixed(1)}`).join(', ')} LUFS`);
+  need(own.length >= 4 && loud.every(v => Math.abs(v + 22) < 2), 'a score patch is not at the level of the others, -22 LUFS');
   need(Math.abs(mean(scores) - mean(patches)) < 2, `score mode is ${(mean(scores) - mean(patches)).toFixed(1)} LU from the patches`);
   need(Math.max(...scores) - Math.min(...scores) < 9, 'one demo picture is far louder than another');
 }

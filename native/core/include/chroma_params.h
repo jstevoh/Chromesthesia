@@ -1,8 +1,8 @@
 // Every number the engine plays by: P(id, NAME, key, how many, min, max, usual).
 //
 // `key` is the name in a saved patch (src/patch/patchFormat.ts), so a patch made on the web
-// opens here; the few that no patch holds (droneTrim, in dB) are listed in
-// scripts/native-patches-check.mjs. The ids are for good: hosts save them with a song (AUv3), so add at the end,
+// opens here; the few that no patch holds (droneTrim, in dB), and those the web hasn't
+// (soundMode, which says what plays the picture), are listed in scripts/native-patches-check.mjs. The ids are for good: hosts save them with a song (AUv3), so add at the end,
 // never renumber, and never reuse one. A list of choices holds the place in the list, whose
 // names are in params.cpp. An effect's sliders are numbers 0 to 4 of its slot's `...Params`;
 // chroma_effect_slider has their names. `scannerTrim` is the app's own, not a patch's: the dB
@@ -141,13 +141,15 @@
   P(128, DRONE_DIFFUSION_PARAMS, "droneDiffusionParams", 5, 0, 1, 0.5) \
   P(129, DRONE_TEXTURE_PARAMS, "droneTextureParams", 5, 0, 1, 0.5) \
   P(130, SOUND_MODE, "soundMode", 1, 0, 2, 0) \
-  P(131, SCORE_ROWS, "scoreRows", 1, 0, 2, 1) \
-  P(132, SCORE_LOW, "scoreLow", 1, 20, 2000, 110) \
-  P(133, SCORE_OCTAVES, "scoreOctaves", 1, 1, 9, 5) \
-  P(134, SCORE_TIME, "scoreTime", 1, 0.5, 120, 8) \
-  P(135, SCORE_SYNCED, "scoreSynced", 1, 0, 1, 0) \
-  P(136, SCORE_DIRECTION, "scoreDirection", 1, 0, 2, 0) \
-  P(137, SCORE_DETAIL, "scoreDetail", 1, 0, 1, 0.5) \
-  P(138, SCORE_FADE, "scoreFade", 1, 0.005, 5, 0.12) \
-  P(139, SCORE_WIDTH, "scoreWidth", 1, 0, 1, 0.6)
+  P(131, LANDSCAPE_REACH, "landscapeReach", 1, 0.02, 1, 0.35) \
+  P(132, LANDSCAPE_SMOOTH, "landscapeSmooth", 1, 0, 1, 0.25) \
+  P(133, SCORE_ROWS, "scoreRows", 1, 0, 2, 1) \
+  P(134, SCORE_LOW, "scoreLow", 1, 20, 2000, 110) \
+  P(135, SCORE_OCTAVES, "scoreOctaves", 1, 1, 9, 5) \
+  P(136, SCORE_TIME, "scoreTime", 1, 0.5, 120, 8) \
+  P(137, SCORE_SYNCED, "scoreSynced", 1, 0, 1, 0) \
+  P(138, SCORE_DIRECTION, "scoreDirection", 1, 0, 2, 0) \
+  P(139, SCORE_DETAIL, "scoreDetail", 1, 0, 1, 0.5) \
+  P(140, SCORE_FADE, "scoreFade", 1, 0.005, 5, 0.12) \
+  P(141, SCORE_WIDTH, "scoreWidth", 1, 0, 1, 0.6)
 // clang-format on

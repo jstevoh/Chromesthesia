@@ -264,6 +264,26 @@ final class PlayTests: XCTestCase {
     wait(for: [expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: isOn)], timeout: 60)
   }
 
+  func testReadsThePictureAsAScore() {
+    app.buttons["play"].tap()
+    if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
+    let mode = app.descendants(matching: .any)["soundMode"].firstMatch
+    XCTAssertTrue(mode.waitForExistence(timeout: 60), "no menu of the sound modes")
+    mode.tap()
+    let score = app.buttons["Score"]
+    XCTAssertTrue(score.waitForExistence(timeout: 60), "the menu did not open")
+    score.tap()
+    let sweep = app.sliders["scoreTime"], list = app.collectionViews.firstMatch
+    XCTAssertTrue(reach(sweep, in: list) { list.swipeUp(velocity: .slow) }, "the sweep is out of reach")
+    XCTAssertEqual(sweep.value as? String, "8.0 s")
+    XCTAssertFalse(app.sliders["cutoffMod"].exists, "the points' controls are still there")
+    waitForSound()
+    sleep(2)
+    keep("17-score")
+    drag(sweep, from: 0.58) // 8 s, by octaves from 0.5 to 60
+    keep("18-score-sweep")
+  }
+
   /// Swipes until all of an element is in sight and the list stands still. A row half under the
   /// list's edge is hittable to XCUITest too, and on a slow Mac so is one that still glides: a tap
   /// then goes to what has come in its place, or only stops the list.

@@ -77,6 +77,9 @@ void chroma_render(ChromaEngine *engine, float *left, float *right, int frames);
 
 // The points as last scanned. Returns how many voices sound.
 int chroma_read(const ChromaEngine *engine, ChromaPoint points[CHROMA_POINTS]);
+// In landscape mode, the loop over the picture that is a point's wave: `count` places on it, x and y in
+// turn, 0 to 1. Returns 0 in another mode, or for a point that isn't shown. Not for the audio thread.
+int chroma_loop(ChromaEngine *engine, int point, float *xy, int count);
 // In score mode: where the picture is read, 0 to 1 across it. Under 0 when it isn't. The points
 // are then the loudest rows there, all of them `shown`.
 double chroma_playhead(const ChromaEngine *engine);

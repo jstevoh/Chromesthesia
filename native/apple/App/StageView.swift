@@ -24,15 +24,15 @@ struct StageView: View {
       }
       .contentShape(Rectangle())
       // A score is always read whole, from side to side: there is no scan to move.
-      .gesture(drag(size).simultaneously(with: pinch), including: synth.isScore ? .none : .all)
-      .onTapGesture(count: 2) { if !synth.isScore { put(x: 0.5, y: 0.5); synth.binding("scanScale").wrappedValue = 1 } }
+      .gesture(drag(size).simultaneously(with: pinch), including: synth.mode == "score" ? .none : .all)
+      .onTapGesture(count: 2) { if synth.mode != "score" { put(x: 0.5, y: 0.5); synth.binding("scanScale").wrappedValue = 1 } }
       .onChange(of: size, initial: true) { synth.shown(at: size) }
     }
     .ignoresSafeArea()
     .accessibilityElement()
     .accessibilityLabel("Picture: \(synth.picture.name)")
     .accessibilityIdentifier("stage")
-    .accessibilityHint(synth.isScore ? "Read as a score, from side to side" : "Drag to move the scan, pinch to size it")
+    .accessibilityHint(synth.mode == "score" ? "Read as a score, from side to side" : "Drag to move the scan, pinch to size it")
   }
 
   private func put(x: Double, y: Double) {
@@ -70,6 +70,10 @@ private struct PointsView: View {
         guard synth.isPlaying, synth.draws(at: time) else { return }
         let scan = synth.engine.scan()
         if let playhead = scan.playhead { draw(playhead: playhead * size.width, in: context, size) }
+        for point in scan.points { // the loops of landscape mode, under all the points
+          guard let path = LoopArt.path(point.loop, size) else { continue }
+          for line in LoopArt.lines { context.stroke(Path(path), with: .color(Color(white: line.light).opacity(line.alpha)), style: StrokeStyle(lineWidth: line.width, lineJoin: .round)) }
+        }
         for point in scan.points { draw(point, beside: scan.playhead != nil, in: &context, size) }
       }
     }

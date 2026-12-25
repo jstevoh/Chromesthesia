@@ -1,12 +1,13 @@
 // The scanner's sixteen voices: src/audio/scanner.ts. The engine reads the picture; `scan`
 // turns what it read into pitches, gates and levels, and `render` plays them.
 //
-//   sixteen of: oscillator → lowpass → the picture's level → gate → pan
+//   sixteen of: oscillator, or in landscape mode the picture → lowpass → the picture's level → gate → pan
 //   → level for the voices sounding → muted while the Rack plays ─┬→ volume
 //                                                        the Rack ─┘
 #pragma once
 #include "dsp.hpp"
 #include "envelope.hpp"
+#include "landscape.hpp"
 #include "pitch.hpp"
 #include "rack.hpp"
 #include "settings.hpp"
@@ -48,6 +49,9 @@ public:
   /// Nothing of the last patch's pitches and hues carries over.
   void renew();
   int sounding() const;
+  /// Whether the picture is the voices' wave, or still fades. Then `see` it at the start of every block on the BLOCK grid, before `render`.
+  bool usesLandscape(const Settings &s) const { return s.mode() == SoundMode::landscape || !landscapeShare.still() || landscapeShare.now() > 0; }
+  void see(Sample from, const float *heights, const Loops &loops, const LoopView &view, const Loops::Place *at);
   /// Adds to left and right. The samples must lie within one BLOCK, counted from the start.
   void render(float *left, float *right, const Settings &s, Sample from, int n);
 
@@ -68,7 +72,10 @@ private:
   ChangeGate changes;
   Glide bus, volume;
   Rack rack;
-  double busLevel = 0;
+  Landscape landscape;
+  Glide landscapeShare; // of the voices' wave, 0 or 1 but for a moment
+  double busLevel = 0, landscapeWanted = 0;
+  bool mixes = false, seen = false; // both waves are heard; the picture's is
   int count = MAX_VOICES;
   void renderOscillators(float *left, float *right, Sample from, int n);
 };

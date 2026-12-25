@@ -128,5 +128,17 @@
  "droneCharacterParams": 126,
  "droneMovementParams": 127,
  "droneDiffusionParams": 128,
- "droneTextureParams": 129
+ "droneTextureParams": 129,
+  "soundMode": 130,
+  "landscapeReach": 131,
+  "landscapeSmooth": 132,
+  "scoreRows": 133,
+  "scoreLow": 134,
+  "scoreOctaves": 135,
+  "scoreTime": 136,
+  "scoreSynced": 137,
+  "scoreDirection": 138,
+  "scoreDetail": 139,
+  "scoreFade": 140,
+  "scoreWidth": 141
 }
