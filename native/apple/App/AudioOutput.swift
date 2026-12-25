@@ -78,7 +78,7 @@ final class AudioOutput {
 /// asked while the app opens, when a phone is busiest.
 final class Speakers: @unchecked Sendable {
   typealias Ear = @Sendable (AVAudioPCMBuffer, AVAudioTime) -> Void
-  let count: Count
+  fileprivate let count: Count
   private let engine: Engine
   private let queue = DispatchQueue(label: "org.omnibrains.chromesthesia.speakers", qos: .userInitiated)
   // The queue's own.
