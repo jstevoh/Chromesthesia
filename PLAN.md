@@ -190,7 +190,7 @@ lines under them wait, and version 1.0 ships without them.**
 | | PR | From |
 |---|---|---|
 | 2.08 | Terrain mode (S5), the strongest new sound, after 1.23 | 14i |
-| 2.09 | Score mode (S6) | 14j |
+| 2.09 | Score mode (S6): built for the Apple app only, included in its price, section 43 | 14j |
 | 2.10 | Motion plays notes (S8) and texture and edges (S9), one PR each | 14k, 14l |
 | 2.11 | Colour as instrument (S7) | 14d |
 | 2.12 onward | **Illusions pack:** S18 first, then the order in section 19, one illusion a PR, each with its paired picture as its showcase preset | 19 |
@@ -1600,7 +1600,7 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
 - **14j. Score mode (S6).** An ANS-style sweep: 64 to 256 rows, each a sine at a
   log-spaced pitch (optionally on the scale), loud where the row is bright.
   *Check:* one white horizontal line renders one sine at its row's pitch ±1 cent; a black
-  image renders under −90 dBFS.
+  image renders under −90 dBFS. **Built for the Apple app (2.09), section 43.**
 - **14k. Motion plays notes (S8).** Frame differencing and coarse optical flow at 64×48
   for video and the webcam: motion under a point triggers its note, flow bends pitch or
   pan, motion energy sets density. *Check:* one square crossing a synthetic video gives
@@ -2910,6 +2910,34 @@ until the build is processed, and makes a group of our own testers that gets eve
 
 **Not done:** the Mac app to TestFlight; the store page (2.06). If the repository goes private,
 GitHub's free plan ignores environments and their secrets: move the key first.
+
+## 43. Score mode in the Apple app (2.09, 2026-12-25)
+
+The picture is a score. A line reads it from side to side, each row is a sine at a pitch of its
+own, high at the top, and a brighter row is louder: 14j, after Murzin's ANS and Meijer's vOICe. In
+the app only, and part of its price; the website has no such mode and plays such a patch by its points.
+`native/core/src/score.*` takes the place of the points and the Rack, before the effects.
+
+- **Rows:** 64, 128 or 256, spread evenly over 1 to 9 octaves. Kept to a scale, the rows share out
+  its notes, and rows of one note are one sine, as loud as the brightest of them: as many sines on
+  one pitch would cancel each other.
+- **Detail** takes away what the rows around have too. Without it a bright sky is a wall of sound.
+  With it all the way up, the demo pictures of soft light were 20 dB quieter than the busy ones,
+  until what stands out was also lifted: now they are within 2.
+- **Sweep:** 0.5 to 120 s, to the right, to the left, or there and back; on the beat it takes the
+  nearest 1, 2, 4, 8... beats. Fade is how long a row rings after the line has left it.
+- **On the screen and in films** the line and the eight loudest rows that stand apart, with their notes.
+- **Four patches:** Night Score, Player Piano, There and Back, Radio Picture.
+
+`npm run check:native-score` holds it to the method, as there is no web sound to compare with. 15 rows
+of 64, 128 and 256 play one sine each, under 0.01 cents from their pitch, all else 72 dB under. A white
+picture on D minor pentatonic plays its 16 notes and no other. A black one is silence (-200 dBFS).
+Dots across the picture are heard within 27 ms of the line. No change while it plays clicks (-94 dB at
+most, where a level that jumps by 3 dB is -79). 256 sines take the engine about as long as sixteen points do (5.9 %
+and 6.3 % of a core of the check's machine), with no memory taken. A patch with no mode plays the same samples as one that says points.
+
+The app reads pictures at 320 by 180, so 256 rows are finer than what they read: they make smoother
+steps, not more detail. A taller picture for this mode is a possible next step.
 
 ## Beside ChromaGlass
 
