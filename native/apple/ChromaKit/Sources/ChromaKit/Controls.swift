@@ -1,25 +1,24 @@
-import AudioToolbox
-import ChromaKit
 import Foundation
 
-/// A number of the engine that a host shows, moves and records. The names and ranges are those of the
-/// app's sliders; what a song saves is the whole patch, not these alone.
-struct Control: Sendable {
-  enum Unit { case plain, percent, seconds, hertz, beats, times, cents, count }
-  let parameter: Parameter
+/// A number of the engine that a host shows, moves and records: Logic by the plug-in, ChromaGlass by its
+/// panel. The names and ranges are those of the app's sliders; what a song saves is the whole patch, not
+/// these alone.
+public struct Control: Sendable {
+  public enum Unit: String, Sendable { case plain, percent, seconds, hertz, beats, times, cents, count }
+  public let parameter: Parameter
   /// The voice or the slider, or nil for all of them at once, as in the app.
-  let nth: Int?
-  let name: String, group: String, range: ClosedRange<Double>, unit: Unit
+  public let nth: Int?
+  public let name: String, group: String, range: ClosedRange<Double>, unit: Unit
   /// Half of its way is half of its octaves.
-  var byEar = false
+  public private(set) var byEar = false
   /// The names of its choices.
-  var words: [String]?
+  public private(set) var words: [String]?
 
   /// For good: songs hold it. The engine's id and which one of its numbers, or 255 for all.
-  var address: AUParameterAddress { AUParameterAddress(parameter.id << 8 | (nth ?? 255)) }
+  public var address: UInt64 { UInt64(parameter.id << 8 | (nth ?? 255)) }
   /// Letters, digits and _ alone.
-  var identifier: String { parameter.key.replacingOccurrences(of: ".", with: "_") + (nth.map { "_\($0 + 1)" } ?? "") }
-  var places: Range<Int> { nth.map { $0..<($0 + 1) } ?? 0..<parameter.count }
+  public var identifier: String { parameter.key.replacingOccurrences(of: ".", with: "_") + (nth.map { "_\($0 + 1)" } ?? "") }
+  public var places: Range<Int> { nth.map { $0..<($0 + 1) } ?? 0..<parameter.count }
 
   init(_ group: String, _ name: String, _ key: String, _ range: ClosedRange<Double>? = nil, _ unit: Unit = .percent, nth: Int? = nil, byEar: Bool = false, words: [String]? = nil) {
     let parameter = Parameter.named(key)
@@ -34,7 +33,7 @@ struct Control: Sendable {
     self.byEar = byEar
   }
 
-  func said(_ value: Double) -> String {
+  public func said(_ value: Double) -> String {
     if let words { return words.indices.contains(Int(value)) ? words[Int(value)] : "" }
     return switch unit {
     case .plain: String(format: "%.1f", value)
@@ -48,7 +47,7 @@ struct Control: Sendable {
     }
   }
 
-  static let all: [Control] = {
+  public static let all: [Control] = {
     let offOn = ["Off", "On"]
     var all = [
       Control("Sound", "Volume", "volume"), Control("Sound", "Scanner", "isSynthMatrixEnabled", words: offOn), Control("Sound", "Scanner volume", "synthMatrixVolume"),
@@ -93,35 +92,14 @@ struct Control: Sendable {
     ]
     return all
   }()
-  static let byAddress = Dictionary(uniqueKeysWithValues: all.map { ($0.address, $0) })
-
-  var made: AUParameter {
-    let isSwitch = words == ["Off", "On"]
-    let unit: AudioUnitParameterUnit = switch self.unit {
-    case _ where isSwitch: .boolean
-    case _ where words != nil: .indexed
-    case .hertz: .hertz
-    case .seconds: .seconds
-    case .beats: .BPM
-    case .cents: .cents
-    case .count: .indexed // whole steps
-    default: .generic
-    }
-    var flags: AudioUnitParameterOptions = [.flag_IsReadable, .flag_IsWritable]
-    if unit != .indexed && unit != .boolean { flags.insert(.flag_CanRamp) }
-    if byEar { flags.insert(.flag_DisplayLogarithmic) }
-    let made = AUParameterTree.createParameter(withIdentifier: identifier, name: name, address: address, min: AUValue(range.lowerBound), max: AUValue(range.upperBound),
-      unit: unit, unitName: nil, flags: flags, valueStrings: isSwitch ? nil : words, dependentParameters: nil)
-    made.value = AUValue(min(range.upperBound, max(range.lowerBound, parameter.usual)))
-    return made
-  }
+  public static let byAddress = Dictionary(uniqueKeysWithValues: all.map { ($0.address, $0) })
 }
 
 extension Engine {
-  func value(of control: Control) -> AUValue { AUValue(self[control.parameter, control.places.lowerBound]) }
+  public func value(of control: Control) -> Float { Float(self[control.parameter, control.places.lowerBound]) }
   /// From the host. It has floats and the engine doubles, so the number it was told, sent back, must not move anything:
   /// 0.8 made a float puts a point on the next pixel, and voices that differ would all become the first.
-  func move(_ control: Control, to value: AUValue) {
+  public func move(_ control: Control, to value: Float) {
     guard value != self.value(of: control) else { return }
     for place in control.places { self[control.parameter, place] = Double(value) }
   }
