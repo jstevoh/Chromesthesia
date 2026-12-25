@@ -1,5 +1,8 @@
 name: Deploy to Firebase Hosting on PR
-on: pull_request
+# Not for a change that no page can show.
+on:
+  pull_request:
+    paths-ignore: ['native/**', 'plan/**', 'PLAN.md', 'scripts/**', '.github/workflows/apple.yml', '.github/workflows/checks.yml']
 permissions:
   contents: read
 concurrency:
