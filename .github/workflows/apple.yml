@@ -25,7 +25,19 @@ jobs:
       - uses: actions/checkout@v7
       # One at a time: beside the patches' two minutes of sound on every core, a video's frames came
       # 0.23 s late, and how late they come is what its test measures.
-      - run: swift test --package-path ChromaKit --no-parallel
+      - name: Test the kit
+        timeout-minutes: 12 # takes 3 to 7
+        run: swift test --package-path ChromaKit --no-parallel
+      - name: Temporary, the late loop before the fix
+        if: ${{ !cancelled() }}
+        timeout-minutes: 6
+        continue-on-error: true
+        run: |
+          git fetch -q --depth 1 origin main
+          cp ChromaKit/Sources/ChromaKit/Movie.swift "$RUNNER_TEMP/Movie.swift"
+          git show FETCH_HEAD:native/apple/ChromaKit/Sources/ChromaKit/Movie.swift > ChromaKit/Sources/ChromaKit/Movie.swift
+          swift test --package-path ChromaKit --filter aLateLoopLosesNoTime || true
+          cp "$RUNNER_TEMP/Movie.swift" ChromaKit/Sources/ChromaKit/Movie.swift
       - name: Build the Mac app
         id: mac
         if: ${{ !cancelled() }}

@@ -134,9 +134,11 @@ final class PlayTests: XCTestCase {
     // what was dropped, so that the two clocks are still held to each other as closely.
     let missed = number("missed", in: told) - number("missed", in: first)
     // The video starts again every 12 s, and one that is slow to answer reads the second line later than that.
-    let apart = (sound + missed - video).remainder(dividingBy: length)
-    measured("video clock: sound \(sound) missed \(missed) video \(video) apart \(apart)")
-    XCTAssertEqual(apart, 0, accuracy: 0.4, "the sound played \(sound) s and missed \(missed) s while the video played \(video) s")
+    // And what the video lost where it went round, while the player looked for its start.
+    let lost = number("lost", in: told) - number("lost", in: first)
+    let apart = (sound + missed - lost - video).remainder(dividingBy: length)
+    measured("video clock: sound \(sound) missed \(missed) video \(video) lost \(lost) apart \(apart)")
+    XCTAssertEqual(apart, 0, accuracy: 0.4, "the sound played \(sound) s and missed \(missed) s while the video played \(video) s and lost \(lost) s")
     XCTAssertLessThan(missed, sound, "more sound is dropped than played")
     app.buttons["Stop"].tap()
     XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5))

@@ -119,7 +119,7 @@ private struct MovieBar: View {
   private var pace: some View {
     _ = movie.seconds // looked at again as it moves
     let p = movie.pace, points = synth.engine.points().prefix(2).map(\.y)
-    return Text(verbatim: String(format: "looks %d new %d refused %d read %d slowest %.0f behind %.3f drawn %d video %.2f missed %.2f y %.4f %.4f", p.looks, p.new, p.refused, p.read, p.slowest, p.behind, synth.drawings, movie.player.currentTime().seconds, synth.missed, points.first ?? 0, points.last ?? 0))
+    return Text(verbatim: String(format: "looks %d new %d refused %d read %d slowest %.0f behind %.3f drawn %d video %.2f missed %.2f lost %.2f y %.4f %.4f", p.looks, p.new, p.refused, p.read, p.slowest, p.behind, synth.drawings, movie.player.currentTime().seconds, synth.missed, movie.lost, points.first ?? 0, points.last ?? 0))
       .font(.system(size: 6)).lineLimit(3).frame(width: 60).accessibilityIdentifier("movie-pace")
       .onTapGesture { movie.measureAgain() }
   }

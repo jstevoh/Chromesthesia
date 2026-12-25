@@ -164,7 +164,7 @@ private func isLike(_ a: RGB, _ b: RGB) -> Bool { abs(Int(a.r) - Int(b.r)) < 40 
 
 /// The screen can hang just as a video comes to its end. The video goes round late then, but not to its
 /// start: to where it would have been, or it falls behind the sound each time.
-@Test @MainActor func aLateLoopLosesNoTime() async throws {
+@Test(.timeLimit(.minutes(1))) @MainActor func aLateLoopLosesNoTime() async throws {
   let url = try await video([red, red, red, red], [blue, blue, blue, blue])
   defer { try? FileManager.default.removeItem(at: url) }
   let movie = try await Movie([url]), heard = Heard()
