@@ -3,28 +3,36 @@ name: Checks
 # and again on main before a deploy, which ships the build made here.
 # A new check needs only its check:* line there. scripts/check-shards.mjs splits them over
 # several machines by how long each takes; `checks`, at the end, is green only if all passed.
+# A change that only the native app can feel runs its own checks alone, in one job on one machine
+# (roadmap 2.80), until the pull request has the label `full`. scripts/ready.mjs wants the full set.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   workflow_call:
 permissions:
   contents: read
 concurrency:
-  group: checks-${{ github.event.pull_request.number || github.run_id }}
+  # Another label than `full` starts nothing, so it must stop nothing either.
+  group: checks-${{ (github.event.action != 'labeled' || github.event.label.name == 'full') && github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 jobs:
   build:
+    if: github.event.action != 'labeled' || github.event.label.name == 'full'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 45
     outputs:
       shares: ${{ steps.plan.outputs.shares }}
     steps:
       - uses: actions/checkout@v7
+        with: { fetch-depth: 2 } # what a pull request changes is told from main, its first parent
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - id: plan
-        run: node scripts/check-shards.mjs plan
+        run: node scripts/check-shards.mjs plan $SHORT
+        env:
+          SHORT: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full') && '--short' || '' }}
       - run: npm ci
       - run: npm run lint
       - run: npm run build
@@ -36,8 +44,18 @@ jobs:
           if-no-files-found: error
           include-hidden-files: true
           retention-days: ${{ github.event_name == 'push' && 7 || 1 }}
+      # The short run ends here.
+      - if: steps.plan.outputs.names
+        run: |
+          npm install --no-save playwright@1.63.0
+          npx playwright install --only-shell chromium
+      - if: steps.plan.outputs.names
+        run: npm run check -- $NAMES
+        env:
+          NAMES: ${{ steps.plan.outputs.names }}
   share:
     needs: build
+    if: needs.build.outputs.shares != '[]'
     name: share ${{ matrix.share.n }}
     runs-on: ubuntu-latest
     container: ${{ matrix.share.container }} # none, but for the shares in Safari's engine
@@ -86,7 +104,7 @@ jobs:
   # Runs when a share failed too: GitHub counts a skipped job as passed.
   checks:
     needs: [build, share]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.build.result != 'skipped' && needs.build.outputs.shares != '[]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
