@@ -120,6 +120,21 @@ private func isThere(_ p: Parameter, _ nth: Int, in engine: Engine) -> Bool {
   #expect(droneTrim(["dronePreset": "Deep Space Drone"]) == 0 && droneTrim([:]) == 0)
 }
 
+/// Gives every number another value, a different one for each voice where there are enough. Returns how many moved.
+private func moveEveryControl(of engine: Engine, rack: Bool) -> Int {
+  var moved = 0
+  for p in Parameter.all where !Engine.unsavedKeys.contains(p.key) && (rack || !p.key.hasPrefix("rack.")) {
+    for voice in 0..<p.count where isThere(p, voice, in: engine) {
+      let whole = !p.choices.isEmpty || p.key == "rootNoteIndex" || PatchFormat.web.switches.contains(p.key), was = engine[p, voice], span = p.range.upperBound - p.range.lowerBound
+      var next = whole ? was + 1 : p.range.lowerBound + span * (0.31 + 0.02 * Double(voice))
+      if next > p.range.upperBound { next = p.key == "rack.model" ? 1 : p.range.lowerBound }
+      engine[p, voice] = next
+      if engine[p, voice] != was { moved += 1 }
+    }
+  }
+  return moved
+}
+
 /// Every number the engine has, moved, then saved and opened: nothing may be forgotten.
 @Test func everyControlIsSaved() throws {
   for start in ["First Light", "Wind Harp"] {
@@ -127,17 +142,7 @@ private func isThere(_ p: Parameter, _ nth: Int, in engine: Engine) -> Bool {
     engine.load(patch)
     #expect(!engine.isMoved(from: patch), "nothing has moved in \(start)")
     #expect(same(engine.sound(of: patch).fields.filter { patch.fields[$0.key] != nil }, patch.fields), "\(start) is written as it came")
-    var moved = 0
-    for p in Parameter.all where !Engine.unsavedKeys.contains(p.key) && (start == "Wind Harp" || !p.key.hasPrefix("rack.")) {
-      for voice in 0..<p.count where isThere(p, voice, in: engine) {
-        // Another value, a different one for each voice where there are enough.
-        let whole = !p.choices.isEmpty || p.key == "rootNoteIndex" || PatchFormat.web.switches.contains(p.key), was = engine[p, voice], span = p.range.upperBound - p.range.lowerBound
-        var next = whole ? was + 1 : p.range.lowerBound + span * (0.31 + 0.02 * Double(voice))
-        if next > p.range.upperBound { next = p.key == "rack.model" ? 1 : p.range.lowerBound }
-        engine[p, voice] = next
-        if engine[p, voice] != was { moved += 1 }
-      }
-    }
+    let moved = moveEveryControl(of: engine, rack: start == "Wind Harp")
     #expect(engine.isMoved(from: patch))
     let sent = PatchFile(engine.sound(of: patch))
     for (how, file) in [("file", try PatchFile(data: sent.data())), ("link", try PatchFile(link: #require(sent.link()).absoluteString))] {
@@ -173,4 +178,65 @@ private func isThere(_ p: Parameter, _ nth: Int, in engine: Engine) -> Bool {
   #expect(groups.map(\.group) == ["Rack patches, Fold", "Rack patches, Ladder", "Rack patches, String", "Rack patches, Bell", "Classic patches, free-flowing", "Classic patches, in steps"])
   #expect(Patch.shipped.filter { $0.matches("harp rack") }.map(\.name) == ["Wind Harp"])
   #expect(Patch.shipped.allSatisfy { $0.matches("  ") } && !Patch.shipped.contains { $0.matches("zzz") })
+}
+
+/// The app opens on the sound it was left on: every number, whichever patch and drone, the volume
+/// too, and it still knows whether something was changed since the patch was loaded. Apple's JSON
+/// reads 0.07, as it writes it, back as 0.07000000000000001, so a part in a million million is the same.
+@Test func opensOnTheSoundItWasLeftOn() throws {
+  /// The numbers that two engines don't have in common.
+  func apart(_ a: Engine, _ b: Engine) -> [String] {
+    Parameter.all.filter { p in (0..<p.count).contains { isThere(p, $0, in: a) && abs(a[p, $0] - b[p, $0]) > abs(a[p, $0]) * 1e-12 } }.map(\.key)
+  }
+  var took: [Double] = [], moved = 0
+  for (nth, patch) in Patch.shipped.enumerated() {
+    let engine = Engine(sampleRate: 48000), drone = Drone.shipped[nth % Drone.shipped.count]
+    engine.load(patch)
+    engine.play(drone, after: nil)
+    engine[.named("volume")] = 0.31
+    if nth % 10 == 0 { moved += moveEveryControl(of: engine, rack: patch.fields["rack"] is [String: Any]) }
+    let sound = Patch(id: patch.id, name: patch.name, trim: patch.trim, fields: engine.sound(of: patch).named(after: drone).fields.merging(["formulaX": "w * 0.25"]) { $1 })
+    let data = try LastSound(patch: patch, sound: sound, device: engine.device).data()
+
+    let began = Date(), last = try #require(LastSound(data: data))
+    took.append(Date().timeIntervalSince(began) * 1000)
+    let next = Engine(sampleRate: 48000)
+    next.device = last.device
+    next.load(last.sound)
+    let lost = apart(engine, next)
+    #expect(lost.isEmpty, "\(patch.name) lost \(lost)")
+    #expect(last.sound.drone == drone && last.sound.formula(.x) == "w * 0.25" && last.sound.formula(.y) == patch.formula(.y))
+    #expect(last.patch.id == patch.id && last.patch.name == patch.name && last.patch.about == patch.about)
+    #expect(next.isMoved(from: last.patch))
+
+    // Left without a change, it opens without one.
+    engine.load(patch)
+    let still = try #require(LastSound(data: LastSound(patch: patch, sound: engine.sound(of: patch), device: engine.device).data()))
+    next.load(still.sound)
+    #expect(!next.isMoved(from: still.patch), "\(patch.name) says that it was changed")
+    next.load(still.patch)
+    #expect(apart(engine, next).isEmpty && Set(still.patch.fields.keys) == Set(patch.fields.keys), "\(patch.name) is another patch")
+  }
+  print("\(Patch.shipped.count) patches left and opened again, \(moved) numbers moved in every tenth; reading one took \(Int(took.sorted()[took.count / 2])) ms, \(Int(took.max() ?? 0)) at most")
+
+  // A patch of the person's own, and files that another version or a full disk left.
+  let mine = Patch(id: "a-1", name: "Mine", fields: Patch.shipped[3].fields), kept = try LastSound(patch: mine, sound: mine, device: [:]).data()
+  let back = try #require(LastSound(data: kept))
+  #expect(back.patch.id == "a-1" && back.patch.name == "Mine" && back.device.isEmpty)
+  #expect(LastSound(data: Data()) == nil && LastSound(data: kept.dropLast(9)) == nil && LastSound(data: Data(#"{"id":"x","sound":{}}"#.utf8)) == nil)
+  let odd = Data(#"{"id":"x","sound":{"app":"chromesthesia","version":1,"name":"x","data":{"bpm":90,"scaleName":7}},"device":{"volume":"loud"}}"#.utf8)
+  let some = try #require(LastSound(data: odd))
+  #expect(some.sound.fields.count == 1 && some.patch.fields["bpm"] as? Int == 90 && some.device.isEmpty, "what makes sense is kept")
+}
+
+/// The look is part of the sound the app was left on, though a shipped patch has none.
+@Test func opensInTheLookItWasLeftIn() throws {
+  let patch = try #require(Patch.shipped.first), engine = Engine(sampleRate: 48000)
+  engine.load(patch)
+  var look = Look()
+  look.choose(Look.offered.palettes[2])
+  look.filter = try #require(PictureFilter.all.last)
+  let sound = Patch(id: patch.id, name: patch.name, trim: patch.trim, fields: engine.sound(of: patch).fields.merging(look.fields) { $1 })
+  let last = try #require(LastSound(data: LastSound(patch: patch, sound: sound, device: [:]).data()))
+  #expect(Look(fields: last.sound.fields) == look && Look(fields: last.patch.fields) == nil)
 }

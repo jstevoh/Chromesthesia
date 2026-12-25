@@ -7,7 +7,7 @@ final class PatchTests: XCTestCase {
 
   override func setUp() async throws {
     continueAfterFailure = false
-    app.launchArguments = ["--no-patches-yet", "-hasPlayed", "YES"]
+    app.launchArguments = ["--first-visit", "-hasPlayed", "YES"]
     app.launch()
     XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 60), "the app did not open")
   }
