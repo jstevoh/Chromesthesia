@@ -1,5 +1,6 @@
 #!/bin/bash
-# Writes shots/ into the log, where scripts/native/pictures.mjs reads them back.
+# Writes the pictures in shots/ into the job's log, as text. scripts/native/pictures.mjs reads them
+# back, where the artifact's own host is out of reach.
 set -euo pipefail
 for picture in shots/*.png; do
   name=$(basename "$picture" .png)

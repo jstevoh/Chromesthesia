@@ -27,6 +27,10 @@ rule 'no question about encryption' "$(said ITSAppUsesNonExemptEncryption)" fals
 rule 'plays in the background' "$(said UIBackgroundModes:0)" audio
 rule 'for iPhones' "$(lipo -archs "$app/Chromesthesia")" arm64
 rule 'iCloud' "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.developer.ubiquity-kvstore-identifier' "$out/asks.plist" 2>&1)" "$team.org.omnibrains.chromesthesia"
+# Apple refuses an app without its privacy manifest. What it must say, check:testflight holds against the code.
+privacy() { plutil -convert xml1 -o - "$1/PrivacyInfo.xcprivacy"; }
+if [ -s "$app/PrivacyInfo.xcprivacy" ] && [ "$(privacy "$app")" == "$(privacy App)" ]; then told='as in App'; else told='missing, or another'; fi
+rule 'privacy manifest' "$told" 'as in App'
 rule 'a scene for a projector' "$(said UIApplicationSceneManifest:UIApplicationSupportsMultipleScenes)" true
 rule 'icon' "$(said CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName)" AppIcon
 exit $bad

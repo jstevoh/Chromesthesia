@@ -1,0 +1,18 @@
+name: Xcode 27
+# Only in pull request 124, and gone before it merges: does the app compile with Xcode 27? It has another
+# way to fill a projector on iOS 27, code that Xcode 26 skips (roadmap 2.70, Projector.swift). The jobs move with 2.79.
+on:
+  pull_request:
+    paths: ['native/apple/App/Projector.swift', '.github/workflows/xcode-27.yml']
+permissions:
+  contents: read
+jobs:
+  compile:
+    concurrency: { group: mac-1, queue: max }
+    runs-on: xcode-27
+    timeout-minutes: 30
+    defaults: { run: { working-directory: native/apple } }
+    steps:
+      - uses: actions/checkout@v7
+      - run: xcodebuild -version && swift --version
+      - run: set -o pipefail; xcodebuild build -project Chromesthesia.xcodeproj -scheme Chromesthesia -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 CODE_SIGNING_ALLOWED=NO -quiet

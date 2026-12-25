@@ -8,7 +8,7 @@ final class ProjectorTests: XCTestCase {
 
   func testShowsThePictureOnAnotherScreen() {
     continueAfterFailure = false
-    app.launchArguments = ["-hasPlayed", "YES", "--rehearse-projector"]
+    app.launchArguments = ["--first-visit", "-hasPlayed", "YES", "--rehearse-projector"]
     app.launch()
     XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 180), "the app did not open")
     let stage = app.descendants(matching: .any)["stage"].firstMatch, bar = app.buttons["show-bar"], black = app.buttons["show-black"]
