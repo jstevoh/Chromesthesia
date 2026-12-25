@@ -39,12 +39,14 @@ jobs:
     # Intel comes at once. Apple silicon (macos-26) runs these tests in a third of the time, but for
     # about half the jobs on 2026-12-23 no such Mac came, after 40 to 60 minutes (PLAN 36).
     runs-on: macos-26-intel
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - name: Probe, the old code
+        timeout-minutes: 8
         run: swift test --package-path ChromaKit --no-parallel --filter 'probe'
       - name: Probe, the new code
+        timeout-minutes: 8
         if: ${{ !cancelled() }}
         run: |
           git -C "$GITHUB_WORKSPACE" apply native/apple/probe.patch

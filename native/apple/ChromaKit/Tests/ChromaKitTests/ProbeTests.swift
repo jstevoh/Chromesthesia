@@ -19,6 +19,12 @@ private func said(_ url: URL) async -> String {
       if none.count == 1 { words += ", first error \(((error as NSError).userInfo[NSUnderlyingErrorKey] as? NSError)?.code ?? 0)" }
     }
   }
+  // The sound: how long, and how much of it is missing.
+  if let file = try? AVAudioFile(forReading: url), let all = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)), (try? file.read(into: all)) != nil {
+    let side = UnsafeBufferPointer(start: all.floatChannelData![0], count: Int(all.frameLength))
+    let quiet = stride(from: 2400, to: side.count - 2400, by: 480).filter { abs(side[$0]) < 0.05 }.count
+    words += ", sound \(Double(side.count) / 48000) s with \(quiet * 10) ms silent"
+  } else { words += ", sound unread" }
   return words + ", no picture at \(none)"
 }
 private func tenth() -> AVAudioPCMBuffer {
@@ -28,34 +34,53 @@ private func tenth() -> AVAudioPCMBuffer {
   return buffer
 }
 
-@Test(.timeLimit(.minutes(5))) func probeGaps() async throws {
+/// Said at once: a run that hangs keeps what it said before.
+private func say(_ words: String) { FileHandle.standardError.write(Data("PROBE \(words)\n".utf8)) }
+/// Waits up to half a second; whether it came true.
+private func soon(_ isSo: () -> Bool) async -> Bool {
+  for _ in 0..<250 { if isSo() { return true }; try? await Task.sleep(for: .milliseconds(2)) }
+  return isSo()
+}
+
+@Test func probeGaps() async throws {
   for (first, last) in [(0, 29), (5, 29), (0, 10), (5, 10)] {
     let url = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).mp4")
     let file = try TakeFile(url, sampleRate: 48000, size: (320, 160), live: true)
+    var noSound: [Int] = [], noPicture: [Int] = []
     for n in 0..<30 {
-      while !file.takesSound { try await Task.sleep(for: .milliseconds(2)) }
+      if !(await soon { file.takesSound }) { noSound.append(n) }
       try file.add(tenth())
       if (first...last).contains(n) {
-        while !file.takesPictures { try await Task.sleep(for: .milliseconds(2)) }
+        if !(await soon { file.takesPictures }) { noPicture.append(n) }
         try file.add([], on: FilmArt(blackWidth: 320, height: 160), at: Double(n) / 10)
       }
     }
+    say("pictures from \(first) to \(last) tenths of 30: sound refused at \(noSound), pictures refused at \(noPicture); closing")
     try await file.close()
-    print("PROBE pictures from \(Double(first) / 10) to \(Double(last) / 10) of 3 s: \(await said(url))")
+    say("closed: \(await said(url))")
   }
 }
 
-@Test(.timeLimit(.minutes(9))) func probeBusy() async throws {
-  let cores = ProcessInfo.processInfo.activeProcessorCount
-  for load in [0, 1, 3, 6] {
-    let stop = UnsafeMutablePointer<Bool>.allocate(capacity: 1)
-    stop.initialize(to: false)
-    nonisolated(unsafe) let flag = stop
-    for _ in 0..<(load * cores) {
-      let burner = Thread { var x = 1.0; while !flag.pointee { for _ in 0..<10000 { x = (x * 1.0000001).truncatingRemainder(dividingBy: 7) + 0.1 } }; if x < 0 { print(x) } }
-      burner.qualityOfService = .userInitiated
-      burner.start()
+private final class Burners: @unchecked Sendable {
+  private let lock = NSLock()
+  private var over = false
+  var isOver: Bool { lock.withLock { over } }
+  init(_ count: Int) {
+    let until = Date.now + 60
+    for _ in 0..<count {
+      let one = Thread { var x = 1.0; while !self.isOver, Date.now < until { for _ in 0..<200_000 { x = (x * 1.0000001).truncatingRemainder(dividingBy: 7) + 0.1 } }; if x < 0 { print(x) } }
+      one.qualityOfService = .userInitiated
+      one.start()
     }
+  }
+  func end() { lock.withLock { over = true } }
+}
+
+@Test func probeBusy() async throws {
+  let cores = ProcessInfo.processInfo.activeProcessorCount
+  for load in [0, 1, 3] {
+    let burners = Burners(load * cores)
+    defer { burners.end() }
     for _ in 0..<5 {
       let url = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).mp4")
       let recording = try Recording(to: url, sampleRate: 48000, art: FilmArt(blackWidth: 640, height: 360))
@@ -64,10 +89,10 @@ private func tenth() -> AVAudioPCMBuffer {
         recording.hear(tenth(), at: began + Double(n) / 10)
         try await Task.sleep(for: .seconds(max(0, began + Double(n + 1) / 10 - Recording.now)))
       }
-      let film = try await recording.finish(), pace = recording.pace
-      print("PROBE load \(load) x \(cores) cores: \(pace.looks.count) drawn, \(pace.looks.first ?? -1) to \(pace.looks.last ?? -1), refused \(pace.refused); \(await said(film))")
+      let pace = recording.pace, asked = Recording.now
+      say("load \(load) x \(cores): \(pace.looks.count) drawn, \(pace.looks.first ?? -1) to \(pace.looks.last ?? -1), refused \(pace.refused); finishing")
+      let film = try await recording.finish()
+      say("finished in \(Recording.now - asked) s: \(await said(film))")
     }
-    flag.pointee = true
-    try await Task.sleep(for: .seconds(1))
   }
 }
