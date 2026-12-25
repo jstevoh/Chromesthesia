@@ -174,7 +174,7 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.59 | On a Mac the app opened with the cursor in the path's formula and the controls scrolled down to it, where a key pressed changes the path. It opens at the top, with the keyboard on the picture | | shipped, section 36 |
 | 2.54 | Record and export: audio, and video of the picture with the points: shipped, section 39. Left: exporting a film of a video without playing it, and a video's own sound in a recording (after 2.62) | | in part |
 | 2.55 | MIDI in and out, Ableton Link, tempo from a clock | | |
-| 2.56 | The rest of the look: palettes, background filters, visuals, generated art, first visit, the legend, an About screen with `native/THIRD-PARTY.md`: palettes, filters, visuals and generated art shipped, section 41. Left: first visit, legend, About | | in part |
+| 2.56 | The rest of the look: palettes, background filters, visuals, generated art, first visit, the legend, an About screen with `native/THIRD-PARTY.md`: palettes, filters, visuals and generated art shipped, section 41; first visit, legend and About, section 42 | | shipped |
 | 2.62 | A video's own sound through the engine: the scanner's effects when asked, the master bus, the limiter, as on the web | | |
 | 2.50 | AUv3 on Mac and iPad: parameter tree, saved state, MIDI in, host tempo; `auval` passes; tried in GarageBand and Logic. Planned for version 1.1, as a free update; the app then goes from $7.99 to $9.99 for new buyers (a suggestion, not settled) | 2.44 to 2.48 | |
 | 2.05 | In-app purchases on the device only (StoreKit 2): the pack list, restore, a locked pack. *On hold with the packs* (the owner, 2026-12-24) | 2B | on hold |
@@ -2955,3 +2955,18 @@ the palettes and filters to today's web, `check:native-files` a look in files an
 The app has to do the same or every picture after it is another.
 
 *Seen on the way:* `App.tsx` is 260 lines shorter: the pictures are in `src/art/generated.ts`, the palettes in `src/lib/palettes.ts`.
+
+## 42. First visit, legend and About in the Apple app (2026-12-25)
+
+The second half of roadmap 2.56, and the app's half of 2.64.
+
+- **First visit:** the picture under one "Tap to play", then three things to try. Over once something has played on the device (`hasPlayed`) and the hints are closed.
+- **Legend**, on the picture while it plays: which note each colour is, or what is higher, and what is louder. It closes to a
+  button. Its words, scales and wheels come out of the web's code (`legend.json`), and the wheel is painted as Chromium paints the web's.
+- **Note names** go where the web's do: a side that is free, kept while it fits, never on the legend, the bars or another name.
+  Before, they stood above their points and over each other. A film has them the same way.
+- **About**, last in the picture's menu and in the Mac's own menu: the version, `/privacy.html`, `/support.html`, and `native/THIRD-PARTY.md` in full.
+
+Checks: `check:native-legend` holds 112 colour circles, 60 mappings and 310 placed names to today's web, and ChromaKit's
+`LegendTests.swift` holds the app to the same, on Linux too. `check:native-patches` fails when the notices in the app are not the repository's.
+In the UI tests a first visit is `-hasPlayed NO`; every other test starts with `YES`.

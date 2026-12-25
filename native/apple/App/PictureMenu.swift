@@ -6,7 +6,10 @@ import UniformTypeIdentifiers
 /// The camera, a photo or video, a file, or one of ours.
 struct PictureMenu: View {
   @Environment(Synth.self) private var synth
-  let showLook: () -> Void
+  let showLook: () -> Void, showAbout: () -> Void
+  /// Something asked for elsewhere, by the hints of the first visit.
+  @Binding var wish: Wish?
+  enum Wish { case photo, surprise }
   @State private var choosesPhoto = false
   @State private var choosesFile = false
   @State private var photo: PhotosPickerItem?
@@ -25,6 +28,7 @@ struct PictureMenu: View {
       }
       Section("Videos to try") { ForEach(Picture.films) { film in Button(film.name) { open { try await Picture.film(film) } } } }
       Section("Pictures to try") { ForEach(Picture.demos) { demo in Button(demo.name) { open { demo } } } }
+      Section { Button("About Chromesthesia", systemImage: "info.circle", action: showAbout) }
     } label: {
       Group { if opening == nil { Image(systemName: "photo").font(.title3) } else { ProgressView().controlSize(.small) } }
         .frame(width: 48, height: 48).contentShape(Rectangle())
@@ -37,6 +41,14 @@ struct PictureMenu: View {
     .fileImporter(isPresented: $choosesFile, allowedContentTypes: [.image, .movie]) { result in
       guard case .success(let url) = result else { return }
       open { try await Self.file(url) }
+    }
+    .onChange(of: wish) { _, asked in
+      switch asked {
+      case .photo: choosesPhoto = true
+      case .surprise: make { try await synth.surprise(withSound: true) }
+      case nil: return
+      }
+      wish = nil
     }
     .onChange(of: photo) { _, picked in
       guard let picked else { return }

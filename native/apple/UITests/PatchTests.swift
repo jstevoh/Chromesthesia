@@ -7,7 +7,7 @@ final class PatchTests: XCTestCase {
 
   override func setUp() async throws {
     continueAfterFailure = false
-    app.launchArguments = ["--no-patches-yet"]
+    app.launchArguments = ["--no-patches-yet", "-hasPlayed", "YES"]
     app.launch()
     XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 60), "the app did not open")
   }
@@ -62,7 +62,7 @@ final class PatchTests: XCTestCase {
 
     // Closed and opened again: it is still there, with its star.
     app.terminate()
-    app.launchArguments = []
+    app.launchArguments = ["-hasPlayed", "YES"]
     app.launch()
     XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 60), "the app did not open again")
     openList()

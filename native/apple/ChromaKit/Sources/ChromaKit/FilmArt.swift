@@ -100,7 +100,8 @@ public struct FilmArt: Sendable {
     context.scaleBy(x: scale, y: -scale)
     let size = CGSize(width: Double(width) / scale, height: Double(height) / scale)
     for mark in trails.marks(points, in: size, at: seconds, style) { draw(mark, in: context) }
-    if style.points && style.names { for point in points { name(point, in: context, size) } }
+    let names = trails.names(points, in: size, style) { CTLineGetTypographicBounds(Self.line($0), nil, nil, nil) }
+    for (name, box) in names { write(name, box, in: context) }
   }
 
   private func draw(_ mark: PointArt.Mark, in context: CGContext) {
@@ -127,18 +128,13 @@ public struct FilmArt: Sendable {
     }
   }
 
-  private func name(_ point: ScanPoint, in context: CGContext, _ size: CGSize) {
-    guard let hertz = point.hertz else { return }
-    let at = CGPoint(x: point.x * size.width, y: point.y * size.height)
-    let words = Self.line(Note.name(hertz: hertz)), wide = CTLineGetTypographicBounds(words, nil, nil, nil)
-    let above = at.y > 40
-    let box = CGRect(x: min(size.width - wide - 14, max(2, at.x - wide / 2 - 6)), y: above ? at.y - 32 : at.y + 14, width: wide + 12, height: 18)
+  private func write(_ name: String, _ box: CGRect, in context: CGContext) {
     context.addPath(CGPath(roundedRect: box, cornerWidth: 6, cornerHeight: 6, transform: nil))
     context.setFillColor(RGB.black.colour(0.7))
     context.fillPath()
     context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
     context.textPosition = CGPoint(x: box.minX + 6, y: box.midY + 4)
-    CTLineDraw(words, context)
+    CTLineDraw(Self.line(name), context)
   }
 
   private static func line(_ words: String) -> CTLine {
