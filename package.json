@@ -16,6 +16,7 @@
     "check:testflight": "node scripts/testflight-check.mjs",
     "check:shards": "node scripts/shards-check.mjs",
     "check:ready": "node scripts/ready-check.mjs",
+    "check:plan": "node scripts/plan-check.mjs",
     "check:ui": "node scripts/ui-check.mjs dist",
     "check:first-run": "node scripts/first-run-check.mjs dist",
     "check:remember": "node scripts/remember-check.mjs dist",
