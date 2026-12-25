@@ -155,6 +155,23 @@ private func moveEveryControl(of engine: Engine, rack: Bool) -> Int {
   }
 }
 
+/// A sequence made here is one the web can read: it takes no voice without a name, and a step is
+/// true or false.
+@Test func writesASequenceAsTheWebDoes() throws {
+  let engine = Engine(sampleRate: 48000), plain = Patch(name: "Plain", fields: [:])
+  engine.load(plain)
+  engine[.named("droneSequencerVoices.steps"), 2 * Parameter.steps + 5] = 1
+  let fields = engine.sound(of: plain).fields
+  let voices = try #require(fields["droneSequencerVoices"] as? [[String: Any]])
+  let parts = Set(PatchFormat.web.nested["droneSequencerVoices"] ?? [])
+  #expect(voices.count == 4)
+  for voice in voices { #expect(Set(voice.keys) == parts) }
+  #expect(voices.compactMap { $0["name"] as? String } == ["Voice 1", "Voice 2", "Voice 3", "Voice 4"])
+  let steps = try #require(voices[2]["steps"] as? [Any])
+  #expect(steps.count == 16 && steps[5] as? Bool == true && steps[4] as? Bool == false)
+  for step in steps { #expect((step as? NSNumber)?.isSwitch == true, "a step is a switch, not a number") }
+}
+
 /// Each shipped drone is one the engine can read, and comes back from a file as it was.
 @Test func opensEveryDrone() throws {
   #expect(Drone.shipped.count == 33 && Drone.shipped.filter { $0.kind == .preset }.count == 19)

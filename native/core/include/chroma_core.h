@@ -16,7 +16,7 @@ extern "C" {
 
 typedef struct ChromaEngine ChromaEngine;
 
-enum { CHROMA_POINTS = 16 };
+enum { CHROMA_POINTS = 16, CHROMA_STEPS = 16 }; // steps of the drone sequencer's round
 
 typedef enum ChromaParam {
 #define CHROMA_ID(id, NAME, key, count, min, max, usual) CHROMA_##NAME = id,
@@ -27,7 +27,7 @@ typedef enum ChromaParam {
 typedef struct ChromaParamInfo {
   int id;
   const char *key;  // its name in a saved patch
-  int count;        // 1, or one for each voice
+  int count;        // 1, one for each voice, or one for each voice's steps: voice × CHROMA_STEPS + step
   double min, max, usual;
   bool stepped;     // whole numbers only: a switch or a choice
 } ChromaParamInfo;
@@ -79,6 +79,11 @@ void chroma_render(ChromaEngine *engine, float *left, float *right, int frames);
 
 // The points as last scanned. Returns how many voices sound.
 int chroma_read(const ChromaEngine *engine, ChromaPoint points[CHROMA_POINTS]);
+// The step the drone sequencer played last, 0 to 15, or -1 before its first. In Generative mode it
+// changes its own steps as it plays: chroma_get has them as they are now.
+int chroma_step(const ChromaEngine *engine);
+// Plays one step of one of its voices now, on or not, as when it is tapped. Heard while playing.
+void chroma_play_step(ChromaEngine *engine, int voice, int step);
 // The loudest sample since the last call, 0 to 1, and how many dB the limiter takes away.
 void chroma_meter(ChromaEngine *engine, float *peak, float *reduction_db);
 

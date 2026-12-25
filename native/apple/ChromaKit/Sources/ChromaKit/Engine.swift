@@ -5,8 +5,13 @@ import Foundation
 public struct Parameter: Identifiable, Hashable, Sendable {
   public let id: Int
   public let key: String
-  /// 1, or one for each voice.
+  /// 1, one for each voice, or one for each step of each voice.
   public let count: Int
+  /// The steps in a round of the drone sequencer. Step `s` of voice `v` is number `v * steps + s`.
+  public static let steps = Int(CHROMA_STEPS)
+  public var hasSteps: Bool { count > Int(CHROMA_POINTS) }
+  /// How long its list in a saved patch is: a list of steps is inside its voice.
+  var lists: Int { hasSteps ? count / Self.steps : count }
   public let range: ClosedRange<Double>
   public let usual: Double
   /// The names of its choices, in the order of their numbers; empty for a plain number or switch.
