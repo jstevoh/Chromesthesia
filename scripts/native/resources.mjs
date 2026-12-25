@@ -1,7 +1,7 @@
 // Makes what the native apps ship from the web app's own source: the patches in the saved
 // format, the demo pictures and videos and the icon. Run after a patch or a demo picture changes:
 //   node scripts/native/resources.mjs            all of it
-//   node scripts/native/resources.mjs patches    the patches, drones, their format, the effects' menus, the videos and what MIDI moves, no browser
+//   node scripts/native/resources.mjs patches    the patches, drones, sequences, their format, the effects' menus, the videos and what MIDI moves, no browser
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +11,7 @@ import { PATCHES, savedPatch, SLIDERS, trimOf } from './engine.mjs';
 const apple = path.join(root, 'native/apple');
 export const PATCH_FILE = path.join(apple, 'ChromaKit/Sources/ChromaKit/Resources/patches.json');
 export const DRONE_FILE = path.join(apple, 'ChromaKit/Sources/ChromaKit/Resources/drones.json');
+export const SEQUENCE_FILE = path.join(apple, 'ChromaKit/Sources/ChromaKit/Resources/sequences.json');
 
 /** Every shipped patch, First Light in front, as the file holds them: one to a line. `trim` is
  *  the dB that bring it to the level of the others; a patch saved from it finds them by its `patchName`. */
@@ -63,10 +64,30 @@ export function formatFile() {
   const { PATCH, FORMAT_VERSION } = load('patch/patchFormat.ts'), { ORDER, NESTED } = load('patch/patchLink.ts'), { SCAN_PRESETS } = load('presets/index.ts');
   const page = /rel="canonical" href="([^"]+)"/.exec(fs.readFileSync(path.join(root, 'index.html'), 'utf8'))[1];
   const isSwitch = (k) => PATCH[k](true) === true || [4, 8, 16].some(n => PATCH[k](new Array(n).fill(true))?.[0] === true);
+  // Those inside the sequencer's voices, as its sequences have them.
+  const inVoice = Object.entries(JSON.parse(sequenceFile())[0].data.droneSequencerVoices[0]).filter(([, v]) => v?.[0] === true || v?.[0] === false).map(([k]) => `droneSequencerVoices.${k}`);
   return `${JSON.stringify({
-    version: FORMAT_VERSION, page, order: ORDER, nested: NESTED, switches: ORDER.filter(isSwitch), nullable: ORDER.filter(k => PATCH[k](null) === null),
+    version: FORMAT_VERSION, page, order: ORDER, nested: NESTED, switches: [...ORDER.filter(isSwitch), ...inVoice], nullable: ORDER.filter(k => PATCH[k](null) === null),
     start: { formulaX: SCAN_PRESETS[0].formulaX, formulaY: SCAN_PRESETS[0].formulaY }, plainTrim: trimOf(load('audio/levels.ts').AFTER_RESET),
   }, null, 1)}\n`;
+}
+
+/** Every sequence the web's list offers, one to a line: its tempo, voices and Rack dials. */
+export function sequenceFile() {
+  const { PATCH, readFields } = load('patch/patchFormat.ts'), random = Math.random;
+  // Techno Pulse draws its bass line at random each time the web app opens. Here it has one, the same in every build.
+  let seed = 1;
+  Math.random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  let all;
+  try { all = load('presets/index.ts').SEQUENCES; } finally { Math.random = random; }
+  const lines = all.map(({ name, description, bpm, voices, rack }) => {
+    const usual = { probability: new Array(16).fill(1), duration: new Array(16).fill(0.5) };
+    const given = { droneSequencerBpm: bpm, droneSequencerVoices: voices.map(v => ({ ...usual, ...v })), ...(rack && { seqRack: rack }) };
+    const data = readFields(PATCH, given), lost = Object.keys(given).filter(k => !(k in data));
+    if (lost.length) throw new Error(`${name}: the saved format can't hold ${lost}`);
+    return JSON.stringify({ name, description, data });
+  });
+  return `[\n${lines.join(',\n')}\n]\n`;
 }
 
 export const EFFECTS_FILE = path.join(apple, 'ChromaKit/Sources/ChromaKit/Resources/effects.json');
@@ -127,6 +148,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   films();
   fs.writeFileSync(DRONE_FILE, droneFile());
   fs.writeFileSync(FORMAT_FILE, formatFile());
+  fs.writeFileSync(SEQUENCE_FILE, sequenceFile());
   fs.writeFileSync(EFFECTS_FILE, effectsFile());
   fs.writeFileSync(MIDI_FILE, midiFile());
   if (process.argv[2] !== 'patches') await pictures();

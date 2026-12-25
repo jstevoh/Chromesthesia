@@ -45,9 +45,16 @@ struct ChromesthesiaApp: App {
 
   private var root: some View {
     MainView().environment(synth).environment(library).environment(midi).environment(recorder).preferredColorScheme(.dark).tint(.accentColor)
+      // Left at any moment, it opens again on what was playing. Once a second, because a phone may
+      // close an app that is not in front without a word.
+      .task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(1)); synth.keep() } }
+      .onChange(of: phase) { synth.keep() }
       // A patch file opened from another app.
       .onOpenURL { synth.trouble = synth.open($0, keepingIn: library) }
       .onReceive(NotificationCenter.default.publisher(for: ICloud.changed).receive(on: DispatchQueue.main)) { _ in library.sync() }
-      .onReceive(NotificationCenter.default.publisher(for: Self.ends)) { _ in midi.close() }
+      .onReceive(NotificationCenter.default.publisher(for: Self.ends)) { _ in
+        synth.keep()
+        midi.close()
+      }
   }
 }

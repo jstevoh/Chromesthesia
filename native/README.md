@@ -28,6 +28,7 @@ To run it, open `apple/Chromesthesia.xcodeproj` in Xcode 26 or later. A new Swif
 | `npm run check:native-rack` | The Rack's voices, cables and space against the web's, note for note, and `RackSection` for the drone and the sequencer |
 | `npm run check:native-drone` | Every drone and drone setting against the web's own drone, the same way |
 | `npm run check:native-midi` | MIDI notes, knobs, keys and chords against the web's. `check:native-sound` compares the notes of every patch |
+| `npm run check:native-sequencer` | Every sequence and setting of the drone sequencer against the web's, its steps' times and the scanner's when they are synced. A name after `--` runs only the cases that have it |
 | `npm run check:native-patches` | Patches, ranges, names, the effects' menus and parameter ids against the web's; every control in `App/` against the engine's numbers, and which numbers have none yet |
 | `npm run check:native-files` | The app's copy of the patch format, and the files and links its tests open, against the web's |
 | `.github/workflows/apple.yml` | ChromaKit's tests (`swift test --no-parallel`: one measures how soon a video's frame comes), the app used on an iPhone and an iPad simulator, the Mac app opened and a key pressed in it. Pictures of each are kept with the run; `node scripts/native/pictures.mjs <job id> <folder>` fetches them |
@@ -45,12 +46,12 @@ To run it, open `apple/Chromesthesia.xcodeproj` in Xcode 26 or later. A new Swif
   taken on main renumbers its own.
 - **What takes time or memory** (a formula, a picture, a reverb) is made on another thread and
   handed over with `handoff.hpp`.
-- **A part that starts to read more of a patch** (the sequencer) checks it as the web's
-  `patchFormat.ts` does: until then `PatchFile` lets those settings through unread.
+- **A part that starts to read more of a patch** checks it as the web's `patchFormat.ts` does
+  (`Engine.canRead`): until then `PatchFile` lets those settings through unread.
 - **What a MIDI knob can move** is the web's list (`src/midi/targets.ts`), made into `midi.json` by `resources.mjs`. A control of which the engine has no number is left out.
 - **iCloud needs signing**, so only Release builds have its entitlement (`App/Release-*.entitlements`).
   A new entitlement goes into those two as well as `App/Chromesthesia.entitlements`, the Mac's Debug one.
-- **The web's patches, drones, their format, its effects' names, demo pictures or demo videos changed?** `node scripts/native/resources.mjs` makes the
+- **The web's patches, drones, sequences, their format, its effects' names, demo pictures or demo videos changed?** `node scripts/native/resources.mjs` makes the
   apps' copies again.
 - **A picture that moves** is a `LivePicture` (`ChromaKit/Movie.swift`, `App/Camera.swift`). It must
   hand over what the screen shows: the same frame, cut, turn and mirroring.

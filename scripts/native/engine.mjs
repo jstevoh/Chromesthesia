@@ -58,9 +58,9 @@ export function scoreOf(patch) {
   const lines = [];
   // A patch may have no Rack, or no cables: the last one's must not stay.
   if ('rack' in patch) lines.push('set rack.model 0 none', 'set rack.rate 0 0.45', ...[0, 1, 2, 3].map(i => `set rack.cables.amount ${i} 0`));
-  if (patch.droneRack) lines.push('set droneRack.rate 0 0.45', ...[0, 1, 2, 3].map(i => `set droneRack.cables.amount ${i} 0`));
+  for (const rack of ['droneRack', 'seqRack']) if (patch[rack]) lines.push(`set ${rack}.rate 0 0.45`, ...[0, 1, 2, 3].map(i => `set ${rack}.cables.amount ${i} 0`));
   const put = (key, v, index) => {
-    if (Array.isArray(v)) v.forEach((x, i) => put(key, x, i));
+    if (Array.isArray(v)) v.forEach((x, i) => put(key, x, index * v.length + i)); // a list in a voice is its sixteen steps
     else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) put(`${key}.${k}`, x, index);
     else if (KEYS.has(key)) lines.push(`set ${key} ${index} ${value(v)}`);
   };

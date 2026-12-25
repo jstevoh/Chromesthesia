@@ -72,7 +72,7 @@ for (const struck of [false, true]) for (const mode of ['one', 'each']) {
 // ---- the table
 need(fs.existsSync(MIDI_FILE) && fs.readFileSync(MIDI_FILE, 'utf8') === midiFile(), 'the app\'s list of what MIDI moves is not today\'s: run node scripts/native/resources.mjs patches');
 const without = JSON.parse(midiFile()).targets.filter(t => !ENGINE_KEYS.has(t.key)).map(t => t.id);
-need(without.every(id => id === 'seqVolume'), `the engine has no number for ${without}`); // the sequencer's comes with 2.47
+need(!without.length, `the engine has no number for ${without}`);
 console.log(`table       ${TARGET_IDS.length} controls${without.length ? `; the engine does not have ${without} yet` : ''}`);
 
 // ---- knobs and keys

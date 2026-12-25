@@ -5,7 +5,9 @@
 // scripts/native-patches-check.mjs. The ids are for good: hosts save them with a song (AUv3), so add at the end,
 // never renumber, and never reuse one. A list of choices holds the place in the list, whose
 // names are in params.cpp. An effect's sliders are numbers 0 to 4 of its slot's `...Params`;
-// chroma_effect_slider has their names. `scannerTrim` is the app's own, not a patch's: the dB
+// chroma_effect_slider has their names. The drone sequencer's sixteen steps in each of four voices
+// are numbers voice × 16 + step. (SEQ_... is that sequencer; SEQUENCER_ENABLED, the older name in
+// a patch, has the scanner play in steps.) `scannerTrim` is the app's own, not a patch's: the dB
 // that bring a shipped patch to the level of the others (src/audio/levels.ts).
 //
 // clang-format off
@@ -139,5 +141,48 @@
   P(126, DRONE_CHARACTER_PARAMS, "droneCharacterParams", 5, 0, 1, 0.5) \
   P(127, DRONE_MOVEMENT_PARAMS, "droneMovementParams", 5, 0, 1, 0.5) \
   P(128, DRONE_DIFFUSION_PARAMS, "droneDiffusionParams", 5, 0, 1, 0.5) \
-  P(129, DRONE_TEXTURE_PARAMS, "droneTextureParams", 5, 0, 1, 0.5)
+  P(129, DRONE_TEXTURE_PARAMS, "droneTextureParams", 5, 0, 1, 0.5) \
+  P(130, SEQ_ENABLED, "isDroneSequencerEnabled", 1, 0, 1, 0) \
+  P(131, SEQ_BPM, "droneSequencerBpm", 1, 20, 300, 120) \
+  P(132, SEQ_SWING, "droneSequencerSwing", 1, 0, 1, 0) \
+  P(133, SEQ_LINKED, "droneSequencerLinkToMatrix", 1, 0, 1, 0) \
+  P(134, SEQ_SYNCED, "droneSequencerSyncToGlobal", 1, 0, 1, 0) \
+  P(135, SEQ_VOLUME, "droneSequencerOverallVolume", 1, 0, 1, 1) \
+  P(136, SEQ_GENERATIVE, "isSequencerGenerative", 1, 0, 1, 0) \
+  P(137, SEQ_MUTATION_RATE, "sequencerMutationRate", 1, 0, 1, 0.05) \
+  P(138, SEQ_VOICE_VOLUME, "droneSequencerMasterVolumes", 4, 0, 1, 0.8) \
+  P(139, SEQ_STEP_ON, "droneSequencerVoices.steps", 64, 0, 1, 0) \
+  P(140, SEQ_STEP_CHANCE, "droneSequencerVoices.probability", 64, 0, 1, 1) \
+  P(141, SEQ_STEP_LENGTH, "droneSequencerVoices.duration", 64, 0, 16, 0.5) \
+  P(142, SEQ_STEP_NOTE, "droneSequencerVoices.pitch", 64, 0, 127, 60) \
+  P(143, SEQ_STEP_VOLUME, "droneSequencerVoices.volume", 64, 0, 1, 0.5) \
+  P(144, SEQ_ATTACK, "droneSequencerVoices.adsr.attack", 4, 0, 60, 0.01) \
+  P(145, SEQ_DECAY, "droneSequencerVoices.adsr.decay", 4, 0, 60, 0.1) \
+  P(146, SEQ_SUSTAIN, "droneSequencerVoices.adsr.sustain", 4, 0, 1, 0.5) \
+  P(147, SEQ_RELEASE, "droneSequencerVoices.adsr.release", 4, 0, 60, 0.2) \
+  P(148, SEQ_WAVE, "droneSequencerVoices.type", 4, 0, 12, 1) \
+  P(149, SEQ_RACK_TIMBRE, "seqRack.timbre", 1, 0, 1, 0.4) \
+  P(150, SEQ_RACK_TONE, "seqRack.tone", 1, 0, 1, 0.55) \
+  P(151, SEQ_RACK_DECAY, "seqRack.decay", 1, 0, 1, 0.5) \
+  P(152, SEQ_RACK_HOLD, "seqRack.hold", 1, 0, 1, 0) \
+  P(153, SEQ_RACK_BODY, "seqRack.body", 1, 0, 1, 0.3) \
+  P(154, SEQ_RACK_DRIFT, "seqRack.drift", 1, 0, 1, 0.3) \
+  P(155, SEQ_RACK_SPACE, "seqRack.space", 1, 0, 1, 0.3) \
+  P(156, SEQ_RACK_SIZE, "seqRack.size", 1, 0, 1, 0.55) \
+  P(157, SEQ_RACK_SHIMMER, "seqRack.shimmer", 1, 0, 1, 0) \
+  P(158, SEQ_RACK_ECHO, "seqRack.echo", 1, 0, 1, 0.25) \
+  P(159, SEQ_RACK_ECHO_TIME, "seqRack.echoTime", 1, 0.03, 1.9, 0.36) \
+  P(160, SEQ_RACK_ECHO_FEEDBACK, "seqRack.echoFeedback", 1, 0, 1, 0.4) \
+  P(161, SEQ_RACK_RATE, "seqRack.rate", 1, 0, 1, 0.45) \
+  P(162, SEQ_RACK_CABLE_FROM, "seqRack.cables.from", 4, 0, 3, 0) \
+  P(163, SEQ_RACK_CABLE_TO, "seqRack.cables.to", 4, 0, 7, 0) \
+  P(164, SEQ_RACK_CABLE_AMOUNT, "seqRack.cables.amount", 4, -1, 1, 0) \
+  P(165, SEQ_CHARACTER_EFFECT, "seqCharacterEffect", 1, 0, 6, 0) \
+  P(166, SEQ_MOVEMENT_EFFECT, "seqMovementEffect", 1, 0, 6, 0) \
+  P(167, SEQ_DIFFUSION_EFFECT, "seqDiffusionEffect", 1, 0, 6, 0) \
+  P(168, SEQ_TEXTURE_EFFECT, "seqTextureEffect", 1, 0, 6, 0) \
+  P(169, SEQ_CHARACTER_PARAMS, "seqCharacterParams", 5, 0, 1, 0.5) \
+  P(170, SEQ_MOVEMENT_PARAMS, "seqMovementParams", 5, 0, 1, 0.5) \
+  P(171, SEQ_DIFFUSION_PARAMS, "seqDiffusionParams", 5, 0, 1, 0.5) \
+  P(172, SEQ_TEXTURE_PARAMS, "seqTextureParams", 5, 0, 1, 0.5)
 // clang-format on

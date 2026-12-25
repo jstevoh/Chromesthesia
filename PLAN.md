@@ -165,12 +165,12 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.44 | The Rack in the core: its voices, cables, bed, strum and space; its eleven patches appear in the app (`check:native-rack`) | | shipped, section 36 |
 | 2.45 | The twenty-four effects in the core, and each patch's trim (`levels.ts`), which was measured through them | | shipped, section 36, with its menus and sliders on the screen |
 | 2.46 | The drone in the core and its presets: shipped, section 36. Its screen, with its effects: shipped, section 36 | | shipped |
-| 2.47 | The drone sequencer in the core, its presets and its screen | 2.46 | |
+| 2.47 | The drone sequencer in the core and its presets: shipped, section 36. Left: its screen, with the step grid, and its effects' menus and sliders | 2.46 | in part |
 | 2.48 | The master bus in the core: filter, saturation, glue, reverb | | shipped, section 36, with its sliders on the screen |
 | 2.52 | Camera and video as the picture, live: turned and mirrored as shown, a video's place, loop and sound, the three demo videos | | shipped, section 36 |
 | 2.53 | The patch browser as on the web, patches saved by name, opened from and shared as files and links, iCloud | | shipped, section 38 |
 | 2.57 | A patch link opens the app itself (universal links): the web page names the app, the app names the page | the owner's Apple team id, with 2.07 | |
-| 2.58 | The app opens on the sound it was left on, as the web does (1.27) | | |
+| 2.58 | The app opens on the sound it was left on, as the web does (1.27) | | shipped, section 36 |
 | 2.59 | On a Mac the app opened with the cursor in the path's formula and the controls scrolled down to it, where a key pressed changes the path. It opens at the top, with the keyboard on the picture | | shipped, section 36 |
 | 2.54 | Record and export: audio, and video of the picture with the points: shipped, section 39. Left: exporting a film of a video without playing it, and a video's own sound in a recording (after 2.62) | | in part |
 | 2.55 | MIDI in and out: the points' notes to a synth or another app, knobs on the controls, a keyboard for the key | | shipped, section 41 |
@@ -2677,6 +2677,30 @@ A setting that stands still is now copied, not worked out for each sample, in th
 engine with nothing on took 7.7 % of a core here and takes 3.0, a drone 12.5 and 7.6, and every
 sample is the same.
 
+**The drone sequencer (2.47)** is `core/src/sequencer.*`: sixteen steps in four voices, counted in
+samples, with swing, chance, the scale link, Generative mode, its effects and the Rack's
+instruments. `check:native-sequencer` plays the 20 sequences, the 14 scenes' and 31 settings and
+moves through the web's modules and through the core: the difference is at least 42 dB under the
+sound, and a 2 % change of swing shows as -27 dB. The four voices in full use take under 13 % of a
+core of the check's machine, with four effects.
+
+- Synced, there is one grid, as on the web: the scanner plays on the sequencer's steps, swing
+  included, and a sequencer that starts second starts on the scanner's next step. Both are held
+  to `scannerClock.ts` within a buffer of 64 samples.
+- Generative mode changes the engine's own settings (`chroma_get` has them), so the grid on the
+  screen and a saved patch show what plays. A step moved by hand meanwhile stays as it was put.
+- `chroma_step` tells the step played last, for the grid; `chroma_play_step` plays a tapped one.
+- A step takes the settings of its own moment; the web schedules it 100 ms ahead. After Stop the
+  core goes on from the step last heard, the web from the last one scheduled.
+- The sequences are in ChromaKit as `sequences.json`. Techno Pulse, whose bass line the web draws
+  at random on each visit, has one fixed line there.
+- Its settings are saved, sent and opened with a patch (38), a voice's steps as true and false and
+  each voice with a name, without which the web refuses them. `check:native-files` has 13 files
+  more: sequences whole, out of range and damaged.
+- Found while comparing: the constant that the web's saturation curves add (above) also keeps the
+  room of its Rack awake, so that under an effect that bends the sound the room sways from
+  another moment than the core's. It can't be heard as such; the check has no such case.
+
 Swift is compiled and tried only on GitHub's Macs (`.github/workflows/apple.yml`): the kit's
 tests, the Mac app opened, and the app used on an iPhone and an iPad simulator, with pictures.
 Macs are few: on 2026-12-23 four of six arm64 jobs waited 20 to 38 minutes and never got
@@ -2755,9 +2779,19 @@ and changes between the device's cameras.
 the system gave it to the first text field, the path's formula, and scrolled the controls down to it.
 Clicking the picture now also leaves a formula. The Apple workflow opens the app, presses a key in it and reads
 where the keyboard is: on nothing before (the window itself), on the picture now, with the path as it was and the controls at
-the top. The fault itself showed in every picture from GitHub's Apple silicon Macs and in none from the
-Intel ones that run the tests now, and no Apple silicon Mac came for a try before and after (two tries, 40 and 80
-minutes). So a look at a real Mac is still owed, with 2.07 at the latest.
+the top. On an Apple silicon Mac, three openings each: before, the key replaced the path across with "9", with the controls
+scrolled down 655 points; now the path stays and they are at 0. The Intel Macs that run the tests never
+showed the fault itself, only that nothing had the keyboard, so the check asks that the picture has it.
+
+**It opens as it was left** (2.58), stopped: the patch with every control as it was, the drone,
+the paths, the volume and the limiter's ceiling. Before, each opening was First Light with the volume at its
+usual place. `ChromaKit/LastSound.swift` keeps the patch as it was loaded beside the sound as it was left, so the
+list still says "Changed since", and a patch opened from a link still saves the changed sound first.
+`Synth.keep` writes it once a second if something changed, and when the app is left. A first visit
+writes nothing until something is changed. It is read with a patch file's care. Not remembered, as on
+the web: the picture, and that it was playing.
+Checks: `opensOnTheSoundItWasLeftOn` (all fifty patches, each with a drone, every number to
+a part in a million million, which is how exactly Apple's JSON reads back what it wrote) and `testOpensAsItWasLeft` (the app is ended without a word and opened again).
 
 **The Rack (2.44)** is `native/core/src/rack*`: the web's four instruments, their bed, strum,
 cables, echo and reverb, number for number. The scanner plays it when a patch has one, and the
@@ -2771,14 +2805,13 @@ app shows its eleven patches. `RackSection` is the same voices for the drone and
 - Sixteen held voices take about 7 % of a core of the check's machine.
 - Where they part on purpose: the engine shares the room among its voices from what they were
   a block (2.7 ms) before, so that it holds no sound back. Stop, wait and Play brings no old
-  echo back. A section's Rack voice fades out where the web's is cut.
-- **Found on the web:** a drone or sequencer voice changed from a Rack instrument back to an
-  oscillator wave is silenced at once, before its 30 ms fade (`bank.ts`, `set`), which should
-  click. Seen in the code and in the engine while it did the same (a bend in the wave 23 times
-  the held sound's sharpest, 0.13 times now). Measured and fixed on the web since (37). The native
-  bank still cuts one instrument off for another; the web's now fades that too.
+  echo back.
+- A drone or sequencer voice that changes instrument as it sounds fades out over 20 ms, and the
+  new one's notes wait for it, as section 37 has the web do: the same but for rounding
+  (-184 dB, four voices changed five times). Before, it was cut: a bend in the wave 15 times the
+  held sound's sharpest, 0.7 times now.
 
-Not there yet, and said so in the roadmap: the sequencer. Evolution moves the points but doesn't yet
+Not there yet, and said so in the roadmap: the sequencer's screen. Evolution moves the points but doesn't yet
 drift the base pitch and range.
 
 ## 37. Clicks and bursts while the drone plays (shipped 2026-12-23)
@@ -2810,8 +2843,7 @@ sound, and fails on the build before in 37 places.
 | Sequencer, Fold to Bell | 712 × | 0.87 × | 1.5 × |
 | Sequencer, String to a wave | 32 × | 0.94 × | 1.5 × |
 
-The bank fades only when its section asks (`fade`), because `check:native-rack` compares it with the
-native bank, which cuts. Once that fades too, take `fade` out. Not touched: one plain wave changed
+The native bank fades in the same way (36). Not touched: one plain wave changed
 for another is still swapped at once.
 
 The check itself once failed with a silent sequencer (2026-12-24, on a busy GitHub machine): it sent
@@ -2922,7 +2954,7 @@ browser has none.
   gates that open the voices, so they don't depend on the screen. Each is dated for the moment it
   is heard, the headphones' delay included. The Rack's strikes keep their strum.
 - **Knobs and keys** (`ChromaKit/MIDIControl.swift`): soft takeover, learning, and a chord that picks
-  the scale. The 22 controls, their ranges and the usual knobs are made from `src/midi/targets.ts`.
+  the scale. The 22 controls (the drone sequencer's volume too), their ranges and the usual knobs are made from `src/midi/targets.ts`.
 - **The ports** (`ChromaKit/MIDIPorts.swift`). Every device is listened to at once, nothing to connect. Other
   apps see "Chromesthesia" as an input and an output, so a DAW on the same device needs no virtual cable.
   All calls to the system are made off the main thread, as with the speakers.
