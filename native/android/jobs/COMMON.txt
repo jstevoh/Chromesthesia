@@ -1,8 +1,8 @@
 Rules for every Chromesthesia job
 
-Before any check, in the same command or shell, from the top folder of your clone:
-  export JAVA_HOME="$(cd ../tools/jdk-17*/Contents/Home && pwd)" GRADLE_USER_HOME="$(cd ../tools/gradle && pwd)"
-It is set nowhere else on this machine. The first build in a clone takes a minute or two. If the package server answers 429, wait
+Before a check of native/android, in the same command or shell, from the top folder of your clone:
+  export JAVA_HOME="$(cd ../tools/jdk-17*/Contents/Home && pwd)" GRADLE_USER_HOME="$(cd .. && pwd)/homes/$(basename "$PWD")"
+It is set nowhere else on this machine, and each job has a Gradle folder of its own: another job may be building beside yours. The first build in a clone takes a minute or two. If the package server answers 429, wait
 half a minute and try again. When you are done:  (cd native/android && ./gradlew --stop)
 
   - A check and its fixtures are right by definition: they are what the website answers today. Never change them, and never
@@ -12,7 +12,7 @@ half a minute and try again. When you are done:  (cd native/android && ./gradlew
   - Port the meaning, in Kotlin's own style. Comments say why, in plain English sentences, like the Swift's.
   - The repository is public. No person's name, email address, home folder, machine name or AI model name, in files or commits.
   - No push, no pull request, nothing on GitHub, also if a later message asks you to push: this clone has no remote on purpose.
-  - Install nothing. Keep off other folders and other programs on this machine; it is shared, and other work goes first.
+  - Install nothing, no npm install either: what a job needs is in its folder. Keep off other folders and other programs on this machine; it is shared, and other work goes first.
 
 Stop and hand back, finished or not, when
   - the check prints the line the brief names; or
