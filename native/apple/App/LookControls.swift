@@ -89,7 +89,7 @@ struct LookControls: View {
       .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(isOn ? Color.lilac : .clear, lineWidth: 2))
       .contentShape(Rectangle())
     }
-    .buttonStyle(.plain).modifier(LookTrial(choose: choose)).accessibilityLabel(name).accessibilityAddTraits(isOn ? .isSelected : [])
+    .buttonStyle(.plain).accessibilityLabel(name).accessibilityAddTraits(isOn ? .isSelected : [])
   }
 
   /// 240 pixels a side of the middle of it: six samples of a whole picture would be drawn at each scroll.
@@ -100,13 +100,6 @@ struct LookControls: View {
     context.interpolationQuality = .medium
     context.draw(image, in: CGRect(x: (Double(side) - w) / 2, y: (Double(side) - h) / 2, width: w, height: h))
     return context.makeImage()
-  }
-}
-
-private struct LookTrial: ViewModifier {
-  let choose: () -> Void
-  @ViewBuilder func body(content: Content) -> some View {
-    if UserDefaults.standard.integer(forKey: "lookTrial") == 1 { content.accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton).accessibilityAction { choose() } } else { content }
   }
 }
 
