@@ -69,6 +69,7 @@ struct ChromesthesiaApp: App {
       .environment(projector)
       #elseif DEBUG
       .overlay(alignment: .bottom) { if CommandLine.arguments.contains("--rehearse-projector") { ShowView(name: "Rehearsal").frame(width: 256, height: 144).padding(.bottom, 170).allowsHitTesting(false).accessibilityIdentifier("rehearsal") } }
+      .overlay { if PlugInCheck.isAsked { PlugInCheck() } }
       #endif
       .environment(synth).environment(library).environment(midi).environment(recorder).preferredColorScheme(.dark).tint(.accentColor)
       // Left at any moment, it opens again on what was playing. Once a second, because a phone may
