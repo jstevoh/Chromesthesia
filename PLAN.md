@@ -78,6 +78,7 @@ The numbers stay as they are.
 | 1.68 | The drone's LFO: no burst when its target changes, no thump when it shuts the filter (shipped 2026-12-23) | 6, 37 |
 | 1.69 | No click when a drone or sequencer voice changes to, from or between the Rack's instruments (shipped 2026-12-23) | 27, 37 |
 | 1.70 | Any number of points from 1 to 16, not only 4, 8 or 16 (shipped 2026-12-25) | 14m |
+| 1.71 | Four Rack drones no longer get too loud after a while, on the web and in the app (shipped 2026-12-25) | 27 |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
 native core needs one audio boundary to stand behind, and it cannot run `new Function`.
@@ -2281,12 +2282,29 @@ last part of `check:rack`.
 | | measured | limit |
 |---|---|---|
 | Rack drones against the mean of four plain ones | from 0.7 dB louder to 1.0 quieter | 4 dB |
-| Peak of a Rack drone on its bus, Drone Gain at 100% | 0.55 at most | 0.75 |
+| Peak of a Rack drone on its bus, Drone Gain at 100% | 0.735 in 30 minutes (1.71) | 0.75 |
 | Rack sequences against the mean of five plain ones | within 0.7 dB | 4 dB |
 | The section with the Rack unplugged (are its oscillators silent?) | silent | -60 LUFS |
 | Held notes bent by the LFO or moved to another pitch | 3 cents off at most | 6 |
 | A Rack drone and a Rack sequence exported, against the same recorded live | 0.0 dB, no octave over 0.1 dB off | 3 and 6 dB |
 | Four held voices | 1.5 to 2.1% of a core | 25% |
+
+**Too loud after a while (roadmap 1.71, shipped 2026-12-25).** The Rack drones change by themselves,
+and the check heard 3 s of each, so it failed by chance and mostly missed the peaks.
+`npm run check:rack-drones-peak` (a minute) plays each for 5 minutes through the app's own modules,
+faster than they sound; `node scripts/rack-drones-peak-check.mjs 30` was used to choose the trims.
+`check:rack-sections-app` now hears 16 s of each, live.
+
+| Drone | Peak in 30 min, before | After | Trim, dB | LUFS |
+|---|---|---|---|---|
+| Bowed Cathedral | 1.06 | 0.71 | 7 → 3.5 | -25.5 → -29.0 |
+| Wandering Voltage | 0.94 | 0.71 | 7 → 4.5 | -25.2 → -27.7 |
+| Whole System | 0.87 | 0.73 | 7 → 5.5 | -26.1 → -27.6 |
+| Singing Bowls | 0.81 | 0.72 | 7 → 6 | -25.6 → -26.6 |
+| Slow Tide | 0.74 | 0.74 | 7 | -25.9 |
+| Warm Voltage | 0.72 | 0.72 | 7 | -26.9 |
+
+The middle one of the plain drones is at -27.4 LUFS, so the four are still among them.
 
 In an export (1.42) the bank runs between the render's frames, and the echo and reverb is the
 same worklet with its settings given up front. A saved patch (1.27) keeps the two
