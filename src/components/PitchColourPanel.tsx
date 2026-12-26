@@ -42,7 +42,7 @@ export default function PitchColourPanel(p: Props) {
   return (
     <section data-testid="pitch-colour" className="border-t border-white/10 pt-10">
       <div className="flex items-center justify-between mb-6">
-        <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] font-black">Pitch &amp; Colour</label>
+        <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] font-black">Pitch &amp; Color</label>
         <span className="text-[10px] text-white/20 uppercase tracking-widest font-black">Mapping</span>
       </div>
       <div className={`bg-white/5 rounded-3xl border border-white/10 ${p.compact ? 'p-3 space-y-3' : 'p-5 space-y-5'}`}>
@@ -64,15 +64,15 @@ export default function PitchColourPanel(p: Props) {
           </div>
           <div className="space-y-2">
             <div className="flex justify-between items-baseline">
-              <span className={label}>Colour Reading</span>
+              <span className={label}>Color Reading</span>
               <span className={value}>{p.colourMode === 'oklab' ? 'OKLab' : 'HSL'}</span>
             </div>
-            <Segmented name="Colour reading" value={p.colourMode} onChange={p.setColourMode}
+            <Segmented name="Color reading" value={p.colourMode} onChange={p.setColourMode}
               options={[['oklab', 'Perceptual'], ['hsl', 'Classic']]} />
             <p className="text-[10px] text-white/40 leading-relaxed">
               {p.colourMode === 'oklab'
-                ? 'Brightness as the eye sees it. Greys have no hue, so camera noise stays quiet.'
-                : 'Classic: brightness is the RGB average and every grey still has a hue.'}
+                ? 'Brightness as the eye sees it. Grays have no hue, so camera noise stays quiet.'
+                : 'Classic: brightness is the RGB average and every gray still has a hue.'}
             </p>
           </div>
         </div>

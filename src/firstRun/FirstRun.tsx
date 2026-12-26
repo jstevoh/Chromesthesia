@@ -18,7 +18,7 @@ export function TapToPlay({ onPlay }: { onPlay: () => void }) {
         </span>
       </span>
       <span className="max-w-xs px-4 py-2 rounded-2xl bg-black/60 text-white text-sm leading-snug text-center">
-        Points of light read this picture. The colour under each one is its note.
+        Points of light read this picture. The color under each one is its note.
       </span>
     </button>
   );

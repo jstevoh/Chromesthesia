@@ -6,7 +6,7 @@ import { Sunrise } from 'lucide-react';
 // is silent, so stars, sun and water start and stop notes as the wave crosses them.
 export const FIRST_LIGHT = {
   name: 'First Light',
-  description: 'A slow wave of points rises and falls through the picture; each colour is a note.',
+  description: 'A slow wave of points rises and falls through the picture; each color is a note.',
   icon: Sunrise,
   settings: {
     baseFreq: 130.81, freqRange: 523.25, freqMod: 200, ampMod: 0.9, cutoffMod: 3500, qMod: 2,
