@@ -355,41 +355,6 @@ final class PlayTests: XCTestCase {
   }
 
   /// The colours, a filter and a picture that the app makes itself.
-  func testTrialOfTheTiles() {
-    let ids = ["palette-Cyberpunk", "palette-Sunset", "palette-Monochrome", "filter-none", "filter-lens-flare", "filter-trippy", "filter-subtle-blur", "filter-high-contrast", "filter-dreamy"]
-    // As it failed; the stage's picture kept inside its edges; not playing; one of our pictures.
-    for (trial, inside, makes, plays) in [(0, 0, false, false), (1, 1, false, false)] {
-      func tell(_ when: String) {
-        let all = ids.map { id -> String in let one = app.buttons[id]; return one.exists ? "\(id.split(separator: "-", maxSplits: 1)[1]) \(one.isHittable) \(Int(one.frame.midX)),\(Int(one.frame.midY))" : "\(id) missing" }
-        measured("trial \(trial) inside \(inside) makes \(makes) plays \(plays), \(when): \(all.joined(separator: "; "))")
-      }
-      app.terminate()
-      app.launchArguments = ["--first-visit", "-hasPlayed", "YES", "-lookTrial", "\(inside)"]
-      app.launch()
-      XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 180))
-      if makes {
-        app.buttons["picture"].tap()
-        app.buttons["Make a New Picture"].tap()
-        wait(for: [expectation(for: NSPredicate(format: "label == 'Picture: New Picture'"), evaluatedWith: app.descendants(matching: .any)["stage"].firstMatch)], timeout: 60)
-      }
-      if plays { app.buttons["play"].tap() }
-      app.buttons["picture"].tap()
-      app.buttons["Colours and Filters"].tap()
-      let sunset = app.buttons["palette-Sunset"], trippy = app.buttons["filter-trippy"]
-      XCTAssertTrue(sunset.waitForExistence(timeout: 60))
-      tell("opened")
-      sunset.tap()
-      sleep(2)
-      tell("after Sunset")
-      measured("tree \(trial): " + app.collectionViews.firstMatch.debugDescription.prefix(5000))
-      trippy.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-      sleep(2)
-      measured("trial \(trial): a finger on Psychedelic, selected \(trippy.isSelected)")
-      tell("after the finger")
-      keep("30-trial-\(trial)")
-    }
-  }
-
   func testChangesTheLook() {
     app.buttons["picture"].tap()
     let make = app.buttons["Make a New Picture"]
@@ -410,6 +375,8 @@ final class PlayTests: XCTestCase {
     sunset.tap()
     wait(for: [expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: sunset)], timeout: 60)
     keep("16-palettes")
+    // The filters still answer after the view is drawn again. On an iPad, where they are in sight all along, three of the six
+    // had stopped: their samples had become elements of their own (LookControls.swift).
     XCTAssertTrue(reach(filter, in: list) { list.swipeUp(velocity: .slow) }, "the filters are out of reach")
     filter.tap()
     wait(for: [expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: filter)], timeout: 60)

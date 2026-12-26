@@ -44,8 +44,9 @@ export const DRONE_TRIM: Record<string, number> = {
   'Tibetan Bowl': 4.5, 'Warm Embrace': 4, 'Deep Space Drone': 2, 'Ethereal Waves': 4.5,
   'Dark Matter': 1, 'Machine Room': 0,
   [AFTER_RESET]: 0,
-  // The Rack's (src/rack/sections.ts), checked by check:rack-sections-app
-  'Slow Tide': 7, 'Bowed Cathedral': 7, 'Warm Voltage': 7, 'Singing Bowls': 7, 'Whole System': 7, 'Wandering Voltage': 7,
+  // The Rack's (src/rack/sections.ts) change by themselves: as loud as the peaks of half an hour allow
+  // (`node scripts/rack-drones-peak-check.mjs 30`)
+  'Slow Tide': 7, 'Bowed Cathedral': 3.5, 'Warm Voltage': 7, 'Singing Bowls': 6, 'Whole System': 5.5, 'Wandering Voltage': 4.5,
 };
 
 const gain = (db = 0) => Math.pow(10, db / 20);
