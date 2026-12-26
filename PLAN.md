@@ -3007,7 +3007,8 @@ speakers.
 **A video without playing it** (2.54). `MovieScene.swift` reads the file itself, as fast as the device can: the
 frame of each picture, and the sound in pieces that go to the engine a quarter of a second before they are due. It
 goes round in the loop that was set, and each round's sound begins and ends within 3 ms of silence, so the seam
-doesn't click. What the system breaks off while the app is out of sight is read again from the same place. The sound
+doesn't click. The master bus holds every sound back 16 ms at 48 kHz; in a film the video's own sound goes in that
+much sooner, so it comes with its picture. What the system breaks off while the app is out of sight is read again from the same place. The sound
 alone can be exported in the same way, and then waits too while the app is out of sight. Only the camera must still be recorded while it plays.
 
 *Left:* turning the phone during a video recording: the film keeps its shape while the points follow the screen's.

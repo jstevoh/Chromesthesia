@@ -329,6 +329,7 @@ ChromaInput *chroma_input_create(const ChromaEngine *e, double sample_rate) { re
 void chroma_input_release(ChromaInput *input) { delete input; }
 void chroma_input_write(ChromaInput *input, const float *left, const float *right, int frames, double ahead, bool fresh) { input->held->write(left, right, frames, ahead, fresh); }
 void chroma_set_input(ChromaEngine *e, const ChromaInput *input) { e->input.plug(input ? input->held : nullptr); }
+double chroma_bus_delay(const ChromaEngine *e) { return e->master.delay(); }
 void chroma_set_input_level(ChromaEngine *e, double level, bool through_effects) {
   if (!std::isnan(level)) e->inputLevel.store(std::clamp(level, 0.0, 4.0), std::memory_order_relaxed);
   e->inputThrough.store(through_effects, std::memory_order_relaxed);

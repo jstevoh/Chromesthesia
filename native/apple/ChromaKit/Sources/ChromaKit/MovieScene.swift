@@ -5,6 +5,9 @@ import AVFoundation
 public actor MovieScene: FilmScene {
   private let clip: Movie.Clip, loop: ClosedRange<Double>, blank: FilmArt, shape: Double
   private let input: EngineInput?, rate: Double
+  /// The engine has its sound sooner by what the master bus takes, so that it comes with its picture. What is due before
+  /// the film begins is not heard.
+  private let sooner: Double
   /// What the file needs while it is read. Only held.
   struct Kept: @unchecked Sendable { let what: AnyObject? }
   private let keeping: Kept
@@ -28,6 +31,7 @@ public actor MovieScene: FilmScene {
     blank = art
     shape = Double(art.width) / Double(art.height)
     rate = engine.sampleRate
+    sooner = engine.busDelay
     frames = FrameReader(clip, loop)
     again = FrameReader(clip, loop)
     input = isHeard && !clip.sounds.isEmpty ? engine.input(sampleRate: rate) : nil
@@ -60,7 +64,7 @@ public actor MovieScene: FilmScene {
       // In small pieces: of one as long as its lead, as the first would be, the engine expects the next too late.
       let next = min(to, written + 1024)
       guard let part = try await sound?.read(written..<next) else { return }
-      input.write(left: part.left, right: part.right, frames: next - written, ahead: Double(next) / rate - now, isFresh: written == 0)
+      input.write(left: part.left, right: part.right, frames: next - written, ahead: Double(next) / rate - now - sooner, isFresh: written == 0)
       written = next
     }
   }

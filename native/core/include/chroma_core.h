@@ -98,6 +98,8 @@ void chroma_input_write(ChromaInput *input, const float *left, const float *righ
 // The one to play, in place of the one before; NULL for none. From any thread but the audio one, one at a time.
 void chroma_set_input(ChromaEngine *engine, const ChromaInput *input);
 void chroma_set_input_level(ChromaEngine *engine, double level, bool through_effects);
+// Seconds by which the master bus holds back every sound, this one too. It never changes. From any thread.
+double chroma_bus_delay(const ChromaEngine *engine);
 
 void chroma_set_playing(ChromaEngine *engine, bool playing);
 

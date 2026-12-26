@@ -421,6 +421,6 @@ int main(int argc, char **argv) {
   }
   chroma_input_release(input);
   const auto listed = [](const std::ostringstream &list) { return "[" + (list.str().empty() ? "" : list.str().substr(1)) + "]"; };
-  cost.tell(", \"steps\": " + listed(steps) + ", \"scans\": " + listed(scans) + ", \"told\": " + listed(told) + ", \"midi\": [" + midi + "]");
+  cost.tell(", \"steps\": " + listed(steps) + ", \"scans\": " + listed(scans) + ", \"told\": " + listed(told) + ", \"midi\": [" + midi + "], \"delay\": " + std::to_string(chroma_bus_delay(engine)));
   chroma_destroy(engine);
 }
