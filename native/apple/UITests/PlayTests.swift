@@ -67,6 +67,32 @@ final class PlayTests: XCTestCase {
     XCTAssertLessThan(took, 90, "the screen waited for the speakers")
   }
 
+  /// iOS can restart its audio service, and then every audio object the app has is dead. The app stops, says
+  /// so, and the next Play is heard. Before 2026-12-26 Play failed until the app was closed.
+  func testPlaysAfterTheSoundServiceRestarts() throws {
+    app.terminate()
+    app.launchArguments = ["--first-visit", "-hasPlayed", "YES", "--measure-video", "-soundRestarts", "4"]
+    app.launch()
+    XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 180), "the app did not open")
+    app.buttons["play"].tap()
+    waitForSound()
+    let says = app.staticTexts["The system restarted its sound. Press Play to go on."]
+    XCTAssertTrue(says.waitForExistence(timeout: 60), "the app does not tell that the sound stopped")
+    XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 10), "it says it plays, and nothing is heard")
+    keep("26-sound-restarted")
+    app.buttons["play"].tap()
+    let points = app.staticTexts["points-drawn"]
+    XCTAssertTrue(points.waitForExistence(timeout: 10), "Play did not answer")
+    waitForSound()
+    let first = points.label
+    sleep(4)
+    XCTAssertTrue(points.exists, "the sound stopped again")
+    let told = points.label
+    measured("after the restart: \(first) | \(told)")
+    XCTAssertGreaterThan(number("sound", in: told) - number("sound", in: first), 1, "nothing is heard after the restart: \(first) | \(told)")
+    XCTAssertFalse(says.exists)
+  }
+
   /// A first visit starts with one tap anywhere on the picture, and says what to try next. Then the
   /// legend tells what is heard, and closes and opens again.
   func testTheFirstVisitAndTheLegend() {
