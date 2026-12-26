@@ -3,6 +3,7 @@
 // questions on its command line, one line of JSON each, and has to say what the web says. The answers come from
 // the same fixtures that ChromaKit's tests hold the Apple app to, which check:native-legend, -midi and -files
 // keep equal to today's web.
+//   engine   the engine's numbers, and the sound itself: the same samples from Kotlin as from chroma-render
 //   legend   the notes round the colour circle, the words, and where the notes' names stand
 //   midi     knobs turned, learned and freed, soft takeover, and the key a chord picks
 //   files    patch files and links: opened, made, cut down and refused
@@ -13,6 +14,9 @@
 // CHROMA_KIT names a program to ask in place of the Gradle build; the check's own trials use it.
 //
 // The questions, by part. Each answer is one line of JSON, and {"error": "..."} counts as wrong:
+//   engine {"ask":"numbers"}                                            -> [[id, key, count, min, max, usual], ...]
+//          {"ask":"play","size":[w,h],"rgba" (base64),"set":[[key, voice, number]...],"formulas":[x,y],"frames"}
+//                                                                      -> the samples, left and right in turn, as base64 of 32-bit floats
 //   legend {"ask":"arcs","wheel","scale" (a name or null),"root"}      -> [[note, from, to], ...] in turns
 //          {"ask":"words","frequency","amplitude","enabled","pitchMode","pitchModSemis","freqMod","freqRange","hueWheel"}
 //                                                                      -> {"kind","trait","pitch","loud"}
@@ -27,6 +31,7 @@
 //          {"ask":"name","text"}                                       -> {"name","file"}
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import zlib from 'node:zlib';
@@ -40,6 +45,33 @@ const short = (x) => { const text = JSON.stringify(x) ?? 'nothing'; return text.
 
 /** Each part: its questions, each with what makes an answer right. `least` guards against a fixture gone empty. */
 const PARTS = {
+  engine: { least: 4, make() {
+    const header = fs.readFileSync(path.join(root, 'native/core/include/chroma_params.h'), 'utf8');
+    const numbers = [...header.matchAll(/ P\((\d+),\s*\w+,\s*"([\w.]+)",\s*(\d+), ([-\d.]+), ([-\d.]+), ([-\d.]+)\)/g)].map(([, id, key, ...rest]) => [+id, key, ...rest.map(Number)]);
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'chroma-kit-')), rgba = Buffer.alloc(32 * 24 * 4, 255), side = [32, 24];
+    process.on('exit', () => fs.rmSync(work, { recursive: true, force: true }));
+    for (let n = 0; n < 32 * 24; n++) rgba.set([n * 7 % 256, n % 32 * 8, Math.floor(n / 32) * 10], n * 4);
+    fs.writeFileSync(`${work}/picture`, rgba);
+    execFileSync('cmake', ['-S', path.join(root, 'native/core'), '-B', `${work}/build`, '-DCMAKE_CXX_COMPILER=clang++'], { stdio: 'pipe' });
+    execFileSync('cmake', ['--build', `${work}/build`, '--parallel', '4'], { stdio: 'pipe' });
+    const plays = [
+      { set: [], formulas: ['w/2 + w/3 * Math.sin(t + i)', 'h/2 + h/3 * Math.cos(t * 1.3 + i)'] },
+      { set: [['pitchMode', 0, 1], ['voiceCount', 0, 8], ['scanSpeed', 0, 2.5], ['glide', 0, 0.2]], formulas: ['w * (0.5 + 0.4 * Math.sin(t * 3 + i))', 'h * (i + 0.5) / n'] },
+      { set: [['baseFreq', 0, 55], ['isScaleLocked', 0, 1], ['scaleName', 0, 2], ['triggerThreshold', 0, 0.3]], formulas: ['w * (i + 0.5) / n', 'h * (0.5 + 0.45 * Math.sin(t * 5 + i))'] },
+    ];
+    return [
+      { q: { ask: 'numbers' }, want: numbers, right: (a) => numbers.length > 150 && isDeepStrictEqual(a, numbers) },
+      ...plays.map(({ set, formulas }) => {
+        const frames = 96_000, score = ['begin', ...set.map(one => `set ${one.join(' ')}`), ...formulas.map((f, axis) => `formula ${axis} ${f}`), 'fresh', 'play', 'block 480', `run ${frames}`];
+        fs.writeFileSync(`${work}/score`, score.join('\n'));
+        execFileSync(`${work}/build/chroma-render`, ['sound', `${work}/score`, `${work}/picture`, ...side.map(String), `${work}/sound`], { stdio: 'pipe' });
+        const bytes = fs.readFileSync(`${work}/sound`), want = new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length)), peak = want.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+        const off = (a) => { const b = Buffer.from(typeof a === 'string' ? a : '', 'base64'); return b.length === bytes.length ? want.reduce((m, x, n) => Math.max(m, Math.abs(x - b.readFloatLE(n * 4))), 0) : NaN; };
+        return { q: { ask: 'play', size: side, rgba: rgba.toString('base64'), set, formulas, frames }, want: `the engine's ${want.length} samples, loudest ${peak}`,
+          right: (a) => peak > 0.01 && off(a) < 1e-6, where: (a) => (typeof a === 'string' ? `samples up to ${off(a)} away` : short(a)) };
+      }),
+    ];
+  } },
   legend: { least: 170, make() {
     const web = fixture('legend');
     return [

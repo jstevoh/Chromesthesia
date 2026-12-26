@@ -1,0 +1,70 @@
+// The engine's C interface (native/core/include/chroma_core.h) for Kotlin: Engine.kt's `Core`, one function
+// for one. Nothing is decided here. `render` is for checks and exports; the app's speakers call
+// chroma_render_at from C++, because a Java thread can be stopped by the garbage collector.
+#include "chroma_core.h"
+#include <jni.h>
+#include <string>
+
+#define CORE(type, name) extern "C" JNIEXPORT type JNICALL Java_org_omnibrains_chromesthesia_kit_Core_##name
+static ChromaEngine *at(jlong engine) { return reinterpret_cast<ChromaEngine *>(engine); }
+static jstring text(JNIEnv *env, const char *s) { return s ? env->NewStringUTF(s) : nullptr; }
+/// Java's own UTF-8 writes a letter outside the first 65,536 as two halves. A formula has none that the parser takes.
+struct Letters {
+  JNIEnv *env; jstring from; const char *chars;
+  Letters(JNIEnv *env, jstring from) : env(env), from(from), chars(env->GetStringUTFChars(from, nullptr)) {}
+  ~Letters() { if (chars) env->ReleaseStringUTFChars(from, chars); }
+};
+
+CORE(jlong, create)(JNIEnv *, jobject, jdouble rate) { return reinterpret_cast<jlong>(chroma_create(rate)); }
+CORE(void, destroy)(JNIEnv *, jobject, jlong e) { chroma_destroy(at(e)); }
+
+CORE(jint, paramCount)(JNIEnv *, jobject) { return chroma_param_count(); }
+CORE(jstring, paramKey)(JNIEnv *env, jobject, jint nth) { return text(env, chroma_param_info(nth).key); }
+/// id, count, min, max, usual, stepped
+CORE(jdoubleArray, paramNumbers)(JNIEnv *env, jobject, jint nth) {
+  const ChromaParamInfo p = chroma_param_info(nth);
+  const jdouble all[6] = {double(p.id), double(p.count), p.min, p.max, p.usual, p.stepped ? 1.0 : 0.0};
+  jdoubleArray to = env->NewDoubleArray(6);
+  if (to) env->SetDoubleArrayRegion(to, 0, 6, all);
+  return to;
+}
+CORE(jstring, paramChoice)(JNIEnv *env, jobject, jint id, jint nth) { return text(env, chroma_param_choice(id, nth)); }
+/// `usual` gets the slider's usual value.
+CORE(jstring, effectSlider)(JNIEnv *env, jobject, jint params, jint effect, jint nth, jdoubleArray usual) {
+  double value = 0;
+  const char *key = chroma_effect_slider(params, effect, nth, &value);
+  if (key) env->SetDoubleArrayRegion(usual, 0, 1, &value);
+  return text(env, key);
+}
+
+CORE(void, set)(JNIEnv *, jobject, jlong e, jint id, jint index, jdouble value) { chroma_set(at(e), id, index, value); }
+CORE(jdouble, get)(JNIEnv *, jobject, jlong e, jint id, jint index) { return chroma_get(at(e), id, index); }
+CORE(void, begin)(JNIEnv *, jobject, jlong e) { chroma_begin(at(e)); }
+CORE(void, end)(JNIEnv *, jobject, jlong e, jboolean fresh) { chroma_end(at(e), fresh); }
+
+/// What is wrong with it, or null when it plays.
+CORE(jstring, setFormula)(JNIEnv *env, jobject, jlong e, jint axis, jstring formula) {
+  const Letters given(env, formula);
+  char why[256] = "";
+  if (!given.chars) return nullptr; // out of memory: Java throws by itself
+  return chroma_set_formula(at(e), axis, given.chars, why, sizeof why) ? nullptr : text(env, why);
+}
+CORE(jboolean, isFormula)(JNIEnv *env, jobject, jstring formula) {
+  const Letters given(env, formula);
+  return given.chars && chroma_is_formula(given.chars);
+}
+
+/// Engine.kt has looked at the size.
+CORE(void, setPicture)(JNIEnv *env, jobject, jlong e, jbyteArray rgba, jint width, jint height) {
+  jbyte *bytes = env->GetByteArrayElements(rgba, nullptr);
+  if (!bytes) return;
+  chroma_set_picture(at(e), reinterpret_cast<const uint8_t *>(bytes), width, height);
+  env->ReleaseByteArrayElements(rgba, bytes, JNI_ABORT);
+}
+CORE(void, setPlaying)(JNIEnv *, jobject, jlong e, jboolean playing) { chroma_set_playing(at(e), playing); }
+CORE(void, render)(JNIEnv *env, jobject, jlong e, jfloatArray left, jfloatArray right, jint frames) {
+  jfloat *l = env->GetFloatArrayElements(left, nullptr), *r = l ? env->GetFloatArrayElements(right, nullptr) : nullptr;
+  if (r) chroma_render(at(e), l, r, frames);
+  if (r) env->ReleaseFloatArrayElements(right, r, 0);
+  if (l) env->ReleaseFloatArrayElements(left, l, 0);
+}

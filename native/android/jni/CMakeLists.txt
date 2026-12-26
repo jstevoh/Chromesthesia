@@ -1,0 +1,16 @@
+# The engine with its way in from Kotlin, as one library: Android's build and the kit's own both use this.
+cmake_minimum_required(VERSION 3.22)
+project(ChromaAndroid CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+add_compile_options(-Wall -Wextra -Wpedantic)
+file(GLOB CORE CONFIGURE_DEPENDS ../../core/src/*.cpp)
+add_library(chroma SHARED ${CORE} chroma_jni.cpp)
+target_include_directories(chroma PRIVATE ../../core/include ../../core/src)
+if(ANDROID)
+  # Phones with 16 KB pages open no library that is laid out for 4.
+  target_link_options(chroma PRIVATE -Wl,-z,max-page-size=16384)
+else()
+  file(GLOB JNI_MACHINE ${JAVA_HOME}/include/linux ${JAVA_HOME}/include/darwin)
+  target_include_directories(chroma SYSTEM PRIVATE ${JAVA_HOME}/include ${JNI_MACHINE})
+endif()

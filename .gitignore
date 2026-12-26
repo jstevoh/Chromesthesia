@@ -8,3 +8,5 @@ xcuserdata/
 native/apple/*.xcresult/
 native/apple/*-pictures/
 native/apple/shots/
+native/android/.gradle/
+native/android/.kotlin/

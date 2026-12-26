@@ -8,6 +8,7 @@ The order of work is `PLAN.md`, roadmap 2A, and `plan/`; what is built and measu
 | `core/` | The sound engine, C++20 behind the C interface `include/chroma_core.h`. No Apple code: Android will use it too. `Package.swift` for Xcode, `CMakeLists.txt` for the checks |
 | `core/include/chroma_params.h` | Every number the engine plays by, once: id, name in a saved patch, range, usual value |
 | `core/tools/render.cpp` | The engine from the command line, for the checks |
+| `android/kit/`, `android/jni/` | What ChromaKit is, for Android, in Kotlin that runs without a phone or Android's tools: `plan/2.51.md`, `check:android-kit` |
 | `apple/ChromaKit/` | The engine in Swift's terms, patches, reading a picture, a video's frames. The AUv3 plug-in will share it, so nothing here draws or opens the speakers for the engine |
 | `apple/App/` | The app. `Synth.swift` is the one place the screens change anything |
 | `apple/ChromaKit/…/Recording.swift` | WAV files and films, live and exported. `FilmArt.swift` draws a film's pictures |

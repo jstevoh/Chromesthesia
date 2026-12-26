@@ -1,0 +1,117 @@
+package org.omnibrains.chromesthesia.kit
+
+/** The C interface, one function for one (native/android/jni/chroma_jni.cpp). Only this file calls it. */
+internal object Core {
+  init { System.loadLibrary("chroma") }
+
+  external fun create(rate: Double): Long
+  external fun destroy(engine: Long)
+  external fun paramCount(): Int
+  external fun paramKey(nth: Int): String
+  external fun paramNumbers(nth: Int): DoubleArray
+  external fun paramChoice(id: Int, nth: Int): String?
+  external fun effectSlider(params: Int, effect: Int, nth: Int, usual: DoubleArray): String?
+  external fun set(engine: Long, id: Int, index: Int, value: Double)
+  external fun get(engine: Long, id: Int, index: Int): Double
+  external fun begin(engine: Long)
+  external fun end(engine: Long, fresh: Boolean)
+  external fun setFormula(engine: Long, axis: Int, formula: String): String?
+  external fun isFormula(formula: String): Boolean
+  external fun setPicture(engine: Long, rgba: ByteArray, width: Int, height: Int)
+  external fun setPlaying(engine: Long, playing: Boolean)
+  external fun render(engine: Long, left: FloatArray, right: FloatArray, frames: Int)
+}
+
+/** One of the engine's numbers, by its name in a saved patch: ChromaKit's Parameter. */
+class Parameter private constructor(
+  val id: Int,
+  val key: String,
+  /** 1, one for each voice, or one for each step of each voice. */
+  val count: Int,
+  val min: Double,
+  val max: Double,
+  val usual: Double,
+  /** The names of its choices, in the order of their numbers; empty for a plain number or switch. */
+  val choices: List<String>,
+  /** Whole numbers only: a switch or a choice. */
+  val isStepped: Boolean,
+) {
+  /** Step `s` of voice `v` of the drone sequencer is number `v * STEPS + s`. */
+  val hasSteps get() = count > POINTS
+  /** How long its list in a saved patch is: a list of steps is inside its voice. */
+  val lists get() = if (hasSteps) count / STEPS else count
+
+  /** For the sliders of a slot of effects ("characterParams"): the parameter that chooses the effect. */
+  val effect: Parameter? get() = if (key.endsWith("Params")) find(key.removeSuffix("Params") + "Effect") else null
+
+  /** An effect's slider: its name in a saved patch, and where it is when a patch doesn't say. */
+  data class Slider(val key: String, val usual: Double)
+  /** Null past the effect's last. */
+  fun slider(nth: Int, effect: Int): Slider? {
+    val usual = DoubleArray(1)
+    return Core.effectSlider(id, effect, nth, usual)?.let { Slider(it, usual[0]) }
+  }
+
+  override fun toString() = key
+
+  companion object {
+    const val POINTS = 32
+    const val STEPS = 16
+
+    val all: List<Parameter> by lazy {
+      List(Core.paramCount()) { nth ->
+        val (id, count, min, max, usual) = Core.paramNumbers(nth)
+        val choices = generateSequence(0) { it + 1 }.map { Core.paramChoice(id.toInt(), it) }.takeWhile { it != null }.map { it!! }.toList()
+        Parameter(id.toInt(), Core.paramKey(nth), count.toInt(), min, max, usual, choices, Core.paramNumbers(nth)[5] == 1.0)
+      }
+    }
+    private val byKey by lazy { all.associateBy { it.key } }
+    fun find(key: String): Parameter? = byKey[key]
+    /** Asking for one that isn't there is a mistake in the code. */
+    fun named(key: String): Parameter = byKey[key] ?: error("no parameter $key")
+  }
+}
+
+/** The sound engine. `render` belongs to one thread, everything else to one other: chroma_core.h says more. */
+class Engine(val sampleRate: Double) : AutoCloseable {
+  enum class Axis { X, Y }
+
+  private var core = Core.create(sampleRate)
+  private val open: Long get() = core.also { check(it != 0L) { "the engine is closed" } }
+
+  /** Values outside the range go to its nearest end. */
+  operator fun set(parameter: Parameter, voice: Int = 0, value: Double) = Core.set(open, parameter.id, voice, value)
+  operator fun get(parameter: Parameter, voice: Int = 0): Double = Core.get(open, parameter.id, voice)
+
+  /** Changes made inside are heard together. `fresh` forgets the pitches of the patch before. */
+  fun together(fresh: Boolean = false, changes: () -> Unit) {
+    Core.begin(open)
+    try { changes() } finally { Core.end(open, fresh) }
+  }
+
+  /** What is wrong with the formula, or null when it plays; the one before plays on. */
+  fun setFormula(axis: Axis, formula: String): String? = Core.setFormula(open, axis.ordinal, formula)
+
+  /** The picture under the points: red, green, blue and alpha, rows from the top. */
+  fun setPicture(rgba: ByteArray, width: Int, height: Int) {
+    require(width > 0 && height > 0 && rgba.size.toLong() == 4L * width * height) { "$width by $height is not ${rgba.size} bytes" }
+    Core.setPicture(open, rgba, width, height)
+  }
+
+  fun setPlaying(playing: Boolean) = Core.setPlaying(open, playing)
+
+  fun render(left: FloatArray, right: FloatArray, frames: Int = left.size) {
+    require(frames in 0..minOf(left.size, right.size)) { "$frames samples into ${left.size} and ${right.size}" }
+    Core.render(open, left, right, frames)
+  }
+
+  override fun close() {
+    if (core != 0L) Core.destroy(core)
+    core = 0
+  }
+
+  companion object {
+    /** Whether a path can be used, without an engine. */
+    fun isFormula(text: String): Boolean = Core.isFormula(text)
+  }
+}
