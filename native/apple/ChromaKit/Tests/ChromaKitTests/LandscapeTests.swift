@@ -75,3 +75,26 @@ private func numbers(_ engine: Engine) -> [String] {
   engine[.named("soundMode")] = 0
   #expect(engine.points().allSatisfy { $0.loop.isEmpty })
 }
+
+@Test func aLoopIsDrawnUnderThePointsWithAGapWhereItJumps() throws {
+  var art = PointArt(), style = PointStyle()
+  let space = CGSize(width: 400, height: 200)
+  func lines(_ loop: [SIMD2<Double>]) -> [PointArt.Mark] {
+    art = PointArt()
+    let point = ScanPoint(id: 0, x: 0.5, y: 0.5, hertz: 440, loop: loop), plain = ScanPoint(id: 0, x: 0.5, y: 0.5, hertz: 440)
+    let all = art.marks([point], in: space, at: 0, style)
+    art = PointArt()
+    let without = art.marks([plain], in: space, at: 0, style)
+    #expect(Array(all.suffix(without.count)) == without, "the loop changes or covers the point")
+    return Array(all.dropLast(without.count))
+  }
+  let round = lines([SIMD2(0.4, 0.4), SIMD2(0.6, 0.4), SIMD2(0.5, 0.6)])
+  #expect(round.map(\.colour) == [.black, .white])
+  #expect(round.map(\.shape) == [3.5, 1.25].map { .line([CGPoint(x: 200, y: 120), CGPoint(x: 160, y: 80), CGPoint(x: 240, y: 80), CGPoint(x: 200, y: 120)], width: $0) })
+  // A line across the picture that starts again at its left is not drawn back.
+  let across = lines((0...9).map { SIMD2(0.05 + 0.1 * Double($0), 0.5) })
+  #expect(across.count == 2 && across.allSatisfy { if case .line(let at, _) = $0.shape { at.first?.x == 20 && at.count == 10 } else { false } })
+  #expect(lines([]).isEmpty)
+  style.points = false
+  #expect(lines([SIMD2(0.4, 0.4), SIMD2(0.6, 0.4)]).isEmpty)
+}

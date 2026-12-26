@@ -179,3 +179,13 @@ private func render(_ engine: Engine, seconds: Double) -> (peak: Float, last: Fl
   #expect(try heard(moving: true) == Set(0..<8))
   #expect(try heard(moving: false).isEmpty)
 }
+
+/// On a video the legend says that motion sets the loudness; on a photo, where the switch does nothing, what it said before.
+@Test func theLegendTellsOfMotion() throws {
+  let engine = Engine(sampleRate: 48000)
+  engine.load(try #require(Patch.shipped.first { $0.name == "Passers-By" }))
+  #expect(engine.legend(isLive: true).loud == "What moves plays, and more of it is louder")
+  #expect(engine.legend().loud != engine.legend(isLive: true).loud && engine.legend().pitch == engine.legend(isLive: true).pitch)
+  engine[.named("playOnMotion")] = 0
+  #expect(engine.legend(isLive: true) == engine.legend())
+}

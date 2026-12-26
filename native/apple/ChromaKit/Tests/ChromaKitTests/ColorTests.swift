@@ -53,4 +53,16 @@ struct ColorTests {
     engine.load(Patch(name: "x", fields: ["soundMode": "colour", "colourCount": 1e9]))
     #expect(engine[.named("colourCount")] == 6)
   }
+
+  @Test func tellsWhatItDoesInTheLegend() throws {
+    let engine = Engine(sampleRate: 48000)
+    engine.load(try #require(Patch.shipped.first))
+    #expect(engine.legend().pitch == "Colour picks the note")
+    engine[.named("soundMode")] = 3
+    #expect(engine.mode == "colour")
+    let legend = engine.legend()
+    #expect(legend.kind == .ramp && legend.trait == "height" && legend.pitch == "Colour picks the instrument. Higher up is higher" && legend.loud == "Brighter is louder")
+    for voice in 0..<16 { engine[.named("voiceMappings.frequency"), voice] = Double(try #require(Parameter.named("voiceMappings.frequency").choices.firstIndex(of: "x"))) }
+    #expect(engine.legend().pitch == "Colour picks the instrument. Further right is higher")
+  }
 }

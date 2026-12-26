@@ -1,3 +1,4 @@
+import ImageIO
 import XCTest
 
 /// Opens the app as a person does, and keeps a picture of each screen for the pull request.
@@ -7,7 +8,7 @@ final class PlayTests: XCTestCase {
 
   override func setUp() async throws {
     continueAfterFailure = false
-    app.launchArguments = ["--first-visit", "--measure-video"] // the second: a line of numbers in a video's bar, for testPlaysAVideo
+    app.launchArguments = ["--first-visit", "-hasPlayed", "YES", "--measure-video"] // nothing is stored, but it doesn't start with Tap to play; and a line of numbers in a video's bar, for testPlaysAVideo
     app.launch()
     // Until it has opened. GitHub's Intel Mac has taken over two minutes, nearly all of it the
     // simulator loading the system's libraries before the app's own code runs.
@@ -53,7 +54,7 @@ final class PlayTests: XCTestCase {
   /// opens nor on Play. It once did, and the app crashed.
   func testAnswersWhileTheSpeakersAreSlow() {
     app.terminate()
-    app.launchArguments = ["--first-visit", "-speakersWait", "90"]
+    app.launchArguments = ["--first-visit", "-hasPlayed", "YES", "-speakersWait", "90"]
     app.launch()
     XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 180), "the app did not open")
     let began = Date()
@@ -64,6 +65,52 @@ final class PlayTests: XCTestCase {
     XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 60), "the list did not open")
     let took = Date().timeIntervalSince(began)
     XCTAssertLessThan(took, 90, "the screen waited for the speakers")
+  }
+
+  /// A first visit starts with one tap anywhere on the picture, and says what to try next. Then the
+  /// legend tells what is heard, and closes and opens again.
+  func testTheFirstVisitAndTheLegend() {
+    app.terminate()
+    app.launchArguments = ["--first-visit", "-hasPlayed", "NO"]
+    app.launch()
+    let start = app.buttons["tap-to-play"]
+    XCTAssertTrue(start.waitForExistence(timeout: 180), "the first visit has no start")
+    keep("18-first-visit")
+    start.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+    let close = app.buttons["hints-close"]
+    XCTAssertTrue(close.waitForExistence(timeout: 20), "no hints came")
+    XCTAssertTrue(app.buttons["Stop"].exists, "the tap did not play")
+    XCTAssertFalse(start.exists)
+    XCTAssertLessThanOrEqual(app.buttons["hint-surprise"].frame.maxY, app.buttons["play"].frame.minY, "the hints lie over the bar")
+    keep("19-hints")
+    close.tap()
+    XCTAssertTrue(close.waitForNonExistence(timeout: 10))
+    let says = app.staticTexts["legend-pitch"]
+    XCTAssertTrue(says.waitForExistence(timeout: 10), "no legend")
+    XCTAssertEqual(says.label, "Colour picks the note")
+    keep("20-legend")
+    app.buttons["legend-close"].tap()
+    XCTAssertTrue(app.buttons["legend-open"].waitForExistence(timeout: 10))
+    XCTAssertFalse(says.exists)
+    app.buttons["legend-open"].tap()
+    XCTAssertTrue(says.waitForExistence(timeout: 10))
+  }
+
+  /// Apple asks for the privacy policy inside the app, and the licences ask to be shown.
+  func testTellsAboutItself() {
+    app.buttons["picture"].tap()
+    let about = app.buttons["About Chromesthesia"]
+    XCTAssertTrue(about.waitForExistence(timeout: 60), "About is not in sight as the menu opens")
+    XCTAssertTrue(about.isHittable, "About is out of reach as the menu opens") // no swipe: a person would not look for it
+    about.tap()
+    XCTAssertTrue(app.staticTexts["version"].waitForExistence(timeout: 20), "About did not open")
+    XCTAssertTrue(app.staticTexts["version"].label.hasPrefix("Version 1"))
+    for link in ["privacy", "support"] { XCTAssertTrue(app.descendants(matching: .any)[link].firstMatch.exists, "no link to \(link)") }
+    keep("21-about")
+    app.buttons["notices"].tap()
+    let notices = app.staticTexts["notices-text"]
+    XCTAssertTrue(notices.waitForExistence(timeout: 10))
+    XCTAssertTrue(notices.label.contains("Google Inc."), "the licences are missing")
   }
 
   func testChoosesAPatchAndAPicture() {
@@ -88,12 +135,15 @@ final class PlayTests: XCTestCase {
     app.buttons["Done"].tap()
     XCTAssertTrue(app.buttons["Patch: Crystal Lattice"].waitForExistence(timeout: 5))
     app.buttons["picture"].tap()
-    app.buttons["Night City"].tap()
+    let city = app.buttons["Night City"] // far up in a phone's menu, which grows from the bar and makes a row only when it is near
+    XCTAssertTrue(app.buttons["Colours and Filters"].waitForExistence(timeout: 60), "the menu did not open")
+    for _ in 0..<4 where !city.exists { app.swipeDown() }
+    city.tap()
     sleep(2)
     keep("4-another-picture")
   }
 
-  func testPlaysAVideo() {
+  func testPlaysAVideo() throws {
     app.buttons["picture"].tap()
     app.buttons["Koi Pond"].tap()
     let place = app.sliders["movie-place"]
@@ -104,6 +154,7 @@ final class PlayTests: XCTestCase {
       XCTAssertTrue(place.waitForExistence(timeout: 40), "the video did not open")
     }
     XCTAssertLessThanOrEqual(place.frame.maxY, app.buttons["play"].frame.minY, "the video's bar lies over the bar with Play")
+    XCTAssertFalse(app.buttons["movie-sound"].exists || app.buttons["movie-effects"].exists, "switches for a sound that this video doesn't have")
     let start = place.value as? String ?? ""
     XCTAssertTrue(start.hasPrefix("0:00"), "it moves before Play: \(start)")
     let pace = app.staticTexts["movie-pace"]
@@ -157,6 +208,45 @@ final class PlayTests: XCTestCase {
     XCTAssertTrue(app.staticTexts["There is no camera on this device."].waitForExistence(timeout: 10))
     XCTAssertTrue(place.exists, "the video is gone")
     keep("8-no-camera")
+    // A filter colours a video too, which the system draws and not the app. The pond is a dark blue-green. Psychedelic makes
+    // it blue: 71 to 100 % of this part in every second of the video, against 0 to 6 % without.
+    let without = try blue()
+    XCTAssertLessThan(without, 0.15, "the pond is blue before the filter, so this measures nothing")
+    app.buttons["picture"].tap()
+    let look = app.buttons["Colours and Filters"]
+    XCTAssertTrue(look.waitForExistence(timeout: 60), "the menu did not open")
+    look.tap()
+    let filter = app.buttons["filter-trippy"], list = app.collectionViews.firstMatch
+    XCTAssertTrue(app.buttons["palette-Sunset"].waitForExistence(timeout: 60), "the look did not open")
+    XCTAssertTrue(reach(filter, in: list) { list.swipeUp(velocity: .slow) }, "the filters are out of reach")
+    filter.tap()
+    wait(for: [expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: filter)], timeout: 60)
+    if app.frame.width < 500 { // on a phone the look covers the video
+      app.staticTexts["Colours and filters"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+    }
+    sleep(3)
+    keep("22-filtered-video")
+    let with = try blue()
+    measured("video filter: \(without) of the pond is blue without, \(with) with")
+    XCTAssertGreaterThan(with, 0.5, "the filter does not reach the video")
+  }
+
+  /// How much of the picture is blue, clearly more than it is green, a little above its middle, where no control lies.
+  private func blue() throws -> Double {
+    let shot = XCUIScreen.main.screenshot().pngRepresentation, stage = app.descendants(matching: .any)["stage"].firstMatch.frame
+    let source = try XCTUnwrap(CGImageSourceCreateWithData(shot as CFData, nil)), screen = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+    let scale = CGFloat(screen.width) / app.frame.width
+    let band = CGRect(x: stage.minX + stage.width * 0.05, y: stage.minY + stage.height * 0.25, width: stage.width * 0.9, height: stage.height * 0.2)
+    let part = band.applying(CGAffineTransform(scaleX: scale, y: scale))
+    let cut = try XCTUnwrap(screen.cropping(to: part)), width = 90, height = 40
+    var pixels = [UInt8](repeating: 0, count: width * height * 4)
+    let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+    try pixels.withUnsafeMutableBytes { place in
+      let context = try XCTUnwrap(CGContext(data: place.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+      context.draw(cut, in: CGRect(x: 0, y: 0, width: width, height: height))
+    }
+    let count = stride(from: 0, to: pixels.count, by: 4).filter { Double(pixels[$0 + 2]) > 1.5 * Double(pixels[$0 + 1]) + 3 }.count
+    return Double(count) / Double(width * height)
   }
 
   /// Numbers for the log, where use-app.sh prints them.
@@ -215,7 +305,7 @@ final class PlayTests: XCTestCase {
     XCTAssertTrue(reach.waitForExistence(timeout: 60), "Landscape has no controls")
     XCTAssertEqual(reach.value as? String, "35 %")
     drag(reach, from: 0.35)
-    keep("16-landscape")
+    keep("23-landscape")
   }
 
   func testChangesAnEffectAndTheReverb() {
@@ -337,9 +427,38 @@ final class PlayTests: XCTestCase {
     XCTAssertFalse(app.sliders["cutoffMod"].exists, "the points' controls are still there")
     waitForSound()
     sleep(2)
-    keep("20-score")
+    keep("24-score")
     drag(sweep, from: 0.58) // 8 s, by octaves from 0.5 to 60
-    keep("21-score-sweep")
+    keep("25-score-sweep")
+  }
+
+  /// The colours, a filter and a picture that the app makes itself.
+  func testChangesTheLook() {
+    app.buttons["picture"].tap()
+    let make = app.buttons["Make a New Picture"]
+    XCTAssertTrue(make.waitForExistence(timeout: 60), "the menu did not open")
+    make.tap()
+    let made = expectation(for: NSPredicate(format: "label == 'Picture: New Picture'"), evaluatedWith: app.descendants(matching: .any)["stage"].firstMatch)
+    wait(for: [made], timeout: 60) // unoptimized, on a busy Mac
+    app.buttons["play"].tap()
+    app.buttons["picture"].tap()
+    let look = app.buttons["Colours and Filters"]
+    XCTAssertTrue(look.waitForExistence(timeout: 60), "the menu did not open again")
+    look.tap()
+    let sunset = app.buttons["palette-Sunset"], filter = app.buttons["filter-trippy"]
+    XCTAssertTrue(sunset.waitForExistence(timeout: 60), "the look did not open")
+    XCTAssertFalse(sunset.isSelected)
+    let list = app.collectionViews.firstMatch
+    XCTAssertTrue(reach(sunset, in: list) { list.swipeUp(velocity: .slow) }, "the palettes are out of reach")
+    sunset.tap()
+    wait(for: [expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: sunset)], timeout: 60)
+    keep("16-palettes")
+    // The filters still answer after the view is drawn again. On an iPad, where they are in sight all along, three of the six
+    // had stopped: their samples had become elements of their own (LookControls.swift).
+    XCTAssertTrue(reach(filter, in: list) { list.swipeUp(velocity: .slow) }, "the filters are out of reach")
+    filter.tap()
+    wait(for: [expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: filter)], timeout: 60)
+    keep("17-filters")
   }
 
   func testPlaysASequence() {
@@ -400,7 +519,7 @@ final class PlayTests: XCTestCase {
     sleep(3) // it is kept once a second, and this ends the app without a word
 
     app.terminate()
-    app.launchArguments = []
+    app.launchArguments = ["-hasPlayed", "YES"]
     app.launch()
     XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 180), "the app did not open again")
     XCTAssertEqual(app.buttons["play"].label, "Play", "it opened playing")
