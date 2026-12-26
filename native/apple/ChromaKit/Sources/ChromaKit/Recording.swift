@@ -289,7 +289,7 @@ extension Engine {
 
   /// Plays from the start into a WAV file, as fast as the device can. `heard` says how far it is,
   /// 0 to 1, now and then. Only an engine nobody else plays; it needs its picture first. A film: `film(to:)`.
-  public func export(to url: URL, seconds: Int, heard: @Sendable (Double) -> Void = { _ in }) async throws {
+  public func export(to url: URL, seconds: Int, _ scene: (any FilmScene)? = nil, gate: FilmGate = FilmGate(), heard: @Sendable (Double) -> Void = { _ in }) async throws {
     let perSecond = FilmPlan.framesPerSecond, block = Int(sampleRate) / perSecond, blocks = seconds * perSecond
     let file = try TakeFile(url, sampleRate: sampleRate, size: nil)
     do {
@@ -299,6 +299,7 @@ extension Engine {
       setPlaying(true)
       for made in 0..<blocks {
         try Task.checkCancellation()
+        if let pixels = try await scene?.hear(from: Double(made) / Double(perSecond), frames: block, gate: gate) { setPicture(pixels) }
         render(left: sides[0], right: sides[1], frames: block)
         if made == blocks - 1 { Self.fade(sides, block, over: Int(sampleRate * 0.03)) } // so that a held note's end doesn't click
         try file.add(buffer)

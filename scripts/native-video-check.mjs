@@ -169,6 +169,15 @@ const place = (name, { most, count, wanted }, allowed) => {
 };
 for (const [rate, piece, ahead] of [[48000, 1024, 0.1], [48000, 4096, 0.3], [48000, 256, 0.05], [44100, 1024, 0.1], [44100, 4096, 0.2], [96000, 4096, 0.1]])
   place(`${rate} Hz, ${piece} at once, ${ahead} s ahead`, off([...start(), `input open ${rate} ${hitFile[rate]}`, 'play', ...pieces(3, { rate, piece, ahead })], 3), 0.5);
+{
+  // A film made without playing the video (MovieScene.swift): at each picture what is due until a quarter of a second after it.
+  const lines = [], n = SR / 30;
+  for (let k = 0, written = 0; k < 90; k++) {
+    for (const to = (k + 1) * n + SR / 4; written < to;) { const next = Math.min(to, written + 1024); lines.push(`input write ${next - written} ${(next - k * n) / SR}`); written = next; }
+    lines.push(`run ${n}`);
+  }
+  place('a film\'s export, from its first sample', off([...start(), `input open ${SR} ${hitFile[SR]}`, 'play', ...lines], 3), 0.05);
+}
 // Handed over only as it is due: it can't be on time, but it must be whole and no later than it has to.
 place('1024 at once, not ahead at all', off([...start(), `input open ${SR} ${hitFile[SR]}`, 'play', ...pieces(3, { ahead: 0 })], 3), 50);
 {

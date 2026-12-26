@@ -136,8 +136,8 @@ final class Recorder {
 
   // MARK: Without waiting
 
-  /// A video or the camera has no picture of its own to make a file from: it is recorded while it plays.
-  var canExport: Bool { synth.picture.live == nil }
+  /// The camera has nothing to make a file from: it is recorded while it plays.
+  var canExport: Bool { synth.picture.live == nil || synth.picture.live is Movie }
 
   /// A video as large as `for` and `in4K` say, or the sound alone.
   func plan(for place: FilmPlace, seconds: Int, in4K: Bool) -> FilmPlan { FilmPlan(for: place, seconds: seconds, in4K: in4K, screen: synth.shape) }
@@ -150,18 +150,24 @@ final class Recorder {
       let art = try plan.map { try self.art(($0.width, $0.height)) }
       // Its own engine, so that the one that plays goes on. The points see what the film shows.
       let engine = synth.engine.twin(formulas: [.x: synth.sound.formula(.x), .y: synth.sound.formula(.y)]), across = plan?.shape ?? synth.shape
-      guard let image = synth.picture.image(for: across), let pixels = Pixels(image, filling: across) else { throw CocoaError(.featureUnsupported) }
-      engine.setPicture(pixels)
+      let scene: (any FilmScene)?
+      if let movie = synth.picture.live as? Movie {
+        scene = movie.scene(like: art ?? FilmArt(blackWidth: Int(360 * across), height: 360), for: engine)
+      } else {
+        guard let image = synth.picture.image(for: across), let pixels = Pixels(image, filling: across) else { throw CocoaError(.featureUnsupported) }
+        engine.setPicture(pixels)
+        scene = art.map { StillScene($0) }
+      }
       let url = try url(plan == nil ? .sound : .film)
       done = FilmProgress()
       stayAwake(true)
       export = Task {
         do {
           let progress: @Sendable (FilmProgress) -> Void = { now in Task { @MainActor in if self.done != nil { self.done = now } } }
-          if let plan, let art {
-            let made = try await Self.write(engine, to: url, plan, art, gate, progress)
+          if let plan, let scene {
+            let made = try await Self.write(engine, to: url, plan, scene, gate, progress)
             if made.isShort { trouble = "This device ran out of room, so the video is \(Duration.seconds(made.seconds).formatted(.time(pattern: .minuteSecond))) long. Make room and export it again for the rest." }
-          } else { try await Self.write(engine, to: url, seconds: seconds, progress) }
+          } else { try await Self.write(engine, to: url, seconds: seconds, scene, gate, progress) }
         } catch is CancellationError {} catch { trouble = error.localizedDescription }
         done = nil
         current = nil
@@ -172,11 +178,11 @@ final class Recorder {
   }
   func cancelExport() { export?.cancel() }
 
-  private nonisolated static func write(_ engine: Engine, to url: URL, _ plan: FilmPlan, _ art: FilmArt, _ gate: FilmGate, _ progress: @escaping @Sendable (FilmProgress) -> Void) async throws -> FilmResult {
-    try await engine.film(to: url, plan, StillScene(art), gate: gate, progress: progress)
+  private nonisolated static func write(_ engine: Engine, to url: URL, _ plan: FilmPlan, _ scene: any FilmScene, _ gate: FilmGate, _ progress: @escaping @Sendable (FilmProgress) -> Void) async throws -> FilmResult {
+    try await engine.film(to: url, plan, scene, gate: gate, progress: progress)
   }
-  private nonisolated static func write(_ engine: Engine, to url: URL, seconds: Int, _ progress: @escaping @Sendable (FilmProgress) -> Void) async throws {
-    try await engine.export(to: url, seconds: seconds) { part in
+  private nonisolated static func write(_ engine: Engine, to url: URL, seconds: Int, _ scene: (any FilmScene)?, _ gate: FilmGate, _ progress: @escaping @Sendable (FilmProgress) -> Void) async throws {
+    try await engine.export(to: url, seconds: seconds, scene, gate: gate) { part in
       var now = FilmProgress()
       now.done = part
       progress(now)

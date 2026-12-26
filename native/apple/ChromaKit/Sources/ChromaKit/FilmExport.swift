@@ -87,6 +87,30 @@ extension FilmPlan {
   }
 }
 
+/// The system took the video encoder or decoder away.
+private func wasInterrupted(_ error: any Error) -> Bool {
+  // Operation interrupted, or the system's media services started again. By number: a Mac has no name for each.
+  (error as? AVError).map { [-11847, -11819].contains($0.code.rawValue) } ?? false
+}
+
+extension FilmScene {
+  /// What is heard next, for a sound alone: it waits while the app is out of sight, where no video can be read.
+  func hear(from seconds: Double, frames: Int, gate: FilmGate) async throws -> Pixels? {
+    var strange = 0
+    while true {
+      while !gate.isOpen { try await Task.sleep(for: .milliseconds(100)) }
+      let shut = gate.timesShut
+      do { return try await hear(from: seconds, frames: frames) } catch {
+        try Task.checkCancellation()
+        guard gate.timesShut == shut else { continue }
+        guard wasInterrupted(error), strange < 5 else { throw error }
+        strange += 1
+        try await Task.sleep(for: .seconds(1))
+      }
+    }
+  }
+}
+
 /// Makes the parts of one film and joins them.
 private struct FilmMaker<Scene: FilmScene> {
   let engine: Engine, plan: FilmPlan, scene: Scene, gate: FilmGate, folder: URL
@@ -130,7 +154,7 @@ private struct FilmMaker<Scene: FilmScene> {
         try Task.checkCancellation()
         // The encoder was taken away: once more. The app may learn a little later that it is out of sight.
         if gate.timesShut == shut {
-          guard Self.wasInterrupted(error), strange < 5 else { throw error }
+          guard wasInterrupted(error), strange < 5 else { throw error }
           strange += 1
           try await Task.sleep(for: .seconds(1))
         }
@@ -208,7 +232,7 @@ private struct FilmMaker<Scene: FilmScene> {
       do { return try await weave(into: url) } catch {
         try Task.checkCancellation()
         if gate.timesShut == shut {
-          guard Self.wasInterrupted(error), strange < 5 else { throw error }
+          guard wasInterrupted(error), strange < 5 else { throw error }
           strange += 1
           try await Task.sleep(for: .seconds(1))
         }
@@ -280,10 +304,6 @@ private struct FilmMaker<Scene: FilmScene> {
     progress(state)
   }
 
-  private static func wasInterrupted(_ error: any Error) -> Bool {
-    // Operation interrupted, or the system's media services started again. By number: a Mac has no name for each.
-    (error as? AVError).map { [-11847, -11819].contains($0.code.rawValue) } ?? false
-  }
   private static func size(_ url: URL) -> Int64 { Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
 }
 

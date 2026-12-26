@@ -91,14 +91,19 @@ struct RecordView: View {
           .disabled(isBusy).accessibilityIdentifier("start")
       }
     } header: { Text("While you play") } footer: {
-      if synth.picture.live is Movie { Text("The video’s own sound is not in the recording yet. Export needs a picture that stands still.") }
-      else if !recorder.canExport { Text("Export needs a picture that stands still.") }
+      if !recorder.canExport { Text("The camera can only be recorded while you play.") }
     }
   }
 
   /// The length that is made: a place may not take the one that was chosen for another.
   private var length: Int { kind == .film ? place.nearest(seconds) : FilmPlace.youtube.nearest(seconds) }
   private var plan: FilmPlan { recorder.plan(for: place, seconds: length, in4K: in4K) }
+
+  private var remark: String {
+    if kind == .sound { return "This sound from its start, made faster than it plays." }
+    let what = synth.picture.live is Movie ? "with the video, round and round its loop, and its points" : "with the picture and its points"
+    return "This sound from its start, \(what). Share it from the list below when it is done."
+  }
 
   private var export: some View {
     Section {
@@ -110,7 +115,7 @@ struct RecordView: View {
         Button { recorder.export(seconds: length, kind == .film ? plan : nil) } label: { Label("Export", systemImage: "square.and.arrow.down") }
           .disabled(isBusy || (kind == .film && plan.fits(in: recorder.room) == 0)).accessibilityIdentifier("export")
       }
-    } header: { Text("Without waiting") } footer: { Text(kind == .film ? "This sound from its start, with the picture and its points. Share it from the list below when it is done." : "This sound from its start, made faster than it plays.") }
+    } header: { Text("Without waiting") } footer: { Text(remark) }
       .disabled(recorder.isFinishing)
   }
 

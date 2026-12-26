@@ -3004,7 +3004,13 @@ graphics chip to no iPhone there, and says nothing of the video encoder. It take
 A video's own sound is in a recording since it goes through the engine (2.62): both are taken from what goes to the
 speakers.
 
-*Left:* a film of a video made without playing it, and turning the phone during a video recording: the film keeps its shape while the points follow the screen's.
+**A video without playing it** (2.54). `MovieScene.swift` reads the file itself, as fast as the device can: the
+frame of each picture, and the sound in pieces that go to the engine a quarter of a second before they are due. It
+goes round in the loop that was set, and each round's sound begins and ends within 3 ms of silence, so the seam
+doesn't click. What the system breaks off while the app is out of sight is read again from the same place. The sound
+alone can be exported in the same way, and then waits too while the app is out of sight. Only the camera must still be recorded while it plays.
+
+*Left:* turning the phone during a video recording: the film keeps its shape while the points follow the screen's.
 
 ## 40. The way to TestFlight (2026-12-24)
 
