@@ -31,6 +31,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: ./archive.sh "$RUNNER_TEMP/release" 7.1 ABCDE12345
+      - name: The same for the Mac
+        if: ${{ !cancelled() }}
+        run: ./archive.sh "$RUNNER_TEMP/release-mac" 7.1 ABCDE12345 macOS
   # Each app is tried even when a step before it failed, so that one run tells everything.
   kit:
     name: kit and Mac
