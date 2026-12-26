@@ -13,7 +13,7 @@ struct LiveStage: View {
       .modifier(Filtered(filter: synth.look.filter))
       .allowsHitTesting(false)
       .onChange(of: [synth.isPlaying, phase == .background], initial: true) { follow() }
-      .onChange(of: synth.binding("volume").wrappedValue, initial: true) { _, volume in (live as? Movie)?.player.volume = Float(volume) }
+      .onChange(of: synth.binding("volume").wrappedValue, initial: true) { _, volume in (live as? Movie)?.volume = volume }
       #if os(iOS)
       .onDisappear { Awake.stays(false, for: "video") }
       #endif
@@ -112,8 +112,12 @@ private struct MovieBar: View {
       } label: { icon("repeat").foregroundStyle(movie.loop == 0...movie.length ? Color.white : .lilac) }
       .menuStyle(.button).menuIndicator(.hidden).fixedSize()
       .accessibilityLabel("Loop").accessibilityValue("\(words(movie.loop.lowerBound)) to \(words(movie.loop.upperBound))")
-      Button { movie.isMuted.toggle() } label: { icon(movie.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill") }
-        .accessibilityLabel(movie.isMuted ? "Turn on the video's own sound" : "Mute the video's own sound").accessibilityIdentifier("movie-sound")
+      if movie.hasSound {
+        Button { synth.isVideoThroughEffects.toggle() } label: { icon("wand.and.sparkles").foregroundStyle(synth.isVideoThroughEffects ? Color.lilac : .white) }
+          .accessibilityLabel("Effects on the video's own sound").accessibilityValue(synth.isVideoThroughEffects ? "On" : "Off").accessibilityIdentifier("movie-effects")
+        Button { movie.isMuted.toggle() } label: { icon(movie.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill") }
+          .accessibilityLabel(movie.isMuted ? "Turn on the video's own sound" : "Mute the video's own sound").accessibilityIdentifier("movie-sound")
+      }
     }
   }
   /// For the UI test: the points must play the frame that is on the screen.

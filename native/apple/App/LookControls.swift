@@ -79,7 +79,9 @@ struct LookControls: View {
   private func tile(_ name: String, isOn: Bool, choose: @escaping () -> Void, @ViewBuilder _ sample: () -> some View) -> some View {
     Button(action: choose) {
       VStack(alignment: .leading, spacing: 6) {
-        sample()
+        // Out of VoiceOver's way. SwiftUI makes a decorative image an element of its own once the view is drawn again,
+        // here larger than its place, and half the filters did not answer after a palette was chosen (iPadOS 26).
+        sample().accessibilityHidden(true)
         Text(name).font(.callout).lineLimit(1).minimumScaleFactor(0.8)
       }
       .padding(8).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)

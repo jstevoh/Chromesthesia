@@ -57,4 +57,7 @@ What matters to one part only stands at the top of that part's file, not here.
   makes the apps' copies again, and `check:native-patches` fails until then.
 - **A picture that moves** is a `LivePicture` (`ChromaKit/Movie.swift`, `App/Camera.swift`). It must
   hand over what the screen shows: the same frame, cut, turn and mirroring.
+- **A sound from outside the engine** goes in by `chroma_input_write` (`core/src/input.hpp`), with the time it is
+  due, never beside the engine to the speakers: it would miss the limiter and every recording. A video's is
+  taken from the player in `ChromaKit/VideoSound.swift`.
 - Code that follows someone else's is credited in `THIRD-PARTY.md`, which the app must show.

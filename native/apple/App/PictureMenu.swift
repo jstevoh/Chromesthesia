@@ -27,9 +27,10 @@ struct PictureMenu: View {
         Button("Make a New Picture", systemImage: "sparkles") { make { try await synth.surprise(withSound: false) } }
         Button("New Picture and Sound", systemImage: "dice") { make { try await synth.surprise(withSound: true) } }
       }
+      // Before the long lists: on a phone the menu is longer than the screen, and what stands last is found by nobody.
+      Section { Button("About Chromesthesia", systemImage: "info.circle", action: showAbout) }
       Section("Videos to try") { ForEach(Picture.films) { film in Button(film.name) { open { try await Picture.film(film) } } } }
       Section("Pictures to try") { ForEach(Picture.demos) { demo in Button(demo.name) { open { demo } } } }
-      Section { Button("About Chromesthesia", systemImage: "info.circle", action: showAbout) }
     } label: {
       Group { if opening == nil { Image(systemName: "photo").font(.title3) } else { ProgressView().controlSize(.small) } }
         .frame(width: 48, height: 48).contentShape(Rectangle())
