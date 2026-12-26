@@ -11,6 +11,7 @@
  "native-files": 3,
  "native-midi": 3,
  "native-patches": 3,
+ "native-plugin": 40,
  "safari-phone": 80,
  "safari-first-run": 65,
  "headroom-app-max": 163,

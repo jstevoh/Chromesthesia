@@ -71,6 +71,8 @@ public:
   std::optional<RackEvent> voice(int i, double at, const ScanVoice &v);
   /// The scanner stopped: lets the notes go.
   void stop(Sample now);
+  /// The notes ring out and playing goes on.
+  void letGo() { release(); }
   /// Fades the oscillators' sound as the Rack comes and goes, and adds the Rack's. The samples
   /// must lie within one block.
   void render(float *left, float *right, Sample from, int n);
