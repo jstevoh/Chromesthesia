@@ -1,0 +1,45 @@
+Chromesthesia 2.83, second half: the sound engine under Clang's thread checker
+Size: about 250 lines, all new.
+
+GOAL
+  The engine's audio thread never locks, while the screen's thread sets controls, patches and pictures. Whether the two ever touch
+  the same memory unguarded has never been measured. Write a tool that does both at once and a check that fails on the first data race.
+
+WHERE YOU ARE
+  A clone of the public repository chromesthesia, on a branch of your own. Read COMMON.txt first (beside this brief).
+  Then native/README.md, the whole of native/core/include/chroma_core.h (it says which call may come from which thread: that is
+  the contract to test, no more and no less) and native/core/src/handoff.hpp.
+  No npm install: use only Node's own modules.
+
+FILES YOU MAY TOUCH
+  native/core/tools/threads.cpp         new
+  scripts/native-threads-check.mjs      new. Its top says what it measures, like the other checks'
+  package.json                          one line:  "check:native-threads": "node scripts/native-threads-check.mjs",
+  Nothing else. In particular not the engine: a race you find is written down, not mended.
+
+THE TOOL
+  threads <seed> <seconds>. One thread renders, block after block, and makes the calls that belong to the audio thread. One is the control
+  thread. One more for each kind of call that the header allows from a thread of its own: chroma_read and chroma_meter, pictures and frames,
+  chroma_input_write, chroma_take_midi, chroma_hear_clock. What each does comes from the seed; the order between threads is the machine's.
+  Every thread keeps going until the time is up, and prints how many calls it made.
+
+THE CHECK
+  Compiles native/core/src/*.cpp with the tool by clang++ straight:  -std=c++20 -O1 -g -fsanitize=thread  and TSAN_OPTIONS=halt_on_error=1.
+  At least 4 seeds, under 90 seconds in all. Fails on any report, on an exit status other than 0, and when a call was never made.
+  Works on Linux too (it runs there on GitHub). There the thread checker can stop at once with "unexpected memory mapping": run it again under
+  setarch -R  in that case, and say so in the output.
+
+WHAT GOES WRONG EASILY
+  - Making a call from a thread the header doesn't allow, and reporting that as the engine's race. For each report, quote the line of
+    chroma_core.h that allows both calls. If none does, the tool is wrong.
+  - std::atomic_thread_fence isn't understood by the checker. If a report rests on one, say so and leave it red.
+  - A check that can't fail. With  --plant  it copies native/core to a temporary folder and there takes a guard away, three times in three
+    places: an atomic made plain, a memory_order_release or acquire made relaxed, a value handed over without the handoff. Each must be reported.
+  - No suppressions, no no_sanitize, no lock around the calls in the tool.
+
+PROVE IT
+  npm run check:native-threads                      ends with a line that begins "OK" and exit status 0, or names a real race
+  node scripts/native-threads-check.mjs --plant     prints "caught" three times, exit status 0
+  A real race is the best result there is: hand back the check red, with the report under "Found:".
+
+Rules, when to stop, and how to hand back: COMMON.txt.

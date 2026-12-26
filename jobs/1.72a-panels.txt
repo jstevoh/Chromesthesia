@@ -1,0 +1,38 @@
+Chromesthesia 1.72a: three panels move out of src/App.tsx
+Size: about 30,000 characters moved, none changed.
+
+GOAL
+  src/App.tsx is 336 KB, two thirds of it the markup that one function returns. Move three parts of that markup to files of their own.
+  Nothing on the screen may change, so nothing but the place of the text may.
+    src/panels/Guide.tsx               the block <AnimatePresence>{showManual && ( ... )}</AnimatePresence>, aria-label "Guide"
+    src/panels/RecordingSettings.tsx   the same around showRecordingSettings, aria-label "Recording settings"
+    src/panels/VisualEngine.tsx        the same around showVisualsModule, aria-label "Visual engine"
+
+WHERE YOU ARE
+  A clone of the public repository chromesthesia, on a branch of your own. Read COMMON.txt first (beside this brief).
+  The packages are there already (node_modules). Then read the top of scripts/pure-move.mjs: it is the proof and it says what a move is.
+  Never open App.tsx whole: grep for the aria-label and read on from there.
+
+HOW
+  Each file holds one plain function, export function Guide({ ... }: Props), that returns the <AnimatePresence> block as it was, and the type Props.
+  No state, no hook, no constant in it. All that the block uses of App's own comes in as a prop of the same name: cutoff={cutoff}. So does what
+  App.tsx declares outside the function, such as EFFECT_PARAMS, which stays where it is. What App.tsx imports, the new file imports from the
+  same place. Props get their true types (React.Dispatch<React.SetStateAction<...>> for a setter), taken from where App.tsx declares them.
+  The outermost is <AnimatePresence>, never what is inside it: it has to see its child go to play the closing.
+  Imports that App.tsx no longer uses go. A short comment at the top of each file says what it is.
+
+FILES YOU MAY TOUCH
+  src/App.tsx, and the three new ones. Nothing else.
+
+PROVE IT, after each of the three, and commit each on its own
+  npm run lint                                  prints no error
+  node scripts/pure-move.mjs <the commit you began from>     must end with   OK: 1 moved ...   then 2, then   OK: 3 moved, and every token of App.tsx is as it was
+  npm run build                                 ends well, once, at the end
+  The browser checks aren't yours: Claude runs them all when it lands your work.
+
+WHAT GOES WRONG EASILY
+  - "Tidying" on the way: a renamed variable, a shorter class name, a fixed typo. The proof says no to each. Write it under "Found:".
+  - any, as, ! or @ts-ignore to make a type fit. If one doesn't fit, look for the type App.tsx has.
+  - A panel that seems to need a hook: then it isn't one of these three. Stop and say so.
+
+Rules, when to stop, and how to hand back: COMMON.txt.
