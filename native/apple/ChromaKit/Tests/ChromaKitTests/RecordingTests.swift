@@ -90,9 +90,7 @@ private func loudness(_ samples: some Collection<Float>) -> Double { 10 * log10(
   let url = place("film.mp4"), alone = place("alone.wav")
   defer { for file in [url, alone] { try? FileManager.default.removeItem(at: file) } }
   let art = try #require(FilmArt(quarters(blueGreen: 0.5), width: 640, height: 320))
-  let began = Date()
-  try await firstLight().export(to: url, seconds: 4, art: art)
-  print("a film of 4 s took \(Date().timeIntervalSince(began)) s")
+  _ = try await firstLight().film(to: url, FilmPlan(width: 640, height: 320, seconds: 4, pictureRate: 1_500_000), StillScene(art))
   try await firstLight().export(to: alone, seconds: 4)
 
   let film = AVURLAsset(url: url)
@@ -181,7 +179,7 @@ private func moments(_ asked: [Double], of film: URL) async -> [Double] {
 @Test(.timeLimit(.minutes(1))) func aFilmHasAPictureFromStartToEnd() async throws {
   let url = place("behind.mp4"), art = try #require(FilmArt(quarters(), width: 320, height: 160))
   defer { try? FileManager.default.removeItem(at: url) }
-  let file = try TakeFile(url, sampleRate: 48000, size: (320, 160), live: true)
+  let file = try TakeFile(url, sampleRate: 48000, size: (320, 160))
   // Half a second at most each time: an encoder may wait for pictures before it takes more sound.
   func soon(_ isSo: () -> Bool) async throws { for _ in 0..<250 where !isSo() { try await Task.sleep(for: .milliseconds(2)) } }
   for tenths in 0..<30 {
@@ -201,7 +199,7 @@ private func moments(_ asked: [Double], of film: URL) async -> [Double] {
 @Test(.timeLimit(.minutes(1))) func theShortestFilmHasAPicture() async throws {
   let url = place("short.mp4"), art = try #require(FilmArt(quarters(), width: 320, height: 160))
   defer { try? FileManager.default.removeItem(at: url) }
-  let file = try TakeFile(url, sampleRate: 48000, size: (320, 160), live: true)
+  let file = try TakeFile(url, sampleRate: 48000, size: (320, 160))
   try file.add(try tenth(0.1))
   try await file.needsPicture([], on: art)
   try await file.close()

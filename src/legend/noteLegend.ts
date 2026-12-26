@@ -55,7 +55,7 @@ export const hueCss = (hue: number, mode: ColourMode) =>
   mode === 'oklab' ? `oklch(0.75 0.15 ${(hue * 360).toFixed(1)})` : `hsl(${(hue * 360).toFixed(1)} 85% 60%)`;
 
 export const HIGHER: Record<Trait, string> = {
-  hue: 'Colour bends the pitch',
+  hue: 'Color bends the pitch',
   brightness: 'Brighter is higher',
   lightness: 'Lighter is higher',
   saturation: 'More vivid is higher',
@@ -65,7 +65,7 @@ export const HIGHER: Record<Trait, string> = {
   height: 'Higher up is higher',
 };
 export const LOUDER: Record<Trait, string> = {
-  hue: 'Colour sets how loud',
+  hue: 'Color sets how loud',
   brightness: 'Brighter is louder',
   lightness: 'Lighter is louder',
   saturation: 'More vivid is louder',
@@ -85,10 +85,10 @@ export type LegendInput = {
 export type Legend = { kind: 'wheel' | 'ramp' | 'still'; trait: Trait; pitch: string; loud: string };
 
 export const WHOSE: Record<HueWheel, string> = {
-  even: 'Colour picks the note',
-  newton: 'Newton’s colours pick the note',
-  scriabin: 'Scriabin’s colours pick the note',
-  harbisson: 'Harbisson’s colours pick the note',
+  even: 'Color picks the note',
+  newton: 'Newton’s colors pick the note',
+  scriabin: 'Scriabin’s colors pick the note',
+  harbisson: 'Harbisson’s colors pick the note',
 };
 
 const mostUsed = (traits: Trait[]) => {

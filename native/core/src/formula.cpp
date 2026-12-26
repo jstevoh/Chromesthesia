@@ -373,10 +373,11 @@ double Formula::at(double t, double i, double n, double w, double h) const {
 
 namespace {
 /// A point with no number stays where `out` had it. False if no point has a finite one.
-bool fill(const Formula &f, float *out, double t, double w, double h) {
+bool fill(const Formula &f, float *out, double t, double w, double h, int count = ScanFormula::POINTS) {
   bool finite = false;
-  for (int i = 0; i < ScanFormula::POINTS; i++) {
-    const double v = f.at(t, i, ScanFormula::POINTS, w, h);
+  const double apart = static_cast<double>(ScanFormula::POINTS) / std::max(ScanFormula::POINTS, count);
+  for (int i = 0; i < std::max(ScanFormula::POINTS, count); i++) {
+    const double v = f.at(t, i * apart, ScanFormula::POINTS, w, h);
     finite = finite || std::isfinite(v);
     if (!std::isnan(v)) out[i] = static_cast<float>(v);
   }
@@ -399,11 +400,11 @@ void ScanFormula::set(Formula &next) {
   std::swap(playing, next);
 }
 
-void ScanFormula::positions(double t, double w, double h, float out[POINTS]) {
-  if (fill(playing, out, t, w, h)) return;
+void ScanFormula::positions(double t, double w, double h, float *out, int count) {
+  if (fill(playing, out, t, w, h, count)) return;
   std::swap(playing, previous);
-  if (fill(playing, out, t, w, h)) return;
-  fill(start, out, t, w, h);
+  if (fill(playing, out, t, w, h, count)) return;
+  fill(start, out, t, w, h, count);
 }
 
 } // namespace chroma

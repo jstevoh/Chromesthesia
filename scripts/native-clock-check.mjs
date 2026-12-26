@@ -10,6 +10,7 @@
 //             tempo is moved or the sequencer swings, Stop, and the same whatever the host's buffers
 //   passed    a second engine that hears the first one's clock plays the same steps at the same moments
 //   off       with nobody's clock to follow, and with the clock turned off again, the sound is the app's own
+//   score     score mode reads the picture where the song is, another's or its own
 //   heard     the first beat's pulse is dated for the moment its sound comes out, the limiter's look-ahead included
 //   notices   mistakes made on purpose
 //   node scripts/native-clock-check.mjs
@@ -159,6 +160,23 @@ for (const [name, patch, swing] of [['scanner', STEPS, 0], ['sequencer', SEQ, 0]
   const h = play(['heard 100', 'clock 0 1', ...SEQ, ...Array.from({ length: 64 }, (_, k) => `set droneSequencerVoices.steps ${k} 1`), 'play', run(0.5)], 128), beat = said(h.midi).find(m => m[1] === PULSE)[0], sound = 100 + Math.floor(h.x.findIndex(v => Math.abs(v) > 1e-5) / 2) / SR;
   console.log(`heard       the first sound ${ms((sound - beat) * 1000)} ms after its pulse's date`);
   need(sound - beat > -0.0005 && sound - beat < 0.003, `the first sound comes ${ms((sound - beat) * 1000)} ms after its pulse`);
+}
+
+{
+  // Score mode, whose playhead crosses the picture in 8 beats, against the song that leads: another's, then the engine's own.
+  const SCORE = [...PLAIN, ...set({ soundMode: 'score', scoreSynced: 1, scoreTime: 4, isScaleLocked: 0 })], CROSS = 8;
+  // The engine tells its playhead every SHOW samples, so it is held to the song at the last of those.
+  const SHOW = 512, shown = (t) => Math.floor((Math.round(t * SR / 16) * 16 - 1) / SHOW) * SHOW / SR;
+  const jump = (t) => t < 5 ? 120 : 100, m = master(12, jump, 0.001), at = Array.from({ length: 44 }, (_, k) => 1 + k * 0.25);
+  const lines = ['clock 1 0', ...SCORE, 'play'], marks = [[-0.001, START, 0, 0], ...m.pulses].map(([t, ...b]) => [t + AHEAD, `hear ${t} ${b.join(' ')}`]);
+  let now = 0;
+  for (const [t, line] of [...marks, ...at.map(t => [t, 'playhead'])].sort((a, b) => a[0] - b[0])) { const n = Math.max(0, Math.round(t * SR / 16) * 16 - now); if (n) lines.push(`run ${n}`); now += n; lines.push(line); }
+  const away = (told, beat, bpm) => { const d = Math.abs(told - beat / CROSS % 1); return told < 0 ? Infinity : Math.min(d, 1 - d) * CROSS * 60000 / bpm; };
+  const told = play([...lines, run(0.1)], 16).told, o = at.map((t, k) => away(told[k], m.beatAt(shown(t)), jump(t))), late = most(o.filter((_, k) => at[k] < 5 || at[k] >= 6));
+  const h = play(['clock 0 1', ...SCORE, ...set({ bpm: 120 }), 'play', ...at.flatMap(() => [run(0.25), 'playhead'])], 16), first = said(h.midi).find(x => x[1] === PULSE)[0];
+  const own = most(at.map((_, k) => away(h.told[k], (shown((k + 1) * 0.25) - first) * 2, 120)));
+  console.log(`score       read at most ${ms(late)} ms from another's song, ${ms(own)} ms from its own pulses`);
+  need(late < 6 && own < 4, `score mode is read ${ms(late)} ms from another's song, ${ms(own)} ms from its own pulses`);
 }
 
 // ---- notices

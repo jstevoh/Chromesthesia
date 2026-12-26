@@ -2,7 +2,7 @@
 //   guard            stops unless only the main branch can read the key
 //   prepare          the app's id at Apple, with iCloud; hands on the team id
 //   send <out> <team>  signs the archive in Apple's cloud and uploads it
-//   wait <build>     until Apple has processed that build, then opens it to our own testers
+//   wait <build> <IOS or MAC_OS>  until Apple has processed that build, then opens it to our own testers
 // The log is public. Nothing Apple says is printed before `clean` has taken out names, addresses
 // and the team id, and the key is never written anywhere but one file that is deleted again.
 import crypto from 'node:crypto';
@@ -92,7 +92,13 @@ async function prepare() {
     });
     console.log('Turned on iCloud for it.');
   }
-  await theApp();
+  // An app may have a page and still take no Mac build: each system is ticked on it.
+  const app = await theApp();
+  for (const [system, name] of [['IOS', 'iOS'], ['MAC_OS', 'macOS']]) {
+    if (!(await apple(`/v1/apps/${app.id}/appStoreVersions?filter[platform]=${system}&limit=1`)).length) {
+      stop(`The app's page has no ${name} version. Open https://appstoreconnect.apple.com/apps, choose Chromesthesia, press Add Platform on the left and choose ${name}. Then run this again.`);
+    }
+  }
   const team = id.attributes.seedId;
   if (!/^[A-Z0-9]{10}$/.test(team ?? '')) stop('Apple gave no team id.');
   console.log(`::add-mask::${team}`);
@@ -142,12 +148,15 @@ function send(out, team) {
   stop('Xcode could not sign or send it; its reasons are above.');
 }
 
-async function wait(build) {
+const NAMES = { IOS: 'the iPhone and iPad app', MAC_OS: 'the Mac app' };
+
+async function wait(build, system) {
+  const name = NAMES[system] ?? stop('IOS or MAC_OS?');
   const app = await theApp();
   for (let i = 0; i < 60; i++) {
-    const [found] = await apple(`/v1/builds?filter[app]=${app.id}&filter[version]=${build}`);
+    const [found] = await apple(`/v1/builds?filter[app]=${app.id}&filter[version]=${build}&filter[preReleaseVersion.platform]=${system}`);
     const state = found?.attributes.processingState;
-    if (state === 'INVALID' || state === 'FAILED') stop(`Apple turned build ${build} down (${state}); the reason is in the mail Apple sent the owner.`);
+    if (state === 'INVALID' || state === 'FAILED') stop(`Apple turned build ${build} of ${name} down (${state}); the reason is in the mail Apple sent the owner.`);
     if (state === 'VALID') {
       const groups = await apple(`/v1/apps/${app.id}/betaGroups?limit=50`);
       if (!groups.some(g => g.attributes.isInternalGroup && g.attributes.hasAccessToAllBuilds)) {
@@ -158,12 +167,12 @@ async function wait(build) {
         });
         console.log('Made the group "Us", which gets every build.');
       }
-      return console.log(`Build ${build} is in TestFlight.`);
+      return console.log(`Build ${build} of ${name} is in TestFlight.`);
     }
     await new Promise(done => setTimeout(done, PAUSE));
   }
   // Apple mails the owner when it is done, so this is no failure of the upload; still say so.
-  stop(`Build ${build} was sent, but Apple was still processing it after half an hour.`);
+  stop(`Build ${build} of ${name} was sent, but Apple was still processing it after half an hour.`);
 }
 
 const [verb, ...rest] = process.argv.slice(2);

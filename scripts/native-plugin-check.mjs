@@ -12,6 +12,7 @@
 //   steps     the scanner's and the drone sequencer's steps against the song's sixteenths, with a changing
 //             tempo, a start between two of them, a cycle, and swing
 //   place     bar 3 of a song is the same whether it was played from bar 1 or from bar 3
+//   score     score mode sounds only with a key, which its lowest note goes to, and reads where the song is
 //   buffers   asked for 64, 471 or 4096 samples at a time: the same samples, keys and song included
 //   notices   mistakes made on purpose
 //   node scripts/native-plugin-check.mjs
@@ -62,12 +63,12 @@ const near = (a, b, by) => Math.abs(a - b) <= by;
 
 // ---------- waits, prompt ----------
 {
-  const a = play([`host ${KEYS} 1 1`, ...PLAIN, 'delay', run(0.5), ...on(57), run(1), ...off(57), run(6)]);
+  const a = play([`host ${KEYS} 1 1`, ...PLAIN, run(0.5), ...on(57), run(1), ...off(57), run(6)]);
   const before = most(cut(a, 0, 0.5)), during = db(rms(cut(a, 0.8, 1.5))), after = most(cut(a, 7, 7.5));
   need(before === 0, `it sounds before a key: ${before}`);
   need(during > -40, `a key is not heard: ${during.toFixed(1)} dB`);
   need(after === 0 || db(after) < -100, `something is left after the key: ${db(after).toFixed(1)} dB`);
-  const first = a.x.findIndex(v => Math.abs(v) > 1e-7) / 2 - 0.5 * SR, delay = a.told[0];
+  const first = a.x.findIndex(v => Math.abs(v) > 1e-7) / 2 - 0.5 * SR, delay = a.delay * SR;
   need(first <= delay + 0.02 * SR && first > delay - 256, `the sound begins ${first} samples after its key, with a delay of ${delay}`);
   const s = play([`host ${SONG} 1 1`, ...PLAIN, ...on(57), 'song 120 0 0', run(0.5), 'song 120 0 1', run(1), 'song 120 2 0', run(6)]);
   need(most(cut(s, 0, 0.5)) === 0, 'it sounds before the song moves');
@@ -86,8 +87,8 @@ const near = (a, b, by) => Math.abs(a - b) <= by;
   const byHand = (notes) => { const key = keyFromNotes(notes, notes.at(-1)); return set({ baseFreq: key.freq, rootNoteIndex: key.root, isScaleLocked: 1, scaleName: key.scale ?? 'Blues' }); };
   // Each from a fresh start, because a pitch leans on the one before it.
   const START = ['begin', 'fresh', 'stop', run(0.05), 'play'];
-  const host = play([`host ${ALWAYS} 1 0`, ...PLAIN, 'set scaleName 0 Blues', ...asked.flatMap(notes => [...on(...notes), ...START, run(0.1), 'points', ...off(...notes)])]);
-  const hand = play([...PLAIN, ...asked.flatMap(notes => ['begin', ...byHand(notes), 'end', ...START, run(0.1), 'points'])]);
+  const host = play([`host ${ALWAYS} 1 0`, ...PLAIN, 'set scaleName 0 Blues', ...asked.flatMap(notes => [...on(...notes), ...START, run(0.1), 'pitches', ...off(...notes)])]);
+  const hand = play([...PLAIN, ...asked.flatMap(notes => ['begin', ...byHand(notes), 'end', ...START, run(0.1), 'pitches'])]);
   const alike = asked.filter((_, i) => host.told[i].every((hz, k) => near(hz, hand.told[i][k], 1e-3 * hz)));
   need(alike.length === asked.length, `${asked.length - alike.length} of ${asked.length} keys and chords play other pitches than the web's rule`);
   need(hand.told.every(t => t.some(hz => hz > 0)) && new Set(hand.told.map(String)).size > 60, 'the keys measure nothing');
@@ -97,11 +98,11 @@ const near = (a, b, by) => Math.abs(a - b) <= by;
   }
   console.log(`keys      ${alike.length} of ${asked.length} keys and chords as the web's rule has them, in ${names.length} scales`);
   // A finger back from D to the C under it; a chord let go of finger by finger stays what it was.
-  const legato = play([`host ${KEYS} 1 0`, ...PLAIN, 'set scaleName 0 Blues', ...on(60), run(0.3), 'points', ...on(62), run(0.3), 'points', ...off(62), run(0.3), 'points']);
+  const legato = play([`host ${KEYS} 1 0`, ...PLAIN, 'set scaleName 0 Blues', ...on(60), run(0.3), 'pitches', ...on(62), run(0.3), 'pitches', ...off(62), run(0.3), 'pitches']);
   // C, then D, then C again, in the scale of each.
   const [c, d, back] = legato.told.map(notesIn), fits = (notes, root) => notes.length > 4 && notes.every(n => SCALES.Blues.includes((n - root + 12) % 12));
   need(fits(c, 0) && fits(d, 2) && !fits(d, 0) && fits(back, 0) && !fits(back, 2), 'a finger that goes back to the key under it does not play that key');
-  const chord = play([`host ${KEYS} 1 0`, ...PLAIN, ...on(62, 65, 69), run(0.3), ...off(62), run(0.02), ...off(69), run(0.02), 'points']);
+  const chord = play([`host ${KEYS} 1 0`, ...PLAIN, ...on(62, 65, 69), run(0.3), ...off(62), run(0.02), ...off(69), run(0.02), 'pitches']);
   const minor = SCALES[keyFromNotes([62, 65, 69], 62).scale].map(n => (n + 2) % 12);
   need(notesIn(chord.told[0]).length > 4 && notesIn(chord.told[0]).every(n => minor.includes(n)), 'a chord let go of finger by finger turns into another');
 }
@@ -113,7 +114,7 @@ const near = (a, b, by) => Math.abs(a - b) <= by;
   const n = KEPT.length;
   need([1, 2].every(k => String(a.told.slice(k * n, (k + 1) * n)) === String(a.told.slice(0, n))), 'keys or a tempo change the settings that a song saves');
   const moved = ['set baseFreq 0 200', 'set rootNoteIndex 0 3', 'set isScaleLocked 0 1', 'set scaleName 0 Major'];
-  const b = play([`host ${ALWAYS} 1 0`, ...PLAIN, ...on(60), run(0.3), ...off(60), ...moved, run(0.5), 'points']);
+  const b = play([`host ${ALWAYS} 1 0`, ...PLAIN, ...on(60), run(0.3), ...off(60), ...moved, run(0.5), 'pitches']);
   need(notesIn(b.told[0]).every(n => [3, 5, 7, 8, 10, 0, 2].includes(n)) && notesIn(b.told[0]).some(n => n === 3 || n === 8 || n === 10), 'a control moved after the keys does nothing');
   console.log(`lies over ${n} settings as they were after keys and a tempo; a control moved later wins`);
 }
@@ -196,6 +197,29 @@ for (const [name, more] of [['in steps', { isSequencerEnabled: 1 }], ['in steps,
   const least = Math.min(later.length, there.length), most = Math.max(...Array.from({ length: least }, (_, i) => { const d = Math.abs(later[i][1] - there[i][1]); return Math.min(d, 1 - d); }));
   need(least > 20 && Math.abs(later.length - there.length) <= 1 && most < 0.012, `${name}: bar 3 played from there is ${most.toFixed(3)} of the picture away, ${later.length} and ${there.length} scans`);
   console.log(`place     ${name.padEnd(30)} bar 3 is at most ${most.toFixed(4)} of the picture from where it is played from bar 1`);
+}
+
+// ---------- score ----------
+{
+  const SCORE = [...PLAIN, ...set({ soundMode: 'score', scoreSynced: 1, scoreTime: 4, scoreLow: 880, scoreOctaves: 1, isScaleLocked: 0, triggerThreshold: 0 })];
+  const a = play([`host ${KEYS} 1 1`, ...SCORE, 'playhead', run(0.5), 'playhead', ...on(60), run(0.5), 'playhead', ...off(60), 'song 120 0 0', run(0.3), 'playhead', ...on(60), run(0.02), 'playhead', ...off(60), run(3)]);
+  need(most(cut(a, 0, 0.5)) === 0 && a.told[1] === -1, 'score mode sounds before a key');
+  need(db(rms(cut(a, 0.6, 1))) > -40 && a.told[2] > 0.05, 'a key is not heard in score mode');
+  need(a.told[3] === -1 && a.told[4] >= 0 && a.told[4] < 0.02, `a new key does not begin the score again: ${a.told.slice(3)}`);
+  need(db(most(cut(a, 4, 4.3))) < -100, 'something is left of the score after its key');
+  // The key nearest to the lowest note, A5: C6 over it, G5 under it. 23 Hz to a bin, so well up.
+  const lowest = [];
+  for (const [note, hz] of [[60, 1046.5], [55, 783.99], [46, 932.33]]) {
+    const s = play([`host ${KEYS} 1 0`, ...SCORE, 'set scaleName 0 Major', ...on(note), run(3)]), sum = new Float64Array(1025);
+    spectra(cut(s, 0.5, 3)).forEach((v, i) => { sum[i % 1025] += v; });
+    const first = sum.findIndex((v, i) => i > 2 && v > Math.max(...sum) / 3) * SR / 2048;
+    need(near(first, hz, 26), `with the key ${note} the score begins at ${first.toFixed(0)} Hz, not at ${hz}`);
+    lowest.push(`${note}: ${first.toFixed(0)}`);
+  }
+  const from = (beat, seconds) => play([`host ${SONG} 1 1`, ...SCORE, ...song([[120, beat, seconds]]).lines, 'playhead'], 16).told.at(-1);
+  const whole = from(0, 5.3), later = from(8, 1.3);
+  need(whole > 0.3 && near(whole, later, 0.002), `bar 3's score is read at ${later} from there, at ${whole} from bar 1`);
+  console.log(`score     begins at (Hz) ${lowest.join(', ')}; bar 3 read at ${later.toFixed(4)} from there, ${whole.toFixed(4)} from bar 1`);
 }
 
 // ---------- buffers ----------

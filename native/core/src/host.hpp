@@ -79,6 +79,11 @@ public:
     const double first = 69 + 12 * std::log2(s.get(CHROMA_DRONE_FREQ) / 440);
     const int up = ((key - static_cast<int>(std::floor(first + 0.5))) % 12 + 18) % 12 - 6;
     for (int k = 0; k < INFO[CHROMA_DRONE_FREQ].count; k++) s.values[FIRST[CHROMA_DRONE_FREQ] + k] *= std::exp2(up / 12.0);
+    // So does a score's lowest note.
+    double &low = s.values[FIRST[CHROMA_SCORE_LOW]];
+    const int away = ((key - static_cast<int>(std::floor(69 + 12 * std::log2(low / 440) + 0.5))) % 12 + 18) % 12 - 6;
+    low = 440 * std::exp2((std::round(69 + 12 * std::log2(low / 440)) + away - 69) / 12);
+    low = std::clamp(low < INFO[CHROMA_SCORE_LOW].min ? 2 * low : low > INFO[CHROMA_SCORE_LOW].max ? low / 2 : low, INFO[CHROMA_SCORE_LOW].min, INFO[CHROMA_SCORE_LOW].max);
     int note = key;
     while (note < 28) note += 12; // E1 to B4: where sixteen voices above the root can be heard
     while (note > 71) note -= 12;
@@ -92,8 +97,8 @@ private:
   /// What a key lies over.
   struct Own {
     Own() = default;
-    explicit Own(const Settings &s) : base(s.get(CHROMA_BASE_FREQ)), root(s.get(CHROMA_ROOT_NOTE)), scale(s.get(CHROMA_SCALE)), locked(s.get(CHROMA_SCALE_LOCKED)) {}
-    double base = 0, root = 0, scale = 0, locked = 0;
+    explicit Own(const Settings &s) : base(s.get(CHROMA_BASE_FREQ)), root(s.get(CHROMA_ROOT_NOTE)), scale(s.get(CHROMA_SCALE)), locked(s.get(CHROMA_SCALE_LOCKED)), low(s.get(CHROMA_SCORE_LOW)) {}
+    double base = 0, root = 0, scale = 0, locked = 0, low = 0;
     bool operator==(const Own &) const = default;
   };
   std::atomic<int> asked{0}; // 16 once asked, with how it plays, 4 for keys that pick the key and 8 for the host's tempo

@@ -26,8 +26,8 @@ public:
     limiter.process(left, right, n);
     for (float *side : {left, right}) for (int k = 0; k < n; k++) side[k] = clip(static_cast<float>(side[k] * undoMakeUp));
   }
-  int delay() const { return limiter.lookAhead(); }
   double reduction() const { return limiter.reduction(); }
+  size_t delaySamples() const { return limiter.delaySamples(); }
 private:
   static constexpr int CURVE = 4096;
   static constexpr double RANGE = 4; // the curve covers four times full scale

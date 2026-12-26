@@ -15,6 +15,9 @@ The order of work is `PLAN.md`, roadmap 2A, and `plan/`; what is built and measu
 | `apple/ChromaKit/…/Recording.swift` | WAV files and films, live and exported. `FilmArt.swift` draws a film's pictures |
 | `apple/ChromaKit/…/PointArt.swift` | The points, their trails and lines as plain shapes. `StageView.swift` (the screen) and `FilmArt.swift` (a film) both draw what it says |
 | `apple/ChromaKit/…/Look.swift` | The palettes and the picture's filters, out of `look.json`, and how a patch keeps them. The points read the picture as it is, whatever its filter |
+| `apple/ChromaKit/…/FilmExport.swift` | Long and 4K films, made in parts and joined. `FilmPlan.swift` has what TikTok, Reels and YouTube take, and the room a film needs |
+| `apple/App/ShowView.swift` | The picture on a projector or in a window of its own; `Show.swift` is what is chosen for it, `Projector.swift` finds the screen. `PointsView.swift` draws the points there and on the device |
+| `apple/tools/` | `try-second-screen.sh` joins a pretended screen to a Mac and shows the picture on it |
 | `apple/use-app.sh` | Runs the UI tests on an iPhone or iPad simulator |
 | `apple/plug-in.sh` | Puts the plug-in in this Mac's list, runs Apple's test of it and opens its window |
 | `apple/UITests/` | Opens the app in a simulator, uses it and keeps pictures |
@@ -49,6 +52,10 @@ What matters to one part only stands at the top of that part's file, not here.
   taken on main renumbers its own.
 - **A new control on a page of the app** goes into `Controls.swift` too, for the plug-in's host. What a host sees is for good
   once the plug-in has shipped: its address (the id, and which one), its range and the order of its choices.
+- **A new sound mode** is one more name in `SOUND_MODES` (`params.cpp`), never a parameter of its
+  own; its sliders come at the end of `chroma_params.h`. In the app: a line in `ModeControls.swift`
+  and a section in a file of its own. The web's format doesn't know it, so `Engine.ownKeys` keeps
+  its settings in patches, files and links. Its presets go in `ChromaKit/…/app-patches.json`.
 - **What takes time or memory** (a formula, a picture, a reverb) is made on another thread and
   handed over with `handoff.hpp`.
 - **A part that starts to read more of a patch** checks it as the web's `patchFormat.ts` does

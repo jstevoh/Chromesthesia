@@ -8,6 +8,8 @@ import Synchronization
 final class AudioOutput {
   /// The sound had to stop. What it says is nil when the person knows why.
   var onStop: (String?) -> Void = { _ in }
+  /// iOS restarted its audio service: whatever plays sound or video has to be made again.
+  var onRestart: () -> Void = {}
 
   private let speakers: Speakers
   /// From Play to Stop.
@@ -68,6 +70,12 @@ final class AudioOutput {
     on(AVAudioSession.routeChangeNotification, nil) { me, told in
       if told[AVAudioSessionRouteChangeReasonKey] == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue { me.onStop(nil) }
     }
+    // Rare. Every audio object made before it is dead, and Apple asks apps to wait for the person before they play again.
+    on(AVAudioSession.mediaServicesWereResetNotification, nil) { me, _ in
+      me.speakers.forget()
+      me.onRestart()
+      me.onStop("The system restarted its sound. Press Play to go on.")
+    }
     #endif
   }
 }
@@ -85,6 +93,11 @@ final class Speakers: @unchecked Sendable {
   private var audio: AVAudioEngine?
   private var source: AVAudioSourceNode?
   private var ear: Ear?
+  #if DEBUG && os(iOS)
+  /// For PlayTests: an engine from before the restart, which no longer starts.
+  private weak var dead: AVAudioEngine?
+  private var hasRestarted = false
+  #endif
 
   init(engine: Engine) {
     self.engine = engine
@@ -108,6 +121,10 @@ final class Speakers: @unchecked Sendable {
           hear()
         }
         guard let audio = self.audio else { return }
+        #if DEBUG && os(iOS)
+        if audio === dead { throw LiveTrouble("it is from before the restart") }
+        restartsSoon()
+        #endif
         if !audio.isRunning { try audio.start() }
         engine.latency = audio.outputNode.presentationLatency // another pair of headphones comes this way too
         done(nil)
@@ -123,6 +140,27 @@ final class Speakers: @unchecked Sendable {
       #endif
     }
   }
+
+  /// Lets go of what the system made, so that the next Play makes it again. The ear stays.
+  func forget() {
+    queue.async { [self] in
+      audio = nil
+      source = nil
+    }
+  }
+  #if DEBUG && os(iOS)
+  /// PlayTests can't restart the system's service: -soundRestarts 4 does what it does to the app, once, 4 s after Play.
+  private func restartsSoon() {
+    let wait = UserDefaults.standard.double(forKey: "soundRestarts")
+    guard wait > 0, !hasRestarted else { return }
+    hasRestarted = true
+    queue.asyncAfter(deadline: .now() + wait) { [self] in
+      audio?.stop()
+      dead = audio
+      DispatchQueue.main.async { NotificationCenter.default.post(name: AVAudioSession.mediaServicesWereResetNotification, object: nil) }
+    }
+  }
+  #endif
 
   func listen(_ ear: Ear?) {
     queue.async { [self] in

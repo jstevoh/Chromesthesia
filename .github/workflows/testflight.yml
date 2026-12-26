@@ -1,5 +1,5 @@
 name: TestFlight
-# Builds the iPhone and iPad app, signs it and sends it to TestFlight (PLAN 40). Started by hand:
+# Builds the app for iPhone and iPad and for the Mac, signs both and sends them to TestFlight (PLAN 40). Started by hand:
 # Actions > TestFlight > Run workflow.
 #
 # The repository is public, and the App Store Connect key can do anything in the owner's Apple
@@ -20,7 +20,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     environment: testflight
     runs-on: macos-26-intel
-    timeout-minutes: 75
+    timeout-minutes: 150
     env:
       OUT: ${{ github.workspace }}/build
       BUILD: ${{ github.run_number }}.${{ github.run_attempt }}
@@ -39,12 +39,14 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY: ${{ secrets.ASC_KEY }}
-      - name: Build
+      # The iPhone's first. The Mac's goes on without it, so that one run tells what is wrong with either.
+      - name: Build for iPhone and iPad
         timeout-minutes: 25
         run: native/apple/archive.sh "$OUT" "$BUILD" "$TEAM"
         env:
           TEAM: ${{ steps.apple.outputs.team }}
       - name: Sign and send
+        id: iphone
         timeout-minutes: 25
         run: node scripts/native/app-store.mjs send "$OUT" "$TEAM"
         env:
@@ -52,8 +54,33 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY: ${{ secrets.ASC_KEY }}
           TEAM: ${{ steps.apple.outputs.team }}
+      - name: Build for the Mac
+        id: built
+        if: ${{ !cancelled() && steps.apple.outcome == 'success' }}
+        timeout-minutes: 25
+        run: native/apple/archive.sh "$OUT/mac" "$BUILD" "$TEAM" macOS
+        env:
+          TEAM: ${{ steps.apple.outputs.team }}
+      - name: Sign and send the Mac app
+        id: mac
+        if: ${{ !cancelled() && steps.apple.outcome == 'success' && steps.built.outcome == 'success' }}
+        timeout-minutes: 25
+        run: node scripts/native/app-store.mjs send "$OUT/mac" "$TEAM"
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY: ${{ secrets.ASC_KEY }}
+          TEAM: ${{ steps.apple.outputs.team }}
       - name: Wait until TestFlight has it
-        run: node scripts/native/app-store.mjs wait "$BUILD"
+        if: ${{ !cancelled() && steps.apple.outcome == 'success' && steps.iphone.outcome == 'success' }}
+        run: node scripts/native/app-store.mjs wait "$BUILD" IOS
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY: ${{ secrets.ASC_KEY }}
+      - name: Wait until TestFlight has the Mac app
+        if: ${{ !cancelled() && steps.apple.outcome == 'success' && steps.mac.outcome == 'success' }}
+        run: node scripts/native/app-store.mjs wait "$BUILD" MAC_OS
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}

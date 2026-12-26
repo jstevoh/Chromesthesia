@@ -179,6 +179,7 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.58 | The app opens on the sound it was left on, as the web does (1.27) | | shipped, section 36 |
 | 2.59 | On a Mac the app opened with the cursor in the path's formula and the controls scrolled down to it, where a key pressed changes the path. It opens at the top, with the keyboard on the picture | | shipped, section 36 |
 | 2.63 | A privacy manifest (`PrivacyInfo.xcprivacy`) for the app: why it uses its settings, the free disk space, file dates and the system clock. Apple refuses an upload without one | | shipped, section 40 |
+| 2.74 | Any number of points from 1 to 32 in the app. The web has up to 16 (1.70) and opens such a patch with 16 | | shipped, section 14m |
 
 **2B. The packs** (the in-app purchases). Built in the native engine, sold only in the
 apps; the free web version shows a short preview of each (the owner's decision, 2026-11-29).
@@ -199,10 +200,10 @@ similar products.
 
 - **A desktop plug-in for Mac and Windows** (VST3 and AU, for Ableton, Logic, FL Studio), sold
   from our own site, about $29 to $49. The most work: Windows is new.
-- **A live show upgrade**, about $9.99 once: the visuals full screen on a projector or into VJ
-  software, with MIDI control of everything on stage.
-- **A video maker upgrade**, about $4.99 once: long, high-resolution videos in the shapes that
-  TikTok, Reels and YouTube want. The least work, on top of the export in section 39.
+- **A live show**: no longer an idea for later, and no paid upgrade. The owner asked for it on 2026-12-25, in
+  the app's price: 2.70 to 2.72, section 45.
+- **A video maker** was the third idea here, as a $4.99 upgrade. The owner wanted it now and in the app's
+  own price (2026-12-25): roadmap 2.73.
 
 ### Phase 3: marketing and sharing
 
@@ -1550,7 +1551,8 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   height or lightness to pitch, saturation to loudness, local contrast to filter, hue to
   timbre, x to pan. Then colour as instrument (EyeMusic): k-means colour clusters, each
   with its own timbre and register, and wavetables cut from rows of the image.
-  *Check:* a vertical gradient rises in pitch under Score and Default; a two-colour card
+  **S7** is in the Apple app only: `plan/2.11.md`.
+  *Check of S3:* a vertical gradient rises in pitch under Score and Default; a two-colour card
   gives two spectral centroids at least an octave apart.
   **S3 shipped 2026-12-22 (roadmap 1.30); colour as instrument (S7) is 2.11.** "Picture to
   Sound" in the Optical panel has six one-tap presets (`src/mapping/`), each with a line on
@@ -1580,12 +1582,12 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   *Found:* after Reset the scanner is about 15 LU quieter than a patch on the same picture
   (-34 against -19 LUFS, before and after this): its bare settings have no trim (fixed with
   1.56, section 31).
-- **14i. Terrain mode (S5).** Wave-terrain synthesis in an AudioWorklet: the image's
+- **14i. Terrain mode (S5). Built in the Apple app as landscape mode, `plan/2.08.md`.** Wave-terrain synthesis in an AudioWorklet: the image's
   luminance is the terrain, each scan formula is run at audio rate as an orbit, and the
   pixels it crosses are its waveform. Needs item 2's safe expression parser (14a).
   *Check:* a circle orbit at 220 Hz over N radial stripes: fundamental 220 Hz ±1 cent,
   strongest partial at N × 220 Hz.
-- **14j. Score mode (S6).** An ANS-style sweep: 64 to 256 rows, each a sine at a
+- **14j. Score mode (S6). Built in the Apple app, `plan/2.09.md`.** An ANS-style sweep: 64 to 256 rows, each a sine at a
   log-spaced pitch (optionally on the scale), loud where the row is bright.
   *Check:* one white horizontal line renders one sine at its row's pitch ±1 cent; a black
   image renders under −90 dBFS.
@@ -1593,9 +1595,10 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   for video and the webcam: motion under a point triggers its note, flow bends pitch or
   pan, motion energy sets density. *Check:* one square crossing a synthetic video gives
   onsets only as it passes each point, within a frame; a still frame gives none.
+  **Built for the Apple app 2026-12-25: `plan/2.10.md`.**
 - **14l. Texture and edges (S9).** Three new traits: local contrast (Sobel), texture
   (patch variance), region size. *Check:* checkerboard vs flat grey at equal mean: edge
-  trait 0 vs about 1, and the filter follows.
+  trait 0 vs about 1, and the filter follows. **Built for the Apple app 2026-12-25: `plan/2.10.md`.**
 - **14m. Fewer, clearer voices (S10).** 4, 8 or 16 voices, a register band and a timbre
   offset each, and "play on change". *Check:* distinct spectral peaks on a busy photo,
   before and after.
@@ -1629,6 +1632,23 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   off a scale): a fuller wash, not a clearer one, at twice the work (2 % of a core against
   4 %, the oscillators alone). The owner decided the same day that more than 16 is for the
   Apple app only (2.74). A patch from there with more opens on the web with 16.
+  **1 to 32 in the Apple app (roadmap 2.74).** Up to 16 the engine plays what the web plays
+  (`npm run check:native-sound` compares eleven more cases of them, all under
+  -45 dB apart). Past 16 they share the patch's register closer together, and their places go
+  between the path's sixteen (with 32, every other one is halfway), so no path runs off the
+  picture. They take the settings and switches of the patch's sixteen in order, so a patch holds
+  no more than it did but the number, and a web from any time opens it with 16. On the Rack a
+  quarter play the bass. Measured on nine patches: 17, 24 and 32 points within 2.2 dB of 16's
+  loudness, no memory taken while playing, nothing left sounding when the number falls, and
+  with 32 the engine takes 14 to 33 % of one core of a cloud machine, against 10 to 20 % with
+  16. Not tried yet: a real iPhone. `voiceCount` (id 19) is now the number itself, 1 to 32, and
+  no longer a place in a list of three; `fewVoicesOn` (id 37) has 15 switches.
+  Over MIDI all of them play on one channel; with one channel per point the first 16 do, since
+  there are no more channels and two points on one would bend each other (`check:native-midi`).
+  Landscape, Color, edges and texture and Play on motion take any number too, all within 1 dB of
+  16's loudness with 17, 24 and 32 (Landscape and Color); Score has no points. In Landscape a
+  point between two of the sixteen has a loop of its own (`check:native-landscape`: 72 dB from the
+  sums with 32), and for 17 to 31 the nearest of 32 loops, up to a quarter of a place beside it.
   *Fixed on the way:* switching to Perf mode left every other voice sounding for good if it
   was on; picking Auto and then the same wave table again kept the Auto wave.
 - **14n. Show what the sound means (S11).** A legend on the canvas (up is higher, the
@@ -1694,7 +1714,7 @@ and bottom pitches (so every patch keeps its register), traits bend pitch in sem
 (Pitch Mod, 0 to 36), and a new **Pitch & Colour** panel on the Optical tab holds Voice
 Spacing (Semitones / Hertz), Snap to Scale (works without the sequencer), Root, Scale,
 Snap Strength and Glide (5 to 600 ms, was a fixed 50). Two new patches show it off:
-**Colour Wheel** (hue picks the note, C pentatonic, slow glide) and **Even Steps**
+**Color Wheel** (hue picks the note, C pentatonic, slow glide) and **Even Steps**
 (a vertical line of voices; lighter is higher, D Dorian).
 
 Found and fixed on the way:
@@ -1710,7 +1730,7 @@ Found and fixed on the way:
 *Measured* by `npm run check:pitch` (headless Chromium, OfflineAudioContext + FFT, the
 module the scan loop runs): voice gaps 99–498 cents before, 206.6–206.9 after against a
 set spacing of 206.8. `npm run check:pitch-app` (the built app, a test card, Play):
-Colour Wheel's scan pitches 100 % in key; Moonlit Garden without snap 17 %.
+Color Wheel's scan pitches 100 % in key; Moonlit Garden without snap 17 %.
 
 ## 17. Greys get a hue, hue jumps at red, brightness is the RGB mean (S2)
 
@@ -1971,6 +1991,13 @@ in Safari's engine as well (`check:safari-phone`, section 35).
 *Fixed 2026-12-23:* `check:phone` failed twice on main. It tapped 500 ms after its own swipe, and on
 a slow machine the menu was still gliding, so the tap only stopped it. It now waits until menus stand
 still, by watching them. Four copies at once, each slowed 3 times: 3 of 8 runs passed before, 7 of 8 after.
+
+*Fixed 2026-12-26:* `check:phone` failed once on main with "Recording: a control in it does not answer". The page
+was right. The check took a button as tappable when the panel around it was what lay at the button's centre, so a
+button scrolled just under Recording's 1 px top edge was tapped, and only the edge got the tap. That was so at 6 to 8
+exact scroll positions (the first at 148 px), and the check's own swipe ends at 143 to 152 px on a busy machine. Now
+the control itself must be there: 0 such positions, on all three screens. Known and left: on its side, Recording has
+no switch in view past 687 px; the swipe ended at 337 at the most.
 
 *Fixed 2026-12-23:* `check:filters-step` could take a panel for open while it was sliding away, since on
 a phone opening one panel now closes the last. It and `check:scan-under-points` now read the panel button's
@@ -2754,6 +2781,13 @@ it (`testAnswersWhileTheSpeakersAreSlow` makes the speakers 90 s late and uses t
 What no app can prevent: if that service still says nothing for so long after Play, Apple's code
 aborts then too. Opening is when a phone or a Mac is busiest, so that should be much rarer.
 
+iOS can restart its audio service, seldom, and every audio object and video player made before it is dead then. The app kept
+them, so no Play was heard until the app was closed. Now it stops, says "The system restarted its sound. Press Play to go on.",
+and makes them again: the audio engine on the next Play, a video's player at once, at the same place. It doesn't play
+by itself, as Apple asks. The camera already started again. `testPlaysAfterTheSoundServiceRestarts` (an audio engine from before the
+restart refuses to start, 4 s after Play) and `goesOnWithANewPlayer` (a video) hold it. Neither restarts the real service: on an
+iPhone in developer mode, Settings, Developer, Reset Media Services does.
+
 The test runner itself sometimes does not start on a busy Mac; `use-app.sh` opens
 the app once first, waits until the Mac has half its time to spare, and runs again only when no
 test ran. Xcode also filmed every UI test, on a Mac without a graphics chip; the scheme now asks for
@@ -2935,9 +2969,8 @@ iPhone, and the share menu ran backwards. Not tried on a real iPhone, nor betwee
 ## 39. Recording and export in the Apple app (2026-12-24)
 
 Roadmap 2.54. The record button in the bar opens one screen: record what is played, or export the
-sound from its start without waiting, 10 seconds to 5 minutes. Either makes a WAV (24 bits, 48 kHz, as on
-the web) or an MP4 (H.264 and AAC) of the picture with its points and note names. An exported video can be
-upright, square, wide or as on the screen, 1920 on its long side. The files are in the app's
+sound from its start without waiting. Either makes a WAV (24 bits, 48 kHz, as on
+the web) or an MP4 (H.264 and AAC) of the picture with its points and note names. The files are in the app's
 Documents, which the iPhone's Files app shows; a tap plays one, and it can be sent or deleted.
 
 `Recording.swift` and `FilmArt.swift` in ChromaKit do it, without the app. An export plays an engine of
@@ -2946,7 +2979,7 @@ speakers and draws 30 pictures a second on a queue of its own. When the speakers
 headphones), silence is written, so the pictures keep with the sound. A full disk ends a recording at once
 and keeps what was written; so does leaving the app during a video.
 
-*Trap:* the film's encoder weaves sound and pictures together and refuses one until it has more of the
+*Trap, for a file that gets both sides from one writer:* the film's encoder weaves sound and pictures together and refuses one until it has more of the
 other, or is told that no more comes. With all the sound in but not declared finished, it took 109 of 120
 pictures and then none, for ever. So each side is ended as soon as its last piece is in.
 
@@ -2961,15 +2994,64 @@ be opened at all ("Cannot Open", -12431), not even for a thumbnail. The first pi
 frames that the engine reads the points' colours from, turned and mirrored the same way. Export is
 not offered then, and the screen says so.
 
+**The video maker** (2.73, 2026-12-25). An export is made for a place, which sets its shape, its lengths
+and whether 4K is offered. What they take, looked up on 2026-12-25:
+
+| | Shape | Longest here | Why |
+|---|---|---|---|
+| TikTok | 1080 × 1920 | 10 min | Takes 60 min from a phone ([its help](https://support.tiktok.com/en/using-tiktok/creating-videos/camera-tools)), but its iPhone app is said to refuse more than 287 MB. That is not in TikTok's own words ([a list of sizes](https://postfa.st/sizes/tiktok/video)). So a file stays under 270 MB: from 3 minutes on with fewer bits, 3.3 Mbit/s at 10 |
+| Instagram Reels | 1080 × 1920 | 20 min | Its longest. Over 3 minutes it isn't suggested to new people, and the app says so ([Instagram's page](https://help.instagram.com/2720958398006062), read through [this summary](https://captain-hook.ai/video-specs/instagram-reels)) |
+| YouTube Shorts | upright, up to 4K | 3 min | [Three minutes, square or upright](https://support.google.com/youtube/answer/15424877) |
+| YouTube | wide, up to 4K | 60 min | Takes 12 hours, but over 15 minutes only from a confirmed account, and the app says so ([length](https://support.google.com/youtube/answer/71673), [rates](https://support.google.com/youtube/answer/1722171)) |
+| Square, As on screen | up to 4K | 60 min | |
+
+`FilmPlan.swift` has these numbers and the room a film needs, and is tested without a Mac. `FilmExport.swift`
+makes the film in parts of ten seconds, each a file of its own, and joins them without encoding again.
+
+Measured on GitHub's Intel Mac, which has no graphics chip to encode with (an iPhone should be faster; not measured):
+
+| 20 seconds of | Takes | Size | Of what the app says it can be |
+|---|---|---|---|
+| 1080 × 1920 | 18 to 41 s | 14 to 16 MB | 46 to 52 % |
+| 3840 × 2160 | 57 to 123 s | 30 to 35 MB | 30 to 34 % |
+
+A film of 23 s left for half a second in the middle has all its 690 pictures in their time, the same ones as
+a film that was not left, and its sound is 0 samples off its place.
+
+*Trap:* AVFoundation can join the parts by itself (a composition, exported as it is), but the film is then a list of cuts, one for each
+part. YouTube asks for a file without one. So the packets are written into one new track, which takes pictures encoded in their own order.
+
+
+- **Leaving the app.** The system takes the video encoder from an iPhone app that is out of sight, and a file it was
+  writing is lost for good ([Apple's answer](https://developer.apple.com/forums/thread/672056)). So only the part being made is drawn
+  again when the app is back. Its sound and the points' places are kept, because the engine can't go back. An app that the
+  system ends in the meantime loses the film; what it left behind is cleared at the next start.
+- **A full disk.** Before each part the room is checked for it, for the joining and for 200 MB more. A film that won't fit ends
+  in time, with a fade, and is kept; the screen says how long it is. Before it starts, it says how much would fit.
+- **What a film shows** comes from a `FilmScene`, asked picture by picture: a video's frames will be another one.
+
+*Not known:* whether iOS 26's `BGContinuedProcessingTask` lets an iPhone go on encoding out of sight. Apple gives the
+graphics chip to no iPhone there, and says nothing of the video encoder. It takes a real iPhone to find out.
+
+*Left here:* our own demo pictures are 1600 on their long side, so in 4K they are soft. A person's photo is kept at 3840 now (2560 before).
+
 A video's own sound is in a recording since it goes through the engine (2.62): both are taken from what goes to the
 speakers.
 
-*Left:* a film of a video made without playing it, and turning the phone during a video recording: the film keeps its shape while the points follow the screen's.
+**A video without playing it** (2.54). `MovieScene.swift` reads the file itself, as fast as the device can: the
+frame of each picture, and the sound in pieces that go to the engine a quarter of a second before they are due. It
+goes round in the loop that was set, and each round's sound begins and ends within 3 ms of silence, so the seam
+doesn't click. The master bus holds every sound back 16 ms at 48 kHz; in a film the video's own sound goes in that
+much sooner, so it comes with its picture. What the system breaks off while the app is out of sight is read again from the same place. The sound
+alone can be exported in the same way, and then waits too while the app is out of sight. Only the camera must still be recorded while it plays.
+
+*Left:* turning the phone during a video recording: the film keeps its shape while the points follow the screen's.
 
 ## 40. The way to TestFlight (2026-12-24)
 
-`.github/workflows/testflight.yml`, started by hand, builds the iPhone and iPad app on GitHub's
-Mac, signs it and sends it to TestFlight. Its build number is the run's own, so none comes twice.
+`.github/workflows/testflight.yml`, started by hand, builds the app for iPhone and iPad and for the Mac on GitHub's
+Mac, signs both and sends them to TestFlight. Their build number is the run's own, so none comes twice.
+The iPhone's goes first; the Mac's is tried even when that fails, so that one run tells what is wrong with either.
 
 **The key.** The repository is public and Apple gives cloud signing only to a key with the Admin
 role, which can do anything in the account. So: the key is in a GitHub environment that only
@@ -2982,7 +3064,7 @@ Apple's tools say, and neither the build nor its log is kept as a download.
 script against stand-ins for Apple, GitHub and Xcode.
 
 **The release build** (`native/apple/archive.sh`) needs no key, so the Apple workflow makes one on
-every pull request and reads back what is in it: id, build number, iCloud, background sound, icon.
+every pull request, and one for the Mac, and reads back what is in it: id, build number, iCloud, background sound, icon.
 
 **What the job does at Apple:** registers the app's id with iCloud if it is not there, checks that
 the app has its page in App Store Connect (Apple lets only a person make one), uploads, waits
@@ -3001,7 +3083,12 @@ Xcode 26 is taken, so the first builds go from today's job. The plan, after the 
 An app built with the iOS 27 SDK is said to get no scene for a second screen unless it registers one: try it
 with the projector (2.70 to 2.72).
 
-**Not done:** the Mac app to TestFlight; the store page (2.06, section 41). If the repository goes private,
+**The Mac app** is part of the same purchase, so it is a second build of the same app at Apple. `archive.sh … macOS`
+makes it and reads back what the Mac App Store asks for: sandbox, category, both kinds of Mac, macOS 15.
+*Not proven until the first upload:* that Apple's cloud also signs the installer the Mac app travels in, with a key and no
+certificate on the machine. If it doesn't, the iPhone app is in TestFlight all the same, and the log says so.
+
+**Not done:** the store page (2.06, section 41). If the repository goes private,
 GitHub's free plan ignores environments and their secrets: move the key first.
 
 ## 41. The App Store page (drafted 2026-12-25)
@@ -3051,7 +3138,7 @@ call, and until they make it the rewrite rule stands.
 Roadmap 2.56, its first half. The app drew every point white, showed a picture one way only and
 had nothing but our eight demos and the person's own. In the picture's menu now:
 
-- **Colours and Filters** opens beside the picture, or over the lower half of a phone's screen. The web's six
+- **Colors and Filters** opens beside the picture, or over the lower half of a phone's screen. The web's six
   palettes, each demo's own colours, or for each point the opposite of the colour under it; the
   web's six filters, shown on the picture in small; the points' size, the lines between them and the
   note names; and a slow drift. A patch keeps all of it but which parts are drawn, in the web's own
@@ -3097,3 +3184,46 @@ their samples, marked as decoration, elements of their own. A finger still worke
 **A film begins with a picture.** On a busy device a recorded film showed nothing at first: its first picture waited for the
 clock, 0.63 s after the first sound on GitHub's Mac. It is now drawn with the first sound, at 0 s. This was
 the failure of `recordsTheFramesOfAVideo` ("Cannot Open", -12431) in PR 121; PR 126 saw the same error without the readings. Check: `aFilmBeginsWithAPicture`.
+
+## 45. The picture on a projector (2026-12-25)
+
+Roadmap 2.70. The app showed its picture only on the device, under its controls; joined to a projector it
+was mirrored there, bars and all. Now, only in the Apple app:
+
+- **iPhone and iPad:** a screen joined by cable or AirPlay is filled with the picture and its points, and the controls stay on the
+  device. *Fill it with the picture* off mirrors the app as before.
+- **Mac:** Show, Fill a Screen, or the same in Projector or TV in the picture's menu. Never by itself: a second screen on a
+  desk is no projector. The choice holds while the cable is out, and the keyboard stays with the controls.
+- **A window of its own**, on a Mac and on an iPad, for any other place and for software that films a window.
+- **For the stage:** a bar above Play says where the picture is and turns it black at one touch (Command-B), while the sound
+  goes on. The points can be left out there, and note names are, until asked for. The device doesn't fall asleep.
+
+**One picture, one shape.** A point plays the colour under it, and a wall is wide where a phone is tall. So while
+a screen shows the picture, the device shows the same part of it, in the wall's shape, and the engine reads that part
+(`ShowPlace`, `Show.shape` in `Synth.showing`). What is heard is what the audience sees under the points. Everything is drawn
+larger by the wall's shorter side over 402, as in a film.
+
+**A video or the camera there** is not a second layer of the player's or the camera's own, because Apple promises a picture in one only.
+The frames that the engine reads are given to an `AVSampleBufferDisplayLayer`, off the main thread, turned upright.
+A new filter makes a new view of it. On 2026-12-26 the old view once left after the new one had come and, under the same number, took the new
+one's frames away: the wall was black under its points, in 1 run of 4. Each view has its own number now, and the Mac's check changes the filter 11 times.
+
+**Two ways to be given the screen.** An app built with Xcode 26 is offered a scene for it (`ProjectorFinder`). One built with
+Xcode 27 is not, on iOS 27: it registers a scene accessory (`OffersProjector`), or the app is silently mirrored. Both are written; the
+second is compiled only by Xcode 27, so by no job until 2.79. Once, on 2026-12-25, Xcode 27.1 compiled it without a warning.
+
+Checks: `ShowTests` (places and sizes, also on Linux; every turn of a frame against EXIF's table), `ProjectorTests` on both simulators with
+the wall rehearsed inside the app, and `tools/try-second-screen.sh`, which joins a pretended 1920 by 1080 screen to GitHub's Mac, has
+the app fill it with a picture, a video, a filter and black, and measures the wall each time.
+First seen there on 2026-12-25: the window is 1920 by 1080 of 1920 by 1080, the points read a shape of 1.78 (before, the app's own 1.13) and stand
+on the same colours on both screens, black is 0 0 0, and the keyboard stays with the app.
+
+*Not tried:* a real projector or television, AirPlay, an iPad with windows on its second screen, a cable pulled out at a show, how late a real wall is.
+
+**VJ software (2.72).** Nothing was added.
+- **Syphon** (Mac): a BSD-type licence of three clauses, free to use with its notice. But an app from the Mac App Store runs in Apple's sandbox, which
+  drops Syphon's announcements, so no program on sale would list it. A fork has found a way (an app group, and announcements
+  without a dictionary); it helps only once the receiving programs are built with it, and Syphon's own main branch doesn't have it (looked at 2026-12-25).
+- **NDI** (over the network, iPhone too): free to use, not open source. It wants a link to ndi.video beside every use, in the documents and on
+  the site, its trademark line in About, terms of ours that cover its own, and to be told of the app. Accepting that is the owner's choice.
+- Meanwhile OBS can film the window on the same Mac, and any mixer takes the picture from the cable.
