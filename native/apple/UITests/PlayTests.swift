@@ -353,6 +353,27 @@ final class PlayTests: XCTestCase {
     keep("17-edges-and-texture")
   }
 
+  func testPlaysThePicturesColors() {
+    app.buttons["play"].tap()
+    if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
+    let mode = app.descendants(matching: .any)["soundMode"].firstMatch
+    XCTAssertTrue(mode.waitForExistence(timeout: 60), "no menu of the sound modes")
+    XCTAssertFalse(app.buttons["colourOn.0"].exists, "the colors are there in Points")
+    mode.tap()
+    let color = app.buttons["Color"]
+    XCTAssertTrue(color.waitForExistence(timeout: 60), "the menu did not open")
+    color.tap()
+    // High to low, so the lowest of the four is the last row.
+    let highest = app.buttons["colourOn.3"], lowest = app.buttons["colourOn.0"], list = app.collectionViews.firstMatch
+    XCTAssertTrue(highest.waitForExistence(timeout: 60), "the picture's colors are not there")
+    keep("22-colors")
+    XCTAssertTrue(reach(lowest, in: list) { list.swipeUp(velocity: .slow) }, "the lowest color is out of reach")
+    XCTAssertEqual(lowest.value as? String, "On")
+    lowest.tap()
+    wait(for: [expectation(for: NSPredicate(format: "value == 'Off'"), evaluatedWith: lowest)], timeout: 60)
+    keep("23-one-color-silent")
+  }
+
   func testPlaysADrone() {
     app.buttons["play"].tap()
     if !app.sliders["volume"].exists { app.buttons["sound"].tap() }

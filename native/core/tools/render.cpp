@@ -8,6 +8,7 @@
 //   tell <key>                            tells the setting's values as they are now
 //   run <samples>                         block <samples>, the size of the buffers asked for
 //   points                                what the screen shows now, as a line of JSON
+//   picture <file.rgba> <width> <height>  another one          colours   prints the picture's, as JSON
 //   input open <rate> <in.f32>            a video's own sound, taken from the file piece by piece:
 //   input write <frames> <ahead>          the next piece, whose last sample is due in so many seconds
 //   input skip <frames> <ahead>           a piece that never comes      input go <frame>   goes on from there
@@ -397,6 +398,22 @@ int main(int argc, char **argv) {
       chroma_read(engine, points);
       std::printf("{\"playhead\": %.6f, \"points\": [", chroma_playhead(engine));
       for (int i = 0, n = 0; i < CHROMA_POINTS; i++) if (points[i].shown) std::printf("%s{\"x\": %.6f, \"y\": %.6f, \"hz\": %.4f}", n++ ? ", " : "", points[i].x, points[i].y, points[i].hz);
+      std::printf("]}\n");
+    }
+    else if (what == "picture") {
+      std::string file; int pw, ph; in >> file >> pw >> ph;
+      std::ifstream next(file, std::ios::binary);
+      const std::string bytes((std::istreambuf_iterator<char>(next)), {});
+      if (pw < 1 || ph < 1 || bytes.size() != static_cast<size_t>(pw) * static_cast<size_t>(ph) * 4) { std::cerr << "no picture " << file << "\n"; return 2; }
+      const auto t = std::chrono::steady_clock::now();
+      chroma_set_picture(engine, reinterpret_cast<const uint8_t *>(bytes.data()), pw, ph);
+      std::printf("{\"pictureMs\": %.3f}\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count());
+    }
+    else if (what == "colours") {
+      ChromaColour c[CHROMA_COLOURS];
+      const int n = chroma_read_colours(engine, c);
+      std::printf("{\"colours\": [");
+      for (int k = 0; k < n; k++) std::printf("%s{\"rgb\": [%d, %d, %d], \"share\": %.4f, \"instrument\": \"%s\"}", k ? ", " : "", c[k].red, c[k].green, c[k].blue, static_cast<double>(c[k].share), c[k].instrument);
       std::printf("]}\n");
     }
     else if (what == "midi") { int mode, channel; in >> mode >> channel; chroma_send_midi(engine, static_cast<ChromaMidiMode>(mode), channel); }

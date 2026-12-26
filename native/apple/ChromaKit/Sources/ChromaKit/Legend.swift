@@ -22,8 +22,8 @@ public struct Legend: Equatable, Sendable {
   public let trait: String
   public let pitch, loud: String
 
-  /// Voices can be mapped one by one: the trait that most of them use speaks.
-  init(frequency: [String], amplitude: [String], enabled: [Bool], pitchMode: String, semis: Double, freqMod: Double, freqRange: Double, wheel: String) {
+  /// Voices can be mapped one by one: the trait that most of them use speaks. `first` is said before the pitch.
+  init(frequency: [String], amplitude: [String], enabled: [Bool], pitchMode: String, semis: Double, freqMod: Double, freqRange: Double, wheel: String, first: String = "") {
     let on = enabled.contains(true) ? enabled : enabled.map { _ in true }
     func mostUsed(_ traits: [String]) -> String {
       let used = zip(traits, on).filter(\.1).map(\.0)
@@ -43,7 +43,7 @@ public struct Legend: Equatable, Sendable {
       pitch = web.still
     } else {
       kind = .ramp
-      pitch = web.higher[trait] ?? ""
+      pitch = first + (web.higher[trait] ?? "")
     }
   }
 
@@ -138,6 +138,12 @@ extension Engine {
     // A score's rows: high at the top, and louder where it is brighter, whatever the points are set to.
     if mode == "score" { return Legend(frequency: ["height"], amplitude: ["brightness"], enabled: [true], pitchMode: "linear", semis: 0, freqMod: 1, freqRange: 0, wheel: "") }
     let count = Int(chosen("voiceCount")) ?? 16, voices = Array(0..<count)
+    // In Color the hue has the instrument, so the height picks the note where the hue did, always within an octave.
+    if mode == "colour" {
+      return Legend(
+        frequency: voices.map { chosen("voiceMappings.frequency", $0) }.map { $0 == "hue" ? "height" : $0 }, amplitude: voices.map { chosen("voiceMappings.amplitude", $0) },
+        enabled: voices.map { isOn(count == 16 ? "enabledVoices" : "fewVoicesOn", $0) }, pitchMode: "linear", semis: 0, freqMod: 1, freqRange: 0, wheel: "", first: "Colour picks the instrument. ")
+    }
     return Legend(
       frequency: voices.map { chosen("voiceMappings.frequency", $0) }, amplitude: voices.map { chosen("voiceMappings.amplitude", $0) },
       enabled: voices.map { isOn(count == 16 ? "enabledVoices" : "fewVoicesOn", $0) },

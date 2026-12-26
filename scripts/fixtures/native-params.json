@@ -183,5 +183,9 @@
  "scoreDirection": 181,
  "scoreDetail": 182,
  "scoreFade": 183,
- "scoreWidth": 184
+ "scoreWidth": 184,
+ "colourCount": 185,
+ "colourSpread": 186,
+ "colourTone": 187,
+ "colourOn": 188
 }

@@ -51,6 +51,7 @@
     "check:native-art": "node scripts/native-art-check.mjs",
     "check:native-effects": "node scripts/native-effects-check.mjs",
     "check:native-formula": "node scripts/native-formula-check.mjs",
+    "check:native-colour": "node scripts/native-colour-check.mjs",
     "check:native-files": "node scripts/native-files-check.mjs",
     "check:native-master": "node scripts/native-master-check.mjs",
     "check:native-midi": "node scripts/native-midi-check.mjs",

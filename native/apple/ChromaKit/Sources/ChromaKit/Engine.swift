@@ -82,6 +82,15 @@ public struct Scan: Sendable, ExpressibleByArrayLiteral {
   public init(arrayLiteral points: ScanPoint...) { self.init(points) }
 }
 
+/// One of a picture's main colors, and the instrument it plays in the sound mode Color.
+public struct PictureColor: Hashable, Sendable {
+  /// 0 to 1.
+  public let red, green, blue: Double
+  /// How much of the picture it is, 0 to 1.
+  public let share: Double
+  public let instrument: String
+}
+
 /// The sound engine. `render` belongs to the audio thread; everything else to the main one.
 public final class Engine: @unchecked Sendable {
   public enum Axis: Int32, Sendable { case x = 0, y = 1 }
@@ -180,6 +189,15 @@ public final class Engine: @unchecked Sendable {
   public func scan() -> Scan {
     let playhead = chroma_playhead(core)
     return Scan(points(), playhead: playhead < 0 ? nil : playhead)
+  }
+
+  /// The picture's main colors, from low to high: as many as `colourCount` asks for, or fewer.
+  public func colors() -> [PictureColor] {
+    var raw = [ChromaColour](repeating: ChromaColour(), count: Int(CHROMA_COLOURS))
+    let count = Int(chroma_read_colours(core, &raw))
+    return raw.prefix(count).map {
+      PictureColor(red: Double($0.red) / 255, green: Double($0.green) / 255, blue: Double($0.blue) / 255, share: Double($0.share), instrument: String(cString: $0.instrument))
+    }
   }
 
   /// The step the drone sequencer played last, 0 to 15, or nil before its first.

@@ -1550,7 +1550,8 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   height or lightness to pitch, saturation to loudness, local contrast to filter, hue to
   timbre, x to pan. Then colour as instrument (EyeMusic): k-means colour clusters, each
   with its own timbre and register, and wavetables cut from rows of the image.
-  *Check:* a vertical gradient rises in pitch under Score and Default; a two-colour card
+  **S7** is in the Apple app only: `plan/2.11.md`.
+  *Check of S3:* a vertical gradient rises in pitch under Score and Default; a two-colour card
   gives two spectral centroids at least an octave apart.
   **S3 shipped 2026-12-22 (roadmap 1.30); colour as instrument (S7) is 2.11.** "Picture to
   Sound" in the Optical panel has six one-tap presets (`src/mapping/`), each with a line on

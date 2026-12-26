@@ -186,7 +186,7 @@
   P(170, SEQ_MOVEMENT_PARAMS, "seqMovementParams", 5, 0, 1, 0.5) \
   P(171, SEQ_DIFFUSION_PARAMS, "seqDiffusionParams", 5, 0, 1, 0.5) \
   P(172, SEQ_TEXTURE_PARAMS, "seqTextureParams", 5, 0, 1, 0.5) \
-  P(173, SOUND_MODE, "soundMode", 1, 0, 2, 0) \
+  P(173, SOUND_MODE, "soundMode", 1, 0, 3, 0) \
   P(174, LANDSCAPE_REACH, "landscapeReach", 1, 0.02, 1, 0.35) \
   P(175, LANDSCAPE_SMOOTH, "landscapeSmooth", 1, 0, 1, 0.25) \
   P(176, SCORE_ROWS, "scoreRows", 1, 0, 2, 1) \
@@ -197,5 +197,9 @@
   P(181, SCORE_DIRECTION, "scoreDirection", 1, 0, 2, 0) \
   P(182, SCORE_DETAIL, "scoreDetail", 1, 0, 1, 0.5) \
   P(183, SCORE_FADE, "scoreFade", 1, 0.005, 5, 0.12) \
-  P(184, SCORE_WIDTH, "scoreWidth", 1, 0, 1, 0.6)
+  P(184, SCORE_WIDTH, "scoreWidth", 1, 0, 1, 0.6) \
+  P(185, COLOUR_COUNT, "colourCount", 1, 2, 6, 4) \
+  P(186, COLOUR_SPREAD, "colourSpread", 1, 0, 2, 2) \
+  P(187, COLOUR_TONE, "colourTone", 1, 0, 1, 0) \
+  P(188, COLOUR_ON, "colourOn", 6, 0, 1, 1)
 // clang-format on

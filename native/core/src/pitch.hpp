@@ -23,6 +23,8 @@ double quantize(double hz, const Scale &scale, int root);
 struct Colour { double brightness, hue, saturation, lightness; bool hasHue; };
 Colour readColour(double r, double g, double b, ColourMode mode, std::optional<double> previousHue);
 double hslHue(double r, double g, double b);
+struct Lab { double L, a, b; };
+Lab oklab(double r, double g, double b);
 
 struct PitchAsk {
   PitchMode mode; HueWheel wheel; ColourMode colours;

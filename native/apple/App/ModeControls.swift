@@ -9,6 +9,7 @@ struct ModeControls: View {
     "points": ("Points", "Each point plays the color under it."),
     "landscape": ("Landscape", "Bright is high ground, dark is low. The loop each point draws over it is the wave you hear."),
     "score": ("Score", "A line reads the picture from side to side. Higher is a higher note, and brighter is louder."),
+    "colour": ("Color", "Each main color of the picture is an instrument, in its own octave. Black is silent."),
   ]
   @Environment(Synth.self) private var synth
 
@@ -22,5 +23,6 @@ struct ModeControls: View {
     } footer: { Text(Self.modes[mode]?.about ?? "").accessibilityIdentifier("mode-about") }
     if mode == "landscape" { LandscapeControls() }
     if mode == "score" { ScoreControls() }
+    if mode == "colour" { ColorControls() }
   }
 }

@@ -2,6 +2,7 @@
 // sound and the way out. It scans on the audio thread, by counting samples, so the timing is
 // exact, the same settings always make the same sound, and nothing waits for the screen.
 #include "chroma_core.h"
+#include "colours.hpp"
 #include "drone.hpp"
 #include "effects.hpp"
 #include "formula.hpp"
@@ -21,7 +22,7 @@
 namespace chroma {
 namespace {
 
-struct Picture { std::vector<uint8_t> rgba; int w = 0, h = 0; std::vector<float> heights; };
+struct Picture { std::vector<uint8_t> rgba; int w = 0, h = 0; std::vector<float> heights; Palettes palettes; };
 
 constexpr const char *START_X = "(t * 500) % w", *START_Y = "(i / n) * h";
 double undb(double db) { return std::pow(10, db / 20); }
@@ -68,6 +69,7 @@ struct ChromaEngine {
   int pictureW = 0, pictureH = 0;
   bool loading = false, stale = false; // between begin and end: the loops wait for both formulas
   std::shared_ptr<const Loops> drawn;
+  PaletteMaker palettes;
   /// After a change to what the loops are made from. `drawing` is held.
   void redraw() {
     stale = true;
@@ -129,7 +131,7 @@ struct ChromaEngine {
   /// Whether the scan points play in this mode. One that reads the picture in another way says no
   /// here: the scanner then lets its notes go, and the mode's class renders beside it in `render`.
   static bool scansPoints(SoundMode mode) {
-    switch (mode) { case SoundMode::points: case SoundMode::landscape: return true; case SoundMode::score: return false; }
+    switch (mode) { case SoundMode::points: case SoundMode::landscape: case SoundMode::colour: return true; case SoundMode::score: return false; }
     return false;
   }
 
@@ -198,7 +200,7 @@ struct ChromaEngine {
       if (around) readings[i]->around = surfaceAt(picture.rgba.data(), w, h, static_cast<int>(x), static_cast<int>(y));
     }
     std::optional<GateMove> gates[MAX_VOICES];
-    scanner.scan(readings, now, when, step, notes, gates);
+    scanner.scan(readings, now, when, step, notes, gates, picture.palettes);
     for (int i = 0; i < MAX_VOICES; i++) if (const auto &g = gates[i]) midi.voice(i, heardAt(g->at), g->on, g->hz, g->level, g->strike);
 
     const double keep = std::pow(0.95, seconds * 60);
@@ -393,13 +395,21 @@ bool chroma_set_formula(ChromaEngine *e, int axis, const char *text, char *why, 
 
 void chroma_set_picture(ChromaEngine *e, const uint8_t *rgba, int w, int h) {
   if (!rgba || w < 1 || h < 1) return;
-  Picture p{std::vector<uint8_t>(rgba, rgba + static_cast<size_t>(w) * static_cast<size_t>(h) * 4), w, h, {}};
+  Picture p{std::vector<uint8_t>(rgba, rgba + static_cast<size_t>(w) * static_cast<size_t>(h) * 4), w, h, {}, {}};
   p.heights = heightsOf(p.rgba, w, h);
   const std::lock_guard lock(e->drawing);
+  p.palettes = e->palettes.read(rgba, w, h);
   e->pictures.give(std::move(p));
   if (w == e->pictureW && h == e->pictureH) return;
   e->pictureW = w; e->pictureH = h;
   e->redraw();
+}
+int chroma_read_colours(ChromaEngine *e, ChromaColour out[CHROMA_COLOURS]) {
+  const std::lock_guard lock(e->drawing);
+  const Palette &p = e->palettes.last().with(static_cast<int>(chroma_get(e, CHROMA_COLOUR_COUNT, 0)));
+  const auto byte = [](double v) { return static_cast<uint8_t>(std::clamp(v + 0.5, 0.0, 255.0)); };
+  for (int k = 0; k < p.count; k++) out[k] = {byte(p.of[k].r), byte(p.of[k].g), byte(p.of[k].b), static_cast<float>(p.of[k].share), INSTRUMENT_NAMES[p.of[k].instrument]};
+  return p.count;
 }
 
 struct ChromaInput { std::shared_ptr<Input> held; };

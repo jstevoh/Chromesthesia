@@ -44,7 +44,7 @@ const APPS_OWN = ['scannerTrim', 'droneTrim'];
 // What a voice can follow in the app and not on the web, which leaves out a list with one of these (check:native-surface).
 const APPS_TRAITS = ['edges', 'texture', 'size'];
 // Settings of a patch that only the app has (Engine.ownKeys): no field of the web's format, but held to the engine's.
-const ONLY_IN_APP = ['soundMode', 'landscapeReach', 'landscapeSmooth', 'scoreRows', 'scoreLow', 'scoreOctaves', 'scoreTime', 'scoreSynced', 'scoreDirection', 'scoreDetail', 'scoreFade', 'scoreWidth'];
+const ONLY_IN_APP = ['soundMode', 'landscapeReach', 'landscapeSmooth', 'scoreRows', 'scoreLow', 'scoreOctaves', 'scoreTime', 'scoreSynced', 'scoreDirection', 'scoreDetail', 'scoreFade', 'scoreWidth', 'colourCount', 'colourSpread', 'colourTone', 'colourOn'];
 choices.soundMode = listed('SOUND_MODES'); choices.scoreRows = listed('SCORE_ROWS_NAMES').map(Number); choices.scoreDirection = listed('SCORE_DIRECTIONS');
 const shipped = JSON.parse(fs.readFileSync(PATCH_FILE)), drones = JSON.parse(fs.readFileSync(DRONE_FILE)), sequences = JSON.parse(fs.readFileSync(SEQUENCE_FILE)), withCables = (all, key) => all.map(p => p.data[key]).find(r => r?.cables?.length);
 const readable = { ...shipped[0].data, rack: shipped.find(p => p.data.rack?.cables?.length === 4)?.data.rack, droneVoices: load('audio/droneDefaults.ts').defaultDroneVoices(), droneRack: withCables(drones, 'droneRack'), seqRack: withCables(sequences, 'seqRack'), droneSequencerVoices: sequences[0].data.droneSequencerVoices };
@@ -87,7 +87,7 @@ for (const { name, data } of own) {
   need(ONLY_IN_APP.some(key => key in data), `${name} plays nothing that only the app can: it belongs in the web's list`);
   for (const [key, v] of Object.entries(data)) {
     const p = params.find(p => p.key === key);
-    if (ONLY_IN_APP.includes(key)) need(choices[key] ? choices[key].includes(v) : typeof v === (/Synced$/.test(key) ? 'boolean' : 'number') && +v >= p.min && +v <= p.max, `${name}: ${key} can't be ${v}`);
+    if (ONLY_IN_APP.includes(key)) need(choices[key] ? choices[key].includes(v) : p.count > 1 ? v.length === p.count && v.every(on => typeof on === 'boolean') : typeof v === (/Synced$/.test(key) ? 'boolean' : 'number') && +v >= p.min && +v <= p.max, `${name}: ${key} can't be ${v}`);
     else need(fields[key] && JSON.stringify(fields[key](v)) === JSON.stringify(v), `${name}: the saved format reads another ${key} than ${JSON.stringify(v)}`);
   }
 }
