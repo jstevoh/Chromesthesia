@@ -79,7 +79,9 @@ struct LookControls: View {
   private func tile(_ name: String, isOn: Bool, choose: @escaping () -> Void, @ViewBuilder _ sample: () -> some View) -> some View {
     Button(action: choose) {
       VStack(alignment: .leading, spacing: 6) {
-        sample()
+        // Out of VoiceOver's way. SwiftUI makes a decorative image an element of its own once the view is drawn again,
+        // here larger than its place, and half the filters did not answer after a palette was chosen (iPadOS 26).
+        sample().accessibilityHidden(true)
         Text(name).font(.callout).lineLimit(1).minimumScaleFactor(0.8)
       }
       .padding(8).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
@@ -87,7 +89,7 @@ struct LookControls: View {
       .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(isOn ? Color.lilac : .clear, lineWidth: 2))
       .contentShape(Rectangle())
     }
-    .buttonStyle(.plain).accessibilityLabel(name).accessibilityAddTraits(isOn ? .isSelected : [])
+    .buttonStyle(.plain).modifier(LookTrial(choose: choose)).accessibilityLabel(name).accessibilityAddTraits(isOn ? .isSelected : [])
   }
 
   /// 240 pixels a side of the middle of it: six samples of a whole picture would be drawn at each scroll.
@@ -98,6 +100,13 @@ struct LookControls: View {
     context.interpolationQuality = .medium
     context.draw(image, in: CGRect(x: (Double(side) - w) / 2, y: (Double(side) - h) / 2, width: w, height: h))
     return context.makeImage()
+  }
+}
+
+private struct LookTrial: ViewModifier {
+  let choose: () -> Void
+  @ViewBuilder func body(content: Content) -> some View {
+    if UserDefaults.standard.integer(forKey: "lookTrial") == 1 { content.accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton).accessibilityAction { choose() } } else { content }
   }
 }
 

@@ -357,7 +357,7 @@ final class PlayTests: XCTestCase {
   func testTrialOfTheTiles() {
     let ids = ["palette-Cyberpunk", "palette-Sunset", "palette-Monochrome", "filter-none", "filter-lens-flare", "filter-trippy", "filter-subtle-blur", "filter-high-contrast", "filter-dreamy"]
     // As it failed; the stage's picture kept inside its edges; not playing; one of our pictures.
-    for (trial, inside, makes, plays) in [(0, 0, true, true), (1, 1, true, true), (2, 0, true, false), (3, 0, false, true)] {
+    for (trial, inside, makes, plays) in [(0, 0, false, false), (1, 1, false, false)] {
       func tell(_ when: String) {
         let all = ids.map { id -> String in let one = app.buttons[id]; return one.exists ? "\(id.split(separator: "-", maxSplits: 1)[1]) \(one.isHittable) \(Int(one.frame.midX)),\(Int(one.frame.midY))" : "\(id) missing" }
         measured("trial \(trial) inside \(inside) makes \(makes) plays \(plays), \(when): \(all.joined(separator: "; "))")
@@ -380,7 +380,7 @@ final class PlayTests: XCTestCase {
       sunset.tap()
       sleep(2)
       tell("after Sunset")
-      if trial == 0 { measured("tree: " + app.debugDescription.prefix(14000)) }
+      measured("tree \(trial): " + app.collectionViews.firstMatch.debugDescription.prefix(5000))
       trippy.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
       sleep(2)
       measured("trial \(trial): a finger on Psychedelic, selected \(trippy.isSelected)")

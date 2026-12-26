@@ -15,14 +15,10 @@ struct StageView: View {
         if let live = synth.picture.live {
           LiveStage(live: live).id(synth.picture.id)
         } else if let image = synth.picture.image(for: size.width / max(1, size.height)) {
-          if UserDefaults.standard.integer(forKey: "lookTrial") == 1 {
-            Color.clear.overlay { Image(decorative: image, scale: 1).resizable().scaledToFill().modifier(Filtered(filter: synth.look.filter)) }.clipped().allowsHitTesting(false)
-          } else {
           Image(decorative: image, scale: 1)
             .resizable().scaledToFill()
             .modifier(Filtered(filter: synth.look.filter))
             .frame(width: size.width, height: size.height).clipped()
-          }
         }
         Color.black.opacity(synth.isPlaying ? 0 : 0.25).animation(.easeInOut(duration: 0.4), value: synth.isPlaying)
         PointsView()
