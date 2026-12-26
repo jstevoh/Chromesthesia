@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 /// The patch browser: ours and the person's own, to search, star, play, save, open and send.
 struct PatchList: View {
-  private enum Shelf: String, CaseIterable { case all = "All", stars = "Favorites", yours = "Yours" }
+  private enum Shelf: String, CaseIterable { case all = "All", stars = "Favourites", yours = "Yours" }
   /// What the last tap did, and how to undo it.
   private struct Said {
     let words: String, undo: (() -> Void)?
@@ -141,7 +141,7 @@ struct PatchList: View {
       Button { library.setStar(!isStarred, id) } label: {
         Image(systemName: isStarred ? "star.fill" : "star").foregroundStyle(isStarred ? AnyShapeStyle(.yellow) : AnyShapeStyle(.secondary)).frame(width: 44, height: 44).contentShape(Rectangle())
       }
-      .accessibilityLabel("Favorite \(patch.name)").accessibilityAddTraits(isStarred ? .isSelected : [])
+      .accessibilityLabel("Favourite \(patch.name)").accessibilityAddTraits(isStarred ? .isSelected : [])
       if yours {
         Menu {
           send(patch)
@@ -194,7 +194,7 @@ struct PatchList: View {
 
   @ViewBuilder private var nothing: some View {
     if !search.isEmpty { ContentUnavailableView.search(text: search) }
-    else if shelf == .stars { ContentUnavailableView("No favorites yet", systemImage: "star", description: Text("Tap the star beside a patch to keep it here.")) }
+    else if shelf == .stars { ContentUnavailableView("No favourites yet", systemImage: "star", description: Text("Tap the star beside a patch to keep it here.")) }
     else { ContentUnavailableView("Nothing saved yet", systemImage: "square.and.arrow.down", description: Text("Change a sound to your liking, then tap Save.")) }
   }
 

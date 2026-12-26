@@ -57,7 +57,7 @@ final class PatchTests: XCTestCase {
     app.buttons["Yours"].tap()
     wait(row("Slow Lake"), "the saved patch is not in the list")
     XCTAssertTrue(row("Slow Lake").isSelected, "the saved patch is not the one shown as playing")
-    app.buttons["Favorite Slow Lake"].tap()
+    app.buttons["Favourite Slow Lake"].tap()
     keep("7-your-patches")
 
     // Closed and opened again: it is still there, with its star.
@@ -66,7 +66,7 @@ final class PatchTests: XCTestCase {
     app.launch()
     XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 60), "the app did not open again")
     openList()
-    app.buttons["Favorites"].tap()
+    app.buttons["Favourites"].tap()
     wait(row("Slow Lake"), "the patch or its star was forgotten")
     app.buttons["More for Slow Lake"].tap()
     wait(app.buttons["Delete"], "no menu for the patch")

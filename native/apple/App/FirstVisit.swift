@@ -30,7 +30,7 @@ struct TapToPlay: View {
         Label("Tap to play", systemImage: "play.fill").font(.title2.bold()).foregroundStyle(Color.panel)
           .padding(.horizontal, 30).frame(minHeight: 64).background(.white, in: Capsule())
           .padding(10).background(.white.opacity(0.3), in: Capsule())
-        Text("Points of light read this picture. The color under each one is its note.")
+        Text("Points of light read this picture. The colour under each one is its note.")
           .font(.subheadline).multilineTextAlignment(.center).foregroundStyle(.white)
           .padding(.horizontal, 16).padding(.vertical, 8).background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 16)).frame(maxWidth: 320)
       }
@@ -38,7 +38,7 @@ struct TapToPlay: View {
       .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .accessibilityLabel("Tap to play").accessibilityHint("Points of light read this picture. The color under each one is its note.").accessibilityIdentifier("tap-to-play")
+    .accessibilityLabel("Tap to play").accessibilityHint("Points of light read this picture. The colour under each one is its note.").accessibilityIdentifier("tap-to-play")
   }
 }
 

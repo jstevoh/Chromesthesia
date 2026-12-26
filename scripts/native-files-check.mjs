@@ -5,8 +5,6 @@
 //            hostile or from another version. ChromaKit's tests (FilesTests.swift, on a Mac)
 //            open the same ones and must come to the same patch or the same refusal, and must
 //            make links with the same contents. Here: the fixture is what today's web says.
-//   spelling what a person reads in the app is in U.S. English, as its App Store page is: no "colour"
-//            beside "color". One lower-case word is a name in the code or the file, and stays.
 //   node scripts/native-files-check.mjs           compare
 //   node scripts/native-files-check.mjs --write   write the fixture again, after a change to the format
 import fs from 'node:fs';
@@ -14,18 +12,11 @@ import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import zlib from 'node:zlib';
 import { load, root } from './patch-app.mjs';
-import { FORMAT_FILE, PATCH_FILE, american, formatFile } from './native/resources.mjs';
+import { FORMAT_FILE, PATCH_FILE, formatFile } from './native/resources.mjs';
 
 const FIXTURE = path.join(root, 'scripts/fixtures/native-files.json');
 const { PATCH } = load('patch/patchFormat.ts'), F = load('patch/patchFile.ts'), L = load('patch/patchLink.ts'), PAGE = 'https://chromesthesia.web.app/';
 const fails = [], need = (ok, what) => { if (!ok) fails.push(what); };
-
-// ---- the spelling
-const british = (code) => [...code.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(m => m[1]).filter(t => /\s|^[A-Z]/.test(t) && t !== 'Colour Wheel' && american(t) !== t); // a patch's name stays: files find it by that
-need(british('Text("The colour under it"), "Favourites", "colour", "color wheel"').length === 2, 'a planted "colour" is not found');
-for (const dir of ['App', 'ChromaKit/Sources/ChromaKit', 'ChromaKit/Sources/ChromaKit/Resources']) for (const f of fs.readdirSync(path.join(root, 'native/apple', dir)).filter(f => /\.(swift|json)$/.test(f))) {
-  for (const t of british(fs.readFileSync(path.join(root, 'native/apple', dir, f), 'utf8').replace(/^\s*\/\/.*$/gm, ''))) need(false, `${f} says "${t.slice(0, 80)}", not "${american(t).slice(0, 80)}"`);
-}
 
 need(fs.existsSync(FORMAT_FILE) && fs.readFileSync(FORMAT_FILE, 'utf8') === formatFile(), 'the app\'s format is not today\'s: run node scripts/native/resources.mjs patches');
 

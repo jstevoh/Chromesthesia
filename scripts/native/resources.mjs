@@ -13,9 +13,6 @@ export const PATCH_FILE = path.join(apple, 'ChromaKit/Sources/ChromaKit/Resource
 export const DRONE_FILE = path.join(apple, 'ChromaKit/Sources/ChromaKit/Resources/drones.json');
 export const SEQUENCE_FILE = path.join(apple, 'ChromaKit/Sources/ChromaKit/Resources/sequences.json');
 
-/** The web's words as the apps say them: the App Store's page is in U.S. English. A name stays, because files and links find by it. */
-export const american = text => text.replace(/\b([Cc]ol|[Ff]av)our/g, '$1or').replace(/\b([Gg])rey/g, '$1ray').replace(/\b([Cc]ent)re\b/g, '$1er').replace(/\b([Ll]icen)ce/g, '$1se');
-
 /** Every shipped patch, First Light in front, as the file holds them: one to a line. `trim` is
  *  the dB that bring it to the level of the others; a patch saved from it finds them by its `patchName`. */
 export function patchFile() {
@@ -24,7 +21,7 @@ export function patchFile() {
     const given = { ...savedPatch(p), patchName: p.name }, data = readFields(PATCH, given);
     const lost = Object.keys(given).filter(k => !(k in data) && given[k] !== undefined);
     if (lost.length) throw new Error(`${p.name}: the saved format can't hold ${lost}`);
-    return JSON.stringify({ name: p.name, description: american(p.description), ...(trimOf(p.name) && { trim: trimOf(p.name) }), data });
+    return JSON.stringify({ name: p.name, description: p.description, ...(trimOf(p.name) && { trim: trimOf(p.name) }), data });
   });
   return `[\n${all.join(',\n')}\n]\n`;
 }
@@ -151,7 +148,7 @@ export const LEGEND_FILE = path.join(apple, 'ChromaKit/Sources/ChromaKit/Resourc
 export function legendFile() {
   const { SCALES } = load('lib/perceptual.ts'), { HIGHER, LOUDER, WHOSE, STILL } = load('legend/noteLegend.ts'), { NEWTON, SCRIABIN, HARBISSON_RED } = load('mapping/wheels.ts');
   const lines = Object.entries({ scales: SCALES, higher: HIGHER, louder: LOUDER, wheels: WHOSE, still: STILL, newton: NEWTON, scriabin: SCRIABIN, harbissonRed: HARBISSON_RED });
-  return `{\n${lines.map(([key, value]) => ` ${JSON.stringify(key)}: ${american(JSON.stringify(value))}`).join(',\n')}\n}\n`;
+  return `{\n${lines.map(([key, value]) => ` ${JSON.stringify(key)}: ${JSON.stringify(value)}`).join(',\n')}\n}\n`;
 }
 
 export const NOTICES_FILE = path.join(apple, 'ChromaKit/Sources/ChromaKit/Resources/third-party.txt');
@@ -171,7 +168,7 @@ export function midiFile() {
   const targets = Object.entries(TARGETS).map(([id, { label, min, max, step, log = false }]) => {
     const slot = /^(character|movement|diffusion|texture)([12])$/.exec(id), key = slot ? `${slot[1]}Params` : MIDI_NUMBERS[id] ?? id;
     if (!(key in PATCH) && !(key in SETTINGS)) throw new Error(`the MIDI control ${id} has no setting ${key}`);
-    return `  ${JSON.stringify({ id, name: american(label), key, nth: slot ? slot[2] - 1 : 0, min, max, step, log, usual: DEFAULT_BINDINGS[id]?.cc })}`;
+    return `  ${JSON.stringify({ id, name: label, key, nth: slot ? slot[2] - 1 : 0, min, max, step, log, usual: DEFAULT_BINDINGS[id]?.cc })}`;
   });
   return `{\n "targets":[\n${targets.join(',\n')}\n ],\n "scales":[\n${Object.entries(SCALES).map(([name, notes]) => `  ${JSON.stringify({ name, notes })}`).join(',\n')}\n ]\n}\n`;
 }

@@ -73,7 +73,7 @@ private struct NoteWheel: View {
       }
     }
     .frame(width: 96, height: 96)
-    .accessibilityElement().accessibilityLabel("Color wheel of notes: \(arcs.map(\.name).joined(separator: ", "))")
+    .accessibilityElement().accessibilityLabel("Colour wheel of notes: \(arcs.map(\.name).joined(separator: ", "))")
   }
 }
 

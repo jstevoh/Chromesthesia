@@ -64,7 +64,7 @@ private struct Web: Decodable {
   let engine = Engine(sampleRate: 48000)
   engine.load(try #require(Patch.shipped.first))
   let first = engine.legend()
-  #expect(first.kind == .wheel && first.trait == "hue" && first.pitch == "Color picks the note" && first.loud == "Brighter is louder")
+  #expect(first.kind == .wheel && first.trait == "hue" && first.pitch == "Colour picks the note" && first.loud == "Brighter is louder")
   #expect(engine.colourCircle().arcs.map(\.name) == ["C", "D", "E", "G", "A"], "First Light is in C pentatonic")
   engine[.named("isScaleLocked")] = 0
   #expect(engine.colourCircle().arcs.count == 12)

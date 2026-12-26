@@ -14,17 +14,17 @@ struct LookControls: View {
     Form {
       Group {
         Section {
-          Picker("Colors", selection: $synth.look.isAuto) { Text("Palette").tag(false); Text("From the picture").tag(true) }
+          Picker("Colours", selection: $synth.look.isAuto) { Text("Palette").tag(false); Text("From the picture").tag(true) }
             .pickerStyle(.segmented).labelsHidden().accessibilityIdentifier("colours")
           if synth.look.isAuto {
-            Text("Each point has the opposite of the color under it, so that it stands out.").font(.callout).foregroundStyle(.secondary)
+            Text("Each point has the opposite of the colour under it, so that it stands out.").font(.callout).foregroundStyle(.secondary)
           } else {
             LazyVGrid(columns: columns, spacing: 8) {
               if let own = synth.picture.palette { swatch("Picture’s own", own, isOn: synth.look.palette == own) { synth.look.suit(own) } }
               ForEach(Look.offered.palettes) { one in swatch(one.name, one.colours, isOn: synth.look.paletteName == one.name) { synth.look.choose(one) } }
             }
           }
-        } header: { Text("Colors of the points") }
+        } header: { Text("Colours of the points") }
 
         Section {
           LazyVGrid(columns: columns, spacing: 8) { ForEach(PictureFilter.all) { filter($0) } }
@@ -47,7 +47,7 @@ struct LookControls: View {
               Slider(value: $synth.look.drift, in: 0...1) { Text("How fast it drifts") }.labelsHidden().accessibilityValue(percent)
             }
           }
-        } footer: { hint("While it plays, the colors wander, and now and then the picture is shown another way.") }
+        } footer: { hint("While it plays, the colours wander, and now and then the picture is shown another way.") }
       }
       .listRowBackground(Color.row)
     }
