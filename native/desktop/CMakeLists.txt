@@ -46,7 +46,7 @@ endif()
 
 # ---------- Its files ----------
 set(FILES)
-foreach(name patches drones effects patch-format)
+foreach(name patches app-patches drones effects patch-format)
   list(APPEND FILES ${CMAKE_CURRENT_SOURCE_DIR}/../apple/ChromaKit/Sources/ChromaKit/Resources/${name}.json)
 endforeach()
 file(GLOB PICTURES ${CMAKE_CURRENT_SOURCE_DIR}/../apple/App/Pictures/*-wide.jpg)

@@ -22,6 +22,8 @@ public:
   void to(double v, double at, double tau) { add({at, v, tau}); }
   bool still() const { return !waiting && value == target; }
   double now() const { return value; }
+  /// The highest it is, or is on its way to.
+  double highest() const { double most = std::max(value, target); for (int k = 0; k < waiting; k++) most = std::max(most, moves[k].v); return most; }
   void fill(float *out, Sample from, int n) {
     if (still()) { std::fill(out, out + n, static_cast<float>(value)); return; }
     for (int k = 0; k < n; k++) {

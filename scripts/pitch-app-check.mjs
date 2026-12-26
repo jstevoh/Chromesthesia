@@ -93,7 +93,7 @@ for (const [name, opts] of [['desktop', { viewport: { width: 1440, height: 900 }
     await pg.waitForTimeout(800);
     await pg.evaluate(() => document.querySelector('button[title="Play"]')?.click());
     await pg.waitForTimeout(500);
-    m.colourWheel = await playPatch(pg, 'Colour Wheel', 0, 'Pentatonic Major');
+    m.colourWheel = await playPatch(pg, 'Color Wheel', 0, 'Pentatonic Major');
     m.moonlitGarden = await playPatch(pg, 'Moonlit Garden', 5, 'Lydian');
     // Plasma Storm asks for the Diminished scale, which used to be missing and blanked the page.
     const errs = []; pg.on('pageerror', e => errs.push(e.message));
@@ -115,8 +115,8 @@ for (const [n, m] of Object.entries(out)) {
   if (n === 'phone' && l.under40) fails.push(`phone: ${l.under40} panel controls under 40 px`);
 }
 const cw = out.desktop.colourWheel;
-if (!cw || cw.missing || !cw.targets) fails.push('Colour Wheel did not play');
-else if (cw.inKeyShare < 0.99) fails.push(`Colour Wheel: ${(cw.inKeyShare * 100).toFixed(1)} % of pitches in key`);
+if (!cw || cw.missing || !cw.targets) fails.push('Color Wheel did not play');
+else if (cw.inKeyShare < 0.99) fails.push(`Color Wheel: ${(cw.inKeyShare * 100).toFixed(1)} % of pitches in key`);
 if (out.desktop.plasmaStorm.pageErrors || !out.desktop.plasmaStorm.buttons) fails.push('Plasma Storm breaks the page');
 if (fails.length) { console.error('FAIL\n' + fails.join('\n')); process.exit(1); }
 console.log('PASS');

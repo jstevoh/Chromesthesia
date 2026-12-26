@@ -20,10 +20,11 @@ public struct Legend: Equatable, Sendable {
   public let kind: Kind
   /// What of the picture sets the pitch: "hue", "brightness", "x" and so on.
   public let trait: String
-  public let pitch, loud: String
+  public let pitch: String
+  public fileprivate(set) var loud: String
 
-  /// Voices can be mapped one by one: the trait that most of them use speaks.
-  init(frequency: [String], amplitude: [String], enabled: [Bool], pitchMode: String, semis: Double, freqMod: Double, freqRange: Double, wheel: String) {
+  /// Voices can be mapped one by one: the trait that most of them use speaks. `first` is said before the pitch.
+  init(frequency: [String], amplitude: [String], enabled: [Bool], pitchMode: String, semis: Double, freqMod: Double, freqRange: Double, wheel: String, first: String = "") {
     let on = enabled.contains(true) ? enabled : enabled.map { _ in true }
     func mostUsed(_ traits: [String]) -> String {
       let used = zip(traits, on).filter(\.1).map(\.0)
@@ -33,7 +34,7 @@ public struct Legend: Equatable, Sendable {
     }
     let web = Self.web
     trait = mostUsed(frequency)
-    loud = web.louder[mostUsed(amplitude)] ?? ""
+    loud = Self.says(mostUsed(amplitude), "louder", web.louder)
     let reach = pitchMode == "octaves" ? semis : pitchMode == "linear" ? freqMod : freqRange
     if trait == "hue" && pitchMode != "linear" {
       kind = .wheel
@@ -43,9 +44,13 @@ public struct Legend: Equatable, Sendable {
       pitch = web.still
     } else {
       kind = .ramp
-      pitch = web.higher[trait] ?? ""
+      pitch = first + Self.says(trait, "higher", web.higher)
     }
   }
+
+  /// In the web's words, or in ours for the traits that only the app has.
+  private static func says(_ trait: String, _ more: String, _ web: [String: String]) -> String { web[trait] ?? own[trait].map { "\($0) is \(more)" } ?? "" }
+  private static let own = ["edges": "A sharper edge", "texture": "Rougher", "size": "A larger area"]
 
   // MARK: The colour circle
 
@@ -133,12 +138,25 @@ extension Engine {
   }
   private func isOn(_ key: String, _ voice: Int = 0) -> Bool { self[.named(key), voice] >= 0.5 }
 
-  /// What the sound of the points means now.
-  public func legend() -> Legend {
-    let count = Int(chosen("voiceCount")) ?? 16, voices = Array(0..<count)
+  /// What the sound of the picture means now. `isLive`: it is a video or the camera, in which something can move.
+  public func legend(isLive: Bool = false) -> Legend {
+    var legend = pictureLegend()
+    if isLive && mode != "score" && isOn("playOnMotion") { legend.loud = "What moves plays, and more of it is louder" }
+    return legend
+  }
+  private func pictureLegend() -> Legend {
+    // A score's rows: high at the top, and louder where it is brighter, whatever the points are set to.
+    if mode == "score" { return Legend(frequency: ["height"], amplitude: ["brightness"], enabled: [true], pitchMode: "linear", semis: 0, freqMod: 1, freqRange: 0, wheel: "") }
+    let count = Int(self[.named("voiceCount")]), voices = Array(0..<min(count, 16)) // points past the 16th have the settings of the first 16
+    // In Color the hue has the instrument, so the height picks the note where the hue did, always within an octave.
+    if mode == "colour" {
+      return Legend(
+        frequency: voices.map { chosen("voiceMappings.frequency", $0) }.map { $0 == "hue" ? "height" : $0 }, amplitude: voices.map { chosen("voiceMappings.amplitude", $0) },
+        enabled: voices.map { isOn(count < 16 ? "fewVoicesOn" : "enabledVoices", $0) }, pitchMode: "linear", semis: 0, freqMod: 1, freqRange: 0, wheel: "", first: "Color picks the instrument. ")
+    }
     return Legend(
       frequency: voices.map { chosen("voiceMappings.frequency", $0) }, amplitude: voices.map { chosen("voiceMappings.amplitude", $0) },
-      enabled: voices.map { isOn(count == 16 ? "enabledVoices" : "fewVoicesOn", $0) },
+      enabled: voices.map { isOn(count < 16 ? "fewVoicesOn" : "enabledVoices", $0) },
       pitchMode: chosen("pitchMode"), semis: self[.named("pitchModSemis")], freqMod: self[.named("freqMod")], freqRange: self[.named("freqRange")], wheel: chosen("hueWheel"))
   }
   /// The notes round the colour circle, and whether it is the points' own circle or the one of the screen's colours.

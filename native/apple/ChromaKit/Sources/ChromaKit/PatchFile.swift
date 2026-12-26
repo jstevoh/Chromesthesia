@@ -19,6 +19,8 @@ struct PatchFormat: Decodable, Sendable {
   let start: [String: String]
   /// The dB for a patch made from none of the shipped ones.
   let plainTrim: Double
+  /// Shipped patches that have another name now, by the one that patches and links were saved under.
+  let renamed: [String: String]
 
   static let web: PatchFormat = {
     guard let url = Bundle.module.url(forResource: "patch-format", withExtension: "json"), let data = try? Data(contentsOf: url),
@@ -31,7 +33,8 @@ struct PatchFormat: Decodable, Sendable {
 /// A patch as a file or a link, the same ones the web app makes and opens (src/patch/patchFile.ts
 /// and patchLink.ts). It may come from anyone: its size is looked at first, settings the format
 /// doesn't have are dropped, and so are those the engine has a number for and can't read, and
-/// paths that don't work. What the engine has no part for yet is kept as it came: the web app
+/// paths that don't work. What only the app has (`Engine.ownKeys`) goes with the rest in a file, and last in a link,
+/// where the web doesn't look. What the engine has no part for yet is kept as it came: the web app
 /// reads it with care, and a part added here must do the same.
 public struct PatchFile: @unchecked Sendable { // `fields` is JSON, made once and never changed
   public enum Problem: Error, Equatable {
@@ -51,6 +54,8 @@ public struct PatchFile: @unchecked Sendable { // `fields` is JSON, made once an
 
   public static let mostBytes = 4 * 1024 * 1024, longestName = 60
   private static let mostLetters = 16_000, mostJSON = 64_000
+  /// What the app's own settings are under, at the end of a link.
+  private static let ownMark = "app"
   private static let pictureStart = "data:image/jpeg;base64,"
 
   public let name: String
@@ -82,7 +87,7 @@ public struct PatchFile: @unchecked Sendable { // `fields` is JSON, made once an
     let format = PatchFormat.web
     guard let file = json as? [String: Any], file["app"] as? String == "chromesthesia", let given = file["data"] as? [String: Any] else { throw .notAPatch }
     guard (file["version"] as? NSNumber)?.doubleValue == Double(format.version) else { throw .otherVersion }
-    let known = Set(format.order)
+    let known = Engine.ownKeys.union(format.order)
     let kept = given.filter { key, value in
       guard known.contains(key) else { return false }
       if value is NSNull { return format.nullable.contains(key) }
@@ -144,10 +149,14 @@ public struct PatchFile: @unchecked Sendable { // `fields` is JSON, made once an
     else { throw .damagedLink }
     let format = PatchFormat.web
     var fields: [String: Any] = [:]
-    for (key, value) in zip(format.order, all.dropFirst()) {
+    var values = all.dropFirst()
+    let own = (values.last as? [String: Any])?[Self.ownMark] as? [String: Any]
+    if own != nil { values.removeLast() }
+    for (key, value) in zip(format.order, values) {
       // null is a setting that wasn't sent, but for those that may be null.
       if !(value is NSNull) || format.nullable.contains(key) { fields[key] = Self.named(value, format.nested[key]) }
     }
+    for (key, value) in own ?? [:] where Engine.ownKeys.contains(key) { fields[key] = value }
     try self.init(json: ["app": "chromesthesia", "version": format.version, "name": all[0], "data": fields])
   }
 
@@ -155,7 +164,10 @@ public struct PatchFile: @unchecked Sendable { // `fields` is JSON, made once an
   /// which a browser doesn't send to the server.
   public func link() -> URL? {
     let format = PatchFormat.web
-    let values: [Any] = [name] + format.order.map { Self.flat(fields[$0], format.nested[$0]) }
+    var values: [Any] = [name] + format.order.map { Self.flat(fields[$0], format.nested[$0]) }
+    // Only what is not where it starts, so that a patch without any has the web's very link.
+    let own = Engine.ownKeys.compactMap { key in fields[key].flatMap { Engine.isUsual(key, $0) ? nil : (key, Self.flat($0)) } }
+    if !own.isEmpty { values.append([Self.ownMark: Dictionary(uniqueKeysWithValues: own)]) }
     guard let json = try? JSONSerialization.data(withJSONObject: values, options: .withoutEscapingSlashes), let packed = Self.packed(json) else { return nil }
     let letters = packed.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     return URL(string: "\(format.page)#patch=\(format.version).\(letters)z")

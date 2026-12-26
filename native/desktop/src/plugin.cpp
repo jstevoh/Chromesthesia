@@ -220,7 +220,7 @@ const clap_plugin_state STATE = {
     return Plugin::of(plugin).instrument->restore(song);
   }};
 
-const clap_plugin_latency LATENCY = {[](const clap_plugin *plugin) { return static_cast<uint32_t>(chroma_delay(Plugin::of(plugin).instrument->engine())); }};
+const clap_plugin_latency LATENCY = {[](const clap_plugin *plugin) { return static_cast<uint32_t>(std::lround(chroma_bus_delay(Plugin::of(plugin).instrument->engine()) * Plugin::of(plugin).instrument->sampleRate())); }};
 /// The longest effects ring for about 11 s after a key.
 const clap_plugin_tail TAIL = {[](const clap_plugin *) -> uint32_t { return 576000; }};
 

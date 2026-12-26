@@ -62,8 +62,8 @@ export default function PresetBrowser({ tab, setTab, on, isPlaying, onPick, onOp
   const star = (id: string, name: string) => {
     const is = favourites.ids.has(id);
     return (
-      <button type="button" aria-label={`Favourite ${name}`} aria-pressed={is}
-        onClick={() => setSaid(favourites.toggle(id) ? '' : "This browser won't keep favourites: its storage is full or switched off.")}
+      <button type="button" aria-label={`Favorite ${name}`} aria-pressed={is}
+        onClick={() => setSaid(favourites.toggle(id) ? '' : "This browser won't keep favorites: its storage is full or switched off.")}
         className={`shrink-0 w-11 flex items-center justify-center rounded-r-xl transition-colors hover:bg-white/10 ${is ? 'text-amber-300' : 'text-white/60 hover:text-white'}`}
       >
         <Star className={`w-4 h-4 ${is ? 'fill-current' : ''}`} aria-hidden="true" />
@@ -125,7 +125,7 @@ export default function PresetBrowser({ tab, setTab, on, isPlaying, onPick, onOp
           ))}
         </div>
         <button type="button" aria-pressed={starred} onClick={() => { setStarred(!starred); toTop(); }} className={`${chip} flex items-center gap-1.5 ${lit(starred)}`}>
-          <Star className={`w-3.5 h-3.5 ${starred ? 'fill-current' : ''}`} aria-hidden="true" />Favourites
+          <Star className={`w-3.5 h-3.5 ${starred ? 'fill-current' : ''}`} aria-hidden="true" />Favorites
         </button>
       </div>
       <p className="text-[12px] leading-snug text-white/65">{TABS[tab].about}</p>
@@ -136,7 +136,7 @@ export default function PresetBrowser({ tab, setTab, on, isPlaying, onPick, onOp
         {count === 0 && (
           <div className="py-8 text-center space-y-3 text-[13px] leading-snug text-white/80">
             <p>{query.trim() ? `Nothing here matches “${query.trim()}”.`
-              : starred ? 'No favourites here yet. Tap the star beside a preset to keep it here.'
+              : starred ? 'No favorites here yet. Tap the star beside a preset to keep it here.'
               : 'Nothing saved yet. Name and save a sound in the Optical panel, and it is here too.'}</p>
             {(query.trim() || starred) && <button type="button" onClick={() => { setQuery(''); setStarred(false); setTab('all'); }} className={`${chip} ${lit(false)}`}>Show every preset</button>}
           </div>

@@ -16,7 +16,7 @@ extern "C" {
 
 typedef struct ChromaEngine ChromaEngine;
 
-enum { CHROMA_POINTS = 16, CHROMA_STEPS = 16 }; // steps of the drone sequencer's round
+enum { CHROMA_POINTS = 32, CHROMA_STEPS = 16 }; // the most there can be; CHROMA_VOICE_COUNT says how many there are. Steps: of the drone sequencer's round
 
 typedef enum ChromaParam {
 #define CHROMA_ID(id, NAME, key, count, min, max, usual) CHROMA_##NAME = id,
@@ -84,6 +84,9 @@ bool chroma_is_formula(const char *text);
 
 // The picture under the points: RGBA, 8 bits each, rows from the top, no padding. Copied.
 void chroma_set_picture(ChromaEngine *engine, const uint8_t *rgba, int width, int height);
+// The same for the next frame of a video or a camera, `seconds` into it or by any clock that runs
+// on, for CHROMA_PLAY_ON_MOTION. From the thread that sets the pictures; a millisecond or two when it is on.
+void chroma_set_frame(ChromaEngine *engine, const uint8_t *rgba, int width, int height, double seconds);
 
 // A sound from outside, such as a video's own, played beside the engine's: through the master bus and the
 // limiter, and through the scanner's effects first when asked. Make one for each source, which hands its sound
@@ -98,6 +101,8 @@ void chroma_input_write(ChromaInput *input, const float *left, const float *righ
 // The one to play, in place of the one before; NULL for none. From any thread but the audio one, one at a time.
 void chroma_set_input(ChromaEngine *engine, const ChromaInput *input);
 void chroma_set_input_level(ChromaEngine *engine, double level, bool through_effects);
+// Seconds by which the master bus holds back every sound, this one too. It never changes. From any thread.
+double chroma_bus_delay(const ChromaEngine *engine);
 
 void chroma_set_playing(ChromaEngine *engine, bool playing);
 
@@ -112,11 +117,19 @@ void chroma_host(ChromaEngine *engine, ChromaPlays plays, bool keys_pick, bool f
 // that sample, in quarter notes. NAN for a beat and 0 for a tempo that the host doesn't know.
 void chroma_midi(ChromaEngine *engine, uint8_t status, uint8_t a, uint8_t b);
 void chroma_song(ChromaEngine *engine, double tempo, double beat, bool moving);
-// Samples by which all that sounds comes late, for the host to make up for.
-int chroma_delay(const ChromaEngine *engine);
 
 // Adds nothing and keeps nothing: writes `frames` samples to each side.
 void chroma_render(ChromaEngine *engine, float *left, float *right, int frames);
+
+// The picture's main colours, from low to high, for the number of them asked for (colourCount);
+// a picture may have fewer. Not from the audio thread. Returns how many there are.
+enum { CHROMA_COLOURS = 6 };
+typedef struct ChromaColour {
+  uint8_t red, green, blue;
+  float share;            // of the picture, 0 to 1
+  const char *instrument; // "Reed"
+} ChromaColour;
+int chroma_read_colours(ChromaEngine *engine, ChromaColour colours[CHROMA_COLOURS]);
 
 // The same, told at which second the first of the samples is heard.
 void chroma_render_at(ChromaEngine *engine, float *left, float *right, int frames, double seconds);
@@ -130,11 +143,17 @@ int chroma_take_midi(ChromaEngine *engine, ChromaMidi *messages, int most);
 
 // The points as last scanned. Returns how many voices sound.
 int chroma_read(const ChromaEngine *engine, ChromaPoint points[CHROMA_POINTS]);
+// In landscape mode, the loop over the picture that is a point's wave: `count` places on it, x and y in
+// turn, 0 to 1. Returns 0 in another mode, or for a point that isn't shown. Not for the audio thread.
+int chroma_loop(ChromaEngine *engine, int point, float *xy, int count);
 // The step the drone sequencer played last, 0 to 15, or -1 before its first. In Generative mode it
 // changes its own steps as it plays: chroma_get has them as they are now.
 int chroma_step(const ChromaEngine *engine);
 // Plays one step of one of its voices now, on or not, as when it is tapped. Heard while playing.
 void chroma_play_step(ChromaEngine *engine, int voice, int step);
+// In score mode: where the picture is read, 0 to 1 across it. Under 0 when it isn't. The points
+// are then the loudest rows there, all of them `shown`.
+double chroma_playhead(const ChromaEngine *engine);
 // The loudest sample since the last call, 0 to 1, and how many dB the limiter takes away.
 void chroma_meter(ChromaEngine *engine, float *peak, float *reduction_db);
 

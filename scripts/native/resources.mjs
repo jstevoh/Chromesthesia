@@ -59,16 +59,16 @@ export function droneFile() {
 
 export const FORMAT_FILE = path.join(apple, 'ChromaKit/Sources/ChromaKit/Resources/patch-format.json');
 /** What the app must know of patch files and links: the settings in a link's order, the names
- *  inside a group, which settings are switches, which may be null, the path of a patch that has none, and the trim of one made from no shipped patch. */
+ *  inside a group, which settings are switches, which may be null, the path of a patch that has none, the trim of one made from no shipped patch, and the shipped ones that were called something else. */
 export function formatFile() {
-  const { PATCH, FORMAT_VERSION } = load('patch/patchFormat.ts'), { ORDER, NESTED } = load('patch/patchLink.ts'), { SCAN_PRESETS } = load('presets/index.ts');
+  const { PATCH, FORMAT_VERSION, RENAMED } = load('patch/patchFormat.ts'), { ORDER, NESTED } = load('patch/patchLink.ts'), { SCAN_PRESETS } = load('presets/index.ts');
   const page = /rel="canonical" href="([^"]+)"/.exec(fs.readFileSync(path.join(root, 'index.html'), 'utf8'))[1];
   const isSwitch = (k) => PATCH[k](true) === true || [4, 8, 16].some(n => PATCH[k](new Array(n).fill(true))?.[0] === true);
   // Those inside the sequencer's voices, as its sequences have them.
   const inVoice = Object.entries(JSON.parse(sequenceFile())[0].data.droneSequencerVoices[0]).filter(([, v]) => v?.[0] === true || v?.[0] === false).map(([k]) => `droneSequencerVoices.${k}`);
   return `${JSON.stringify({
     version: FORMAT_VERSION, page, order: ORDER, nested: NESTED, switches: [...ORDER.filter(isSwitch), ...inVoice], nullable: ORDER.filter(k => PATCH[k](null) === null),
-    start: { formulaX: SCAN_PRESETS[0].formulaX, formulaY: SCAN_PRESETS[0].formulaY }, plainTrim: trimOf(load('audio/levels.ts').AFTER_RESET),
+    start: { formulaX: SCAN_PRESETS[0].formulaX, formulaY: SCAN_PRESETS[0].formulaY }, plainTrim: trimOf(load('audio/levels.ts').AFTER_RESET), renamed: RENAMED,
   }, null, 1)}\n`;
 }
 

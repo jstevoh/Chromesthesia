@@ -69,6 +69,7 @@ struct Item {
   std::function<void(int)> step = nullptr;   // sliders: a twentieth up or down
   uint32_t address = 0;                      // of its control, if it has one
   bool isOn = false;
+  std::optional<Colour> swatch = {};         // of the picture's color it stands for
 };
 
 /// The machine's side of an open window.

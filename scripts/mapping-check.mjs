@@ -148,8 +148,8 @@ const hook = () => {
   };
 };
 const LEGEND = {
-  natural: 'Higher up is higher', score: 'Higher up is higher', classic: 'Colour picks the note',
-  newton: 'Newton’s colours pick the note', scriabin: 'Scriabin’s colours pick the note', harbisson: 'Harbisson’s colours pick the note',
+  natural: 'Higher up is higher', score: 'Higher up is higher', classic: 'Color picks the note',
+  newton: 'Newton’s colors pick the note', scriabin: 'Scriabin’s colors pick the note', harbisson: 'Harbisson’s colors pick the note',
 };
 const RED = { newton: 'D', scriabin: 'C', harbisson: 'F' };
 async function visit(name, o) {

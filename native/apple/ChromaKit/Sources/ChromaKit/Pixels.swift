@@ -12,6 +12,13 @@ public struct Pixels: Sendable {
   public let width, height: Int
   public let rgba: [UInt8]
 
+  /// Made by hand, for the tests.
+  init(width: Int, height: Int, rgba: [UInt8]) {
+    self.width = width
+    self.height = height
+    self.rgba = rgba
+  }
+
   /// The colour at a place, 0 to 1 across and down.
   public func colour(x: Double, y: Double) -> RGB {
     let column = Int(max(0, min(Double(width - 1), x * Double(width)))), row = Int(max(0, min(Double(height - 1), y * Double(height)))), at = (row * width + column) * 4
@@ -119,5 +126,10 @@ extension CGImagePropertyOrientation {
     case .rightMirrored: (1, true)
     }
   }
-  var isOnItsSide: Bool { [.left, .right, .leftMirrored, .rightMirrored].contains(self) }
+  /// The same as a turn round the middle of a layer. A Mac's layers count up from the bottom, an iPhone's down from the top.
+  public func upright(fromTheTop: Bool) -> CGAffineTransform {
+    let (turns, isMirrored) = steps, turn = CGAffineTransform(rotationAngle: (fromTheTop ? -1 : 1) * Double(turns) * .pi / 2)
+    return isMirrored ? turn.concatenating(CGAffineTransform(scaleX: -1, y: 1)) : turn
+  }
+  public var isOnItsSide: Bool { [.left, .right, .leftMirrored, .rightMirrored].contains(self) }
 }

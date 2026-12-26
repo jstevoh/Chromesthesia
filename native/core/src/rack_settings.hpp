@@ -25,6 +25,8 @@ struct RackSettings {
 
 /// The voices that play the bed when there is one: the scan points with the lowest notes.
 constexpr int BED_FROM = 12;
+/// So do the last four of every sixteen.
+constexpr bool playsBed(int voice) { return voice % 16 >= BED_FROM; }
 /// The bed's own shape: the patch's tone, but slow to rise and held while its gate is open.
 inline RackSettings bedOf(RackSettings s) {
   if (s.bed == RackModel::none) return s;

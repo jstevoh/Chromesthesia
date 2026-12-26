@@ -209,7 +209,7 @@ bool Instrument::restore(std::string_view text) {
   const Patch *ours = library.patch(*id);
   const auto made = [&](const Json &file, const Json &data) {
     const std::string *given = file.textAt("name");
-    Patch p{*id, ours ? ours->name : given ? cleanName(*given) : "Untitled", ours ? ours->about : "", 0, library.clean(data)};
+    Patch p{ours ? ours->id : *id, ours ? ours->name : given ? cleanName(*given) : "Untitled", ours ? ours->about : "", 0, library.clean(data)};
     p.trim = ours ? ours->trim : library.trimOf(p.fields);
     return p;
   };

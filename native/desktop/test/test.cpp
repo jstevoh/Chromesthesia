@@ -30,7 +30,7 @@ struct TestShell : Shell {
 };
 
 static int tries(const Library &library) {
-  need(library.patches.size() >= 50 && library.drones.size() >= 30 && library.effects.size() == 4 && library.known.size() > 80, "the plug-in's files are not all there");
+  need(library.patches.size() >= 60 && library.drones.size() >= 30 && library.effects.size() == 4 && library.known.size() > 80, "the plug-in's files are not all there");
 
   { // ---------- JSON ----------
     for (const char *text : {"{\"a\":[1,2.5,-3e-7,true,false,null,\"x\\\"\\\\\\n\"],\"b\":{}}", "0.1", "[]"}) { const auto once = Json::read(text); need(once && Json::read(once->write()) && Json::read(once->write())->write() == once->write(), std::string("JSON changes on its way: ") + text); }
@@ -102,6 +102,22 @@ static int tries(const Library &library) {
     done("damaged songs do no harm");
   }
 
+  { // ---------- what only the app has, and the web's names of before ----------
+    Instrument it(library);
+    Json saved = library.now(it.engine(), it.patch()).fields;
+    need(!saved.find("soundMode") && !saved.find("scoreTime"), "a setting that the web doesn't have is in a patch that doesn't use it");
+    it.set(*Control::find(CHROMA_SOUND_MODE << 8), 2);
+    it.set(*Control::find(CHROMA_SCORE_ROWS << 8), 0);
+    saved = library.now(it.engine(), it.patch()).fields;
+    need(saved.textAt("soundMode") && *saved.textAt("soundMode") == "score" && saved.numberAt("scoreRows", 0) == 64, "score mode is not saved as the app saves it");
+    const std::string song = it.save();
+    Instrument b(library);
+    need(b.restore(song) && chroma_get(b.engine(), CHROMA_SOUND_MODE, 0) == 2 && chroma_get(b.engine(), CHROMA_SCORE_ROWS, 0) == 0, "a song forgets its sound mode");
+    for (const auto &[was, now] : library.renamed) need(library.patch(was) && library.patch(was)->name == now, "a song can't find " + was + " by its name of now");
+    need(!library.renamed.empty() && !library.patch("Weather Vane"), "a patch that only moving pictures play is offered");
+    done("the app's own settings and older names");
+  }
+
   { // ---------- each patch ----------
     Instrument it(library);
     int silent = 0, changed = 0;
@@ -126,12 +142,15 @@ static int tries(const Library &library) {
     const auto click = [&](const std::string &name, int clicks = 1) { const Box b = find(name).at; window.press(b.x + b.w / 2, b.y + b.h / 2, clicks); window.release(); };
     const auto edits = [&] { std::string all; while (const Edit *e = it.edits.next()) { all += "bve"[static_cast<int>(e->kind)]; it.edits.took(); } return all; };
     size_t found = 0;
-    for (const char *page : {"Sound", "Pitch", "Voices", "Scan", "Rack", "Effects", "Output", "Drone", "Sequencer"}) {
+    std::set<uint32_t> seen;
+    const Control &mode = *Control::find(CHROMA_SOUND_MODE << 8);
+    it.set(*Control::find(CHROMA_COLOUR_COUNT << 8), CHROMA_COLOURS);
+    for (const char *page : {"Sound", "Sound", "Sound", "Sound", "Pitch", "Voices", "Scan", "Picture", "Rack", "Effects", "Output", "Drone", "Sequencer"}) {
       click(page);
-      std::set<uint32_t> seen;
       for (int k = 0; k < 60; k++) { for (const Item &i : window.items()) if (i.address) seen.insert(i.address); window.wheel(window.width() - 100, 300, -40); }
-      found += seen.size();
+      if (std::string_view(page) == "Sound") it.set(mode, std::fmod(mode.value(it.engine()) + 1, 4)); // its controls come with it
     }
+    found = seen.size();
     edits();
     need(found >= Control::all().size() - 20, "the window has " + std::to_string(found) + " of " + std::to_string(Control::all().size()) + " controls");
     click("Sound");

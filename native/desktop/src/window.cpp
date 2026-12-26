@@ -8,8 +8,9 @@ namespace {
 // The app's colours (App/Look.swift). They are solid, so that small words stand out enough.
 constexpr Colour PANEL{0.075, 0.067, 0.106}, ROW{0.133, 0.122, 0.176}, RAISED{0.2, 0.184, 0.263}, LILAC{0.655, 0.545, 0.980}, PLAY{0.486, 0.302, 0.922};
 constexpr Colour WHITE{1, 1, 1}, SOFT{0.76, 0.74, 0.82}, TRACK{0.27, 0.25, 0.35};
+constexpr size_t TABS = 4; // in a row
 constexpr double GAP = 12, SIDE = 330, BAR = 48, TAB = 28, SLIDER = 46, CHOICE = 38;
-const std::vector<std::string> PAGES = {"Sound", "Pitch", "Voices", "Scan", "Rack", "Effects", "Output", "Drone", "Sequencer"};
+const std::vector<std::string> PAGES = {"Sound", "Pitch", "Voices", "Scan", "Picture", "Rack", "Effects", "Output", "Drone", "Sequencer"};
 
 std::string noteName(double hz) {
   constexpr const char *NAMES[] = {"C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"};
@@ -22,8 +23,8 @@ const Control &named(const char *name) {
   for (const Control &c : Control::all()) if (c.name == name) return c;
   return Control::all().front();
 }
-const Control &centreX() { static const Control &c = named("Centre across"); return c; }
-const Control &centreY() { static const Control &c = named("Centre down"); return c; }
+const Control &centerX() { static const Control &c = named("Center across"); return c; }
+const Control &centerY() { static const Control &c = named("Center down"); return c; }
 const Control &scanSize() { static const Control &c = named("Size"); return c; }
 
 } // namespace
@@ -60,10 +61,21 @@ std::vector<Window::Row> Window::rows() const {
     const Drone *drone = instrument.drone();
     all.push_back({nullptr, "Drone sound", [self] { return self->droneMenu(); }, drone ? drone->name : "Choose"});
   }
+  // The sound mode brings its own controls, right under it. A switch that waits for movement would only silence a still picture.
+  const int mode = static_cast<int>(chroma_get(instrument.engine(), CHROMA_SOUND_MODE, 0));
+  const std::string modes = mode == 1 ? "Landscape" : mode == 2 ? "Score" : mode == 3 ? "Color" : "";
+  ChromaColour colours[CHROMA_COLOURS];
+  const int has = modes == "Color" && group == "Sound" ? chroma_read_colours(instrument.engine(), colours) : 0;
+  std::vector<const Control *> shown;
+  for (const Control &c : Control::all()) {
+    if (c.group == (group == "Picture" ? "Picture to Sound" : group) && !c.parameter->key.starts_with("motion") && c.parameter->key != "playOnMotion") shown.push_back(&c);
+    if (group == "Sound" && c.parameter->id == CHROMA_SOUND_MODE && !modes.empty()) for (const Control &own : Control::all()) if (own.group == modes) shown.push_back(&own);
+  }
   const EffectSlot *slot = nullptr;
   const EffectSlot::Effect *effect = nullptr;
-  for (const Control &c : Control::all()) {
-    if (c.group != group) continue;
+  for (const Control *one : shown) {
+    const Control &c = *one;
+    if (c.parameter->id == CHROMA_COLOUR_ON && c.nth >= chroma_get(instrument.engine(), CHROMA_COLOUR_COUNT, 0)) continue;
     std::string name = c.name;
     if (group == "Effects") {
       if (!c.words.empty()) {
@@ -75,13 +87,18 @@ std::vector<Window::Row> Window::rows() const {
         if (!effect || static_cast<size_t>(c.nth) >= effect->sliders.size()) continue;
         name = effect->sliders[static_cast<size_t>(c.nth)];
       }
-    } else if (name.starts_with(group + " ") && name.size() > group.size() + 1) {
+    } else if (group != "Sound" && name.starts_with(group + " ") && name.size() > group.size() + 1) {
       name = name.substr(group.size() + 1);
       name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
       if (group == "Drone" && name[0] >= '1' && name[0] <= '4') name = "Voice " + name;
     }
     Row row{&c, std::move(name), nullptr, c.said(c.value(instrument.engine()))};
     if (c.isStepped() && !c.isSwitch()) row.menu = [self, &c] { return self->choices(c); };
+    if (c.parameter->id == CHROMA_COLOUR_ON && c.nth < has) {
+      const ChromaColour &k = colours[c.nth];
+      row.name += std::string(", ") + k.instrument;
+      row.swatch = Colour{k.red / 255.0, k.green / 255.0, k.blue / 255.0};
+    }
     all.push_back(std::move(row));
   }
   return all;
@@ -111,7 +128,7 @@ std::vector<Item> Window::all() const {
 
   const Box p = panel();
   for (size_t n = 0; n < PAGES.size(); n++) {
-    const Box tab{p.x + static_cast<double>(n % 3) * p.w / 3, p.y + static_cast<double>(n / 3) * TAB, p.w / 3, TAB};
+    const Box tab{p.x + static_cast<double>(n % TABS) * p.w / TABS, p.y + static_cast<double>(n / TABS) * TAB, p.w / TABS, TAB};
     all.push_back({Item::Kind::tab, tab, PAGES[n], "", [self, n] { self->page = n; self->scroll = 0; }, nullptr, 0, n == page});
   }
   const Box l = list();
@@ -123,6 +140,7 @@ std::vector<Item> Window::all() const {
     Item item{Item::Kind::menu, at, std::move(row.name), std::move(row.value)};
     const Control *c = row.control;
     if (c) item.address = c->address();
+    item.swatch = row.swatch;
     if (row.menu) item.press = [self, menu = std::move(row.menu), at] { self->openMenu(menu(), at); };
     else if (c->isSwitch()) {
       item.kind = Item::Kind::toggle;
@@ -214,11 +232,11 @@ void Window::press(double x, double y, int clicks) {
     const Box l = list();
     if (item.address && !l.holds(x, y)) continue; // a row half under the tabs
     if (item.kind == Item::Kind::stage) {
-      if (clicks == 2) { instrument.set(centreX(), 0.5); instrument.set(centreY(), 0.5); instrument.set(scanSize(), 1); return; }
+      if (clicks == 2) { instrument.set(centerX(), 0.5); instrument.set(centerY(), 0.5); instrument.set(scanSize(), 1); return; }
       grip = Grip::stage;
       gripX = x; gripY = y;
-      fromX = centreX().value(instrument.engine());
-      fromY = centreY().value(instrument.engine());
+      fromX = centerX().value(instrument.engine());
+      fromY = centerY().value(instrument.engine());
     } else if (item.kind == Item::Kind::slider) {
       const Control *c = Control::find(item.address);
       if (clicks == 2) { double usual = c->usual(); if (c->group == "Effects") { const std::string &key = c->parameter->key; const Parameter *chooser = Parameter::find(key.substr(0, key.size() - 6) + "Effect"); chroma_effect_slider(c->parameter->id, static_cast<int>(chroma_get(instrument.engine(), chooser->id, 0)), c->nth, &usual); } instrument.set(*c, usual); return; }
@@ -246,9 +264,9 @@ void Window::drag(double x, double y, bool isFine) {
     instrument.move(*gripped, valueAt(*gripped, at));
   } else if (grip == Grip::stage) {
     const Box s = stage();
-    if (std::hypot(x - gripX, y - gripY) < 3 && centreX().value(instrument.engine()) == fromX && centreY().value(instrument.engine()) == fromY) return;
-    instrument.set(centreX(), fromX + (x - gripX) / s.w);
-    instrument.set(centreY(), fromY + (y - gripY) / s.h);
+    if (std::hypot(x - gripX, y - gripY) < 3 && centerX().value(instrument.engine()) == fromX && centerY().value(instrument.engine()) == fromY) return;
+    instrument.set(centerX(), fromX + (x - gripX) / s.w);
+    instrument.set(centerY(), fromY + (y - gripY) / s.h);
   }
 }
 void Window::release() {
@@ -270,7 +288,7 @@ bool Window::isNew() {
   if (chroma_read(instrument.engine(), points) > 0) return true; // the points move
   for (const Item &item : all()) { now += item.name; now += item.value; now += item.isOn ? '1' : '0'; if (const Control *c = item.address ? Control::find(item.address) : nullptr) now += std::to_string(c->value(instrument.engine())); }
   for (const ChromaPoint &p : points) if (p.shown) now += std::to_string(p.x) + std::to_string(p.y);
-  now += trouble + std::to_string(w) + std::to_string(h) + std::to_string(scroll);
+  now += std::to_string(chroma_playhead(instrument.engine())) + trouble + std::to_string(w) + std::to_string(h) + std::to_string(scroll);
   if (now == last) return false;
   last = std::move(now);
   return true;
@@ -326,7 +344,11 @@ void Window::draw(Canvas &canvas) {
         }
         break;
       case Item::Kind::toggle:
-        canvas.text(item.name, {b.x + 14, b.y, b.w - 72, b.h}, Align::left, 13, false, WHITE);
+        if (item.swatch) {
+          canvas.disc(b.x + 22, b.y + b.h / 2, 8, *item.swatch);
+          canvas.ring(b.x + 22, b.y + b.h / 2, 8, 1, {1, 1, 1, 0.5});
+        }
+        canvas.text(item.name, {b.x + (item.swatch ? 40 : 14), b.y, b.w - (item.swatch ? 98 : 72), b.h}, Align::left, 13, false, WHITE);
         canvas.box({b.x + b.w - 50, b.y + b.h / 2 - 10, 36, 20}, 10, item.isOn ? PLAY : TRACK);
         canvas.disc(b.x + b.w - (item.isOn ? 24 : 40), b.y + b.h / 2, 8, WHITE);
         break;
@@ -359,6 +381,23 @@ void Window::drawPoints(Canvas &canvas, const Box &s) {
   const int sounding = chroma_read(instrument.engine(), points);
   hasSounded = hasSounded || sounding > 0;
   canvas.clip(s);
+  // In landscape mode a point's tone is a loop over the picture, in score mode a line across it is read.
+  constexpr int PLACES = 48;
+  float loop[2 * PLACES];
+  for (int n = 0; n < CHROMA_POINTS; n++) {
+    if (!points[n].shown || !chroma_loop(instrument.engine(), n, loop, PLACES)) continue;
+    for (const auto &[width, colour] : {std::pair{3.0, Colour{0, 0, 0, 0.3}}, {1.4, Colour{1, 1, 1, 0.75}}})
+      for (int k = 0; k < PLACES; k++) {
+        const int next = (k + 1) % PLACES;
+        canvas.line(s.x + loop[2 * k] * s.w, s.y + loop[2 * k + 1] * s.h, s.x + loop[2 * next] * s.w, s.y + loop[2 * next + 1] * s.h, width, colour);
+      }
+  }
+  const double playhead = chroma_playhead(instrument.engine());
+  if (playhead >= 0) {
+    const double x = s.x + playhead * s.w;
+    canvas.line(x, s.y, x, s.y + s.h, 4, {0, 0, 0, 0.35});
+    canvas.line(x, s.y, x, s.y + s.h, 2, {1, 1, 1, 0.9});
+  }
   for (const ChromaPoint &p : points) {
     if (!p.shown) continue;
     const double x = s.x + p.x * s.w, y = s.y + p.y * s.h;
@@ -366,6 +405,7 @@ void Window::drawPoints(Canvas &canvas, const Box &s) {
     canvas.glow(x, y, 26, 0.55);
     canvas.disc(x, y, 6, WHITE);
     canvas.ring(x, y, 6, 1, {0, 0, 0, 0.35});
+    if (playhead >= 0) continue; // up to 32 rows on one line: no room for names
     const std::string name = noteName(p.hz);
     const double wide = canvas.width(name, 11, true) + 12;
     const Box box{std::clamp(x - wide / 2, s.x + 2, s.x + s.w - wide - 2), y - s.y > 40 ? y - 32 : y + 14, wide, 18};

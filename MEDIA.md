@@ -2,11 +2,11 @@
 
 Every media file here, where it came from and who holds the rights. All of it is the
 owner's own work, made by the scripts named below: there is no stock, no library music and
-nothing taken from another site, so nothing needs a licence or a credit. It is under the
+nothing taken from another site, so nothing needs a license or a credit. It is under the
 same terms as the code ([LICENSE](LICENSE)).
 
 `npm run check:demos` fails if a media file is missing from this table. Add the line when
-you add the file, and for anything not made here, name its author, source and licence.
+you add the file, and for anything not made here, name its author, source and license.
 
 | File | What it is | Made by |
 |---|---|---|
@@ -58,4 +58,4 @@ in `src/App.tsx`).
 
 The typefaces, Geist and Geist Mono, ship with the app, from the `@fontsource-variable`
 packages, under the SIL Open Font License 1.1, which allows use in an app that is sold. The button icons are Lucide's, under the ISC
-licence.
+license.

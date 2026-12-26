@@ -44,11 +44,13 @@ const inPage = () => {
     tab: name => [...document.querySelectorAll('header button')].filter(vis).find(e => name === 'Recording' ? e.title === 'Recording Settings' : e.textContent.trim().toLowerCase() === name.toLowerCase()),
     panel: label => document.querySelector(`[role=dialog][aria-label="${label}"]`),
     // Where a finger would land on it, or null if something else is there or it is off the screen.
+    // What is there must be the control or in it. A panel around it doesn't count: a button scrolled
+    // under the panel's 1 px edge has only that edge at its centre, and a tap there does nothing.
     spot: e => {
       if (!e) return null;
       const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
       const top = x >= 0 && y >= 0 && x < innerWidth && y < innerHeight && document.elementFromPoint(x, y);
-      return top && (e.contains(top) || top.contains(e)) && top !== document.body ? { x, y } : null;
+      return top && e.contains(top) ? { x, y } : null;
     },
     overlaps: () => {
       const all = [...document.querySelectorAll('header button, header h1, header img, footer button, footer a')].filter(vis);

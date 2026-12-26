@@ -36,7 +36,7 @@ public:
   void say(std::string words) { trouble = std::move(words); }
 
 private:
-  struct Row { const Control *control; std::string name; std::function<std::vector<MenuItem>()> menu; std::string value; };
+  struct Row { const Control *control; std::string name; std::function<std::vector<MenuItem>()> menu; std::string value; std::optional<Colour> swatch = {}; };
   Instrument &instrument;
   double w = WIDTH, h = HEIGHT, scroll = 0;
   size_t page = 0;

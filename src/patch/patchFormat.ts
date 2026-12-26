@@ -29,6 +29,9 @@ const unit = num(0, 1);
 const flag: Reader<boolean> = v => typeof v === 'boolean' ? v : undefined;
 const text = (max: number): Reader<string> => v => typeof v === 'string' && v.length <= max ? v : undefined;
 const name: Reader<string | null> = v => v === null ? null : text(80)(v);
+/** Presets that have another name now, by the one that patches, links and stars were saved under. */
+export const RENAMED: Readonly<Record<string, string>> = { 'Colour Wheel': 'Color Wheel' };
+const patchName: Reader<string | null> = v => { const n = name(v); return typeof n === 'string' && Object.hasOwn(RENAMED, n) ? RENAMED[n] : n; };
 const oneOf = <T,>(all: readonly T[]): Reader<T> => v => all.find(a => a === v);
 /** A list is taken whole or not at all. */
 const list = <T,>(item: Reader<T>, min: number, max = min): Reader<T[]> => v => {
@@ -138,7 +141,7 @@ export const PATCH = {
   visualColorMode: oneOf<'preset' | 'auto'>(['preset', 'auto']), visualPalette: list(colour, 1, 8), visualPaletteName: text(80),
   visualBackgroundFilter: oneOf(BACKGROUND_FILTERS.map(f => f.id)), isVisualsEvolving: flag, visualsEvolutionAmount: unit, isEvolutionLinked: flag,
   // What the menus show as chosen
-  scanPreset: name, patchName: name, dronePatch: name, dronePreset: name, sequencerPreset: name,
+  scanPreset: name, patchName, dronePatch: name, dronePreset: name, sequencerPreset: name,
 };
 export type Patch = Values<typeof PATCH>;
 

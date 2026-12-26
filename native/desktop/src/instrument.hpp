@@ -68,6 +68,7 @@ public:
 
   /// Before it plays: at this rate, and with nothing of what played before still ringing.
   void prepare(double rate);
+  double sampleRate() const { return rate; }
   void stop();
 
   // ---------- The audio thread ----------

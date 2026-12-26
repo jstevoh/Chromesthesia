@@ -4,6 +4,7 @@
 #include "controls.hpp"
 #include "json.hpp"
 #include <filesystem>
+#include <map>
 #include <set>
 
 namespace chroma::desktop {
@@ -35,6 +36,8 @@ public:
   static const Library &shipped();
   explicit Library(const std::filesystem::path &folder);
 
+  /// The web's, and then those that play what only the app can. The two that listen for movement are not here: a
+  /// picture stands still, and they would never sound.
   std::vector<Patch> patches;
   std::vector<Drone> drones;
   std::vector<EffectSlot> effects;
@@ -42,12 +45,16 @@ public:
   Json start;
   int version = 1;
   double plainTrim = 0;
-  std::set<std::string, std::less<>> known, switches, nullable;
+  /// The settings of a patch: those the web's format has and `own`, which only the app has. The web leaves those out
+  /// and plays the rest.
+  std::set<std::string, std::less<>> known, own, switches, nullable;
+  /// Shipped patches that have another name now, by the one that songs were saved under.
+  std::map<std::string, std::string, std::less<>> renamed;
   std::string formulas[2];
   std::filesystem::path folder;
 
   const Patch *patch(std::string_view id) const;
-  /// Patches under their headings, in the web's order.
+  /// Patches under their headings: the app's own, then the web's in its order.
   std::vector<std::pair<std::string, std::vector<const Patch *>>> grouped() const;
   const Drone *drone(const Json &fields) const;
   double trimOf(const Json &fields) const;

@@ -7,15 +7,18 @@ struct LiveStage: View {
   @Environment(Synth.self) private var synth
   @Environment(\.scenePhase) private var phase
   let live: any LivePicture
+  /// A new filter makes a new view, and the old one may leave after that has come.
+  @State private var id = UUID()
 
   var body: some View {
     LayerView { layer }
+      .id((live as? Movie).map { ObjectIdentifier($0.player) }) // a new player after the system's audio service restarted
       .modifier(Filtered(filter: synth.look.filter))
       .allowsHitTesting(false)
       .onChange(of: [synth.isPlaying, phase == .background], initial: true) { follow() }
       .onChange(of: synth.binding("volume").wrappedValue, initial: true) { _, volume in (live as? Movie)?.volume = volume }
       #if os(iOS)
-      .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+      .onDisappear { Awake.stays(false, for: "video \(id)") }
       #endif
   }
 
@@ -30,7 +33,7 @@ struct LiveStage: View {
     #if os(iOS)
     live.follow(playing: synth.isPlaying, seen: phase != .background)
     // Nobody touches a phone that watches: it must not fall asleep.
-    UIApplication.shared.isIdleTimerDisabled = synth.isPlaying
+    Awake.stays(synth.isPlaying, for: "video \(id)")
     #else
     live.follow(playing: synth.isPlaying, seen: true)
     #endif
@@ -39,7 +42,7 @@ struct LiveStage: View {
 
 /// A Core Animation layer in SwiftUI, as large as its view.
 #if os(iOS)
-private struct LayerView: UIViewRepresentable {
+struct LayerView: UIViewRepresentable {
   let layer: () -> CALayer
   func makeUIView(context: Context) -> Holder { Holder(layer()) }
   func updateUIView(_ view: Holder, context: Context) {}
@@ -52,7 +55,7 @@ private struct LayerView: UIViewRepresentable {
   }
 }
 #else
-private struct LayerView: NSViewRepresentable {
+struct LayerView: NSViewRepresentable {
   let layer: () -> CALayer
   func makeNSView(context: Context) -> Holder { Holder(layer()) }
   func updateNSView(_ view: Holder, context: Context) {}
@@ -86,7 +89,7 @@ struct LiveBar: View {
     else if synth.isPlaying, ProcessInfo.processInfo.arguments.contains("--measure-video") {
       // For the UI test: do the points still move?
       TimelineView(.periodic(from: .now, by: 0.5)) { now in
-        Text(verbatim: "at \(now.date.timeIntervalSinceReferenceDate) drawn \(synth.drawings)").font(.system(size: 6)).foregroundStyle(.white).accessibilityIdentifier("points-drawn")
+        Text(verbatim: "at \(now.date.timeIntervalSinceReferenceDate) drawn \(synth.drawings) sound \(synth.played)").font(.system(size: 6)).foregroundStyle(.white).accessibilityIdentifier("points-drawn")
       }
     }
   }

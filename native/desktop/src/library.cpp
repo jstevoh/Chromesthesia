@@ -59,7 +59,7 @@ const Json *found(const Parameter &p, int nth, const Json &fields) {
 std::optional<double> choice(const Parameter &p, const Json &value) {
   std::string name;
   if (value.text()) name = *value.text();
-  else if (value.isNumber()) name = std::to_string(std::lround(value.number().value_or(0))); // 4, 8 or 16 voices
+  else if (value.isNumber()) name = std::to_string(std::lround(value.number().value_or(0))); // 64, 128 or 256 rows of a score
   const auto at = std::find(p.choices.begin(), p.choices.end(), name);
   return at == p.choices.end() ? std::nullopt : std::optional(static_cast<double>(at - p.choices.begin()));
 }
@@ -92,6 +92,13 @@ std::optional<std::string> contents(const std::filesystem::path &file, size_t mo
 }
 
 std::string Patch::group() const {
+  const std::string *mode = fields.textAt("soundMode");
+  if (mode && *mode == "landscape") return "Landscape patches";
+  if (mode && *mode == "score") return "Score patches";
+  if (mode && *mode == "colour") return "Color patches";
+  if (const Json *voices = fields.find("voiceMappings"); voices && voices->isList())
+    for (const Json &voice : voices->list()) if (voice.isGroup()) for (const auto &[to, from] : voice.group())
+      if (from.text() && (*from.text() == "edges" || *from.text() == "texture" || *from.text() == "size")) return "Texture patches";
   const Json *rack = fields.find("rack");
   if (const std::string *model = rack ? rack->textAt("model") : nullptr; model && *model != "none") {
     std::string name = *model;
@@ -126,7 +133,7 @@ Library::Library(const std::filesystem::path &folder) : start(Json::Group()), fo
   };
   const auto word = [](const Json &from, const char *key) { const std::string *text = from.textAt(key); return text ? *text : std::string(); };
 
-  const Json format = read("patch-format.json"), patchList = read("patches.json"), droneList = read("drones.json"), effectList = read("effects.json");
+  const Json format = read("patch-format.json"), web = read("patches.json"), app = read("app-patches.json"), droneList = read("drones.json"), effectList = read("effects.json");
   const auto names = [&](const char *key) {
     std::set<std::string, std::less<>> all;
     if (const Json *list = format.find(key)) for (const Json &one : list->list()) if (one.text()) all.insert(*one.text());
@@ -136,12 +143,18 @@ Library::Library(const std::filesystem::path &folder) : start(Json::Group()), fo
   plainTrim = format.numberAt("plainTrim", 0);
   known = names("order");
   switches = names("switches");
+  for (const auto &[setting, parts] : settings()) {
+    if (!known.insert(setting).second) continue;
+    own.insert(setting);
+    for (const Parameter *p : parts) if (p->isStepped && p->choices.empty() && p->min == 0 && p->max == 1) switches.insert(p->key);
+  }
+  if (const Json *names = format.find("renamed"); names && names->isGroup()) for (const auto &[was, now] : names->group()) if (now.text()) renamed[was] = *now.text();
   nullable = names("nullable");
   if (const Json *paths = format.find("start")) { formulas[0] = word(*paths, "formulaX"); formulas[1] = word(*paths, "formulaY"); }
 
-  for (const Json &one : patchList.list()) {
+  for (const Json *from : {&web, &app}) for (const Json &one : from->list()) {
     const Json *data = one.find("data");
-    if (data && data->isGroup()) patches.push_back({word(one, "name"), word(one, "name"), word(one, "description"), one.numberAt("trim", 0), *data});
+    if (data && data->isGroup() && data->numberAt("playOnMotion", 0) == 0) patches.push_back({word(one, "name"), word(one, "name"), word(one, "description"), one.numberAt("trim", 0), *data});
   }
   for (const Json &one : droneList.list()) {
     const Json *data = one.find("data");
@@ -161,13 +174,14 @@ Library::Library(const std::filesystem::path &folder) : start(Json::Group()), fo
 }
 
 const Patch *Library::patch(std::string_view id) const {
+  if (const auto now = renamed.find(id); now != renamed.end()) id = now->second;
   for (const Patch &p : patches) if (p.id == id) return &p;
   return nullptr;
 }
 
 std::vector<std::pair<std::string, std::vector<const Patch *>>> Library::grouped() const {
   std::vector<std::pair<std::string, std::vector<const Patch *>>> all;
-  for (const char *name : {"Rack patches, Fold", "Rack patches, Ladder", "Rack patches, String", "Rack patches, Bell", "Classic patches, free-flowing", "Classic patches, in steps"}) {
+  for (const char *name : {"Landscape patches", "Score patches", "Color patches", "Texture patches", "Rack patches, Fold", "Rack patches, Ladder", "Rack patches, String", "Rack patches, Bell", "Classic patches, free-flowing", "Classic patches, in steps"}) {
     std::vector<const Patch *> in;
     for (const Patch &p : patches) if (p.group() == name) in.push_back(&p);
     if (!in.empty()) all.emplace_back(name, std::move(in));
@@ -216,7 +230,7 @@ Patch Library::now(const ChromaEngine *engine, const Patch &patch) const {
     if (switches.contains(p.key)) return v >= 0.5;
     if (p.choices.empty()) return v;
     const std::string &name = p.choices[static_cast<size_t>(v)];
-    if (std::all_of(name.begin(), name.end(), [](unsigned char c) { return std::isdigit(c); })) return std::stoi(name); // 4, 8 or 16 voices
+    if (std::all_of(name.begin(), name.end(), [](unsigned char c) { return std::isdigit(c); })) return std::stoi(name); // 64, 128 or 256 rows of a score
     return name;
   };
   // `at` is what is left of the parameter's name: "droneVoices.adsr.attack" is in each of the drone's voices, and
@@ -240,7 +254,8 @@ Patch Library::now(const ChromaEngine *engine, const Patch &patch) const {
   for (const auto &[setting, parts] : settings()) {
     const Parameter *chooser = chooserOf(*parts.front());
     const bool hasOther = chooser && isMoved(*chooser); // another effect has other sliders: the last one's go
-    if (fields.contains(setting) && !hasOther && std::none_of(parts.begin(), parts.end(), [&](const Parameter *p) { return isMoved(*p); })) continue;
+    // What only the app has is written once it is used, as there.
+    if ((fields.contains(setting) || own.contains(setting)) && !hasOther && std::none_of(parts.begin(), parts.end(), [&](const Parameter *p) { return isMoved(*p); })) continue;
     Json &value = fields[setting];
     if (chooser) {
       if (hasOther) value = Json(Json::Group());

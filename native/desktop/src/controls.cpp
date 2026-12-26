@@ -15,7 +15,7 @@ const std::vector<Parameter> &Parameter::all() {
     std::vector<Parameter> made;
     for (int n = 0; n < chroma_param_count(); n++) {
       const ChromaParamInfo info = chroma_param_info(n);
-      Parameter p{info.id, info.key, info.count, info.min, info.max, info.usual, {}};
+      Parameter p{info.id, info.key, info.count, info.min, info.max, info.usual, {}, info.stepped};
       while (const char *name = chroma_param_choice(info.id, static_cast<int>(p.choices.size()))) p.choices.emplace_back(name);
       made.push_back(std::move(p));
     }
@@ -47,6 +47,7 @@ Control make(const char *group, std::string name, const std::string &key, More m
 
 std::vector<Control> made() {
   std::vector<Control> all = {
+    make("Sound", "Sound mode", "soundMode", {.words = {"Points", "Landscape", "Score", "Color"}}),
     make("Sound", "Volume", "volume"),
     make("Sound", "Scanner", "isSynthMatrixEnabled", {.words = OFF_ON}),
     make("Sound", "Scanner volume", "synthMatrixVolume"),
@@ -63,6 +64,10 @@ std::vector<Control> made() {
     make("Voices", "Points", "voiceCount", {.unit = Unit::count}),
     make("Voices", "Wave", "voiceWaveShapes"),
     make("Voices", "Play on change", "playOnChange", {.words = OFF_ON}),
+    make("Voices", "Play on motion", "playOnMotion", {.words = OFF_ON}),
+    make("Voices", "Movement needed", "motionAmount"),
+    make("Voices", "Bend up and down", "motionBend", {.unit = Unit::plain}),
+    make("Voices", "Lean left and right", "motionPan"),
     make("Voices", "Attack", "adsr.attack", {0, 10, Unit::seconds}),
     make("Voices", "Decay", "adsr.decay", {0, 5, Unit::seconds}),
     make("Voices", "Sustain", "adsr.sustain"),
@@ -70,15 +75,39 @@ std::vector<Control> made() {
     make("Scan", "Speed", "scanSpeed", {0, 5, Unit::times}),
     make("Scan", "Speed with the tempo", "isScanSpeedSynced", {.words = OFF_ON}),
     make("Scan", "Size", "scanScale", {0.1, 3, Unit::times}),
-    make("Scan", "Centre across", "scanCenterX"),
-    make("Scan", "Centre down", "scanCenterY"),
+    make("Scan", "Center across", "scanCenterX"),
+    make("Scan", "Center down", "scanCenterY"),
     make("Scan", "On the beat", "isSequencerEnabled", {.words = OFF_ON}),
     make("Scan", "Tempo", "bpm", {20, 240, Unit::beats}),
     make("Scan", "Evolution", "isEvolving", {.words = OFF_ON}),
     make("Scan", "Evolution amount", "mutationAmount"),
-    make("Rack", "Rack voice", "rack.model"),
-    make("Rack", "Rack bed", "rack.bed"),
   };
+  constexpr const char *FROM[][2] = {{"Pitch", "frequency"}, {"Loudness", "amplitude"}, {"Filter", "cutoff"}, {"Resonance", "q"}, {"Left to right", "pan"}, {"Attack", "attack"}, {"Decay", "decay"}, {"Sustain", "sustain"}, {"Release", "release"}};
+  const std::unordered_map<std::string, std::string> TRAITS = {{"X", "X position"}, {"Y", "Y position (down)"}, {"Height", "Height (up)"}, {"Size", "Size of the area"}}; // as in the app
+  for (const auto &[name, key] : FROM) {
+    Control c = make("Picture to Sound", std::string(name) + " from", std::string("voiceMappings.") + key);
+    for (std::string &word : c.words) if (const auto longer = TRAITS.find(word); longer != TRAITS.end()) word = longer->second;
+    all.push_back(std::move(c));
+  }
+  for (Control c : {
+    make("Landscape", "Reach", "landscapeReach"),
+    make("Landscape", "Smooth", "landscapeSmooth"),
+    make("Score", "Sweep", "scoreTime", {.unit = Unit::seconds, .byEar = true}),
+    make("Score", "Sweep on the beat", "scoreSynced", {.words = OFF_ON}),
+    make("Score", "Direction", "scoreDirection", {.words = {"Left to right", "Right to left", "There and back"}}),
+    make("Score", "Detail", "scoreDetail"),
+    make("Score", "Fade", "scoreFade", {.unit = Unit::seconds, .byEar = true}),
+    make("Score", "Stereo width", "scoreWidth"),
+    make("Score", "Score lowest", "scoreLow", {.unit = Unit::hertz, .byEar = true}),
+    make("Score", "Score range", "scoreOctaves", {.unit = Unit::plain}),
+    make("Score", "Rows", "scoreRows"),
+    make("Color", "Colors", "colourCount", {.unit = Unit::count}),
+    make("Color", "Octaves between colors", "colourSpread", {.unit = Unit::plain}),
+    make("Color", "Picture in the tone", "colourTone"),
+  }) all.push_back(std::move(c));
+  for (int n = 0; n < CHROMA_COLOURS; n++) all.push_back(make("Color", "Color " + std::to_string(n + 1), "colourOn", {.nth = n, .words = OFF_ON}));
+  all.push_back(make("Rack", "Rack voice", "rack.model"));
+  all.push_back(make("Rack", "Rack bed", "rack.bed"));
   constexpr const char *RACK[][2] = {{"timbre", "timbre"}, {"tone", "tone"}, {"attack", "attack"}, {"decay", "decay"}, {"hold", "hold"}, {"body", "body"}, {"drift", "drift"},
     {"level", "level"}, {"strum", "strum"}, {"space", "space"}, {"size", "size"}, {"shimmer", "shimmer"}, {"echo", "echo"}, {"echoFeedback", "repeats"}};
   for (const auto &[key, name] : RACK) all.push_back(make("Rack", std::string("Rack ") + name, std::string("rack.") + key));

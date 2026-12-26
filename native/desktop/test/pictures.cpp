@@ -108,8 +108,15 @@ int main(int count, char **words) {
   float left[512], right[512];
   for (int k = 0; k < 200; k++) it.render(left, right, 512);
   shot("2-a-key-held");
-  for (const char *page : {"Pitch", "Voices", "Scan", "Rack", "Effects", "Output", "Drone", "Sequencer"}) { click(page); shot(std::string("page-") + page); }
+  for (const char *page : {"Pitch", "Voices", "Scan", "Picture", "Rack", "Effects", "Output", "Drone", "Sequencer"}) { click(page); shot(std::string("page-") + page); }
   click("Sound");
+  for (const auto &[name, file] : {std::pair{"Ridge Walker", "mode-landscape"}, {"Night Score", "mode-score"}, {"Stained Glass Band", "mode-color"}}) {
+    it.load(*library.patch(name));
+    for (int k = 0; k < 300; k++) it.render(left, right, 512);
+    shot(file);
+  }
+  it.load(library.patches.front());
+  for (int k = 0; k < 200; k++) it.render(left, right, 512);
   window.size(Window::LEAST_W, Window::LEAST_H);
   shot("3-smallest");
   window.size(1600, 900);

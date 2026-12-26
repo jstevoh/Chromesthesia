@@ -16,6 +16,7 @@ struct Parameter {
   int count; // 1, one for each voice, or one for each step of each voice
   double min, max, usual;
   std::vector<std::string> choices; // empty for a plain number or a switch
+  bool isStepped; // whole numbers only
 
   bool hasSteps() const { return count > CHROMA_POINTS; }
   /// How long its list in a saved patch is: a list of steps is inside its voice.
@@ -53,7 +54,7 @@ struct Control {
   /// float, and that must not put a point on the next pixel, nor give all voices the first one's number.
   bool move(ChromaEngine *engine, double value) const;
 
-  /// In the order the host has them. New ones go at the end: Logic knows them by their place too.
+  /// In the order the host has them, which is the app's.
   static const std::vector<Control> &all();
   static const Control *find(uint32_t address);
 };

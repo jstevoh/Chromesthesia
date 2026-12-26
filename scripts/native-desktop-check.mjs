@@ -4,7 +4,7 @@
 //               damaged song does no harm, every patch sounds while a key is held, the window's controls work
 //   controls    each has the address, name, group, range and choices of the app's plug-in (Controls.swift), so that
 //               both follow the same automation
-//   patches     each one loaded gives the engine the numbers that the web's gives it
+//   patches     each one that the web has too gives the engine the numbers that the web's gives it
 //   node scripts/native-desktop-check.mjs
 import { execFile, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -36,15 +36,23 @@ const itself = run(test, []).catch(e => { fails.push(`its own tests fail:\n${e.s
   const params = new Map([...fs.readFileSync(path.join(root, 'native/core/include/chroma_params.h'), 'utf8').matchAll(/ P\((\d+),\s*\w+,\s*"([\w.]+)",\s*(\d+), ([-\d.]+), ([-\d.]+), /g)].map(([, id, key, count, min, max]) => [key, { id: +id, count: +count, min: +min, max: +max }]));
   const theirs = [];
   const add = (group, name, key, rest = '', nth = null) => {
-    const p = params.get(key), range = /(-?[\d.]+?)\.\.\.(-?[\d.]+)/.exec(rest);
+    const p = params.get(key), list = /words: \[([^\]]*)\]/.exec(rest), range = /(-?[\d.]+?)\.\.\.(-?[\d.]+)/.exec(rest);
     if (!p) return need(false, `${key} is no parameter`);
-    theirs.push({ address: p.id << 8 | (p.count === 1 ? 0 : nth ?? 255), group, name, key, range: range ? [+range[1], +range[2]] : null, param: [p.min, p.max], words: /words: offOn/.test(rest) ? 'Off,On' : null });
+    theirs.push({ address: p.id << 8 | (p.count === 1 ? 0 : nth ?? 255), group, name, key, range: range ? [+range[1], +range[2]] : null, param: [p.min, p.max], words: /words: offOn/.test(rest) ? 'Off,On' : list ? list[1].replaceAll('"', '').replaceAll(', ', ',') : null });
   };
   let read = 0;
-  for (const [, group, name, key, rest] of swift.matchAll(/Control\("(\w+)", "([^"]+)", "([\w.]+)"((?:, [^()]*?)?)\)/g)) {
+  for (const [, group, name, key, rest] of swift.matchAll(/Control\("(\w+)", "([^"]+?)", "([\w.]+)"((?:, [^()]*?)?)\)/g)) {
     read++;
+    if (name === 'Color \\($0 + 1)') { for (let n = 0; n < params.get(key).count; n++) add(group, `Color ${n + 1}`, key, rest, n); continue; }
     if (name.includes('\\(voice')) for (let v = 0; v < 4; v++) add(group, name.replace('\\(voice + 1)', v + 1), key, rest, v);
     else if (!name.includes('\\(')) add(group, name, key, rest);
+  }
+  // "Picture to Sound": a list of names and keys, with the parameter's choices as words.
+  const traits = new Map([.../let traits = \[(.*?)\]/.exec(swift)[1].matchAll(/"(\w+)": "([^"]+)"/g)].map(([, was, now]) => [was, now]));
+  const choices = /TRAIT_NAMES\[\] = \{(.*?)\}/.exec(fs.readFileSync(path.join(root, 'native/core/src/params.cpp'), 'utf8'))[1].replaceAll('"', '').split(', ');
+  for (const [, name, key] of /all \+= \[(\("Pitch", "frequency"\).*?)\]\.map/.exec(swift)[1].matchAll(/\("([\w ]+)", "(\w+)"\)/g)) {
+    add('Picture to Sound', `${name} from`, `voiceMappings.${key}`);
+    theirs.at(-1).words = choices.map(c => traits.get(c) ?? c[0].toUpperCase() + c.slice(1)).join(',');
   }
   const rack = /let rack = \[([\s\S]*?)\]/.exec(swift)[1];
   for (const [, key, name] of rack.matchAll(/\("(\w+)", "(\w+)"\)/g)) add('Rack', `Rack ${name}`, `rack.${key}`);
@@ -53,10 +61,10 @@ const itself = run(test, []).catch(e => { fails.push(`its own tests fail:\n${e.s
     theirs.at(-1).words = slot.effects.map(e => e.name).join(',');
     for (let k = 0; k < params.get(`${slot.id}Params`).count; k++) add('Effects', `${slot.name} ${k + 1}`, `${slot.id}Params`, '', k);
   }
-  const made = (swift.match(/Control\("/g) ?? []).length; // three of them are the rack's and the effects' loops
-  need(read + 3 === made || read + 4 === made, `${read} of the ${made} lines of Controls.swift were read`);
+  const made = (swift.match(/Control\("/g) ?? []).length; // four of them are the loops of Picture to Sound, the rack and the effects
+  need(read + 4 === made, `${read} of the ${made} lines of Controls.swift were read`);
   const mine = new Map((await ask('controls')).trim().split('\n').map(line => { const [address, group, name, min, max, , words] = line.split('|'); return [+address, { group, name, min: +min, max: +max, words }]; }));
-  need(theirs.length > 90 && new Set(theirs.map(c => c.address)).size === theirs.length, `${theirs.length} controls were read from Controls.swift`);
+  need(theirs.length > 130 && new Set(theirs.map(c => c.address)).size === theirs.length, `${theirs.length} controls were read from Controls.swift`);
   for (const c of theirs) {
     const m = mine.get(c.address);
     if (!m) { need(false, `${c.group}: ${c.name} (${c.address}) is not in the desktop plug-in`); continue; }
@@ -87,8 +95,8 @@ const itself = run(test, []).catch(e => { fails.push(`its own tests fail:\n${e.s
       need(at < 0, `${patch.name}: ${key} ${at} is ${got[at]} on the desktop and ${want[at]} on the web`);
     });
   }));
-  need(Object.keys(numbers).length === PATCHES.length && compared > 5000, `${Object.keys(numbers).length} patches and ${compared} numbers were compared`);
-  console.log(`patches     ${PATCHES.length}, ${compared} numbers the same as the web's`);
+  need(Object.keys(numbers).length > PATCHES.length && compared > 5000, `${Object.keys(numbers).length} patches and ${compared} numbers were compared`);
+  console.log(`patches     ${Object.keys(numbers).length}, of which ${PATCHES.length} are the web's too, ${compared} numbers the same as the web's`);
 }
 
 console.log(`itself      ${(await itself).stdout.trim().split('\n').join('\n            ')}`);
