@@ -69,11 +69,12 @@ std::string writeJpeg(const Image &image) {
   return made;
 }
 #else
-// Without a JPEG library every picture is the same soft one, which is enough for what a song keeps.
+// Without a JPEG library every picture is the same one, which is enough for what a song keeps: soft colours, and light
+// bars from side to side, because score mode plays only what stands out from what is around it.
 std::optional<Image> readPicture(std::string_view file, int) {
   if (file.size() < 3 || file.substr(0, 2) != "\xff\xd8") return {};
   Image image{320, 200, {}};
-  for (int y = 0; y < 200; y++) for (int x = 0; x < 320; x++) for (const int v : {x * 255 / 319, y * 255 / 199, 255 - x * 255 / 319, 255}) image.rgba.push_back(static_cast<uint8_t>(v));
+  for (int y = 0; y < 200; y++) for (int x = 0; x < 320; x++) for (const int v : {x * 255 / 319, y * 255 / 199, 255 - x * 255 / 319, 255}) image.rgba.push_back(static_cast<uint8_t>(y % 40 < 4 ? 255 : v));
   return image;
 }
 std::string writeJpeg(const Image &) { return "\xff\xd8\xff"; }
