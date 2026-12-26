@@ -25,7 +25,7 @@ final class StorePictures: XCTestCase {
       // Not in sight behind the patches and the recordings.
       let stop = app.buttons.matching(NSPredicate(format: "label == 'Stop'")).firstMatch
       for _ in 0..<60 where stop.exists && stop.value as? String == "Waiting for the speakers" { sleep(1) }
-      sleep(5) // the sheet stands still and the points have spread
+      sleep(25) // the app looks for its best moment for 15 s, and then holds it
       let screen = XCUIScreen.main.screenshot()
       if isPad { XCTAssertGreaterThan(screen.image.size.width, screen.image.size.height, "the iPad did not turn") }
       let picture = XCTAttachment(image: screen.image, quality: .original)
