@@ -127,7 +127,8 @@ void Score::plan(const Settings &s, const Sheet &sheet) {
     slope[i] = static_cast<float>((next - from) / BLOCK);
     held[i] = next;
     power += next * next;
-    if (from == 0 && next == 0) { if (i < sines) hz[i] = aim[i]; continue; }
+    if (from == 0 && i < sines) hz[i] = aim[i]; // one that was silent starts at its pitch: only what is heard slides
+    if (from == 0 && next == 0) continue;
     heard = true;
     busy = (i / LANES + 1) * LANES;
     if (i < sines) hz[i] = std::fabs(aim[i] / hz[i] - 1) < 1e-6 ? aim[i] : hz[i] + (aim[i] - hz[i]) * bend;
