@@ -10,7 +10,9 @@ The order of work is `PLAN.md`, roadmap 2A, and `plan/`; what is built and measu
 | `core/tools/render.cpp` | The engine from the command line, for the checks |
 | `apple/ChromaKit/` | The engine in Swift's terms, patches, reading a picture, a video's frames. The AUv3 plug-in will share it, so nothing here draws or opens the speakers for the engine |
 | `apple/App/` | The app. `Synth.swift` is the one place the screens change anything |
-| `apple/ChromaKit/…/Recording.swift` | WAV files and films, live and exported. `FilmArt.swift` draws the points on a film as `StageView.swift` does on the screen: change both |
+| `apple/ChromaKit/…/Recording.swift` | WAV files and films, live and exported. `FilmArt.swift` draws a film's pictures |
+| `apple/ChromaKit/…/PointArt.swift` | The points, their trails and lines as plain shapes. `StageView.swift` (the screen) and `FilmArt.swift` (a film) both draw what it says |
+| `apple/ChromaKit/…/Look.swift` | The palettes and the picture's filters, out of `look.json`, and how a patch keeps them. The points read the picture as it is, whatever its filter |
 | `apple/use-app.sh` | Runs the UI tests on an iPhone or iPad simulator |
 | `apple/UITests/` | Opens the app in a simulator, uses it and keeps pictures |
 
@@ -53,4 +55,7 @@ What matters to one part only stands at the top of that part's file, not here.
   makes the apps' copies again, and `check:native-patches` fails until then.
 - **A picture that moves** is a `LivePicture` (`ChromaKit/Movie.swift`, `App/Camera.swift`). It must
   hand over what the screen shows: the same frame, cut, turn and mirroring.
+- **A sound from outside the engine** goes in by `chroma_input_write` (`core/src/input.hpp`), with the time it is
+  due, never beside the engine to the speakers: it would miss the limiter and every recording. A video's is
+  taken from the player in `ChromaKit/VideoSound.swift`.
 - Code that follows someone else's is credited in `THIRD-PARTY.md`, which the app must show.

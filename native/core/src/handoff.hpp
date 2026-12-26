@@ -11,6 +11,8 @@ public:
   ~Handoff() { delete next.load(); sweep(); }
   /// Any thread but the audio one. What the audio thread never got to is freed here.
   void give(T x) { sweep(); delete next.exchange(new Held{std::move(x), nullptr}, std::memory_order_acq_rel); }
+  /// Audio thread: whether there is something to take.
+  bool waiting() const { return next.load(std::memory_order_relaxed); }
   /// Audio thread: calls `use` with what was given, which swaps out what it held.
   template <class F> void take(F use) {
     if (!next.load(std::memory_order_relaxed)) return;

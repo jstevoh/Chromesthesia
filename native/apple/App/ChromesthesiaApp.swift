@@ -7,6 +7,7 @@ struct ChromesthesiaApp: App {
   @State private var recorder: Recorder
   @Environment(\.scenePhase) private var phase
   @State private var library = Library.own()
+  @State private var showsAbout = false
   @State private var midi: Midi
 
   init() {
@@ -26,6 +27,7 @@ struct ChromesthesiaApp: App {
     }
       .defaultSize(width: 1180, height: 760)
       .commands {
+        CommandGroup(replacing: .appInfo) { Button("About Chromesthesia") { showsAbout = true } }
         CommandMenu("Sound") {
           Button(synth.isPlaying ? "Stop" : "Play") { synth.toggle() }.keyboardShortcut(.space, modifiers: [])
           Button("Next Patch") { synth.step(1) }.keyboardShortcut(.rightArrow)
@@ -44,7 +46,7 @@ struct ChromesthesiaApp: App {
   #endif
 
   private var root: some View {
-    MainView().environment(synth).environment(library).environment(midi).environment(recorder).preferredColorScheme(.dark).tint(.accentColor)
+    MainView(showsAbout: $showsAbout).environment(synth).environment(library).environment(midi).environment(recorder).preferredColorScheme(.dark).tint(.accentColor)
       // Left at any moment, it opens again on what was playing. Once a second, because a phone may
       // close an app that is not in front without a word.
       .task { while !Task.isCancelled { try? await Task.sleep(for: .seconds(1)); synth.keep() } }
