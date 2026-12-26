@@ -37,8 +37,6 @@ final class Recorder {
   @ObservationIgnored private var export: Task<Void, Never>?
   /// Shut while the system has the video encoder.
   @ObservationIgnored private let gate = FilmGate()
-  #if os(macOS)
-  #endif
   @ObservationIgnored private var ringingOut: Task<Void, Never>?
   @ObservationIgnored private var watching: Task<Void, Never>?
 
