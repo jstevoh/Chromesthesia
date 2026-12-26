@@ -27,7 +27,7 @@ public final class Chromesthesia: @unchecked Sendable { // `now` is behind its l
     self.sampleRate = sampleRate
     let engine = Engine(sampleRate: sampleRate), last = saved.flatMap(LastSound.init(data:))
     self.engine = engine
-    plate = PlateDoor { engine.setPicture($0) }
+    plate = PlateDoor { engine.setFrame($0, at: $1) } // with its time, so that a patch can play what moves
     let patch = last?.patch ?? Patch.shipped.first ?? Patch(name: "Chromesthesia", fields: [:]), sound = last?.sound ?? patch
     now = Mutex(Now(patch: patch, drone: sound.drone, formulas: Self.formulas(of: sound)))
     if let last { engine.device = last.device }
@@ -56,7 +56,7 @@ public final class Chromesthesia: @unchecked Sendable { // `now` is behind its l
     engine.render(left: left, right: right, frames: frames)
   }
   /// Seconds by which all that sounds comes late, inside the engine.
-  public var delay: Double { Double(engine.delay) / sampleRate }
+  public var delay: Double { engine.busDelay }
 
   /// Where the points are, to be drawn over the picture.
   public var points: [ScanPoint] { engine.points() }

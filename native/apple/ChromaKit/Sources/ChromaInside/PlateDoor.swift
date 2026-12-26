@@ -17,9 +17,9 @@ public final class PlateDoor: Sendable {
   private struct State { var isOpen = false, isReading = false, exposes = true, last = -Double.infinity, count = Count() }
   private let state = Mutex(State())
   private let queue = DispatchQueue(label: "org.omnibrains.chromesthesia.plate", qos: .userInitiated)
-  private let give: @Sendable (Pixels) -> Void
+  private let give: @Sendable (Pixels, _ at: Double) -> Void
 
-  init(rate: Double = 30, give: @escaping @Sendable (Pixels) -> Void) {
+  init(rate: Double = 30, give: @escaping @Sendable (Pixels, _ at: Double) -> Void) {
     self.rate = rate
     self.give = give
   }
@@ -62,7 +62,7 @@ public final class PlateDoor: Sendable {
         pixels = light
         exposure = now
       }
-      if let pixels { give(pixels) }
+      if let pixels { give(pixels, time) }
       let took = (ContinuousClock.now - from) / .milliseconds(1)
       state.withLock {
         $0.isReading = false

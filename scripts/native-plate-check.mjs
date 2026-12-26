@@ -158,11 +158,11 @@ const lit = wall.small, dark = times(lit, 0.3), black = Buffer.from(lit.map((_, 
 
 // ---------- sound ----------
 {
-  const first = PATCHES.find(p => p.name === 'First Light'), score = [...['begin', ...scoreOf(savedPatch(first)), `set scannerTrim 0 ${trimOf(first.name)}`, 'fresh'], 'FILM', 'play', 'run 288000'];
+  const first = PATCHES.find(p => p.name === 'First Light'), score = [...['begin', ...scoreOf(savedPatch(first)), `set scannerTrim 0 ${trimOf(first.name)}`, 'fresh'], 'play', 'run 288000'];
   const level = (picture, exposed) => {
-    const film = file('film.rgba'), lines = file('score.txt'), out = file('out.f32');
-    fs.writeFileSync(film, picture); fs.writeFileSync(lines, score.join('\n').replace('FILM', `film 30 ${exposed} ${film}`));
-    tell('sound', lines, film, W, H, out);
+    const seen = file('seen.rgba'), lines = file('score.txt'), out = file('out.f32');
+    fs.writeFileSync(seen, exposed ? expose([picture], 1 / 30).out[0] : picture); fs.writeFileSync(lines, score.join('\n'));
+    tell('sound', lines, seen, W, H, out);
     const bytes = fs.readFileSync(out);
     return db(rms(new Float32Array(bytes.buffer, bytes.byteOffset, bytes.length / 4)));
   };

@@ -104,6 +104,21 @@ private func settle(_ door: PlateDoor, read: Int) async throws {
   #expect(black.0 < 0.001)
 }
 
+/// "Passers-By" plays only what moves. A plate that stands still is silent, and one where a bright patch goes by is not.
+@Test(arguments: [true, false]) func aPatchPlaysWhatMovesOnThePlate(moves: Bool) async throws {
+  let synth = Chromesthesia(), id = try #require(Patch.shipped.first { $0.name == "Passers-By" }?.id), trouble = synth.take(["do": "patch", "id": id])
+  #expect(trouble == nil)
+  synth.play()
+  var most: Float = 0
+  for k in 0..<45 {
+    let left = moves ? k * 7 : 150, plate = Memory(.bgra8, width: 320, height: 180) { x, _ in x >= left && x < left + 40 ? (1, 0.8, 0.5) : (0.3, 0.2, 0.2) }
+    #expect(synth.plate.push(plate, at: Double(k) / 15))
+    try await settle(synth.plate, read: k + 1)
+    most = max(most, loudest(hear(synth, 1.0 / 15)))
+  }
+  #expect(moves ? most > 0.01 : most == 0, "\(most)")
+}
+
 @Test func theStepsKeepToTheBeat() async throws {
   let stepped = try #require(Patch.shipped.first { $0.fields["isSequencerEnabled"] as? Bool == true })
   /// When the points move, in beats.
