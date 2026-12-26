@@ -16,6 +16,7 @@ jobs:
     if: github.event.label.name == 'store pictures'
     strategy:
       fail-fast: false
+      max-parallel: 1 # so that another job can take its turn between two devices
       matrix: { device: [Mac, iPhone-large, iPhone-medium, iPad] }
     concurrency: { group: mac-1, queue: max } # apple.yml says why
     runs-on: macos-26-intel

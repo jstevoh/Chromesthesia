@@ -17,10 +17,10 @@ final class StorePictures: XCTestCase {
       case 4: app.buttons["colourOn.0"]
       case 5: app.buttons["save"]
       case 7: app.switches["isDroneEnabled"]
-      case 8: app.buttons["take"]
+      case 8: app.buttons[isPad ? "take" : "Start recording"]
       default: app.buttons.firstMatch // 6: the formulas come as the page scrolls to them
       }
-      XCTAssertTrue(shown.waitForExistence(timeout: 240), "scene \(scene) did not come") // for the last a film of 10 s is made
+      XCTAssertTrue(shown.waitForExistence(timeout: 240), "scene \(scene) did not come") // for the iPad's last a film is made first
       if scene == 6 { sleep(20) }
       // Not in sight behind the patches and the recordings.
       let stop = app.buttons.matching(NSPredicate(format: "label == 'Stop'")).firstMatch

@@ -17,12 +17,12 @@ enum StoreScene: Int {
     switch scene {
     case .play, .score, .color, .browser, .path: break
     case .drone: if let drone = Drone.shipped.first { synth.play(drone); synth.isDroneOn.wrappedValue = true }
-    case .record: recorder.export(.film, seconds: 10, shape: .tall)
+    case .record: if hasRoomForTakes { recorder.export(.film, seconds: 5, shape: .tall) }
     }
     let sheet: MainView.Sheet? = switch scene { case .play, .score: nil; case .browser: .patches; case .record: .record; default: .sound }
     let page: SoundControls.Page = switch scene { case .drone: .drone; default: .sound }
     open(sheet, page)
-    while scene == .record, recorder.takes.isEmpty, recorder.trouble == nil { try? await Task.sleep(for: .seconds(0.5)) }
+    while scene == .record, hasRoomForTakes, recorder.takes.isEmpty, recorder.trouble == nil { try? await Task.sleep(for: .seconds(0.5)) }
     // The formulas are the last on their page, whose rows are made as they come near.
     for _ in 0..<6 where scene == .path { try? await Task.sleep(for: .seconds(1)); scrollDown() }
     #if os(macOS)
@@ -32,6 +32,15 @@ enum StoreScene: Int {
     window?.setContentSize(NSSize(width: 1180, height: 760))
     try? await Task.sleep(for: .seconds(2))
     FileHandle.standardOutput.write(Data("store scene \(scene.rawValue) in window \(window?.windowNumber ?? 0)\n".utf8))
+    #endif
+  }
+
+  /// An iPhone's sheet ends above the recordings, and its controls are gray while a film is made.
+  private static var hasRoomForTakes: Bool {
+    #if os(macOS)
+    true
+    #else
+    UIDevice.current.userInterfaceIdiom == .pad
     #endif
   }
 

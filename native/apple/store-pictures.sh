@@ -35,7 +35,7 @@ else
   xcrun simctl bootstatus "$id" -b > /dev/null
   ./quiet-simulator.sh "$id"
   # As Apple's own pictures have it.
-  xcrun simctl status_bar "$id" override --time 9:41 --batteryState charged --batteryLevel 100 --dataNetwork wifi --wifiBars 3 --cellularMode active --cellularBars 4
+  xcrun simctl status_bar "$id" override --time 9:41 --batteryState discharging --batteryLevel 100 --dataNetwork wifi --wifiBars 3 --cellularMode active --cellularBars 4
   rm -rf "$device.xcresult" "$device-store"
   failed=0
   TEST_RUNNER_STORE_PICTURES=1 xcodebuild test-without-building -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination "id=$id" -derivedDataPath build -resultBundlePath "$device.xcresult" -only-testing:UITests/StorePictures -quiet || failed=$?
