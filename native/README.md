@@ -13,6 +13,7 @@ The order of work is `PLAN.md`, roadmap 2A, and `plan/`; what is built and measu
 | `apple/ChromaKit/…/Recording.swift` | WAV files and films, live and exported. `FilmArt.swift` draws a film's pictures |
 | `apple/ChromaKit/…/PointArt.swift` | The points, their trails and lines as plain shapes. `StageView.swift` (the screen) and `FilmArt.swift` (a film) both draw what it says |
 | `apple/ChromaKit/…/Look.swift` | The palettes and the picture's filters, out of `look.json`, and how a patch keeps them. The points read the picture as it is, whatever its filter |
+| `apple/ChromaKit/…/FilmExport.swift` | Long and 4K films, made in parts and joined. `FilmPlan.swift` has what TikTok, Reels and YouTube take, and the room a film needs |
 | `apple/App/ShowView.swift` | The picture on a projector or in a window of its own; `Show.swift` is what is chosen for it, `Projector.swift` finds the screen. `PointsView.swift` draws the points there and on the device |
 | `apple/tools/` | `try-second-screen.sh` joins a pretended screen to a Mac and shows the picture on it |
 | `apple/use-app.sh` | Runs the UI tests on an iPhone or iPad simulator |

@@ -3,34 +3,42 @@ import Synchronization
 import Testing
 @testable import ChromaKit
 
-/// A 3 s video with sound: silence for a second, then a tone of 440 Hz on the left and 660 on the right.
-private func video() async throws -> URL {
+/// A 3 s video with sound: black and silent for a second, then four colours and a tone of 440 Hz on the left and 660 on the right.
+func videoWithATone() async throws -> URL {
   let url = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).mp4"), rate = 44100.0
-  let file = try TakeFile(url, sampleRate: rate, size: (320, 180), live: false), art = FilmArt(blackWidth: 320, height: 180)
+  let writer = try AVAssetWriter(url: url, fileType: .mp4), (pictures, adaptor) = TakeFile.pictures(320, 180, rate: 500_000, live: false)
+  let sound = AVAssetWriterInput(mediaType: .audio, outputSettings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: rate, AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 256_000])
+  for input in [pictures, sound] { writer.add(input) }
+  try #require(writer.startWriting())
+  writer.startSession(atSourceTime: .zero)
   let format = try #require(AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2))
-  func piece(_ n: Int) throws -> AVAudioPCMBuffer {
-    let sound = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1470)), sides = try #require(sound.floatChannelData)
-    sound.frameLength = 1470
-    for k in 0..<1470 { let t = Double(n * 1470 + k) / rate; for (side, hertz) in [440.0, 660].enumerated() { sides[side][k] = t < 1 ? 0 : Float(0.25 * sin(2 * .pi * hertz * t)) } }
-    return sound
-  }
+  let black = FilmArt(blackWidth: 320, height: 180), colours = try #require(FilmArt(quarters(), width: 320, height: 180))
+  var trails = PointArt()
   // Whichever the encoder takes: it may refuse pictures until it has more sound, or the other way round.
-  var pictures = 0, sounds = 0
-  while pictures < 90 || sounds < 90 {
-    if pictures < 90, file.takesPictures {
-      try file.add([], on: art, at: Double(pictures) / 30)
-      pictures += 1
-      if pictures == 90 { file.endPictures() }
-    } else if sounds < 90, file.takesSound {
-      try file.add(piece(sounds))
-      sounds += 1
-      if sounds == 90 { file.endSound() }
+  var shown = 0, heard = 0
+  while shown < 90 || heard < 90 {
+    if shown < 90, pictures.isReadyForMoreMediaData {
+      var made: CVPixelBuffer?
+      CVPixelBufferPoolCreatePixelBuffer(nil, try #require(adaptor.pixelBufferPool), &made)
+      let picture = try #require(made)
+      (shown < 30 ? black : colours).draw([], at: 0, trails: &trails, into: picture)
+      try #require(adaptor.append(picture, withPresentationTime: CMTime(value: CMTimeValue(shown), timescale: 30)))
+      shown += 1
+      if shown == 90 { pictures.markAsFinished() }
+    } else if heard < 90, sound.isReadyForMoreMediaData {
+      let piece = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1470)), sides = try #require(piece.floatChannelData)
+      piece.frameLength = 1470
+      for k in 0..<1470 { let t = Double(heard * 1470 + k) / rate; for (side, hertz) in [440.0, 660].enumerated() { sides[side][k] = t < 1 ? 0 : Float(0.25 * sin(2 * .pi * hertz * t)) } }
+      try #require(sound.append(try #require(TakeFile.packed(piece, at: Int64(heard * 1470)))))
+      heard += 1
+      if heard == 90 { sound.markAsFinished() }
     } else {
-      try file.check()
+      try #require(writer.status == .writing, "\(String(describing: writer.error))")
       try await Task.sleep(for: .milliseconds(2))
     }
   }
-  try await file.close()
+  await writer.finishWriting()
+  try #require(writer.status == .completed, "\(String(describing: writer.error))")
   return url
 }
 
@@ -94,7 +102,7 @@ func passages(of mark: Double, in looks: [Sighting]) -> [Double] {
 
 /// Its own sound comes out of the engine, at its place, and does what the switches say.
 @Test(.timeLimit(.minutes(1))) @MainActor func aVideosSoundGoesThroughTheEngine() async throws {
-  let began = ContinuousClock.now, url = try await video()
+  let began = ContinuousClock.now, url = try await videoWithATone()
   func say(_ what: String) { print("a video's sound, \((ContinuousClock.now - began) / .seconds(1)) s in: \(what)") }
   say("the video is made")
   defer { try? FileManager.default.removeItem(at: url) }

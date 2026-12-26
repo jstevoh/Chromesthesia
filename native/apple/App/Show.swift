@@ -61,6 +61,7 @@ final class Show {
   private static var needs: Set<String> = []
   #if os(macOS)
   private static var activity: (any NSObjectProtocol)?
+  private static var asked: ProcessInfo.ActivityOptions?
   #endif
 
   static func stays(_ awake: Bool, for need: String) {
@@ -68,9 +69,12 @@ final class Show {
     #if os(iOS)
     UIApplication.shared.isIdleTimerDisabled = !needs.isEmpty
     #else
-    // Only a show: a Mac on a desk may turn its screen off while it records.
-    if needs.contains("show") { activity = activity ?? ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleDisplaySleepDisabled], reason: "The picture is on another screen") }
-    else if let was = activity { ProcessInfo.processInfo.endActivity(was); activity = nil }
+    // A show keeps its screens lit. A recording or a film being made only keeps the Mac going: its screen may turn off.
+    let next: ProcessInfo.ActivityOptions? = needs.contains("show") ? .idleDisplaySleepDisabled : needs.contains("recorder") ? .idleSystemSleepDisabled : nil
+    guard next != asked else { return }
+    if let was = activity { ProcessInfo.processInfo.endActivity(was) }
+    activity = next.map { ProcessInfo.processInfo.beginActivity(options: [.userInitiated, $0], reason: "A show or a recording") }
+    asked = next
     #endif
   }
 }
@@ -144,7 +148,7 @@ struct ShowControls: View {
             Toggle("Black", isOn: $show.isBlack).disabled(!show.isShowing)
             Toggle("Points", isOn: $show.points).accessibilityIdentifier("show-points")
             if show.points { Toggle("Note names", isOn: $show.names).accessibilityIdentifier("show-names") }
-          } header: { Text("On that screen") } footer: { Text("The colours and filters are the same as here.") }
+          } header: { Text("On that screen") } footer: { Text("The colors and filters are the same as here.") }
         }
         .listRowBackground(Color.row)
       }
@@ -164,7 +168,7 @@ struct ShowControls: View {
 
   private var help: String {
     #if os(iOS)
-    let join = "Join a projector or TV with a cable, or choose it under Screen Mirroring in Control Centre. The picture fills it and the controls stay here. Turned off, it shows all of this screen."
+    let join = "Join a projector or TV with a cable, or choose it under Screen Mirroring in Control Center. The picture fills it and the controls stay here. Turned off, it shows all of this screen."
     return hasWindows ? join + " If your iPad gives that screen windows of its own, open the picture in a window and move it there." : join
     #else
     "The picture fills that screen and the controls stay here. A window of its own is for any other place, and for software that can film a window."

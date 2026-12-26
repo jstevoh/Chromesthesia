@@ -8,11 +8,6 @@ import SwiftUI
 @MainActor @Observable
 final class Recorder {
   enum Kind: String, CaseIterable, Identifiable { case sound = "Sound", film = "Video"; var id: String { rawValue } }
-  /// The shape of an exported film.
-  enum Shape: String, CaseIterable, Identifiable {
-    case screen = "As on screen", tall = "Upright", square = "Square", wide = "Wide"
-    var id: String { rawValue }
-  }
   struct Take: Identifiable, Equatable {
     let url: URL, made: Date, seconds: Double, bytes: Int
     var id: URL { url }
@@ -24,8 +19,10 @@ final class Recorder {
   private(set) var since: Date?
   /// When its first sound came. The speakers can take seconds to start, and nothing is recorded until then.
   private(set) var heard: Date?
-  /// While an export is made: how much is done, 0 to 1.
-  private(set) var done: Double?
+  /// While an export is made: how far it is.
+  private(set) var done: FilmProgress?
+  /// Free on the disk, when it was last looked at.
+  private(set) var room = Int64.max
   /// While the last of a recording is written.
   private(set) var isFinishing = false
   var trouble: String?
@@ -38,6 +35,10 @@ final class Recorder {
   /// The video or camera whose frames go into the film.
   @ObservationIgnored private var filmed: (any LivePicture)?
   @ObservationIgnored private var export: Task<Void, Never>?
+  /// Shut while the system has the video encoder.
+  @ObservationIgnored private let gate = FilmGate()
+  #if os(macOS)
+  #endif
   @ObservationIgnored private var ringingOut: Task<Void, Never>?
   @ObservationIgnored private var watching: Task<Void, Never>?
 
@@ -48,6 +49,7 @@ final class Recorder {
     #if DEBUG
     if CommandLine.arguments.contains("--no-recordings-yet") { try? FileManager.default.removeItem(at: Self.folder) } // the UI tests' first visit
     #endif
+    FilmPlan.tidy()
     synth.onStop.append { [weak self] in self?.playingStopped() }
     synth.onPicture = { [weak self] in self?.pictureChanged() }
     synth.onLook = { [weak self] in self?.lookChanged(isPicture: $0) }
@@ -60,7 +62,7 @@ final class Recorder {
     guard recording == nil, done == nil, !isFinishing else { return }
     trouble = nil
     do {
-      let art = kind == .film ? try art(.screen) : nil
+      let art = kind == .film ? try art(size(for: .screen)) : nil
       filmSize = art.map { ($0.width, $0.height) }
       let engine = synth.engine
       let recording = try Recording(to: url(kind), sampleRate: engine.sampleRate, art: art) { engine.scan() }
@@ -133,24 +135,38 @@ final class Recorder {
 
   // MARK: Without waiting
 
-  /// A video or the camera has no picture of its own to make a file from: it is recorded while it plays.
-  var canExport: Bool { synth.picture.live == nil }
+  /// The camera has nothing to make a file from: it is recorded while it plays.
+  var canExport: Bool { synth.picture.live == nil || synth.picture.live is Movie }
 
-  func export(_ kind: Kind, seconds: Int, shape: Shape) {
+  /// A video as large as `for` and `in4K` say, or the sound alone.
+  func plan(for place: FilmPlace, seconds: Int, in4K: Bool) -> FilmPlan { FilmPlan(for: place, seconds: seconds, in4K: in4K, screen: synth.shape) }
+
+  /// The sound alone without a plan.
+  func export(seconds: Int, _ plan: FilmPlan? = nil) {
     guard canExport, recording == nil, done == nil, !isFinishing else { return }
     trouble = nil
     do {
-      let art = kind == .film ? try art(shape) : nil
+      let art = try plan.map { try self.art(($0.width, $0.height)) }
       // Its own engine, so that the one that plays goes on. The points see what the film shows.
-      let engine = synth.engine.twin(formulas: [.x: synth.sound.formula(.x), .y: synth.sound.formula(.y)]), across = art.map { Double($0.width) / Double($0.height) } ?? synth.shape
-      guard let image = synth.picture.image(for: across), let pixels = Pixels(image, filling: across) else { throw CocoaError(.featureUnsupported) }
-      engine.setPicture(pixels)
-      let url = try url(kind)
-      done = 0
+      let engine = synth.engine.twin(formulas: [.x: synth.sound.formula(.x), .y: synth.sound.formula(.y)]), across = plan?.shape ?? synth.shape
+      let scene: (any FilmScene)?
+      if let movie = synth.picture.live as? Movie {
+        scene = movie.scene(like: art ?? FilmArt(blackWidth: Int(360 * across), height: 360), for: engine)
+      } else {
+        guard let image = synth.picture.image(for: across), let pixels = Pixels(image, filling: across) else { throw CocoaError(.featureUnsupported) }
+        engine.setPicture(pixels)
+        scene = art.map { StillScene($0) }
+      }
+      let url = try url(plan == nil ? .sound : .film)
+      done = FilmProgress()
       stayAwake(true)
       export = Task {
         do {
-          try await Self.write(engine, to: url, seconds: seconds, art: art) { part in Task { @MainActor in if self.done != nil { self.done = part } } }
+          let progress: @Sendable (FilmProgress) -> Void = { now in Task { @MainActor in if self.done != nil { self.done = now } } }
+          if let plan, let scene {
+            let made = try await Self.write(engine, to: url, plan, scene, gate, progress)
+            if made.isShort { trouble = "This device ran out of room, so the video is \(Duration.seconds(made.seconds).formatted(.time(pattern: .minuteSecond))) long. Make room and export it again for the rest." }
+          } else { try await Self.write(engine, to: url, seconds: seconds, scene, gate, progress) }
         } catch is CancellationError {} catch { trouble = error.localizedDescription }
         done = nil
         current = nil
@@ -161,14 +177,22 @@ final class Recorder {
   }
   func cancelExport() { export?.cancel() }
 
-  private nonisolated static func write(_ engine: Engine, to url: URL, seconds: Int, art: FilmArt?, heard: @escaping @Sendable (Double) -> Void) async throws {
-    try await engine.export(to: url, seconds: seconds, art: art, heard: heard)
+  private nonisolated static func write(_ engine: Engine, to url: URL, _ plan: FilmPlan, _ scene: any FilmScene, _ gate: FilmGate, _ progress: @escaping @Sendable (FilmProgress) -> Void) async throws -> FilmResult {
+    try await engine.film(to: url, plan, scene, gate: gate, progress: progress)
+  }
+  private nonisolated static func write(_ engine: Engine, to url: URL, seconds: Int, _ scene: (any FilmScene)?, _ gate: FilmGate, _ progress: @escaping @Sendable (FilmProgress) -> Void) async throws {
+    try await engine.export(to: url, seconds: seconds, scene, gate: gate) { part in
+      var now = FilmProgress()
+      now.done = part
+      progress(now)
+    }
   }
 
   // MARK: The files
 
   /// Reads the list again.
   func look() async {
+    room = FilmPlan.free(at: .documentsDirectory)
     let files = (try? FileManager.default.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey])) ?? []
     var found: [Take] = []
     for url in files where ["wav", "mp4"].contains(url.pathExtension) && url.lastPathComponent != current?.lastPathComponent {
@@ -182,6 +206,7 @@ final class Recorder {
   func delete(_ take: Take) {
     do { try FileManager.default.removeItem(at: take.url) } catch { trouble = "It could not be deleted: \(error.localizedDescription)" }
     takes.removeAll { $0 == take }
+    room = FilmPlan.free(at: .documentsDirectory)
   }
 
   /// "First Light 2026-12-24 at 08.15.30.wav"
@@ -194,22 +219,25 @@ final class Recorder {
     return url
   }
 
-  private func art(_ shape: Shape) throws -> FilmArt {
-    let size = switch shape {
-    case .tall: (1080, 1920)
-    case .square: (1080, 1080)
-    case .wide: (1920, 1080)
-    case .screen: synth.shape < 1 ? (Int(1920 * max(0.3, synth.shape)), 1920) : (1920, Int(1920 / min(3.3, synth.shape)))
-    }
+  private func size(for place: FilmPlace) -> (Int, Int) {
+    let plan = plan(for: place, seconds: 0, in4K: false)
+    return (plan.width, plan.height)
+  }
+  private func art(_ size: (Int, Int)) throws -> FilmArt {
     if synth.picture.live != nil { return FilmArt(blackWidth: size.0, height: size.1, filter: synth.look.filter, style: synth.style) }
     guard let image = synth.picture.image(for: Double(size.0) / Double(size.1)), let art = FilmArt(image, width: size.0, height: size.1, filter: synth.look.filter, style: synth.style) else { throw CocoaError(.featureUnsupported) }
     return art
   }
 
-  /// A phone that falls asleep would end a film.
+  /// A device that falls asleep would end a film.
   private func stayAwake(_ awake: Bool) {
     Awake.stays(awake, for: "recorder")
   }
-  /// The system takes the video encoder away from an app that is out of sight; what is recorded is kept.
-  func outOfSight() { if filmSize != nil { finish() } }
+  /// The system takes the video encoder away from an app that is out of sight. What is recorded is kept, and an
+  /// export waits.
+  func outOfSight() {
+    gate.shut()
+    if filmSize != nil { finish() }
+  }
+  func inSight() { gate.open() }
 }

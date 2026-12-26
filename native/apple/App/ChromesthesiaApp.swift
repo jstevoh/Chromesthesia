@@ -50,7 +50,7 @@ struct ChromesthesiaApp: App {
     Window("Chromesthesia Picture", id: ShowView.window) { ShowView(name: "Window").environment(synth).preferredColorScheme(.dark) }
       .defaultSize(width: 960, height: 540).windowStyle(.hiddenTitleBar).defaultLaunchBehavior(.suppressed).restorationBehavior(.disabled)
     #else
-    WindowGroup { root.onChange(of: phase) { if phase == .background { recorder.outOfSight() } } }
+    WindowGroup { root.onChange(of: phase) { if phase == .background { recorder.outOfSight() } else { recorder.inSight() } } }
     // On an iPad whose second screen has windows of its own, where the app may not fill it by itself.
     WindowGroup("Chromesthesia Picture", id: ShowView.window) { ShowView(name: "Window").environment(synth).preferredColorScheme(.dark).statusBarHidden() }
       .handlesExternalEvents(matching: [])

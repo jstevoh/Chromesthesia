@@ -44,11 +44,14 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+      - name: Build the kit's tests
+        timeout-minutes: 8 # takes 1.3 to 3
+        run: swift build --package-path ChromaKit --build-tests
       - name: Test the kit
-        timeout-minutes: 12 # takes 3 to 4
+        timeout-minutes: 15 # takes 8 to 10 with 120 tests; both in one step once ran out of 12 with nothing wrong
         # One at a time: beside the patches' two minutes of sound on every core, a video's frames came
         # 0.23 s late, and how late they come is what its test measures. A film is recorded in real time too.
-        run: swift test --package-path ChromaKit --no-parallel
+        run: swift test --package-path ChromaKit --no-parallel --skip-build
       - name: Build the Mac app
         id: mac
         if: ${{ !cancelled() }}

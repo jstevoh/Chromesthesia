@@ -121,12 +121,23 @@ async function keep(screen) {
   for (const id of ['yours:Mine', 'scene:Healing Bells', 'patch:Slow Voltage', 'drone:Vortex']) await tap(pg, id, true);
   await tap(pg, 'drone:Vortex', true);
   const want = ['yours:Mine', 'scene:Healing Bells', 'patch:Slow Voltage'];
-  await start(pg); await browse(pg); await click(pg, 'Favourites'); await pg.waitForTimeout(150);
+  await start(pg); await browse(pg); await click(pg, 'Favorites'); await pg.waitForTimeout(150);
   say(same(await shown(pg), want), `${screen}: three favourites, one of them a saved patch, after a reload: ${(await shown(pg)).join(', ')}`);
   await tap(pg, 'patch:Slow Voltage'); await pg.waitForTimeout(300);
   await tap(pg, 'yours:Mine'); await pg.waitForTimeout(300);
   const s = await saved(pg, s => s.patchName === 'First Light');
   say(s.patchName === 'First Light', `${screen}: the saved patch opens (${s.patchName})`);
+  // Color Wheel was once spelled another way: its star, and a sound saved with it, still find it.
+  await pg.evaluate(() => {
+    localStorage.setItem('chromesthesia.favourites', '["patch:Colour Wheel"]');
+    for (const key of Object.keys(localStorage)) if (localStorage[key].includes('"patchName":"First Light"')) localStorage[key] = localStorage[key].replace('"patchName":"First Light"', '"patchName":"Colour Wheel"');
+  });
+  await start(pg); await browse(pg);
+  const lit = await pg.locator('[data-testid=on-now]').textContent();
+  await click(pg, 'Favorites'); await pg.waitForTimeout(150);
+  say(same(await shown(pg), ['patch:Color Wheel']) && lit.includes('Color Wheel'), `${screen}: a patch with a new name keeps its star and is on after a reload: ${(await shown(pg)).join(', ')}; ${lit}`);
+  await tap(pg, 'patch:Color Wheel', true);
+  say(await pg.evaluate(() => localStorage.getItem('chromesthesia.favourites')) === '[]', `${screen}: and its star comes off`);
   await pg.evaluate(() => localStorage.setItem('chromesthesia.favourites', '{"not":"a list"'));
   await start(pg); await browse(pg);
   say((await shown(pg)).length === IDS.length + 1, `${screen}: a broken favourites list is an empty one`);
@@ -135,7 +146,7 @@ async function keep(screen) {
 async function refused() {
   const pg = await open('phone', () => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
   await browse(pg); await tap(pg, 'drone:Vortex', true); await pg.waitForTimeout(200);
-  say(/won't keep favourites/.test(await pg.locator('[data-testid=on-now]').textContent()), 'a browser that refuses storage says so');
+  say(/won't keep favorites/.test(await pg.locator('[data-testid=on-now]').textContent()), 'a browser that refuses storage says so');
   await pg.context().close();
 }
 

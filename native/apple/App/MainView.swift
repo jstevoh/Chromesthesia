@@ -56,7 +56,7 @@ struct MainView: View {
         Group {
           if showsLook {
             LookControls().safeAreaInset(edge: .top, spacing: 0) {
-              Head("Colours and filters") { Button("Close", systemImage: "xmark") { showsLook = false }.labelStyle(.iconOnly).buttonStyle(.plain).frame(width: 44, height: 44).accessibilityIdentifier("close-look") }
+              Head("Colors and filters") { Button("Close", systemImage: "xmark") { showsLook = false }.labelStyle(.iconOnly).buttonStyle(.plain).frame(width: 44, height: 44).accessibilityIdentifier("close-look") }
             }
           } else { SoundControls(page: $page) }
         }
@@ -76,7 +76,7 @@ struct MainView: View {
       case .record: RecordView(isWide: isWide)
       case .screens: ShowControls(isWide: isWide)
       case .sound: overPicture("Sound controls") { SoundControls(page: $page) }
-      case .look: overPicture("Colours and filters") { LookControls() }
+      case .look: overPicture("Colors and filters") { LookControls() }
       }
     }
   }

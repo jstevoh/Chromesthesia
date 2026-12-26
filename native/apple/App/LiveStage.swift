@@ -10,6 +10,7 @@ struct LiveStage: View {
 
   var body: some View {
     LayerView { layer }
+      .id((live as? Movie).map { ObjectIdentifier($0.player) }) // a new player after the system's audio service restarted
       .modifier(Filtered(filter: synth.look.filter))
       .allowsHitTesting(false)
       .onChange(of: [synth.isPlaying, phase == .background], initial: true) { follow() }
@@ -86,7 +87,7 @@ struct LiveBar: View {
     else if synth.isPlaying, ProcessInfo.processInfo.arguments.contains("--measure-video") {
       // For the UI test: do the points still move?
       TimelineView(.periodic(from: .now, by: 0.5)) { now in
-        Text(verbatim: "at \(now.date.timeIntervalSinceReferenceDate) drawn \(synth.drawings)").font(.system(size: 6)).foregroundStyle(.white).accessibilityIdentifier("points-drawn")
+        Text(verbatim: "at \(now.date.timeIntervalSinceReferenceDate) drawn \(synth.drawings) sound \(synth.played)").font(.system(size: 6)).foregroundStyle(.white).accessibilityIdentifier("points-drawn")
       }
     }
   }

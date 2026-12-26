@@ -28,8 +28,9 @@ public struct LiveTrouble: LocalizedError {
 @MainActor @Observable
 public final class Movie: LivePicture {
   /// One file: a scene may have a wide and a tall one.
-  private struct Clip: Sendable {
-    let asset: AVURLAsset, turn: CGImagePropertyOrientation, shape: Double, seconds: Double
+  struct Clip: Sendable {
+    private(set) var asset: AVURLAsset
+    let turn: CGImagePropertyOrientation, shape: Double, seconds: Double
     /// The tracks with its sound, if it has any.
     let sounds: [CMPersistentTrackID]
 
@@ -53,11 +54,18 @@ public final class Movie: LivePicture {
       for track in (try? await asset.loadTracks(withMediaType: .audio)) ?? [] where (try? await track.load(.isEnabled)) ?? true { sounds.append(track.trackID) }
       self.sounds = sounds
     }
+    /// The same file, from the system's service as it is now. What was read of it still holds.
+    func again() -> Clip {
+      var clip = self
+      clip.asset = AVURLAsset(url: asset.url)
+      return clip
+    }
     /// How much of it shows in a view of this shape.
     func shows(in view: Double) -> Double { min(shape / view, view / shape) }
   }
 
-  @ObservationIgnored public let player = AVPlayer()
+  /// Another one after `makeAgain`.
+  public private(set) var player = Movie.newPlayer()
   /// Where it is, in seconds from its start.
   public private(set) var seconds = 0.0
   public let length: Double
@@ -72,7 +80,7 @@ public final class Movie: LivePicture {
   @ObservationIgnored public var volume = 1.0 { didSet { setLevel() } }
 
   @ObservationIgnored public var shape = 1.0 { didSet { if shape != oldValue { chooseClip(); feed.fill(shape) } } }
-  @ObservationIgnored private let clips: [Clip]
+  @ObservationIgnored private var clips: [Clip]
   @ObservationIgnored private var showing: Int?
   /// What the files need while they play, such as leave to read them. Let go with the movie.
   @ObservationIgnored private let keeping: AnyObject?
@@ -112,8 +120,26 @@ public final class Movie: LivePicture {
     self.length = length
     self.keeping = keeping
     loop = 0...length
+  }
+  private static func newPlayer() -> AVPlayer {
+    let player = AVPlayer()
     player.actionAtItemEnd = .none
     player.allowsExternalPlayback = false // on a television the points would have no picture under them
+    return player
+  }
+
+  /// The system restarted its media service, and players made before it are dead. This one goes on at the
+  /// same place, standing still until `follow` says that it plays.
+  public func makeAgain() {
+    let place = wanted ?? seconds
+    player.pause()
+    clips = clips.map { $0.again() }
+    player = Self.newPlayer()
+    isSeeking = false // the old player may never answer
+    round = nil
+    showing = nil
+    chooseClip()
+    go(to: place)
   }
 
   /// Call it before `start`.
@@ -176,8 +202,9 @@ public final class Movie: LivePicture {
     guard !isSeeking, let to = wanted else { return }
     wanted = nil
     isSeeking = true
-    Task {
+    Task { [player] in
       _ = await player.seek(to: CMTime(seconds: to, preferredTimescale: 6000), toleranceBefore: .zero, toleranceAfter: .zero)
+      guard player === self.player else { return }
       isSeeking = false
       landedAt = CACurrentMediaTime()
       seek()
@@ -215,15 +242,29 @@ public final class Movie: LivePicture {
   /// then nothing plays an old frame.
   public func counts(played: @escaping @Sendable () -> Double) { feed.counts(played) }
 
-  private func chooseClip() {
-    guard let best = clips.indices.max(by: { clips[$0].shows(in: shape) < clips[$1].shows(in: shape) }), best != showing else { return }
-    let item = AVPlayerItem(asset: clips[best].asset)
-    // Plain colours: a point plays 8 bits of red, green and blue, also of an HDR video.
-    let output = AVPlayerItemVideoOutput(outputSettings: [
+  /// A point plays 8 bits of red, green and blue, also of an HDR video.
+  nonisolated static var plainColours: [String: Any] {
+    [
       kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
       kCVPixelBufferIOSurfacePropertiesKey as String: [String: Int](), // another screen can show it without a copy
       AVVideoColorPropertiesKey: [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2, AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2],
-    ])
+    ]
+  }
+  /// The file that shows most in a view of this shape.
+  private func best(for shape: Double) -> Int? { clips.indices.max { clips[$0].shows(in: shape) < clips[$1].shows(in: shape) } }
+
+  /// The same video for a film or a sound that is made without playing it, in the size and the look of `art`, with its
+  /// loop and its sound as they are now. That sound goes into `engine`, which plays nothing else.
+  public func scene(like art: FilmArt, for engine: Engine) -> MovieScene? {
+    guard let best = best(for: Double(art.width) / Double(art.height)) else { return nil }
+    engine.setInput(level: isMuted ? 0 : 1, throughEffects: isThroughEffects)
+    return MovieScene(clips[best], loop, like: art, for: engine, isHeard: !isMuted, keeping: MovieScene.Kept(what: keeping))
+  }
+
+  private func chooseClip() {
+    guard let best = best(for: shape), best != showing else { return }
+    let item = AVPlayerItem(asset: clips[best].asset)
+    let output = AVPlayerItemVideoOutput(outputSettings: Self.plainColours)
     item.add(output)
     sound?.end()
     sound = engine.map { VideoSound(engine: $0, output: output) }
@@ -240,7 +281,8 @@ public final class Movie: LivePicture {
   /// Keeps the slider and the loop.
   private func follow() {
     let now = player.currentTime(), clock = CACurrentMediaTime()
-    guard !isSeeking, wanted == nil, now.isNumeric else { return }
+    // A player that the system has let go of says it stands at 0.
+    guard !isSeeking, wanted == nil, now.isNumeric, player.currentItem?.status == .readyToPlay else { return }
     // Ten times a second is enough for the slider, and each time its bar is drawn again.
     if abs(seconds - now.seconds) >= 0.1 || (player.rate == 0 && seconds != now.seconds) { seconds = now.seconds }
     guard player.rate > 0 else { onTheWay = nil; round = nil; return }
