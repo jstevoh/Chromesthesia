@@ -8,12 +8,19 @@ The order of work is `PLAN.md`, roadmap 2A, and `plan/`; what is built and measu
 | `core/` | The sound engine, C++20 behind the C interface `include/chroma_core.h`. No Apple code: Android will use it too. `Package.swift` for Xcode, `CMakeLists.txt` for the checks |
 | `core/include/chroma_params.h` | Every number the engine plays by, once: id, name in a saved patch, range, usual value |
 | `core/tools/render.cpp` | The engine from the command line, for the checks |
-| `apple/ChromaKit/` | The engine in Swift's terms, patches, reading a picture, a video's frames. The AUv3 plug-in will share it, so nothing here draws or opens the speakers for the engine |
+| `apple/ChromaKit/` | The engine in Swift's terms, patches, reading a picture, a video's frames. The plug-in shares it, so nothing here draws or opens the speakers for the engine |
+| `apple/ChromaKit/…/ChromaUnit/` | The plug-in (AUv3) without its window: what a host plays, moves and saves. `Controls.swift` lists every control a host sees |
+| `apple/PlugIn/` | The plug-in's window. It shows the app's own screens: the project file names each file of `App/` that it takes, so a new one that they need is added there |
 | `apple/App/` | The app. `Synth.swift` is the one place the screens change anything |
 | `apple/ChromaKit/…/Recording.swift` | WAV files and films, live and exported. `FilmArt.swift` draws a film's pictures |
 | `apple/ChromaKit/…/PointArt.swift` | The points, their trails and lines as plain shapes. `StageView.swift` (the screen) and `FilmArt.swift` (a film) both draw what it says |
 | `apple/ChromaKit/…/Look.swift` | The palettes and the picture's filters, out of `look.json`, and how a patch keeps them. The points read the picture as it is, whatever its filter |
+| `apple/ChromaKit/…/FilmExport.swift` | Long and 4K films, made in parts and joined. `FilmPlan.swift` has what TikTok, Reels and YouTube take, and the room a film needs |
+| `apple/App/ShowView.swift` | The picture on a projector or in a window of its own; `Show.swift` is what is chosen for it, `Projector.swift` finds the screen. `PointsView.swift` draws the points there and on the device |
+| `apple/tools/` | `try-second-screen.sh` joins a pretended screen to a Mac and shows the picture on it |
 | `apple/use-app.sh` | Runs the UI tests on an iPhone or iPad simulator |
+| `apple/plug-in.sh` | Puts the plug-in in this Mac's list, runs Apple's test of it and opens its window |
+| `desktop/` | The desktop plug-in: VST3, Audio Unit and CLAP, in C++ on `core/`, with a window of its own. `src/controls.cpp` has the same list as `Controls.swift`: change both. `mac-trial.sh` tries it on a Mac |
 | `apple/UITests/` | Opens the app in a simulator, uses it and keeps pictures |
 
 To run it, open `apple/Chromesthesia.xcodeproj` in Xcode 26 or later. A new Swift file in
@@ -29,7 +36,7 @@ Those that compare sounds take a name after `--` and run only the cases that hav
 video's frame comes), opens the Mac app and presses a key in it, and, with the label `full`, uses the app on an
 iPhone and an iPad simulator. Each job keeps its pictures;
 `node scripts/native/pictures.mjs <job id> <folder>` fetches them. `node scripts/ready.mjs <pull request>` says
-whether all of it passed, and merges.
+whether all of it passed, and merges. The desktop plug-in has `desktop.yml`, on Linux and a Mac.
 
 ## Rules
 
@@ -44,6 +51,8 @@ What matters to one part only stands at the top of that part's file, not here.
   `scripts/fixtures/native-params.json`. Once the plug-in has shipped,
   an id is never moved or reused: songs hold them. Until then, a branch that finds its ids
   taken on main renumbers its own.
+- **A new control on a page of the app** goes into `Controls.swift` too, for the plug-in's host. What a host sees is for good
+  once the plug-in has shipped: its address (the id, and which one), its range and the order of its choices.
 - **A new sound mode** is one more name in `SOUND_MODES` (`params.cpp`), never a parameter of its
   own; its sliders come at the end of `chroma_params.h`. In the app: a line in `ModeControls.swift`
   and a section in a file of its own. The web's format doesn't know it, so `Engine.ownKeys` keeps

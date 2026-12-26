@@ -62,7 +62,7 @@ const REASONS = {
   SystemBootTime: { used: /\bmach_absolute_time\b|\bsystemUptime\b/, known: ['35F9.1', '8FFB.1', '3D61.1'] },
   ActiveKeyboards: { used: /\bactiveInputModes\b/, known: ['3EC4.1', '54BD.1'] },
 };
-const code = ['native/apple/App', 'native/apple/ChromaKit/Sources', 'native/core/src', 'native/core/include']
+const code = ['native/apple/App', 'native/apple/PlugIn', 'native/apple/ChromaKit/Sources', 'native/core/src', 'native/core/include']
   .flatMap(d => fs.readdirSync(path.join(root, d), { recursive: true }).map(f => path.join(root, d, f)))
   .filter(f => /\.(swift|mm?|c|cpp|h|hpp)$/.test(f)).map(f => fs.readFileSync(f, 'utf8').replace(/\/\/.*$/gm, '')).join('\n');
 function amiss(manifest, source) {
@@ -82,7 +82,7 @@ rule(!amiss(manifest, code).length, `privacy manifest: a reason for each of the 
 rule(amiss('', code).length === kinds && kinds > 0, 'a planted mistake is found: no privacy manifest');
 rule(amiss(manifest.replace('E174.1', 'E174.9'), code).length === 1, 'a planted mistake is found: a reason that Apple does not know');
 rule(amiss(manifest, `${code}\nUITextInputMode.activeInputModes`).length === 1, 'a planted mistake is found: a new use without a reason');
-rule((fs.readFileSync(path.join(root, 'native/apple/archive.sh'), 'utf8').match(/^ *rule 'privacy manifest' /gm) ?? []).length === 2, 'archive.sh looks for the manifest in both release builds');
+rule((fs.readFileSync(path.join(root, 'native/apple/archive.sh'), 'utf8').match(/^ *rule (?:'|"plug-in's )privacy manifest['"] /gm) ?? []).length === 4, 'archive.sh looks for the manifest in both release builds, and in the plug-in of each');
 
 // Stand-ins. Every made-up name and number below must stay out of what is printed.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'testflight-check-'));
@@ -143,8 +143,8 @@ for (const [text, answer, want] of [
 ]) rule((await run('guard', { apple: answer })).code === want, `guard, ${text}`);
 
 const BUNDLE = 'org.omnibrains.chromesthesia';
-const store = ({ known = true, cloud = true, app = true, systems = ['IOS', 'MAC_OS'] } = {}) => a => {
-  if (a.path === '/v1/bundleIds' && a.method === 'GET') return { data: [{ id: 'other', attributes: { identifier: `${BUNDLE}.other`, seedId: 'WRONG12345' } }, ...(known ? [{ id: 'b1', attributes: { identifier: BUNDLE, seedId: SECRET.team } }] : [])] };
+const store = ({ known = true, plugIn = known, cloud = true, app = true, systems = ['IOS', 'MAC_OS'] } = {}) => a => {
+  if (a.path === '/v1/bundleIds' && a.method === 'GET') return { data: [{ id: 'other', attributes: { identifier: `${BUNDLE}.other`, seedId: 'WRONG12345' } }, ...(known ? [{ id: 'b1', attributes: { identifier: BUNDLE, seedId: SECRET.team } }] : []), ...(plugIn ? [{ id: 'b2', attributes: { identifier: `${BUNDLE}.plugin`, seedId: SECRET.team } }] : [])] };
   if (a.path === '/v1/bundleIds') return { data: { id: 'b1', attributes: { ...a.body.data.attributes, seedId: SECRET.team } } };
   if (a.path === '/v1/bundleIds/b1/bundleIdCapabilities') return { data: cloud ? [{ attributes: { capabilityType: 'ICLOUD' } }] : [] };
   if (a.path === '/v1/bundleIdCapabilities') return { data: {} };
@@ -159,7 +159,10 @@ const c = r.asked[0].claims;
 rule(r.asked.every(a => a.signed) && c.iss === SECRET.issuer && c.aud === 'appstoreconnect-v1' && c.exp - c.iat <= 1200, `prepare, ${r.asked.length} questions signed as Apple asks, for ${(c.exp - c.iat) / 60} minutes (20 at most)`);
 rule(!r.leaks.length && r.log.includes(`::add-mask::${SECRET.team}`), 'prepare: prints nothing private, and hides the team from the later steps\' log');
 r = await run('prepare', { apple: store({ known: false, cloud: false }) });
-rule(r.code === 0 && posts(r).join() === '/v1/bundleIds,/v1/bundleIdCapabilities', 'prepare, a new app: registers it, with iCloud');
+rule(r.code === 0 && posts(r).join() === '/v1/bundleIds,/v1/bundleIds,/v1/bundleIdCapabilities', 'prepare, a new app: registers it and its plug-in, with iCloud');
+r = await run('prepare', { apple: store({ plugIn: false }) });
+const made = r.asked.filter(a => a.method === 'POST');
+rule(r.code === 0 && made.length === 1 && made[0].body.data.attributes.identifier === `${BUNDLE}.plugin`, 'prepare, an app from before its plug-in: registers only that');
 r = await run('prepare', { apple: store({ app: false }) });
 rule(r.code === 1 && r.log.includes('appstoreconnect.apple.com/apps') && r.log.includes(BUNDLE), 'prepare, no page for the app: stops, and says how to make it');
 r = await run('prepare', { apple: store({ systems: ['IOS'] }) });

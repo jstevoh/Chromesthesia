@@ -16,8 +16,8 @@ class Score {
 public:
   static constexpr int ROWS[] = {64, 128, 256}, MAX_ROWS = 256, PEAKS = 8;
   explicit Score(double rate);
-  /// From the start of the picture, with nothing sounding before it.
-  void start();
+  /// From the start of the picture, or from where it would be after `seconds`.
+  void start(double seconds = 0);
   /// Fades out, as the points do when they stop.
   void stop() { reading = false; }
   bool sounding() const { return heard; }
@@ -50,6 +50,7 @@ private:
   alignas(32) float level[MAX_ROWS]{}, slope[MAX_ROWS]{}, re[MAX_ROWS]{}, im[MAX_ROWS]{}, stepRe[MAX_ROWS]{}, stepIm[MAX_ROWS]{};
   double held[MAX_ROWS]{};    // each sine's level at the end of this block
   int busy = 0;               // sines worked out in this block, a multiple of LANES
+  double since = 0;           // how long it is to have read already as it starts
   double at = 0, way = 1;     // the playhead, and which way it goes when it turns at the sides
   double gain = 0, side[2]{};
   float now[2]{}, rise[2]{};  // the gain of each side, and what it moves by each sample

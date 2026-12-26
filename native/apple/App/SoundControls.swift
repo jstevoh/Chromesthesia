@@ -6,10 +6,12 @@ struct SoundControls: View {
   enum Page: String, CaseIterable { case sound = "Sound", effects = "Effects", drone = "Drone", steps = "Steps", midi = "MIDI" }
   @Environment(Synth.self) private var synth
   @Binding var page: Page
+  /// The plug-in has no MIDI page: its host sees to that.
+  var pages = Page.allCases
 
   var body: some View {
     VStack(spacing: 0) {
-      Picker("Controls", selection: $page) { ForEach(Page.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+      Picker("Controls", selection: $page) { ForEach(pages, id: \.self) { Text($0.rawValue).tag($0) } }
         .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 20).padding(.vertical, 8)
       Form {
         Group {

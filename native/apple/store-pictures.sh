@@ -10,19 +10,27 @@ device=$1
 only=${2:-}
 mkdir -p store
 if [ "$only" = build ]; then
-  if [ "$device" = Mac ]; then what=(build -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO); else what=(build-for-testing -destination 'generic/platform=iOS Simulator' ARCHS="$(uname -m)"); fi
+  if [ "$device" = Mac ]; then what=(build -destination "platform=macOS,arch=$(uname -m)" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=-) # signed, or the system runs no plug-in; else what=(build-for-testing -destination 'generic/platform=iOS Simulator' ARCHS="$(uname -m)"); fi
   exec xcodebuild "${what[@]}" -project Chromesthesia.xcodeproj -scheme Chromesthesia -derivedDataPath build -quiet
 fi
 if [ "$device" = Mac ]; then
   for scene in 1 3 4 5 6 7 8; do
     said=$(mktemp)
     open -n --stdout "$said" build/Build/Products/Debug/Chromesthesia.app --args --first-visit --no-recordings-yet -hasPlayed YES -storeScene $scene
-    for try in {1..120}; do if grep -q '^store scene' "$said"; then break; fi; sleep 1; done
+    for try in {1..240}; do if grep -q '^store scene' "$said"; then break; fi; sleep 1; done
     cat "$said"
     screencapture -x -o -l"$(sed -n 's/^store scene .* in window //p' "$said")" "store/Mac-$scene.png"
     pkill -f "Debug/Chromesthesia.app/Contents/MacOS/Chromesthesia" # only the copy built here
     sleep 2
   done
+  # 9, the plug-in in a window of its own, as plug-in.sh opens it.
+  app="$PWD/build/Build/Products/Debug/Chromesthesia.app"
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"
+  pluginkit -a "$app/Contents/PlugIns/ChromesthesiaPlugIn.appex"
+  trap 'pluginkit -r "$app/Contents/PlugIns/ChromesthesiaPlugIn.appex"' EXIT
+  for try in {1..30}; do if auval -a 2> /dev/null | grep -q 'aumu Chrm OmBr'; then break; fi; sleep 1; done
+  swiftc -swift-version 6 plug-in-host.swift -o build/plug-in-host
+  build/plug-in-host store Mac-9
 else
   case $device in
     iPhone-large) name="iPhone 17 Pro Max" ;; # 1320 x 2868
@@ -46,4 +54,5 @@ else
   if [ "$failed" != 0 ]; then exit "$failed"; fi
 fi
 for picture in store/"$device"-*; do echo "$picture: $(sips -g pixelWidth -g pixelHeight "$picture" | awk '/pixel/ { print $2 }' | xargs)"; done
-if [ "$(find store -name "$device-*" | wc -l)" -ne 7 ]; then echo "not all seven pictures came" >&2; exit 1; fi
+wanted=7; if [ "$device" = Mac ]; then wanted=8; fi
+if [ "$(find store -name "$device-*" | wc -l)" -ne "$wanted" ]; then echo "not all $wanted pictures came" >&2; exit 1; fi

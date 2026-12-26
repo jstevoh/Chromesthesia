@@ -15,7 +15,7 @@ const patches = ['patches', 'app-patches'].flatMap(f => JSON.parse(fs.readFileSy
 
 export const CAPTIONS = {
   1: 'Play a picture', 2: 'Point your camera at something', 3: 'Read it like a score', 4: 'Each color is an instrument',
-  5: `${patches} patches to start from`, 6: 'Type your own path (it’s just a formula)', 7: 'Add a drone underneath', 8: 'Save it as sound or video',
+  5: `${patches} patches to start from`, 6: 'Type your own path (it’s just a formula)', 7: 'Add a drone underneath', 8: 'Save it as sound or video', 9: 'Use it as a plug-in',
 };
 // `screen`: how wide the app's screen stands in the picture. `round`: its corners, as a part of that width.
 export const DEVICES = {

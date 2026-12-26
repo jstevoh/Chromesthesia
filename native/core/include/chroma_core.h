@@ -101,8 +101,34 @@ void chroma_input_write(ChromaInput *input, const float *left, const float *righ
 // The one to play, in place of the one before; NULL for none. From any thread but the audio one, one at a time.
 void chroma_set_input(ChromaEngine *engine, const ChromaInput *input);
 void chroma_set_input_level(ChromaEngine *engine, double level, bool through_effects);
+// Seconds by which the master bus holds back every sound, this one too. It never changes. From any thread.
+double chroma_bus_delay(const ChromaEngine *engine);
 
 void chroma_set_playing(ChromaEngine *engine, bool playing);
+
+// ---------- As an instrument in a host (the plug-in) ----------
+// When it sounds, once it is playing: always, while a key or the pedal is held, or while the song moves.
+typedef enum ChromaPlays { CHROMA_ALWAYS = 0, CHROMA_WITH_KEYS = 1, CHROMA_WITH_SONG = 2 } ChromaPlays;
+// Any thread. `keys_pick` has a key choose the root and the register, and a chord the scale too, over
+// the settings and not in them. `follows_tempo` has the song's tempo and beat lead. An engine that is never
+// told has no host.
+void chroma_host(ChromaEngine *engine, ChromaPlays plays, bool keys_pick, bool follows_tempo);
+// The audio thread, between two renders: a MIDI message, heard from the next sample on, and where the song is at
+// that sample, in quarter notes. NAN for a beat and 0 for a tempo that the host doesn't know.
+void chroma_midi(ChromaEngine *engine, uint8_t status, uint8_t a, uint8_t b);
+void chroma_song(ChromaEngine *engine, double tempo, double beat, bool moving);
+// ---------- One tempo with others (the app), by MIDI clock ----------
+// Not for an engine in a host. `follows` has another's clock lead the steps, the synced scan and the synced
+// drone sequencer; without one, or before its Start, the engine goes on by itself, at its tempo once that is known.
+void chroma_follow_clock(ChromaEngine *engine, bool follows);
+// The clock's messages (0xF8, 0xFA, 0xFB, 0xFC, 0xF2; others do nothing), each with the second it is for, on the
+// clock chroma_render_at is given. From one thread at a time. A `status` of 0 forgets the one before, for another's clock.
+void chroma_hear_clock(ChromaEngine *engine, uint8_t status, uint8_t a, uint8_t b, double seconds);
+// The tempo of the clock that is heard, or 0. Any thread.
+double chroma_clock_tempo(const ChromaEngine *engine);
+// Leaves the engine's own clock among the messages of chroma_take_midi: `bytes` is then one of those above.
+// Each call begins it again from where the song is, so call it too when it is to go somewhere else.
+void chroma_send_clock(ChromaEngine *engine, bool sends);
 
 // Adds nothing and keeps nothing: writes `frames` samples to each side.
 void chroma_render(ChromaEngine *engine, float *left, float *right, int frames);
