@@ -19,6 +19,8 @@ struct MainView: View {
   @State private var wish: PictureMenu.Wish?
   /// How high the picture is.
   @State private var high = 800.0
+  /// And how wide: with room, the sound and the picture share one bar.
+  @State private var broad = 400.0
   #if os(iOS)
   @Environment(\.horizontalSizeClass) private var width
   private var isWide: Bool { width == .regular }
@@ -37,7 +39,7 @@ struct MainView: View {
         // path's formula, where a key pressed changes the path. A click here leaves the formula.
         .focusable(interactions: .edit).focusEffectDisabled().focused($isOnPicture)
         #endif
-        .onGeometryChange(for: Double.self) { $0.size.height } action: { high = $0 }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { high = $0.height; broad = $0.width }
         .overlay { if visit.stage == .start, !synth.isPlaying, synth.picture == Picture.demos[0] { TapToPlay() } }
         .overlay(alignment: .top) {
           VStack(spacing: 0) {
@@ -47,10 +49,10 @@ struct MainView: View {
         }
         .overlay(alignment: .bottom) {
           VStack(spacing: 8) {
-            if visit.stage == .hints { FirstHints(choosePhoto: { wish = .photo }, surprise: { wish = .surprise }, close: { withAnimation { visit.end() } }) }
+            if visit.stage == .hints { FirstHints(choosePhoto: { wish = .photo }, showPatches: { sheet = .patches }, surprise: { wish = .surprise }, close: { withAnimation { visit.end() } }) }
             ShowBar { sheet = .screens }
             LiveBar()
-            Transport(wish: $wish, showPatches: { sheet = .patches }, showRecordings: { sheet = .record }, showSound: showSound, showLook: showLook, showScreens: { sheet = .screens }, showAbout: { showsAbout = true })
+            Transport(isBroad: broad >= 680, wish: $wish, showPatches: { sheet = .patches }, showRecordings: { sheet = .record }, showSound: showSound, showLook: showLook, showScreens: { sheet = .screens }, showAbout: { showsAbout = true })
           }
           .modifier(KeepsClear(name: "bars"))
           .padding(.horizontal, 12).padding(.bottom, 8)
@@ -81,8 +83,8 @@ struct MainView: View {
       case .patches: PatchList(isWide: isWide)
       case .record: RecordView(isWide: isWide)
       case .screens: ShowControls(isWide: isWide)
-      case .sound: overPicture("Sound controls") { SoundControls(page: $page) }
-      case .look: overPicture("Colors and filters") { LookControls() }
+      case .sound: overPicture { SoundName { sheet = .patches }.accessibilityIdentifier("sheet-patches"); SaveSound().accessibilityIdentifier("sheet-save") } _: { SoundControls(page: $page) }
+      case .look: overPicture { Text("Colors and filters").font(.headline); Spacer() } _: { LookControls() }
       }
     }
   }
@@ -102,9 +104,9 @@ struct MainView: View {
   }
 
   /// Half a phone's screen, with the picture still there to touch. The bar with Stop is behind it, so it has its own.
-  private func overPicture(_ title: String, @ViewBuilder _ controls: () -> some View) -> some View {
+  private func overPicture(@ViewBuilder head: () -> some View, @ViewBuilder _ controls: () -> some View) -> some View {
     controls()
-      .safeAreaInset(edge: .top, spacing: 0) { Head(title) { PlayButton(size: 44).accessibilityIdentifier("sheet-play") } }
+      .safeAreaInset(edge: .top, spacing: 0) { HeadRow { head(); PlayButton(size: 44).accessibilityIdentifier("sheet-play") } }
       .presentationDetents([.fraction(0.5), .large]).presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.5)))
       .presentationBackground(Color.panel)
   }
@@ -116,46 +118,54 @@ private struct Head<Beside: View>: View {
   init(_ title: String, @ViewBuilder beside: () -> Beside) { self.title = title; self.beside = beside() }
 
   var body: some View {
-    HStack { Text(title).font(.headline); Spacer(); beside }
-      .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 8).background(Color.panel)
+    HeadRow { Text(title).font(.headline); Spacer(); beside }
+  }
+}
+private struct HeadRow<Content: View>: View {
+  @ViewBuilder let content: Content
+  var body: some View {
+    HStack { content }.padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 8).background(Color.panel)
   }
 }
 
-/// Play, the patch, the picture and the controls.
+/// The sound over the picture and the controls, or all in one row where there is room.
 private struct Transport: View {
-  @Environment(Synth.self) private var synth
+  let isBroad: Bool
   @Binding var wish: PictureMenu.Wish?
   let showPatches: () -> Void, showRecordings: () -> Void, showSound: () -> Void, showLook: () -> Void, showScreens: () -> Void, showAbout: () -> Void
 
   var body: some View {
-    HStack(spacing: 6) {
-      PlayButton().accessibilityIdentifier("play")
-      Button(action: showPatches) {
-        VStack(alignment: .leading, spacing: 1) {
-          Text(synth.patch.name).font(.headline).lineLimit(1)
-          Text(synth.picture.name).font(.caption).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
-        }
-        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).padding(.leading, 6).contentShape(Rectangle())
+    // One layout for both: turning the phone must not make the picture's menu anew while it opens a video.
+    let layout = isBroad ? AnyLayout(HStackLayout(spacing: 6)) : AnyLayout(VStackLayout(spacing: 8))
+    layout {
+      SoundBar(showPatches: showPatches).padding(isBroad ? 0 : 4).padding(.trailing, isBroad ? 0 : 4).modifier(Glass(isOn: !isBroad))
+      HStack(spacing: 6) {
+        PlayButton().accessibilityIdentifier("play")
+        PictureMenu(showLook: showLook, showScreens: showScreens, showAbout: showAbout, wish: $wish, isNamed: !isBroad)
+        RecordButton(show: showRecordings)
+        Button(action: showSound) { Image(systemName: "slider.horizontal.3").font(.title3).frame(width: 48, height: 48).contentShape(Rectangle()) }
+          .accessibilityLabel("Sound controls").accessibilityIdentifier("sound")
       }
-      .accessibilityLabel("Patch: \(synth.patch.name)").accessibilityIdentifier("patches")
-      PictureMenu(showLook: showLook, showScreens: showScreens, showAbout: showAbout, wish: $wish)
-      RecordButton(show: showRecordings)
-      Button(action: showSound) { Image(systemName: "slider.horizontal.3").font(.title3).frame(width: 48, height: 48).contentShape(Rectangle()) }
-        .accessibilityLabel("Sound controls").accessibilityIdentifier("sound")
+      .padding(isBroad ? 0 : 8).modifier(Glass(isOn: !isBroad))
     }
     .buttonStyle(.plain)
     .foregroundStyle(.white)
-    .padding(8)
-    .frame(maxWidth: 560)
-    .modifier(Glass())
+    .padding(.horizontal, isBroad ? 12 : 0).padding(.vertical, isBroad ? 8 : 0)
+    .modifier(Glass(isOn: isBroad))
+    .frame(maxWidth: isBroad ? 660 : 560)
   }
 }
 
 /// The system's glass where there is one, its older blur elsewhere.
 struct Glass: ViewModifier {
+  /// Off, it keeps the view it is on as it is. An `if` around it would make that view anew.
+  var isOn = true
   func body(content: Content) -> some View {
-    if #available(iOS 26, macOS 26, *) { content.glassEffect(.regular.tint(.black.opacity(0.45)), in: .capsule) }
-    else { content.background(.black.opacity(0.35), in: Capsule()).background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().strokeBorder(.white.opacity(0.14))) }
+    if #available(iOS 26, macOS 26, *) { content.glassEffect(isOn ? .regular.tint(.black.opacity(0.45)) : .identity, in: .capsule) }
+    else {
+      content.background(.black.opacity(isOn ? 0.35 : 0), in: Capsule()).background(.ultraThinMaterial.opacity(isOn ? 1 : 0), in: Capsule())
+        .overlay(Capsule().strokeBorder(.white.opacity(isOn ? 0.14 : 0)).allowsHitTesting(false))
+    }
   }
 }
 

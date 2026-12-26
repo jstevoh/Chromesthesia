@@ -86,7 +86,7 @@ struct PatchList: View {
             .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 16).padding(.vertical, 8).background(Color.panel)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { if let said { note(said) } }
-        .navigationTitle("Patches")
+        .navigationTitle("Sounds")
         #if os(iOS)
         // On top and solid: left to itself it floats over the end of the list, which shows through it.
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search: bells, slow, techno")

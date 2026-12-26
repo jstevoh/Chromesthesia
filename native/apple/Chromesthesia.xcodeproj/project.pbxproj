@@ -70,6 +70,7 @@
 				LookControls.swift,
 				ModeControls.swift,
 				Picture.swift,
+				PathControls.swift,
 				"Pictures/aurora-tall.jpg",
 				"Pictures/aurora-wide.jpg",
 				"Pictures/lake-tall.jpg",

@@ -107,6 +107,7 @@ final class PlayTests: XCTestCase {
     XCTAssertTrue(close.waitForExistence(timeout: 20), "no hints came")
     XCTAssertTrue(app.buttons["Stop"].exists, "the tap did not play")
     XCTAssertFalse(start.exists)
+    XCTAssertTrue(app.buttons["hint-sound"].exists, "nothing says that there are other sounds")
     XCTAssertLessThanOrEqual(app.buttons["hint-surprise"].frame.maxY, app.buttons["play"].frame.minY, "the hints lie over the bar")
     keep("19-hints")
     close.tap()
@@ -315,6 +316,52 @@ final class PlayTests: XCTestCase {
       let stopped = expectation(for: NSPredicate(format: "label == 'Play'"), evaluatedWith: app.buttons["sheet-play"])
       wait(for: [stopped], timeout: 10)
     }
+  }
+
+  /// Another path from the list, then one of the person's own: made, saved, found and deleted.
+  func testMovesThePointsAlongAnotherPath() {
+    app.buttons["play"].tap()
+    if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
+    XCTAssertTrue(app.sliders["volume"].waitForExistence(timeout: 60), "the controls did not open")
+    app.buttons["Scan"].tap()
+    let make = app.buttons["make-path"], rose = app.buttons["path-Rose Petals"], mine = app.buttons["path-My Loop"]
+    XCTAssertTrue(make.waitForExistence(timeout: 60), "the paths did not open")
+    keep("27-paths")
+    reach(rose)
+    rose.tap()
+    wait(for: [expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: rose)], timeout: 60)
+    keep("28-another-path")
+
+    reach(make)
+    make.tap()
+    XCTAssertTrue(app.descendants(matching: .any)["path-shape"].firstMatch.waitForExistence(timeout: 60), "the maker has no controls")
+    let wobble = app.sliders["path-Wobble"]
+    reach(wobble)
+    let before = wobble.value as? String
+    drag(wobble, from: 0)
+    XCTAssertNotEqual(wobble.value as? String, before)
+    keep("29-make-a-path")
+    reach(app.buttons["save-path"])
+    app.buttons["save-path"].tap()
+    let field = app.alerts.textFields.firstMatch
+    XCTAssertTrue(field.waitForExistence(timeout: 60), "nothing asked for a name")
+    field.typeText("My Loop")
+    app.alerts.buttons["Save"].tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 60), "the keyboard stayed")
+    reach(mine)
+    XCTAssertTrue(mine.isSelected, "the saved path is not the one that plays")
+    keep("30-my-path")
+    reach(app.buttons["delete-path"])
+    app.buttons["delete-path"].tap()
+    XCTAssertTrue(app.buttons["delete-path"].waitForNonExistence(timeout: 60), "the path was not deleted")
+    XCTAssertFalse(mine.exists, "the deleted path is still there")
+  }
+  /// Scrolls the controls to it, down and then up again. The rows are made as they come near.
+  private func reach(_ element: XCUIElement) {
+    let list = app.collectionViews.firstMatch
+    for _ in 0..<8 where !element.isHittable { list.swipeUp(velocity: .slow) }
+    for _ in 0..<12 where !element.isHittable { list.swipeDown(velocity: .slow) }
+    XCTAssertTrue(element.isHittable, "\(element) is out of reach")
   }
 
   func testPlaysALandscape() {

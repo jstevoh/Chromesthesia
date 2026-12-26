@@ -151,6 +151,37 @@ export function legendFile() {
   return `{\n${lines.map(([key, value]) => ` ${JSON.stringify(key)}: ${JSON.stringify(value)}`).join(',\n')}\n}\n`;
 }
 
+export const SCAN_FILE = path.join(apple, 'ChromaKit/Sources/ChromaKit/Resources/scan-paths.json');
+/** What each of the web's scan patterns is under in the app, where they are chosen by a picture. */
+const SCAN_KINDS = {
+  'Lines': ['Horizontal Scan', 'Vertical Scan', 'Zig-Zag Pulse', 'Neon Rain', 'Digital Rain', 'Diagonal Scan', 'Cross Scan'],
+  'Loops': ['Circular Orbit', 'Lissajous Curve', 'Infinity Loop', 'Solar Flare', 'Double Lissajous', 'Heart Shape', 'Butterfly Curve', 'Orbital Dance'],
+  'Spirals and bursts': ['Expanding Spiral', 'Vortex Ripple', 'Radial Burst', 'Circular Pulse', 'Spiral Galaxy', 'Circular Ripple', 'Square Spiral'],
+  'Waves': ['Wave Interference', 'DNA Helix', 'Tidal Wave', 'Sine Wave Cascade', 'Vertical Wave', 'Horizontal Wave'],
+  'Grids and stars': ['Diamond Grid', 'Star Constellation', 'Geometric Web', 'Square Wave Grid', 'Star Field', 'Grid Morph', 'Diamond Pulse'],
+  'Wandering': ['Chaotic Pendulum', 'Quantum Swarm', 'Fractal Pulse', 'Random Walk', 'Quantum Tunneling'],
+};
+/** Three of the web's are drawn in pixels, for a picture larger than the app's 320 by 180: half the heart and a third
+ *  of the walk were outside it. The same shapes, measured by the picture. */
+const HEART = 't + i/n * Math.PI * 2', WING = '(t + i*0.1)';
+const FITTED = {
+  'Heart Shape': { x: `w/2 + Math.pow(Math.sin(${HEART}), 3) * h*0.44`, y: `h*0.46 - (13 * Math.cos(${HEART}) - 5 * Math.cos(2*(${HEART})) - 2 * Math.cos(3*(${HEART})) - Math.cos(4*(${HEART}))) * h*0.028` },
+  'Butterfly Curve': Object.fromEntries([['x', `w/2 + Math.sin`], ['y', `h*0.55 - Math.cos`]].map(([axis, start]) => [axis, `${start}${WING} * (Math.exp(Math.cos${WING}) - 2 * Math.cos(4 * ${WING}) - Math.pow(Math.sin(${WING} / 12), 5)) * h*0.15`])),
+  'Random Walk': { x: 'w/2 + Math.sin(t * 10 + i) * w*0.15 + Math.cos(t * 3.7) * w*0.31', y: 'h/2 + Math.cos(t * 11 + i) * h*0.15 + Math.sin(t * 4.2) * h*0.31' },
+};
+/** The web's scan patterns. The app's own are in app-scan-paths.json, written by hand. */
+export function scanFile() {
+  const { SCAN_PRESETS } = load('presets/scanPatterns.ts'), left = new Set(Object.values(SCAN_KINDS).flat());
+  const lines = SCAN_PRESETS.map(({ name, description, formulaX, formulaY }) => {
+    const kind = Object.keys(SCAN_KINDS).find(k => SCAN_KINDS[k].includes(name));
+    if (!kind) throw new Error(`the scan pattern "${name}" has no kind: add it to SCAN_KINDS`);
+    left.delete(name);
+    return `  ${JSON.stringify({ name, about: description, kind, ...(FITTED[name] ?? { x: formulaX, y: formulaY }) })}`;
+  });
+  if (left.size) throw new Error(`no scan pattern is called ${[...left].join(', ')}: change SCAN_KINDS`);
+  return `[\n${lines.join(',\n')}\n]\n`;
+}
+
 export const NOTICES_FILE = path.join(apple, 'ChromaKit/Sources/ChromaKit/Resources/third-party.txt');
 /** The licences of other people's work, which the apps must show: THIRD-PARTY.md from its first
  *  heading on, as plain text whose paragraphs the screen may break as it likes. */
@@ -209,6 +240,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   fs.writeFileSync(EFFECTS_FILE, effectsFile());
   fs.writeFileSync(LOOK_FILE, lookFile());
   fs.writeFileSync(LEGEND_FILE, legendFile());
+  fs.writeFileSync(SCAN_FILE, scanFile());
   fs.writeFileSync(NOTICES_FILE, noticesFile());
   fs.writeFileSync(MIDI_FILE, midiFile());
   if (process.argv[2] !== 'patches') await pictures();

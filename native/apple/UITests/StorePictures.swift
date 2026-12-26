@@ -18,10 +18,9 @@ final class StorePictures: XCTestCase {
       case 5: app.buttons["save"]
       case 7: app.switches["isDroneEnabled"]
       case 8: app.buttons["take"]
-      default: app.buttons.firstMatch // 6: the formulas come as the page scrolls to them
+      default: app.buttons["make-path"]
       }
       XCTAssertTrue(shown.waitForExistence(timeout: 480), "scene \(scene) did not come") // for the last a film is made first
-      if scene == 6 { sleep(20) }
       // Not in sight behind the patches and the recordings.
       let stop = app.buttons.matching(NSPredicate(format: "label == 'Stop'")).firstMatch
       for _ in 0..<60 where stop.exists && stop.value as? String == "Waiting for the speakers" { sleep(1) }

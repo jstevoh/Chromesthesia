@@ -9,6 +9,8 @@ struct PictureMenu: View {
   let showLook: () -> Void, showScreens: () -> Void, showAbout: () -> Void
   /// Something asked for elsewhere, by the hints of the first visit.
   @Binding var wish: Wish?
+  /// With its name beside it, where there is room.
+  var isNamed = false
   enum Wish { case photo, surprise }
   @State private var choosesPhoto = false
   @State private var choosesFile = false
@@ -32,11 +34,19 @@ struct PictureMenu: View {
       Section("Videos to try") { ForEach(Picture.films) { film in Button(film.name) { open { try await Picture.film(film) } } } }
       Section("Pictures to try") { ForEach(Picture.demos) { demo in Button(demo.name) { open { demo } } } }
     } label: {
-      Group { if opening == nil { Image(systemName: "photo").font(.title3) } else { ProgressView().controlSize(.small) } }
-        .frame(width: 48, height: 48).contentShape(Rectangle())
+      HStack(spacing: 0) {
+        Group { if opening == nil { Image(systemName: "photo").font(.title3) } else { ProgressView().controlSize(.small) } }
+          .frame(width: 48, height: 48)
+        if isNamed {
+          Text(synth.picture.name).font(.subheadline.weight(.medium)).lineLimit(1)
+          Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold)).foregroundStyle(Color.lilac).padding(.leading, 6).accessibilityHidden(true)
+          Spacer(minLength: 0)
+        }
+      }
+      .frame(maxWidth: isNamed ? .infinity : nil).contentShape(Rectangle())
     }
     .menuStyle(.button).menuIndicator(.hidden)
-    .fixedSize()
+    .fixedSize(horizontal: !isNamed, vertical: true)
     .accessibilityLabel(opening == nil ? "Picture" : "Picture, opening").accessibilityIdentifier("picture")
     // As it is stored: this device plays what it films, and making another copy takes long.
     .photosPicker(isPresented: $choosesPhoto, selection: $photo, matching: .any(of: [.images, .videos]), preferredItemEncoding: .current)

@@ -41,8 +41,8 @@ struct ChromesthesiaApp: App {
         CommandGroup(replacing: .appInfo) { Button("About Chromesthesia") { showsAbout = true } }
         CommandMenu("Sound") {
           Button(synth.isPlaying ? "Stop" : "Play") { synth.toggle() }.keyboardShortcut(.space, modifiers: [])
-          Button("Next Patch") { synth.step(1) }.keyboardShortcut(.rightArrow)
-          Button("Previous Patch") { synth.step(-1) }.keyboardShortcut(.leftArrow)
+          Button("Next Sound") { synth.step(1, among: library.patches + Patch.inOrder) }.keyboardShortcut(.rightArrow)
+          Button("Previous Sound") { synth.step(-1, among: library.patches + Patch.inOrder) }.keyboardShortcut(.leftArrow)
         }
         CommandMenu("Show") { ShowCommands(show: synth.showing, projector: projector) }
       }

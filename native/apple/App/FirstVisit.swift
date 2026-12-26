@@ -42,12 +42,12 @@ struct TapToPlay: View {
   }
 }
 
-/// What to try next. Two of the three do it for you.
+/// What to try next. Three of the four do it for you.
 struct FirstHints: View {
-  let choosePhoto: () -> Void, surprise: () -> Void, close: () -> Void
+  let choosePhoto: () -> Void, showPatches: () -> Void, surprise: () -> Void, close: () -> Void
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
+    VStack(alignment: .leading, spacing: 4) {
       HStack {
         Text("You are hearing the picture. Next:").font(.subheadline.bold())
         Spacer()
@@ -55,6 +55,7 @@ struct FirstHints: View {
       }
       .padding(.leading, 4).frame(height: 32)
       row("Drag the picture to scan there", "hand.draw")
+      Button { close(); showPatches() } label: { row("Try another sound", "waveform", isButton: true) }.accessibilityIdentifier("hint-sound")
       Button { close(); choosePhoto() } label: { row("Play your own photo or video", "photo.badge.plus", isButton: true) }.accessibilityIdentifier("hint-photo")
       Button { close(); surprise() } label: { row("Get a new picture and sound", "sparkles", isButton: true) }.accessibilityIdentifier("hint-surprise")
     }
@@ -71,6 +72,6 @@ struct FirstHints: View {
       Text(words).font(.subheadline)
       Spacer(minLength: 0)
     }
-    .padding(.horizontal, 10).frame(minHeight: 48).background(.white.opacity(isButton ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 12)).contentShape(Rectangle())
+    .padding(.horizontal, 10).frame(minHeight: 44).background(.white.opacity(isButton ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 12)).contentShape(Rectangle())
   }
 }
