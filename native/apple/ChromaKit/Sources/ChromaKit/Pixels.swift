@@ -18,6 +18,12 @@ public struct Pixels: Sendable {
     self.rgba = rgba
   }
 
+  /// The colour at a place, 0 to 1 across and down.
+  public func colour(x: Double, y: Double) -> RGB {
+    let column = Int(max(0, min(Double(width - 1), x * Double(width)))), row = Int(max(0, min(Double(height - 1), y * Double(height)))), at = (row * width + column) * 4
+    return RGB(Double(rgba[at]) / 255, Double(rgba[at + 1]) / 255, Double(rgba[at + 2]) / 255)
+  }
+
   /// The part of `image` that shows when it fills a view of this shape (width over height),
   /// so that a point plays the colour seen under it.
   public init?(_ image: CGImage, filling shape: Double) {

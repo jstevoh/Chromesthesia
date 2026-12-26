@@ -6,6 +6,10 @@ import UniformTypeIdentifiers
 /// The camera, a photo or video, a file, or one of ours.
 struct PictureMenu: View {
   @Environment(Synth.self) private var synth
+  let showLook: () -> Void, showAbout: () -> Void
+  /// Something asked for elsewhere, by the hints of the first visit.
+  @Binding var wish: Wish?
+  enum Wish { case photo, surprise }
   @State private var choosesPhoto = false
   @State private var choosesFile = false
   @State private var photo: PhotosPickerItem?
@@ -14,9 +18,16 @@ struct PictureMenu: View {
 
   var body: some View {
     Menu {
+      Button("Colours and Filters", systemImage: "paintpalette", action: showLook)
       Button("Use the Camera", systemImage: "camera") { open { Picture(name: "Camera", live: try await Camera.open()) } }
       Button("Choose a Photo or Video", systemImage: "photo.on.rectangle") { choosesPhoto = true }
       Button("Open a File", systemImage: "folder") { choosesFile = true }
+      Section {
+        Button("Make a New Picture", systemImage: "sparkles") { make { try await synth.surprise(withSound: false) } }
+        Button("New Picture and Sound", systemImage: "dice") { make { try await synth.surprise(withSound: true) } }
+      }
+      // Before the long lists: on a phone the menu is longer than the screen, and what stands last is found by nobody.
+      Section { Button("About Chromesthesia", systemImage: "info.circle", action: showAbout) }
       Section("Videos to try") { ForEach(Picture.films) { film in Button(film.name) { open { try await Picture.film(film) } } } }
       Section("Pictures to try") { ForEach(Picture.demos) { demo in Button(demo.name) { open { demo } } } }
     } label: {
@@ -32,6 +43,14 @@ struct PictureMenu: View {
       guard case .success(let url) = result else { return }
       open { try await Self.file(url) }
     }
+    .onChange(of: wish) { _, asked in
+      switch asked {
+      case .photo: choosesPhoto = true
+      case .surprise: make { try await synth.surprise(withSound: true) }
+      case nil: return
+      }
+      wish = nil
+    }
     .onChange(of: photo) { _, picked in
       guard let picked else { return }
       photo = nil
@@ -39,13 +58,16 @@ struct PictureMenu: View {
     }
   }
 
-  private func open(_ make: @escaping @MainActor () async throws -> Picture) {
+  private func open(_ next: @escaping @MainActor () async throws -> Picture) {
+    make {
+      let picture = try await next()
+      if Task.isCancelled { picture.live?.end() } else { synth.show(picture); synth.trouble = nil }
+    }
+  }
+  private func make(_ show: @escaping @MainActor () async throws -> Void) {
     opening?.cancel()
     opening = Task {
-      do {
-        let picture = try await make()
-        if Task.isCancelled { picture.live?.end() } else { synth.show(picture); synth.trouble = nil }
-      } catch {
+      do { try await show() } catch {
         if !Task.isCancelled { synth.trouble = (error as? LiveTrouble)?.errorDescription ?? "That could not be opened." }
       }
       if !Task.isCancelled { opening = nil }

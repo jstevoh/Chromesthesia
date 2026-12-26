@@ -149,6 +149,7 @@ extension Engine {
   /// Whether a patch's setting makes sense to the engine: all of a group or a list, or none of
   /// it, as on the web. True for one it has no number for.
   static func canRead(_ key: String, _ value: Any) -> Bool {
+    if Look.keys.contains(key) { return Look.canRead(key, value) }
     if settings[key]?.first?.effect != nil { // an effect's sliders, by name: any names, as on the web
       guard let sliders = value as? [String: Any], sliders.count <= 16 else { return false }
       return sliders.allSatisfy { name, at in name.utf16.count <= 40 && (at as? NSNumber).map { !$0.isSwitch } ?? false }
