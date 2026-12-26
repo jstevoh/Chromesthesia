@@ -34,8 +34,8 @@ public final class ChromaUnit: AUAudioUnit, @unchecked Sendable { // what change
     bus = try AUAudioUnitBus(format: format)
     kept = Mutex(Kept(patch: first, sound: first, picture: .usual))
     let groups = Control.all.reduce(into: [(name: String, made: [AUParameter])]()) { all, control in
-      if all.last?.name != control.group { all.append((control.group, [])) }
-      all[all.count - 1].made.append(control.made)
+      // Apple's code throws at two groups of one name.
+      if let at = all.firstIndex(where: { $0.name == control.group }) { all[at].made.append(control.made) } else { all.append((control.group, [control.made])) }
     }
     controls = Dictionary(uniqueKeysWithValues: groups.flatMap(\.made).map { ($0.address, $0) })
     try super.init(componentDescription: componentDescription, options: options)
@@ -43,7 +43,7 @@ public final class ChromaUnit: AUAudioUnit, @unchecked Sendable { // what change
     maximumFramesToRender = 4096
 
     _ = Control.byAddress.count // made here, not on the audio thread
-    tree = AUParameterTree.createTree(withChildren: groups.map { AUParameterTree.createGroup(withIdentifier: $0.name, name: $0.name, children: $0.made) })
+    tree = AUParameterTree.createTree(withChildren: groups.map { AUParameterTree.createGroup(withIdentifier: $0.name.replacing(" ", with: "_"), name: $0.name, children: $0.made) })
     let engine = engine, echo = Echo()
     tree.implementorValueObserver = { parameter, value in
       let address = parameter.address, onMain = Thread.isMainThread, now = DispatchTime.now().uptimeNanoseconds

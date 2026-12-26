@@ -65,7 +65,6 @@ struct Control: Sendable {
       Control("Scan", "Speed", "scanSpeed", 0...5, .times), Control("Scan", "Speed with the tempo", "isScanSpeedSynced", words: offOn), Control("Scan", "Size", "scanScale", 0.1...3, .times),
       Control("Scan", "Center across", "scanCenterX"), Control("Scan", "Center down", "scanCenterY"), Control("Scan", "On the beat", "isSequencerEnabled", words: offOn),
       Control("Scan", "Tempo", "bpm", 20...240, .beats), Control("Scan", "Evolution", "isEvolving", words: offOn), Control("Scan", "Evolution amount", "mutationAmount"),
-      Control("Rack", "Rack voice", "rack.model"), Control("Rack", "Rack bed", "rack.bed"),
     ]
     let traits = ["x": "X position", "y": "Y position (down)", "height": "Height (up)", "size": "Size of the area"] // as in the app
     all += [("Pitch", "frequency"), ("Loudness", "amplitude"), ("Filter", "cutoff"), ("Resonance", "q"), ("Left to right", "pan"), ("Attack", "attack"), ("Decay", "decay"), ("Sustain", "sustain"), ("Release", "release")].map { name, key in
@@ -82,7 +81,7 @@ struct Control: Sendable {
     all += (0..<6).map { Control("Color", "Color \($0 + 1)", "colourOn", nth: $0, words: offOn) }
     let rack = [("timbre", "timbre"), ("tone", "tone"), ("attack", "attack"), ("decay", "decay"), ("hold", "hold"), ("body", "body"), ("drift", "drift"), ("level", "level"), ("strum", "strum"),
       ("space", "space"), ("size", "size"), ("shimmer", "shimmer"), ("echo", "echo"), ("echoFeedback", "repeats")]
-    all += rack.map { Control("Rack", "Rack \($1)", "rack.\($0)") }
+    all += [Control("Rack", "Rack voice", "rack.model"), Control("Rack", "Rack bed", "rack.bed")] + rack.map { Control("Rack", "Rack \($1)", "rack.\($0)") }
     for slot in EffectSlot.all {
       all.append(Control("Effects", slot.name, slot.chooser.key, words: slot.effects.map(\.name)))
       all += (0..<slot.sliders.count).map { Control("Effects", "\(slot.name) \($0 + 1)", slot.sliders.key, nth: $0) }
