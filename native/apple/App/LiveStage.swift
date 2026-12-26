@@ -16,7 +16,7 @@ struct LiveStage: View {
       .onChange(of: [synth.isPlaying, phase == .background], initial: true) { follow() }
       .onChange(of: synth.binding("volume").wrappedValue, initial: true) { _, volume in (live as? Movie)?.volume = volume }
       #if os(iOS)
-      .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+      .onDisappear { Awake.stays(false, for: "video") }
       #endif
   }
 
@@ -31,7 +31,7 @@ struct LiveStage: View {
     #if os(iOS)
     live.follow(playing: synth.isPlaying, seen: phase != .background)
     // Nobody touches a phone that watches: it must not fall asleep.
-    UIApplication.shared.isIdleTimerDisabled = synth.isPlaying
+    Awake.stays(synth.isPlaying, for: "video")
     #else
     live.follow(playing: synth.isPlaying, seen: true)
     #endif
@@ -40,7 +40,7 @@ struct LiveStage: View {
 
 /// A Core Animation layer in SwiftUI, as large as its view.
 #if os(iOS)
-private struct LayerView: UIViewRepresentable {
+struct LayerView: UIViewRepresentable {
   let layer: () -> CALayer
   func makeUIView(context: Context) -> Holder { Holder(layer()) }
   func updateUIView(_ view: Holder, context: Context) {}
@@ -53,7 +53,7 @@ private struct LayerView: UIViewRepresentable {
   }
 }
 #else
-private struct LayerView: NSViewRepresentable {
+struct LayerView: NSViewRepresentable {
   let layer: () -> CALayer
   func makeNSView(context: Context) -> Holder { Holder(layer()) }
   func updateNSView(_ view: Holder, context: Context) {}

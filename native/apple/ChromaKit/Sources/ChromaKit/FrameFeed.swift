@@ -11,12 +11,23 @@ public final class FrameSink<What: Sendable>: Sendable {
   public func send(_ what: What) { give.withLock { $0?(what) } }
 }
 
+/// The same for every other screen that shows the picture, each known by a number of its own.
+public final class FrameFan: Sendable {
+  private let all = Mutex<[UUID: @Sendable (Frame) -> Void]>([:])
+  public init() {}
+  public func open(_ id: UUID, _ give: @escaping @Sendable (Frame) -> Void) { all.withLock { $0[id] = give } }
+  public func close(_ id: UUID) { all.withLock { $0[id] = nil } }
+  public func close() { all.withLock { $0 = [:] } }
+  public func send(_ frame: Frame) { all.withLock { for give in $0.values { give(frame) } } }
+}
+
 /// Takes a video's frames as they are shown and reads them, on a queue of its own: when it was
 /// done from the main thread, a screen that hung for a moment held up the sound as well.
 final class FrameFeed: @unchecked Sendable { // everything below `queue` is used on it alone
   let sink = FrameSink<Pixels>()
   /// The whole frames, for a recording.
   let film = FrameSink<Frame>()
+  let walls = FrameFan()
   private let queue = DispatchQueue(label: "org.omnibrains.chromesthesia.video", qos: .userInteractive)
   private var clock: (any DispatchSourceTimer)?
   private var output: AVPlayerItemVideoOutput?
@@ -43,9 +54,15 @@ final class FrameFeed: @unchecked Sendable { // everything below `queue` is used
     film.open(give)
     queue.async { [self] in if let frame { film.send(frame) } }
   }
+  func mirrors(_ id: UUID, _ give: (@Sendable (Frame) -> Void)?) {
+    guard let give else { return walls.close(id) }
+    walls.open(id, give)
+    queue.async { [self] in if let frame { walls.send(frame) } }
+  }
   func stop() {
     sink.close()
     film.close()
+    walls.close()
     queue.async { [self] in
       clock?.cancel()
       clock = nil
@@ -83,7 +100,7 @@ final class FrameFeed: @unchecked Sendable { // everything below `queue` is used
       frame = Frame(buffer, turn: turn)
       isNew = true
       pace.new += 1
-      if let frame { film.send(frame) }
+      if let frame { film.send(frame); walls.send(frame) }
     }
     guard isNew, let frame else { return }
     isNew = false

@@ -126,5 +126,10 @@ extension CGImagePropertyOrientation {
     case .rightMirrored: (1, true)
     }
   }
-  var isOnItsSide: Bool { [.left, .right, .leftMirrored, .rightMirrored].contains(self) }
+  /// The same as a turn round the middle of a layer. A Mac's layers count up from the bottom, an iPhone's down from the top.
+  public func upright(fromTheTop: Bool) -> CGAffineTransform {
+    let (turns, isMirrored) = steps, turn = CGAffineTransform(rotationAngle: (fromTheTop ? -1 : 1) * Double(turns) * .pi / 2)
+    return isMirrored ? turn.concatenating(CGAffineTransform(scaleX: -1, y: 1)) : turn
+  }
+  public var isOnItsSide: Bool { [.left, .right, .leftMirrored, .rightMirrored].contains(self) }
 }
