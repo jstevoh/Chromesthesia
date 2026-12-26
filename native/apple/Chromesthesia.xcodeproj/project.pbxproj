@@ -8,6 +8,9 @@
 
 /* Begin PBXBuildFile section */
 		C0000000000000000000B001 /* ChromaKit in Frameworks */ = {isa = PBXBuildFile; productRef = C0000000000000000000D001 /* ChromaKit */; };
+		C0000000000000000000B002 /* ChromesthesiaPlugIn.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C0000000000000000000A003 /* ChromesthesiaPlugIn.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C0000000000000000000B003 /* ChromaKit in Frameworks */ = {isa = PBXBuildFile; productRef = C0000000000000000000D003 /* ChromaKit */; };
+		C0000000000000000000B004 /* ChromaUnit in Frameworks */ = {isa = PBXBuildFile; productRef = C0000000000000000000D004 /* ChromaUnit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -18,11 +21,33 @@
 			remoteGlobalIDString = C00000000000000000000010;
 			remoteInfo = Chromesthesia;
 		};
+		C0000000000000000000C002 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C00000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C00000000000000000000030;
+			remoteInfo = ChromesthesiaPlugIn;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		C00000000000000000000017 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				C0000000000000000000B002 /* ChromesthesiaPlugIn.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		C0000000000000000000A001 /* Chromesthesia.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Chromesthesia.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C0000000000000000000A002 /* UITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = UITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		C0000000000000000000A003 /* ChromesthesiaPlugIn.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ChromesthesiaPlugIn.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -33,6 +58,41 @@
 			);
 			target = C00000000000000000000010 /* Chromesthesia */;
 		};
+		C0000000000000000000E002 /* Exceptions for "App" folder in "ChromesthesiaPlugIn" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				DroneControls.swift,
+				EffectControls.swift,
+				Keeping.swift,
+				Look.swift,
+				LookControls.swift,
+				Picture.swift,
+				"Pictures/aurora-tall.jpg",
+				"Pictures/aurora-wide.jpg",
+				"Pictures/lake-tall.jpg",
+				"Pictures/lake-wide.jpg",
+				"Pictures/meadow-tall.jpg",
+				"Pictures/meadow-wide.jpg",
+				"Pictures/night-city-tall.jpg",
+				"Pictures/night-city-wide.jpg",
+				"Pictures/rose-window-tall.jpg",
+				"Pictures/rose-window-wide.jpg",
+				PrivacyInfo.xcprivacy,
+				RackVoices.swift,
+				SequencerControls.swift,
+				SoundControls.swift,
+				StageView.swift,
+				Synth.swift,
+			);
+			target = C00000000000000000000030 /* ChromesthesiaPlugIn */;
+		};
+		C0000000000000000000E003 /* Exceptions for "PlugIn" folder in "ChromesthesiaPlugIn" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = C00000000000000000000030 /* ChromesthesiaPlugIn */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -40,6 +100,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				C0000000000000000000E001 /* Exceptions for "App" folder in "Chromesthesia" target */,
+				C0000000000000000000E002 /* Exceptions for "App" folder in "ChromesthesiaPlugIn" target */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -47,6 +108,14 @@
 		C0000000000000000000F002 /* UITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = UITests;
+			sourceTree = "<group>";
+		};
+		C0000000000000000000F003 /* PlugIn */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				C0000000000000000000E003 /* Exceptions for "PlugIn" folder in "ChromesthesiaPlugIn" target */,
+			);
+			path = PlugIn;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -67,6 +136,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C00000000000000000000032 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C0000000000000000000B003 /* ChromaKit in Frameworks */,
+				C0000000000000000000B004 /* ChromaUnit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -74,6 +152,7 @@
 			isa = PBXGroup;
 			children = (
 				C0000000000000000000F001 /* App */,
+				C0000000000000000000F003 /* PlugIn */,
 				C0000000000000000000F002 /* UITests */,
 				C00000000000000000000003 /* Products */,
 			);
@@ -83,6 +162,7 @@
 			isa = PBXGroup;
 			children = (
 				C0000000000000000000A001 /* Chromesthesia.app */,
+				C0000000000000000000A003 /* ChromesthesiaPlugIn.appex */,
 				C0000000000000000000A002 /* UITests.xctest */,
 			);
 			name = Products;
@@ -98,10 +178,12 @@
 				C00000000000000000000011 /* Sources */,
 				C00000000000000000000012 /* Frameworks */,
 				C00000000000000000000013 /* Resources */,
+				C00000000000000000000017 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				C00000000000000000000018 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				C0000000000000000000F001 /* App */,
@@ -135,6 +217,30 @@
 			productReference = C0000000000000000000A002 /* UITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		C00000000000000000000030 /* ChromesthesiaPlugIn */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C00000000000000000000034 /* Build configuration list for PBXNativeTarget "ChromesthesiaPlugIn" */;
+			buildPhases = (
+				C00000000000000000000031 /* Sources */,
+				C00000000000000000000032 /* Frameworks */,
+				C00000000000000000000033 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				C0000000000000000000F003 /* PlugIn */,
+			);
+			name = ChromesthesiaPlugIn;
+			packageProductDependencies = (
+				C0000000000000000000D003 /* ChromaKit */,
+				C0000000000000000000D004 /* ChromaUnit */,
+			);
+			productName = ChromesthesiaPlugIn;
+			productReference = C0000000000000000000A003 /* ChromesthesiaPlugIn.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -146,6 +252,9 @@
 				LastUpgradeCheck = 2600;
 				TargetAttributes = {
 					C00000000000000000000010 = {
+						CreatedOnToolsVersion = 26.0;
+					};
+					C00000000000000000000030 = {
 						CreatedOnToolsVersion = 26.0;
 					};
 					C00000000000000000000020 = {
@@ -172,6 +281,7 @@
 			projectRoot = "";
 			targets = (
 				C00000000000000000000010 /* Chromesthesia */,
+				C00000000000000000000030 /* ChromesthesiaPlugIn */,
 				C00000000000000000000020 /* UITests */,
 			);
 		};
@@ -186,6 +296,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		C00000000000000000000023 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C00000000000000000000033 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -209,6 +326,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C00000000000000000000031 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -216,6 +340,11 @@
 			isa = PBXTargetDependency;
 			target = C00000000000000000000010 /* Chromesthesia */;
 			targetProxy = C0000000000000000000C001 /* PBXContainerItemProxy */;
+		};
+		C00000000000000000000018 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C00000000000000000000030 /* ChromesthesiaPlugIn */;
+			targetProxy = C0000000000000000000C002 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -299,6 +428,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_HARDENED_RUNTIME = YES;
+				EXCLUDED_SOURCE_FILE_NAMES = ChromesthesiaPlugIn.appex;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = App/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Chromesthesia;
@@ -347,6 +477,56 @@
 			};
 			name = Release;
 		};
+		C00000000000000000000035 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = "";
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = PlugIn/PlugIn.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PlugIn/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Chromesthesia;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks @executable_path/../../Frameworks";
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks @executable_path/../../../../Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = org.omnibrains.chromesthesia.plugin;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		C00000000000000000000036 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = "";
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = PlugIn/PlugIn.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = PlugIn/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Chromesthesia;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks @executable_path/../../Frameworks";
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks @executable_path/../../../../Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = org.omnibrains.chromesthesia.plugin;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -377,6 +557,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		C00000000000000000000034 /* Build configuration list for PBXNativeTarget "ChromesthesiaPlugIn" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C00000000000000000000035 /* Debug */,
+				C00000000000000000000036 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -390,6 +579,14 @@
 		C0000000000000000000D001 /* ChromaKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = ChromaKit;
+		};
+		C0000000000000000000D003 /* ChromaKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ChromaKit;
+		};
+		C0000000000000000000D004 /* ChromaUnit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ChromaUnit;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -21,9 +21,12 @@ public:
   /// Has its effects start afresh, for a new patch and for Play.
   void renew() { effects.renew(); }
 
+  /// A step and the sample it is to be played at, from whoever has the beat.
+  struct Lead { double at; int step; };
   /// The settings as they are at `now`, before each block and at each step: plays the step that is
   /// due. Started while synced, it begins on `join`, the scanner's next step, if there is one.
-  void set(const Settings &s, bool playing, std::optional<double> join, Sample now);
+  /// With a `lead`, that is its next step.
+  void set(const Settings &s, bool playing, std::optional<double> join, Sample now, std::optional<Lead> lead = {});
   /// Plays one step at once, whether it is on or not.
   void tap(const Settings &s, int voice, int step, Sample now) { play(s, voice, step, static_cast<double>(now)); }
 

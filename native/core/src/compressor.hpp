@@ -19,6 +19,7 @@ public:
   void clear();
   /// In place, both sides by one gain.
   void process(float *left, float *right, int n);
+  int lookAhead() const { return static_cast<int>(ahead); } // samples
   /// dB being taken away now, 0 or more.
   double reduction() const { return taken; }
 

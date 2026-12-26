@@ -29,8 +29,8 @@ struct StageView: View {
       .onChange(of: size, initial: true) { synth.shown(at: size) }
     }
     .ignoresSafeArea()
-    .task(id: synth.isPlaying && synth.look.drifts) {
-      while synth.isPlaying && synth.look.drifts, (try? await Task.sleep(for: .seconds(Look.driftSeconds))) != nil { withAnimation(.easeInOut(duration: 1.5)) { synth.driftOn() } }
+    .task(id: synth.drifts) {
+      while synth.drifts, (try? await Task.sleep(for: .seconds(Look.driftSeconds))) != nil { withAnimation(.easeInOut(duration: 1.5)) { synth.driftOn() } }
     }
     .accessibilityElement()
     .accessibilityLabel("Picture: \(synth.picture.name)")

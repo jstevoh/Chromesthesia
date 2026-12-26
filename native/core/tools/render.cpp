@@ -4,6 +4,8 @@
 //   set <key> <index> <value or choice>   formula <0|1> <text>   begin   end   fresh   play   stop
 //   midi <mode> <channel>                 the scanner's notes, told as "midi": [[ms, 3 bytes]...]
 //   tap <voice> <step>, of the drone sequencer
+//   host <when it plays> <keys pick> <follows>   key <3 bytes>   song <tempo> <beat> <moves>, as a host tells them
+//   points   delay                        tells the pitches the points play now, and the samples the sound is late by
 //   watch                                 from here on, tells when its steps and the scans fall: the end of the buffer
 //   tell <key>                            tells the setting's values as they are now
 //   run <samples>                         block <samples>, the size of the buffers asked for
@@ -359,7 +361,8 @@ int main(int argc, char **argv) {
   size_t next = 0;
   bool fresh = false;
   std::string midi;
-  bool watching = false;
+  bool watching = false, moves = false;
+  double tempo = -1, beat = 0; // a host's song
   long clock = 0;
   int step = -1;
   float place = -1;
@@ -377,6 +380,16 @@ int main(int argc, char **argv) {
     else if (what == "play") chroma_set_playing(engine, true);
     else if (what == "stop") chroma_set_playing(engine, false);
     else if (what == "midi") { int mode, channel; in >> mode >> channel; chroma_send_midi(engine, static_cast<ChromaMidiMode>(mode), channel); }
+    else if (what == "host") { int plays; bool picks, follows; in >> plays >> picks >> follows; chroma_host(engine, static_cast<ChromaPlays>(plays), picks, follows); }
+    else if (what == "key") { int s, a, b; in >> s >> a >> b; chroma_midi(engine, static_cast<uint8_t>(s), static_cast<uint8_t>(a), static_cast<uint8_t>(b)); }
+    else if (what == "points") { // the pitches they play, 0 for one that is quiet
+      ChromaPoint points[CHROMA_POINTS];
+      chroma_read(engine, points);
+      for (int k = 0; k < CHROMA_POINTS; k++) told << (k ? "," : ",[") << points[k].hz;
+      told << "]";
+    }
+    else if (what == "delay") told << "," << chroma_delay(engine);
+    else if (what == "song") in >> tempo >> beat >> moves;
     else if (what == "tap") { int voice, nth; in >> voice >> nth; chroma_play_step(engine, voice, nth); }
     else if (what == "watch") { ChromaPoint points[CHROMA_POINTS]; chroma_read(engine, points); place = points[0].x; watching = true; }
     else if (what == "tell") {
@@ -405,6 +418,8 @@ int main(int argc, char **argv) {
       long n; in >> n;
       for (long k = 0; k < n; k += block) {
         const int m = static_cast<int>(std::min<long>(block, n - k));
+        if (tempo >= 0) chroma_song(engine, tempo, beat, moves);
+        if (moves) beat += m / 48000.0 * tempo / 60;
         cost.time(m, [&] { chroma_render(engine, left.data(), right.data(), m); });
         takeMidi(midi, [&](ChromaMidi *to, int most) { return chroma_take_midi(engine, to, most); });
         clock += m;

@@ -52,7 +52,7 @@ final class Synth {
     return true
   }
   /// Counts changes to the engine's numbers, so that the controls showing them follow.
-  private var changes = 0
+  private var changes = 0 { didSet { onChange() } }
   /// How many of them are in the file the app opens on next time.
   @ObservationIgnored private var kept = 0
   /// The shape the picture is shown at, width over height.
@@ -61,21 +61,36 @@ final class Synth {
   @ObservationIgnored var onStop: [() -> Void] = []
   /// For the recorder: the picture or its shape changed.
   @ObservationIgnored var onPicture: () -> Void = {}
+  /// For the plug-in: a control or the patch changed.
+  @ObservationIgnored var onChange: () -> Void = {}
+  /// The plug-in's: its picture keeps one shape, or a song would sound otherwise in a window of another size.
+  @ObservationIgnored private var keepsShape = false
   /// The look changed, and whether that is how the picture is shown.
   @ObservationIgnored var onLook: (_ isPicture: Bool) -> Void = { _ in }
 
-  init() {
-    let engine = Engine(sampleRate: 48000)
-    self.engine = engine
-    output = AudioOutput(engine: engine)
-    patch = Patch.shipped.first ?? Patch(name: "Chromesthesia", fields: [:])
-    picture = Picture.demos[0]
-    if let its = picture.palette { look.suit(its) }
+  /// The app's: it opens on the sound it was left on.
+  convenience init() {
+    self.init(Engine(sampleRate: 48000))
     if let last = LastSound.own() {
       engine.device = last.device
       start(last.patch, leftAt: last.sound)
     } else { start(patch) }
     kept = changes // a first visit keeps nothing until something is changed
+  }
+  /// The plug-in's, for an engine that its host plays already.
+  convenience init(_ engine: Engine, playing last: LastSound, _ picture: Picture, shape: Double) {
+    self.init(engine)
+    self.shape = shape
+    keepsShape = true
+    isPlaying = true
+    follow(last, picture)
+  }
+  private init(_ engine: Engine) {
+    self.engine = engine
+    output = AudioOutput(engine: engine)
+    patch = Patch.shipped.first ?? Patch(name: "Chromesthesia", fields: [:])
+    picture = Picture.demos[0]
+    if let its = picture.palette { look.suit(its) }
     output.onStop = { [weak self] why in
       guard let self, isPlaying else { return }
       stop()
@@ -115,18 +130,26 @@ final class Synth {
 
   func load(_ next: Patch) { start(next.keepingDrone(of: sound)) }
   /// `left` is the patch with its controls as they were left.
-  private func start(_ next: Patch, leftAt left: Patch? = nil) {
+  private func start(_ next: Patch, leftAt left: Patch? = nil, isLoaded: Bool = false) {
     let now = left ?? next
     patch = next
     drone = now.drone
     if let its = Look(fields: now.fields) { look = its }
     sequence = now.sequence
     voiceNames = Patch.voiceNames(in: now.fields)
-    engine.load(now)
+    if !isLoaded { engine.load(now) }
     formulas = [now.formula(.x), now.formula(.y)]
     formulaTrouble = [nil, nil]
     changes += 1
   }
+
+  /// Shows what the engine was given by someone else: a plug-in's host.
+  func follow(_ last: LastSound, _ picture: Picture) {
+    self.picture = picture
+    start(last.patch, leftAt: last.sound, isLoaded: true)
+  }
+  /// Someone else moved a control.
+  func moved() { changes += 1 }
 
   /// The patch with every control as it is now, to save or to send.
   var sound: Patch {
@@ -259,6 +282,8 @@ final class Synth {
     #endif
     return style
   }
+  /// Not in a plug-in: a song would sound otherwise while its window is open.
+  var drifts: Bool { isPlaying && look.drifts && !keepsShape }
   /// One step of the drift. As on the web, how closely the notes keep to the scale drifts with the look.
   func driftOn() {
     var chance = SystemRandomNumberGenerator()
@@ -299,7 +324,7 @@ final class Synth {
   }
   /// The view has a new shape, so other parts of the picture show.
   func shown(at size: CGSize) {
-    guard size.width > 0, size.height > 0 else { return }
+    guard !keepsShape, size.width > 0, size.height > 0 else { return }
     shape = size.width / size.height
     picture.live?.shape = shape
     sample()

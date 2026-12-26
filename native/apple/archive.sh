@@ -32,4 +32,7 @@ privacy() { plutil -convert xml1 -o - "$1/PrivacyInfo.xcprivacy"; }
 if [ -s "$app/PrivacyInfo.xcprivacy" ] && [ "$(privacy "$app")" == "$(privacy App)" ]; then told='as in App'; else told='missing, or another'; fi
 rule 'privacy manifest' "$told" 'as in App'
 rule 'icon' "$(said CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName)" AppIcon
+# The plug-in (roadmap 2.50) is built with every release, and goes into the app with version 1.1: take
+# EXCLUDED_SOURCE_FILE_NAMES out of the app's Release settings and turn this rule round.
+rule 'plug-ins inside' "$(ls "$app/PlugIns" 2> /dev/null | tr '\n' ' ')" ''
 exit $bad

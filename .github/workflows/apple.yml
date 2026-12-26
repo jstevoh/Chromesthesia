@@ -1,7 +1,7 @@
 name: Apple
 # The native app, on two of GitHub's Macs side by side (roadmap 2.80), on every push that changes it:
 #   release        the build for the App Store, short of its signature
-#   kit and Mac    the kit's tests, and the Mac app built and opened
+#   kit and Mac    the kit's tests, the Mac app built and opened, and the plug-in under Apple's own test
 # The app used on an iPhone and an iPad is apple-simulators.yml, which waits for the label `full`.
 # `node scripts/ready.mjs <pull request>` says whether all four passed on its newest commit: only then
 # may it be merged. That is no job here, because a job would wait for a machine to say so.
@@ -72,6 +72,11 @@ jobs:
           pkill -x Chromesthesia
           cat "$RUNNER_TEMP/opening.txt"
           grep -q '^opening: a key leaves the path alone; the keyboard is on KeyViewProxy; scrolled \[0\]' "$RUNNER_TEMP/opening.txt"
+      # Last, because it builds the app once more, with a signature: the system runs no plug-in without one.
+      - name: Try the plug-in
+        if: ${{ !cancelled() && steps.mac.outcome == 'success' }}
+        timeout-minutes: 12
+        run: ./plug-in.sh "$RUNNER_TEMP/plug-in" shots
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with: { name: shots-mac, path: native/apple/shots, retention-days: 7 }

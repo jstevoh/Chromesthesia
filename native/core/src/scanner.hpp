@@ -48,6 +48,8 @@ public:
   void setVolume(double volume, Sample now);
   /// Closes every gate and fades out.
   void stop(Sample now);
+  /// Closes every gate as if the picture had gone dark: each note has its own release.
+  void letGo(Sample now);
   /// Nothing of the last patch's pitches and hues carries over.
   void renew();
   int sounding() const;
@@ -62,6 +64,7 @@ private:
     Gate gate;
     Lowpass filter;
     float setHz = 0, setQ = 0, setPan = 2, leftGain = 0, rightGain = 0; // as last worked out
+    double release = 0.8; // s, of the note it plays
     bool on = false, heard = false;
     std::optional<double> hue, offset;
   };

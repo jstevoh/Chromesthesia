@@ -69,10 +69,18 @@ public final class Engine: @unchecked Sendable {
   public enum Axis: Int32, Sendable { case x = 0, y = 1 }
   public struct FormulaError: Error, Equatable { public let why: String }
 
-  private let core: OpaquePointer
-  /// What the points read, to tell their colours by. The core keeps its own.
-  private let picture = Mutex<Pixels?>(nil)
-  public let sampleRate: Double
+  /// What the core was given and doesn't give back: for `restart`, and the picture also to tell the points' colours by.
+  private struct Given {
+    var formulas: [Axis: String] = [:], picture: Pixels?, isPlaying = false, host: (plays: Plays, keysPick: Bool, followsTempo: Bool)?
+    /// The core before this one: a screen may have been reading it.
+    var last: OpaquePointer?
+  }
+  private let current: Atomic<OpaquePointer>
+  private let given = Mutex(Given())
+  /// A plug-in's host and its window may both load a sound: one at a time.
+  private let turn = NSRecursiveLock()
+  private var core: OpaquePointer { current.load(ordering: .acquiring) }
+  public private(set) var sampleRate: Double
   private let latencyBits = Atomic<UInt64>(0)
   /// Seconds from the time a buffer is for to when it is heard, in these speakers or headphones.
   public var latency: Double {
@@ -82,9 +90,33 @@ public final class Engine: @unchecked Sendable {
 
   public init(sampleRate: Double) {
     self.sampleRate = sampleRate
-    core = chroma_create(sampleRate)
+    current = Atomic(chroma_create(sampleRate))
   }
-  deinit { chroma_destroy(core) }
+  deinit {
+    chroma_destroy(core)
+    if let last = given.withLock({ $0.last }) { chroma_destroy(last) }
+  }
+
+  /// The same sound from the start and at this rate, with nothing of what played before still ringing. Not while it renders.
+  public func restart(sampleRate rate: Double) {
+    turn.lock()
+    defer { turn.unlock() }
+    given.withLock { given in
+      guard let next = chroma_create(rate) else { return }
+      let old = core
+      chroma_begin(next)
+      for p in Parameter.all { for nth in 0..<Int32(p.count) { chroma_set(next, Int32(p.id), nth, chroma_get(old, Int32(p.id), nth)) } }
+      for (axis, text) in given.formulas { _ = chroma_set_formula(next, axis.rawValue, text, nil, 0) }
+      chroma_end(next, true)
+      if let host = given.host { chroma_host(next, ChromaPlays(rawValue: host.plays.rawValue), host.keysPick, host.followsTempo) }
+      if let picture = given.picture { Self.give(picture, to: next) }
+      chroma_set_playing(next, given.isPlaying)
+      current.store(next, ordering: .releasing)
+      sampleRate = rate
+      if let last = given.last { chroma_destroy(last) }
+      given.last = old
+    }
+  }
 
   public subscript(parameter: Parameter, voice: Int = 0) -> Double {
     get { chroma_get(core, Int32(parameter.id), Int32(voice)) }
@@ -93,6 +125,9 @@ public final class Engine: @unchecked Sendable {
 
   /// Changes made inside are heard together. `fresh` forgets the pitches of the patch before.
   public func together(fresh: Bool = false, _ changes: () -> Void) {
+    turn.lock()
+    defer { turn.unlock() }
+    let core = core
     chroma_begin(core)
     changes()
     chroma_end(core, fresh)
@@ -100,16 +135,43 @@ public final class Engine: @unchecked Sendable {
 
   public func setFormula(_ text: String, for axis: Axis) throws(FormulaError) {
     var why = [CChar](repeating: 0, count: 256)
-    if !chroma_set_formula(core, axis.rawValue, text, &why, why.count) {
+    if chroma_set_formula(core, axis.rawValue, text, &why, why.count) { given.withLock { $0.formulas[axis] = text } } else {
       throw FormulaError(why: String(decoding: why.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self))
     }
   }
 
   /// This one may come from any thread, one at a time.
   public func setPicture(_ pixels: Pixels) {
-    picture.withLock { $0 = pixels }
+    Self.give(pixels, to: core)
+    given.withLock { $0.picture = pixels }
+  }
+  private static func give(_ pixels: Pixels, to core: OpaquePointer) {
     pixels.rgba.withUnsafeBufferPointer { chroma_set_picture(core, $0.baseAddress, Int32(pixels.width), Int32(pixels.height)) }
   }
+
+  public func setPlaying(_ playing: Bool) {
+    chroma_set_playing(core, playing)
+    given.withLock { $0.isPlaying = playing }
+  }
+
+  // MARK: In a host
+
+  /// When a plug-in sounds: always, while a key is held, or while the song moves.
+  public enum Plays: UInt32, CaseIterable, Sendable { case always = 0, withKeys = 1, withSong = 2 }
+  /// `keysPick` has a key choose the root and the register, and a chord the scale; `followsTempo` has the song lead the
+  /// steps. Neither changes a setting.
+  public func setHost(_ plays: Plays, keysPick: Bool, followsTempo: Bool) {
+    chroma_host(core, ChromaPlays(rawValue: plays.rawValue), keysPick, followsTempo)
+    given.withLock { $0.host = (plays, keysPick, followsTempo) }
+  }
+  /// The audio thread's, between two renders: a MIDI message, heard from the next sample on.
+  public func midi(_ status: UInt8, _ a: UInt8, _ b: UInt8) { chroma_midi(core, status, a, b) }
+  /// The audio thread's too: where the song is now, in quarter notes. 0 and NaN for what isn't known.
+  public func song(tempo: Double, beat: Double, isMoving: Bool) { chroma_song(core, tempo, beat, isMoving) }
+  /// The samples by which all that sounds is late.
+  public var delay: Int { Int(chroma_delay(core)) }
+
+  // MARK: A sound from outside
 
   /// A place for a sound from outside, such as a video's own, in its own rate. From any thread.
   func input(sampleRate: Double) -> EngineInput { EngineInput(chroma_input_create(core, sampleRate)) }
@@ -117,8 +179,6 @@ public final class Engine: @unchecked Sendable {
   func plug(_ input: EngineInput?) { chroma_set_input(core, input?.core) }
   /// How loud it is, 0 to 1, and whether it goes through the scanner's effects.
   public func setInput(level: Double, throughEffects: Bool) { chroma_set_input_level(core, level, throughEffects) }
-
-  public func setPlaying(_ playing: Bool) { chroma_set_playing(core, playing) }
 
   /// The audio thread's: fills both sides. `heardAt` is the second the first of the samples is
   /// heard at, on the clock that the MIDI messages are to be dated by.
@@ -140,7 +200,7 @@ public final class Engine: @unchecked Sendable {
   public func points() -> [ScanPoint] {
     var raw = [ChromaPoint](repeating: ChromaPoint(), count: Int(CHROMA_POINTS))
     _ = chroma_read(core, &raw)
-    let picture = picture.withLock { $0 }
+    let picture = given.withLock { $0.picture }
     return raw.enumerated().compactMap { i, p in
       p.shown ? ScanPoint(id: i, x: Double(p.x), y: Double(p.y), hertz: p.hz > 0 ? Double(p.hz) : nil, under: picture?.colour(x: Double(p.x), y: Double(p.y))) : nil
     }

@@ -101,6 +101,20 @@ void chroma_set_input_level(ChromaEngine *engine, double level, bool through_eff
 
 void chroma_set_playing(ChromaEngine *engine, bool playing);
 
+// ---------- As an instrument in a host (the plug-in) ----------
+// When it sounds, once it is playing: always, while a key or the pedal is held, or while the song moves.
+typedef enum ChromaPlays { CHROMA_ALWAYS = 0, CHROMA_WITH_KEYS = 1, CHROMA_WITH_SONG = 2 } ChromaPlays;
+// Any thread. `keys_pick` has a key choose the root and the register, and a chord the scale too, over
+// the settings and not in them. `follows_tempo` has the song's tempo and beat lead. An engine that is never
+// told has no host.
+void chroma_host(ChromaEngine *engine, ChromaPlays plays, bool keys_pick, bool follows_tempo);
+// The audio thread, between two renders: a MIDI message, heard from the next sample on, and where the song is at
+// that sample, in quarter notes. NAN for a beat and 0 for a tempo that the host doesn't know.
+void chroma_midi(ChromaEngine *engine, uint8_t status, uint8_t a, uint8_t b);
+void chroma_song(ChromaEngine *engine, double tempo, double beat, bool moving);
+// Samples by which all that sounds comes late, for the host to make up for.
+int chroma_delay(const ChromaEngine *engine);
+
 // Adds nothing and keeps nothing: writes `frames` samples to each side.
 void chroma_render(ChromaEngine *engine, float *left, float *right, int frames);
 
