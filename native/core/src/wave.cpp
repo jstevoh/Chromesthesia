@@ -1,4 +1,5 @@
 #include "wave.hpp"
+#include "pitch.hpp"
 #include <algorithm>
 #include <cmath>
 #include <complex>
@@ -89,7 +90,7 @@ const Wave *Waves::pick(int chosen, int voice, int voices, double hue) const {
     case 6: return &brass;
     case 7: return &strings;
     case 8: return &electricPiano;
-    default: return voices != 16 ? &tones[static_cast<size_t>(voice) % tones.size()] : hue >= 0.33 && hue < 0.66 ? &triangle : &sine;
+    default: return voices < FULL ? &tones[static_cast<size_t>(voice) % tones.size()] : hue >= 0.33 && hue < 0.66 ? &triangle : &sine;
   }
 }
 

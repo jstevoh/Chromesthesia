@@ -38,12 +38,14 @@ private:
 /// one that fails later gives way to the one before it.
 class ScanFormula {
 public:
-  static constexpr int POINTS = 16;
+  static constexpr int POINTS = 16; // what a formula is told `n` is
   explicit ScanFormula(std::string_view start);
   /// Tries `text` at a few times. Throws FormulaError if it can't be used.
   static Formula tried(std::string_view text);
   void set(Formula &next); // swaps, so that nothing is freed here
-  void positions(double t, double w, double h, float out[POINTS]);
+  /// All sixteen points, or `count` if that is more. Past POINTS of them they share the path out evenly: with 32,
+  /// every other one is halfway between two of the sixteen, and `i` is 0.5, 1.5 and so on.
+  void positions(double t, double w, double h, float *out, int count = POINTS);
 private:
   Formula playing, previous, start;
 };

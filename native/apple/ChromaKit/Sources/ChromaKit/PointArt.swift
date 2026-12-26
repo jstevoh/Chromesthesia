@@ -46,8 +46,8 @@ public struct PointArt: Sendable {
   private static func grown(_ style: PointStyle) -> Double { max(1, style.size * 0.375) }
 
   /// The notes' names and the boxes they stand in, each beside its point. `clear` is what must not be
-  /// covered, and `width` how wide a name is written.
-  public mutating func names(_ points: [ScanPoint], in space: CGSize, clear: [CGRect] = [], _ style: PointStyle, width: (String) -> Double) -> [(name: String, box: CGRect)] {
+  /// covered, and `width` how wide a name is written. They keep off the line that a score is read by.
+  public mutating func names(_ points: [ScanPoint], in space: CGSize, clear: [CGRect] = [], _ style: PointStyle, playhead: Double? = nil, width: (String) -> Double) -> [(name: String, box: CGRect)] {
     guard style.points, style.names else { return [] }
     var names: [Int: String] = [:]
     let named = points.compactMap { point -> (id: Int, at: CGPoint, width: Double)? in
@@ -57,19 +57,21 @@ public struct PointArt: Sendable {
       return (point.id, CGPoint(x: min(1, max(0, point.x)) * space.width, y: min(1, max(0, point.y)) * space.height), width(name) + 12)
     }
     let inside = CGRect(x: 2, y: 2, width: space.width - 4, height: space.height - 4)
-    let boxes = places.place(named, height: 18, gap: 5 + 6 * Self.grown(style), in: inside, clear: clear)
+    let line = playhead.map { [CGRect(x: $0 * space.width - 3, y: 0, width: 6, height: space.height)] } ?? []
+    let boxes = places.place(named, height: 18, gap: 5 + 6 * Self.grown(style), in: inside, clear: clear + line)
     return named.compactMap { one in boxes[one.id].map { (names[one.id] ?? "", $0) } }
   }
 
-  /// All that is drawn of the points at a time, in a space of this size, the lowest first.
-  public mutating func marks(_ points: [ScanPoint], in space: CGSize, at time: Double, _ style: PointStyle) -> [Mark] {
-    guard style.points, !points.isEmpty else { past = []; return [] }
+  /// All that is drawn of the points at a time, in a space of this size, the lowest first. `playhead` is
+  /// where a score is read, 0 to 1 across.
+  public mutating func marks(_ points: [ScanPoint], in space: CGSize, at time: Double, _ style: PointStyle, playhead: Double? = nil) -> [Mark] {
+    guard style.points, !points.isEmpty || playhead != nil else { past = []; return [] }
     // A path may leave the picture; its points then wait at the edge, where the engine reads them.
     let at = points.map { CGPoint(x: min(1, max(0, $0.x)) * space.width, y: min(1, max(0, $0.y)) * space.height) }
     let palette = style.palette.isEmpty ? [.white] : style.palette
     let colours = points.enumerated().map { style.isAuto ? ($1.under?.opposite ?? .white) : palette[$0 % palette.count] }
     let grown = Self.grown(style), beats = !style.calm
-    var marks: [Mark] = []
+    var marks = points.flatMap { Self.loop($0.loop, in: space) }
 
     if beats {
       past.removeAll { time - $0.at > Self.kept || time < $0.at }
@@ -86,8 +88,14 @@ public struct PointArt: Sendable {
       }
     } else { past = [] }
 
+    // Light on dark, to be seen on any picture. It takes the place of the line through the points, which all stand on it.
+    if let playhead {
+      let ends = [0, space.height].map { CGPoint(x: playhead * space.width, y: $0) }
+      marks += [Mark(shape: .line(ends, width: 4), colour: .black, alpha: 0.35), Mark(shape: .line(ends, width: 2), colour: .white, alpha: 0.9)]
+    }
+
     // The line three times, a little apart, in the first three colours.
-    if style.lines, at.count > 1 {
+    if style.lines, playhead == nil, at.count > 1 {
       let three = style.isAuto ? colours : palette
       for (nth, aside) in [-3.0, 0, 3].enumerated() {
         marks.append(Mark(shape: .line(at.map { CGPoint(x: $0.x + aside, y: $0.y) }, width: 2), colour: three[nth % three.count], alpha: 0.5))
@@ -110,5 +118,21 @@ public struct PointArt: Sendable {
       marks.append(Mark(shape: .ring(at[i], radius: 6 * grown, width: 1), colour: .black, alpha: 0.35))
     }
     return marks
+  }
+
+  /// The loop of a point in landscape mode: a light line on a dark one, to be seen on any picture.
+  /// Where a path jumps, as a line that starts again at the left does, the loop has a gap.
+  private static func loop(_ loop: [SIMD2<Double>], in space: CGSize) -> [Mark] {
+    guard var before = loop.last else { return [] }
+    func place(_ p: SIMD2<Double>) -> CGPoint { CGPoint(x: p.x * space.width, y: p.y * space.height) }
+    var lines = [[place(before)]]
+    for next in loop {
+      if max(abs(next.x - before.x), abs(next.y - before.y)) > 0.2 { lines.append([]) }
+      lines[lines.count - 1].append(place(next))
+      before = next
+    }
+    return [(RGB.black, 0.28, 3.5), (.white, 0.75, 1.25)].flatMap { colour, alpha, width in
+      lines.filter { $0.count > 1 }.map { Mark(shape: .line($0, width: width), colour: colour, alpha: alpha) }
+    }
   }
 }

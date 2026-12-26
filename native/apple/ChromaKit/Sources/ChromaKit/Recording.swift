@@ -92,11 +92,11 @@ final class TakeFile {
     samples += Int64(buffer.frameLength)
   }
 
-  func add(_ points: [ScanPoint], on art: FilmArt, at seconds: Double) throws {
+  func add(_ scan: Scan, on art: FilmArt, at seconds: Double) throws {
     guard let film, film.pictures.isReadyForMoreMediaData, let pool = film.adaptor.pixelBufferPool else { return refused += 1 }
     var made: CVPixelBuffer?
     guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made) == kCVReturnSuccess, let made else { return }
-    art.draw(points, at: seconds, trails: &trails, into: made)
+    art.draw(scan.points, playhead: scan.playhead, at: seconds, trails: &trails, into: made)
     // The first is shown from the very start, also when the encoder refused those before it: until its first
     // picture a film has none at all, not even for its thumbnail.
     try append(made, at: last == nil ? 0 : seconds)
@@ -119,10 +119,10 @@ final class TakeFile {
   }
 
   /// Gives a film that ends before the encoder took a picture this one.
-  func needsPicture(_ points: [ScanPoint], on art: FilmArt) async throws {
+  func needsPicture(_ scan: Scan, on art: FilmArt) async throws {
     guard film != nil, last == nil else { return }
     try await untilItTakesPictures()
-    try add(points, on: art, at: 0)
+    try add(scan, on: art, at: 0)
   }
 
   /// The last picture stays until the sound ends, also when the encoder was too far behind for those after it.
@@ -170,7 +170,7 @@ public final class Recording: @unchecked Sendable { // all that changes belongs 
   private let queue = DispatchQueue(label: "org.omnibrains.chromesthesia.recording", qos: .userInitiated)
   private let file: TakeFile
   private let sampleRate: Double
-  private let points: @Sendable () -> [ScanPoint]
+  private let scan: @Sendable () -> Scan
   private var art: FilmArt?
   /// The newest frame of a video or the camera, not drawn yet. Kept apart from the queue: frames come faster
   /// than a busy device draws them, and only the last one counts.
@@ -187,10 +187,10 @@ public final class Recording: @unchecked Sendable { // all that changes belongs 
   public static var now: Double { AVAudioTime.seconds(forHostTime: mach_absolute_time()) }
 
   /// Sound alone without `art`.
-  public init(to url: URL, sampleRate: Double, art: FilmArt? = nil, points: @escaping @Sendable () -> [ScanPoint] = { [] }) throws {
+  public init(to url: URL, sampleRate: Double, art: FilmArt? = nil, scan: @escaping @Sendable () -> Scan = { [] }) throws {
     self.sampleRate = sampleRate
     self.art = art
-    self.points = points
+    self.scan = scan
     file = try TakeFile(url, sampleRate: sampleRate, size: art.map { ($0.width, $0.height) })
     guard art != nil else { return }
     // Strict: the system puts off other clocks by up to 0.1 s, to wake up less often, and a film then has 20
@@ -245,7 +245,7 @@ public final class Recording: @unchecked Sendable { // all that changes belongs 
     let art = frame.flatMap { FilmArt($0, like: last) } ?? last
     self.art = art
     looks.append(time - began)
-    do { try file.add(points(), on: art, at: time - began) } catch { problem = error }
+    do { try file.add(scan(), on: art, at: time - began) } catch { problem = error }
   }
 
   /// Seconds recorded so far, and what went wrong, if anything did.
@@ -262,7 +262,7 @@ public final class Recording: @unchecked Sendable { // all that changes belongs 
       file.discard()
       throw problem ?? RecordingProblem("Nothing was played, so nothing was recorded.")
     }
-    if let art, problem == nil { try await file.needsPicture(points(), on: art) }
+    if let art, problem == nil { try await file.needsPicture(scan(), on: art) }
     // What was written before the trouble is kept when it can be.
     try await file.close()
     return file.url

@@ -86,7 +86,7 @@ public struct FilmArt: Sendable {
   }
 
   /// `buffer` has this art's size, in 32BGRA. `trails` is the film's own, and knows the frame before.
-  func draw(_ points: [ScanPoint], at seconds: Double, trails: inout PointArt, into buffer: CVPixelBuffer) {
+  func draw(_ points: [ScanPoint], playhead: Double? = nil, at seconds: Double, trails: inout PointArt, into buffer: CVPixelBuffer) {
     CVPixelBufferLockBaseAddress(buffer, [])
     defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
     guard let base = CVPixelBufferGetBaseAddress(buffer), CVPixelBufferGetWidth(buffer) == width, CVPixelBufferGetHeight(buffer) == height else { return }
@@ -99,8 +99,8 @@ public struct FilmArt: Sendable {
     context.translateBy(x: 0, y: Double(height))
     context.scaleBy(x: scale, y: -scale)
     let size = CGSize(width: Double(width) / scale, height: Double(height) / scale)
-    for mark in trails.marks(points, in: size, at: seconds, style) { draw(mark, in: context) }
-    let names = trails.names(points, in: size, style) { CTLineGetTypographicBounds(Self.line($0), nil, nil, nil) }
+    for mark in trails.marks(points, in: size, at: seconds, style, playhead: playhead) { draw(mark, in: context) }
+    let names = trails.names(points, in: size, style, playhead: playhead) { CTLineGetTypographicBounds(Self.line($0), nil, nil, nil) }
     for (name, box) in names { write(name, box, in: context) }
   }
 

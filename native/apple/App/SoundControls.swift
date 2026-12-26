@@ -31,6 +31,14 @@ struct SoundControls: View {
   }
 
   @ViewBuilder private var scanner: some View {
+    let mode = synth.mode
+    ModeControls()
+    if mode == "score" { // it has sines of its own, and no points
+      Section("Sound") { Dial("Volume", "volume", 0...1, .percent) }
+    } else { points(mode) }
+  }
+
+  @ViewBuilder private func points(_ mode: String) -> some View {
     Section("Sound") {
       Dial("Volume", "volume", 0...1, .percent)
       Dial("Glide", "glide", 0.005...1, .seconds)
@@ -46,13 +54,32 @@ struct SoundControls: View {
       Picker("Root", selection: synth.choice("rootNoteIndex")) { ForEach(Note.names.indices, id: \.self) { Text(Note.names[$0]).tag($0) } }.tint(.lilac)
       Choice("Spacing", "pitchMode")
     }
+    Section {
+      Toggle("Hear edges and texture", isOn: synth.hearsSurface)
+      Trait("Pitch", "voiceMappings.frequency")
+      Trait("Loudness", "voiceMappings.amplitude")
+      Trait("Filter", "voiceMappings.cutoff")
+      Trait("Resonance", "voiceMappings.q")
+      Trait("Left to right", "voiceMappings.pan")
+      Trait("Attack", "voiceMappings.attack")
+      Trait("Decay", "voiceMappings.decay")
+      Trait("Sustain", "voiceMappings.sustain")
+      Trait("Release", "voiceMappings.release")
+    } header: { Text("Picture to Sound") } footer: {
+      Text("With edges and texture, sharp edges open the filter, rough places resonate, and large areas let their notes last.")
+    }
     Section("Voices") {
-      LabeledContent("Points") {
-        Picker("Points", selection: synth.choice("voiceCount")) { Text("4").tag(0); Text("8").tag(1); Text("16").tag(2) }
-          .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 170)
-      }
-      Choice("Wave", "voiceWaveShapes")
+      Points()
+      if mode == "points" { Choice("Wave", "voiceWaveShapes") }
       Toggle("Play on change", isOn: synth.toggle("playOnChange"))
+      Toggle("Play on motion", isOn: synth.toggle("playOnMotion"))
+      if synth.toggle("playOnMotion").wrappedValue {
+        Text(synth.picture.live == nil ? "For a video or the camera: a point plays when something moves under it. A photo plays as usual." : "A point plays when something moves under it.")
+          .font(.caption).foregroundStyle(.secondary)
+        Dial("Movement needed", "motionAmount", 0.02...0.5, .percent)
+        Dial("Bend up and down", "motionBend", 0...12, .said { String(format: "%.1f semitones", $0) })
+        Dial("Lean left and right", "motionPan", 0...1, .percent)
+      }
       Dial("Attack", "adsr.attack", 0...1, .seconds)
       Dial("Release", "adsr.release", 0...4, .seconds)
     }
@@ -123,6 +150,21 @@ struct Dial: View {
   }
 }
 
+/// How many points there are: a slider to sweep, and a stepper for one more or one fewer.
+struct Points: View {
+  @Environment(Synth.self) private var synth
+  var body: some View {
+    let count = synth.choice("voiceCount"), range = Parameter.named("voiceCount").range
+    VStack(alignment: .leading, spacing: 4) {
+      Stepper(value: count, in: Int(range.lowerBound)...Int(range.upperBound)) {
+        HStack { Text("Points"); Spacer(); Text("\(count.wrappedValue)").foregroundStyle(.secondary).monospacedDigit() }
+      }.accessibilityIdentifier("voiceCount.step")
+      Slider(value: Binding { Double(count.wrappedValue) } set: { count.wrappedValue = Int($0.rounded()) }, in: range, step: 1) { Text("Points") }
+        .labelsHidden().accessibilityValue("\(count.wrappedValue)").accessibilityIdentifier("voiceCount")
+    }
+  }
+}
+
 struct Choice: View {
   @Environment(Synth.self) private var synth
   let name: String, key: String
@@ -133,6 +175,21 @@ struct Choice: View {
       ForEach(Array(Parameter.named(key).choices.enumerated()), id: \.offset) { Text($1.prefix(1).uppercased() + $1.dropFirst()).tag($0) }
     }
     .tint(.lilac)
+  }
+}
+
+/// What in the picture sets one part of the sound, in the web's words and three of the app's own.
+private struct Trait: View {
+  @Environment(Synth.self) private var synth
+  private static let words = ["x": "X position", "y": "Y position (down)", "height": "Height (up)", "size": "Size of the area"]
+  let name: String, key: String
+  init(_ name: String, _ key: String) { self.name = name; self.key = key }
+
+  var body: some View {
+    Picker(name, selection: synth.choice(key)) {
+      ForEach(Array(Parameter.named(key).choices.enumerated()), id: \.offset) { Text(Self.words[$1] ?? $1.capitalized).tag($0) }
+    }
+    .tint(.lilac).accessibilityIdentifier(key)
   }
 }
 

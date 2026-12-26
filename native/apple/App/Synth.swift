@@ -213,8 +213,29 @@ final class Synth {
       self.changes += 1
     }
   }
-  func toggle(_ key: String) -> Binding<Bool> {
-    let number = binding(key)
+  /// Whether edges, texture and the size of areas play a part in the sound (ChromaKit/Surface.swift).
+  var hearsSurface: Binding<Bool> {
+    Binding {
+      _ = self.changes
+      return self.engine.hearsSurface
+    } set: {
+      self.engine.hearSurface($0, else: self.patch)
+      self.changes += 1
+    }
+  }
+  /// What makes the sound from the picture, by its name in a patch.
+  var mode: String {
+    _ = changes
+    return engine.mode
+  }
+  /// The picture's main colors, as the engine found them.
+  var colors: [PictureColor] {
+    _ = changes
+    _ = picture
+    return engine.colors()
+  }
+  func toggle(_ key: String, _ nth: Int? = nil) -> Binding<Bool> {
+    let number = binding(key, nth)
     return Binding { number.wrappedValue >= 0.5 } set: { number.wrappedValue = $0 ? 1 : 0 }
   }
   func choice(_ key: String) -> Binding<Int> {
@@ -241,7 +262,7 @@ final class Synth {
   }
   var legend: Legend {
     _ = changes
-    return engine.legend()
+    return engine.legend(isLive: picture.live != nil)
   }
   var colourCircle: (arcs: [Legend.Arc], isEven: Bool) {
     _ = changes
@@ -294,7 +315,7 @@ final class Synth {
       movie.isThroughEffects = isVideoThroughEffects
       movie.sounds(through: engine)
     }
-    next.live?.start(filling: shape) { [engine] in engine.setPicture($0) }
+    next.live?.start(filling: shape) { [engine] in engine.setFrame($0) }
     sample()
   }
   /// The view has a new shape, so other parts of the picture show.
