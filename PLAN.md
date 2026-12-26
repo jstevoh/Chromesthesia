@@ -2935,6 +2935,10 @@ pictures and then none, for ever. So each side is ended as soon as its last piec
 *Trap:* the system puts off an ordinary `DispatchSource` timer by up to 0.1 s. Six films then had 19.9 to 22.1
 pictures a second instead of 30, though the encoder refused none. A timer that keeps a beat needs `.strict`.
 
+*Trap:* a film shows nothing before its first picture, nor after its last one's own 1/30 s, and such a moment can't
+be opened at all ("Cannot Open", -12431), not even for a thumbnail. The first picture is drawn with the first sound
+(2.56); if the encoder refuses it, the first it takes is shown from 0, and the last it took stays until the sound ends.
+
 **A video or the camera as the picture** (2.52) is recorded while it plays: the recording takes the whole
 frames that the engine reads the points' colours from, turned and mirrored the same way. Export is
 not offered then, and the screen says so.
