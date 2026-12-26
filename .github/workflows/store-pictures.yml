@@ -10,6 +10,28 @@ permissions:
   contents: read
   actions: read # for the screens of an earlier run
 jobs:
+  # A TRIAL, taken out again before this is merged: the plug-in on an iPhone and an iPad, never run before.
+  plug-in:
+    if: github.event.label.name == 'store pictures'
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix: { device: [iPhone, iPad] }
+    concurrency: { group: mac-1, queue: max }
+    runs-on: macos-26-intel
+    timeout-minutes: 55
+    defaults:
+      run:
+        working-directory: native/apple
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo mdutil -a -i off
+      - run: set -o pipefail; xcodebuild build-for-testing -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) -quiet
+        timeout-minutes: 12
+      - run: ./use-app.sh ${{ matrix.device }} PlugInTests
+        timeout-minutes: 30
+      - if: ${{ !cancelled() }}
+        run: ./print-pictures.sh
   # A job for each device, one after the other on one of this repository's two Macs, so that another job can come
   # between them. A job that is ended at its own limit leaves no log, so the steps have limits that come sooner.
   screens:
