@@ -10,7 +10,8 @@ device=$1
 only=${2:-}
 mkdir -p store
 if [ "$only" = build ]; then
-  if [ "$device" = Mac ]; then what=(build -destination "platform=macOS,arch=$(uname -m)" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=-) # signed, or the system runs no plug-in; else what=(build-for-testing -destination 'generic/platform=iOS Simulator' ARCHS="$(uname -m)"); fi
+  # The Mac's is signed, by nobody, or the system would not run the plug-in for picture 9.
+  if [ "$device" = Mac ]; then what=(build -destination "platform=macOS,arch=$(uname -m)" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=-); else what=(build-for-testing -destination 'generic/platform=iOS Simulator' ARCHS="$(uname -m)"); fi
   exec xcodebuild "${what[@]}" -project Chromesthesia.xcodeproj -scheme Chromesthesia -derivedDataPath build -quiet
 fi
 if [ "$device" = Mac ]; then
