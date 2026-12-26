@@ -12,8 +12,10 @@ extension Patch {
   private static let free = "Classic patches, free-flowing", steps = "Classic patches, in steps"
 
   /// The heading it stands under.
-  public var group: String {
-    if isShowpiece { return Self.start }
+  public var group: String { isShowpiece ? Self.start : kind }
+
+  /// The heading for what it plays. One to start with is still found by it: who types "rack" wants all of them.
+  private var kind: String {
     if fields["soundMode"] as? String == "landscape" { return Self.landscape }
     if fields["soundMode"] as? String == "score" { return Self.score }
     if fields["soundMode"] as? String == "colour" { return Self.color }
@@ -31,7 +33,7 @@ extension Patch {
 
   /// Every word typed, somewhere in the name, description, heading or instruments.
   public func matches(_ search: String) -> Bool {
-    let text = "\(name) \(about) \(group) \(plays)"
+    let text = "\(name) \(about) \(group) \(kind) \(plays)"
     return search.split(whereSeparator: \.isWhitespace).allSatisfy { text.localizedStandardContains($0) }
   }
 
