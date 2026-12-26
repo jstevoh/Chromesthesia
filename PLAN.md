@@ -2978,7 +2978,7 @@ Measured on GitHub's Intel Mac, which has no graphics chip to encode with (an iP
 
 | 20 seconds of | Takes | Size | Of what the app says it can be |
 |---|---|---|---|
-| 1080 × 1920 | 18 to 27 s | 14 to 16 MB | 46 to 52 % |
+| 1080 × 1920 | 18 to 36 s | 14 to 16 MB | 46 to 52 % |
 | 3840 × 2160 | 57 to 102 s | 30 to 35 MB | 30 to 34 % |
 
 A film of 23 s left for half a second in the middle has all its 690 pictures in their time, the same ones as
