@@ -16,7 +16,7 @@ constexpr int VALUES = 0 CHROMA_PARAMS(CHROMA_COUNT);
 #undef CHROMA_COUNT
 
 /// What makes the scanner's sound, in the order of params.cpp's SOUND_MODES.
-enum class SoundMode { points, landscape };
+enum class SoundMode { points, landscape, score };
 
 struct Settings {
   double values[VALUES]; // doubles, as on the web: a float 0.8 can put a point on the next pixel

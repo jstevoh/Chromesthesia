@@ -7,6 +7,7 @@
 //   watch                                 from here on, tells when its steps and the scans fall: the end of the buffer
 //   tell <key>                            tells the setting's values as they are now
 //   run <samples>                         block <samples>, the size of the buffers asked for
+//   points                                what the screen shows now, as a line of JSON
 //   input open <rate> <in.f32>            a video's own sound, taken from the file piece by piece:
 //   input write <frames> <ahead>          the next piece, whose last sample is due in so many seconds
 //   input skip <frames> <ahead>           a piece that never comes      input go <frame>   goes on from there
@@ -391,6 +392,13 @@ int main(int argc, char **argv) {
     else if (what == "fresh") chroma_end(engine, true);
     else if (what == "play") chroma_set_playing(engine, true);
     else if (what == "stop") chroma_set_playing(engine, false);
+    else if (what == "points") {
+      ChromaPoint points[CHROMA_POINTS];
+      chroma_read(engine, points);
+      std::printf("{\"playhead\": %.6f, \"points\": [", chroma_playhead(engine));
+      for (int i = 0, n = 0; i < CHROMA_POINTS; i++) if (points[i].shown) std::printf("%s{\"x\": %.6f, \"y\": %.6f, \"hz\": %.4f}", n++ ? ", " : "", points[i].x, points[i].y, points[i].hz);
+      std::printf("]}\n");
+    }
     else if (what == "midi") { int mode, channel; in >> mode >> channel; chroma_send_midi(engine, static_cast<ChromaMidiMode>(mode), channel); }
     else if (what == "tap") { int voice, nth; in >> voice >> nth; chroma_play_step(engine, voice, nth); }
     else if (what == "watch") { ChromaPoint points[CHROMA_POINTS]; chroma_read(engine, points); place = points[0].x; watching = true; }

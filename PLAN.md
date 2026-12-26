@@ -1585,7 +1585,7 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   pixels it crosses are its waveform. Needs item 2's safe expression parser (14a).
   *Check:* a circle orbit at 220 Hz over N radial stripes: fundamental 220 Hz ±1 cent,
   strongest partial at N × 220 Hz.
-- **14j. Score mode (S6).** An ANS-style sweep: 64 to 256 rows, each a sine at a
+- **14j. Score mode (S6). Built in the Apple app, `plan/2.09.md`.** An ANS-style sweep: 64 to 256 rows, each a sine at a
   log-spaced pitch (optionally on the scale), loud where the row is bright.
   *Check:* one white horizontal line renders one sine at its row's pitch ±1 cent; a black
   image renders under −90 dBFS.

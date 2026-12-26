@@ -385,6 +385,26 @@ final class PlayTests: XCTestCase {
     wait(for: [expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: isOn)], timeout: 60)
   }
 
+  func testReadsThePictureAsAScore() {
+    app.buttons["play"].tap()
+    if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
+    let mode = app.descendants(matching: .any)["soundMode"].firstMatch
+    XCTAssertTrue(mode.waitForExistence(timeout: 60), "no menu of the sound modes")
+    mode.tap()
+    let score = app.buttons["Score"]
+    XCTAssertTrue(score.waitForExistence(timeout: 60), "the menu did not open")
+    score.tap()
+    let sweep = app.sliders["scoreTime"], list = app.collectionViews.firstMatch
+    XCTAssertTrue(reach(sweep, in: list) { list.swipeUp(velocity: .slow) }, "the sweep is out of reach")
+    XCTAssertEqual(sweep.value as? String, "8.0 s")
+    XCTAssertFalse(app.sliders["cutoffMod"].exists, "the points' controls are still there")
+    waitForSound()
+    sleep(2)
+    keep("24-score")
+    drag(sweep, from: 0.58) // 8 s, by octaves from 0.5 to 60
+    keep("25-score-sweep")
+  }
+
   /// The colours, a filter and a picture that the app makes itself.
   func testChangesTheLook() {
     app.buttons["picture"].tap()

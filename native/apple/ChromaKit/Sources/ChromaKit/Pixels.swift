@@ -12,6 +12,7 @@ public struct Pixels: Sendable {
   public let width, height: Int
   public let rgba: [UInt8]
 
+  /// Made by hand, for the tests.
   init(width: Int, height: Int, rgba: [UInt8]) {
     self.width = width
     self.height = height

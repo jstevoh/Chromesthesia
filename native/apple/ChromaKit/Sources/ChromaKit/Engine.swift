@@ -69,6 +69,19 @@ public struct ScanPoint: Identifiable, Hashable, Sendable {
   }
 }
 
+/// What the engine shows of itself on the picture.
+public struct Scan: Sendable, ExpressibleByArrayLiteral {
+  public let points: [ScanPoint]
+  /// Where a score is read, 0 to 1 across the picture. nil when none is.
+  public let playhead: Double?
+
+  public init(_ points: [ScanPoint], playhead: Double? = nil) {
+    self.points = points
+    self.playhead = playhead
+  }
+  public init(arrayLiteral points: ScanPoint...) { self.init(points) }
+}
+
 /// The sound engine. `render` belongs to the audio thread; everything else to the main one.
 public final class Engine: @unchecked Sendable {
   public enum Axis: Int32, Sendable { case x = 0, y = 1 }
@@ -162,6 +175,11 @@ public final class Engine: @unchecked Sendable {
   public var mode: String {
     let p = Parameter.named("soundMode")
     return p.choices[Int(self[p])]
+  }
+
+  public func scan() -> Scan {
+    let playhead = chroma_playhead(core)
+    return Scan(points(), playhead: playhead < 0 ? nil : playhead)
   }
 
   /// The step the drone sequencer played last, 0 to 15, or nil before its first.

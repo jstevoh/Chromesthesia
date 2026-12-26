@@ -133,8 +133,10 @@ extension Engine {
   }
   private func isOn(_ key: String, _ voice: Int = 0) -> Bool { self[.named(key), voice] >= 0.5 }
 
-  /// What the sound of the points means now.
+  /// What the sound of the picture means now.
   public func legend() -> Legend {
+    // A score's rows: high at the top, and louder where it is brighter, whatever the points are set to.
+    if mode == "score" { return Legend(frequency: ["height"], amplitude: ["brightness"], enabled: [true], pitchMode: "linear", semis: 0, freqMod: 1, freqRange: 0, wheel: "") }
     let count = Int(chosen("voiceCount")) ?? 16, voices = Array(0..<count)
     return Legend(
       frequency: voices.map { chosen("voiceMappings.frequency", $0) }, amplitude: voices.map { chosen("voiceMappings.amplitude", $0) },

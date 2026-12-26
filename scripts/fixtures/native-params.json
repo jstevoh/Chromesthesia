@@ -172,7 +172,16 @@
  "seqMovementParams": 170,
  "seqDiffusionParams": 171,
  "seqTextureParams": 172,
-  "soundMode": 173,
-  "landscapeReach": 174,
-  "landscapeSmooth": 175
+ "soundMode": 173,
+ "landscapeReach": 174,
+ "landscapeSmooth": 175,
+ "scoreRows": 176,
+ "scoreLow": 177,
+ "scoreOctaves": 178,
+ "scoreTime": 179,
+ "scoreSynced": 180,
+ "scoreDirection": 181,
+ "scoreDetail": 182,
+ "scoreFade": 183,
+ "scoreWidth": 184
 }

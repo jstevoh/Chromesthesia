@@ -192,7 +192,7 @@ private func moveEveryControl(of engine: Engine, rack: Bool) -> Int {
 @Test func standsUnderTheWebsHeadings() {
   let groups = Patch.grouped(Patch.shipped)
   #expect(groups.flatMap(\.patches).count == Patch.shipped.count)
-  #expect(groups.map(\.group) == ["Landscape patches, only in the app", "Rack patches, Fold", "Rack patches, Ladder", "Rack patches, String", "Rack patches, Bell", "Classic patches, free-flowing", "Classic patches, in steps"])
+  #expect(groups.map(\.group) == ["Landscape patches, only in the app", "Score patches, only in the app", "Rack patches, Fold", "Rack patches, Ladder", "Rack patches, String", "Rack patches, Bell", "Classic patches, free-flowing", "Classic patches, in steps"])
   #expect(Patch.shipped.filter { $0.matches("harp rack") }.map(\.name) == ["Wind Harp"])
   #expect(Patch.shipped.allSatisfy { $0.matches("  ") } && !Patch.shipped.contains { $0.matches("zzz") })
 }

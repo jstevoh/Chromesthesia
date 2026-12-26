@@ -33,6 +33,12 @@ struct SoundControls: View {
   @ViewBuilder private var scanner: some View {
     let mode = synth.mode
     ModeControls()
+    if mode == "score" { // it has sines of its own, and no points
+      Section("Sound") { Dial("Volume", "volume", 0...1, .percent) }
+    } else { points(mode) }
+  }
+
+  @ViewBuilder private func points(_ mode: String) -> some View {
     Section("Sound") {
       Dial("Volume", "volume", 0...1, .percent)
       Dial("Glide", "glide", 0.005...1, .seconds)

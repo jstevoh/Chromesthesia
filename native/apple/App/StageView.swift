@@ -24,8 +24,9 @@ struct StageView: View {
         PointsView()
       }
       .contentShape(Rectangle())
-      .gesture(drag(size).simultaneously(with: pinch))
-      .onTapGesture(count: 2) { put(x: 0.5, y: 0.5); synth.binding("scanScale").wrappedValue = 1 }
+      // A score is always read whole, from side to side: there is no scan to move.
+      .gesture(drag(size).simultaneously(with: pinch), including: synth.mode == "score" ? .none : .all)
+      .onTapGesture(count: 2) { if synth.mode != "score" { put(x: 0.5, y: 0.5); synth.binding("scanScale").wrappedValue = 1 } }
       .onChange(of: size, initial: true) { synth.shown(at: size) }
     }
     .ignoresSafeArea()
@@ -35,7 +36,7 @@ struct StageView: View {
     .accessibilityElement()
     .accessibilityLabel("Picture: \(synth.picture.name)")
     .accessibilityIdentifier("stage")
-    .accessibilityHint("Drag to move the scan, pinch to size it")
+    .accessibilityHint(synth.mode == "score" ? "Read as a score, from side to side" : "Drag to move the scan, pinch to size it")
   }
 
   private func put(x: Double, y: Double) {
@@ -76,11 +77,11 @@ private struct PointsView: View {
       let time = now.date.timeIntervalSinceReferenceDate
       Canvas { context, size in
         guard synth.isPlaying, synth.draws(at: time) else { return }
-        let points = synth.engine.points(), style = synth.style
-        for mark in trails.art.marks(points, in: size, at: time, style) { draw(mark, in: &context) }
+        let scan = synth.engine.scan(), style = synth.style
+        for mark in trails.art.marks(scan.points, in: size, at: time, style, playhead: scan.playhead) { draw(mark, in: &context) }
         func words(_ name: String) -> GraphicsContext.ResolvedText { context.resolve(Text(name).font(.caption2.monospaced().weight(.semibold)).foregroundStyle(.white)) }
         let clear = synth.clear.values.map { $0.offsetBy(dx: -corner.x, dy: -corner.y).insetBy(dx: -4, dy: -4) }
-        for (name, box) in trails.art.names(points, in: size, clear: clear, style, width: { words($0).measure(in: size).width }) {
+        for (name, box) in trails.art.names(scan.points, in: size, clear: clear, style, playhead: scan.playhead, width: { words($0).measure(in: size).width }) {
           context.fill(Path(roundedRect: box, cornerRadius: 6), with: .color(.black.opacity(0.7)))
           context.draw(words(name), at: CGPoint(x: box.midX, y: box.midY))
         }
