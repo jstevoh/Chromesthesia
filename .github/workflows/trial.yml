@@ -1,0 +1,28 @@
+name: Trial
+# Not to be merged: two UI tests on one iPhone, before the full run.
+on:
+  push:
+    branches: [claude/project-thread-knlx6s]
+    paths: [.github/workflows/trial.yml]
+permissions:
+  contents: read
+jobs:
+  two-tests:
+    concurrency: { group: mac-1, queue: max }
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: native/apple
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo mdutil -a -i off
+      - run: set -o pipefail; xcodebuild build-for-testing -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) -quiet
+        timeout-minutes: 12
+      - run: ./use-app.sh iPhone PlayTests/testHearsEdgesAndTexture
+        timeout-minutes: 20
+      - if: ${{ !cancelled() }}
+        run: ./use-app.sh iPhone MidiTests
+        timeout-minutes: 20
+      - if: ${{ !cancelled() }}
+        run: ./print-pictures.sh
