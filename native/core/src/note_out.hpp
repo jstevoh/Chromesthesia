@@ -1,4 +1,4 @@
-// The scanner's sixteen voices as MIDI notes: src/midi/noteOut.ts. A gate that opens is a
+// The scanner's voices as MIDI notes: src/midi/noteOut.ts. A gate that opens is a
 // note-on with the picture's level as its velocity, one that closes a note-off, and a pitch that
 // moves to another semitone meanwhile a new note. With the Rack a strike is the note, at the
 // strike's own time and pitch.
@@ -46,7 +46,7 @@ public:
   }
   /// Voice `i` as a scan leaves it. `strike` says whether a note begins, for a voice that decides that itself.
   void voice(int i, double at, bool on, double hz, double level, std::optional<bool> strike) {
-    if (mode == CHROMA_MIDI_OFF) return;
+    if (mode == CHROMA_MIDI_OFF || (mode == CHROMA_MIDI_EACH && i >= CHANNELS)) return; // two points on a channel would bend each other
     const double midi = hz > 0 ? 69 + 12 * std::log2(hz / 440) : NAN;
     Voice &v = voices[static_cast<size_t>(i)];
     if (!on || !(midi > -0.5 && midi < 127.5)) { end(v, at); return; }
@@ -68,6 +68,7 @@ public:
   }
 
 private:
+  static constexpr int CHANNELS = 16;      // MIDI has no more
   static constexpr double MOVED = 0.6;     // semitones from the note before it changes: past half, so it can't flicker
   static constexpr double SHORTEST = 50;   // ms: a voice sliding over the picture changes note at most this often
   static constexpr double BEND_RANGE = 2;  // semitones: what a synth bends by unless told otherwise

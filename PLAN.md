@@ -179,6 +179,7 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.58 | The app opens on the sound it was left on, as the web does (1.27) | | shipped, section 36 |
 | 2.59 | On a Mac the app opened with the cursor in the path's formula and the controls scrolled down to it, where a key pressed changes the path. It opens at the top, with the keyboard on the picture | | shipped, section 36 |
 | 2.63 | A privacy manifest (`PrivacyInfo.xcprivacy`) for the app: why it uses its settings, the free disk space, file dates and the system clock. Apple refuses an upload without one | | shipped, section 40 |
+| 2.74 | Any number of points from 1 to 32 in the app. The web has up to 16 (1.70) and opens such a patch with 16 | | shipped, section 14m |
 
 **2B. The packs** (the in-app purchases). Built in the native engine, sold only in the
 apps; the free web version shows a short preview of each (the owner's decision, 2026-11-29).
@@ -1550,7 +1551,8 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   height or lightness to pitch, saturation to loudness, local contrast to filter, hue to
   timbre, x to pan. Then colour as instrument (EyeMusic): k-means colour clusters, each
   with its own timbre and register, and wavetables cut from rows of the image.
-  *Check:* a vertical gradient rises in pitch under Score and Default; a two-colour card
+  **S7** is in the Apple app only: `plan/2.11.md`.
+  *Check of S3:* a vertical gradient rises in pitch under Score and Default; a two-colour card
   gives two spectral centroids at least an octave apart.
   **S3 shipped 2026-12-22 (roadmap 1.30); colour as instrument (S7) is 2.11.** "Picture to
   Sound" in the Optical panel has six one-tap presets (`src/mapping/`), each with a line on
@@ -1580,12 +1582,12 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   *Found:* after Reset the scanner is about 15 LU quieter than a patch on the same picture
   (-34 against -19 LUFS, before and after this): its bare settings have no trim (fixed with
   1.56, section 31).
-- **14i. Terrain mode (S5).** Wave-terrain synthesis in an AudioWorklet: the image's
+- **14i. Terrain mode (S5). Built in the Apple app as landscape mode, `plan/2.08.md`.** Wave-terrain synthesis in an AudioWorklet: the image's
   luminance is the terrain, each scan formula is run at audio rate as an orbit, and the
   pixels it crosses are its waveform. Needs item 2's safe expression parser (14a).
   *Check:* a circle orbit at 220 Hz over N radial stripes: fundamental 220 Hz ±1 cent,
   strongest partial at N × 220 Hz.
-- **14j. Score mode (S6).** An ANS-style sweep: 64 to 256 rows, each a sine at a
+- **14j. Score mode (S6). Built in the Apple app, `plan/2.09.md`.** An ANS-style sweep: 64 to 256 rows, each a sine at a
   log-spaced pitch (optionally on the scale), loud where the row is bright.
   *Check:* one white horizontal line renders one sine at its row's pitch ±1 cent; a black
   image renders under −90 dBFS.
@@ -1593,9 +1595,10 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   for video and the webcam: motion under a point triggers its note, flow bends pitch or
   pan, motion energy sets density. *Check:* one square crossing a synthetic video gives
   onsets only as it passes each point, within a frame; a still frame gives none.
+  **Built for the Apple app 2026-12-25: `plan/2.10.md`.**
 - **14l. Texture and edges (S9).** Three new traits: local contrast (Sobel), texture
   (patch variance), region size. *Check:* checkerboard vs flat grey at equal mean: edge
-  trait 0 vs about 1, and the filter follows.
+  trait 0 vs about 1, and the filter follows. **Built for the Apple app 2026-12-25: `plan/2.10.md`.**
 - **14m. Fewer, clearer voices (S10).** 4, 8 or 16 voices, a register band and a timbre
   offset each, and "play on change". *Check:* distinct spectral peaks on a busy photo,
   before and after.
@@ -1629,6 +1632,23 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   off a scale): a fuller wash, not a clearer one, at twice the work (2 % of a core against
   4 %, the oscillators alone). The owner decided the same day that more than 16 is for the
   Apple app only (2.74). A patch from there with more opens on the web with 16.
+  **1 to 32 in the Apple app (roadmap 2.74).** Up to 16 the engine plays what the web plays
+  (`npm run check:native-sound` compares eleven more cases of them, all under
+  -45 dB apart). Past 16 they share the patch's register closer together, and their places go
+  between the path's sixteen (with 32, every other one is halfway), so no path runs off the
+  picture. They take the settings and switches of the patch's sixteen in order, so a patch holds
+  no more than it did but the number, and a web from any time opens it with 16. On the Rack a
+  quarter play the bass. Measured on nine patches: 17, 24 and 32 points within 2.2 dB of 16's
+  loudness, no memory taken while playing, nothing left sounding when the number falls, and
+  with 32 the engine takes 14 to 33 % of one core of a cloud machine, against 10 to 20 % with
+  16. Not tried yet: a real iPhone. `voiceCount` (id 19) is now the number itself, 1 to 32, and
+  no longer a place in a list of three; `fewVoicesOn` (id 37) has 15 switches.
+  Over MIDI all of them play on one channel; with one channel per point the first 16 do, since
+  there are no more channels and two points on one would bend each other (`check:native-midi`).
+  Landscape, Color, edges and texture and Play on motion take any number too, all within 1 dB of
+  16's loudness with 17, 24 and 32 (Landscape and Color); Score has no points. In Landscape a
+  point between two of the sixteen has a loop of its own (`check:native-landscape`: 72 dB from the
+  sums with 32), and for 17 to 31 the nearest of 32 loops, up to a quarter of a place beside it.
   *Fixed on the way:* switching to Perf mode left every other voice sounding for good if it
   was on; picking Auto and then the same wave table again kept the Auto wave.
 - **14n. Show what the sound means (S11).** A legend on the canvas (up is higher, the
