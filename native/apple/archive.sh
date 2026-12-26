@@ -39,6 +39,8 @@ rule 'plug-in' "$(tells CFBundleIdentifier)" org.omnibrains.chromesthesia.plugin
 rule "plug-in's version" "$(tells CFBundleShortVersionString), $(tells CFBundleVersion)" "$(said CFBundleShortVersionString), $build"
 rule 'plug-in for a host' "$(tells NSExtension:NSExtensionPointIdentifier)" com.apple.AudioUnit-UI
 rule "plug-in's name in a song" "$(tells NSExtension:NSExtensionAttributes:AudioComponents:0:type) $(tells NSExtension:NSExtensionAttributes:AudioComponents:0:subtype) $(tells NSExtension:NSExtensionAttributes:AudioComponents:0:manufacturer)" 'aumu Chrm OmBr'
+# The engine's asserts would end the app, or the host the plug-in plays in; Package.swift takes them out of a release.
+rule "files with the engine's asserts in them" "$(grep -rlF '!full()' "$app" | wc -l | xargs)" 0
 if [ "$system" == macOS ]; then
   # What the Mac App Store asks for beside that: the sandbox, a category, and both kinds of Mac for macOS 15.
   rule 'for every Mac' "$(lipo -archs "$inside/MacOS/Chromesthesia" | tr ' ' '\n' | sort | xargs)" 'arm64 x86_64'

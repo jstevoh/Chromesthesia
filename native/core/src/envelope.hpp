@@ -61,7 +61,10 @@ public:
       if (p + 1 < count) until(parts[p + 1].t0);
       if (t < s.t1) until(s.t1);
       double v = level(s, t);
-      if (t < s.t1) {
+      if (t < s.t0) { // the oldest there is, and still ahead: several were asked for within its 10 ms
+        until(s.t0);
+        for (; k < end; k++) x[k] *= static_cast<float>(v);
+      } else if (t < s.t1) {
         const double step = (s.v1 - s.v0) / (s.t1 - s.t0);
         for (; k < end; k++, v += step) x[k] *= static_cast<float>(v);
       } else if (s.tau > 0) {

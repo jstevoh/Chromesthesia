@@ -12,7 +12,7 @@ using Sample = int64_t; // samples since the engine started
 constexpr int BLOCK = 128; // the most samples worked on at once
 
 /// A value that glides, as an AudioParam under setTargetAtTime does. A move may be asked for a
-/// little ahead; moves are given in time order.
+/// little ahead; one for a moment before those that wait takes their place.
 class Glide {
 public:
   explicit Glide(double v = 0) : value(v), target(v) {}
@@ -48,7 +48,8 @@ private:
     for (int k = 0; k < waiting; k++) moves[k] = moves[k + 1];
   }
   void add(Move m) {
-    assert(!waiting || moves[waiting - 1].at <= m.at);
+    // As when the steps are switched on just after a scan, whose moves are 10 ms ahead.
+    while (waiting && moves[waiting - 1].at > m.at) waiting--;
     if (waiting == ROOM) take(moves[0].at);
     moves[waiting++] = m;
   }
