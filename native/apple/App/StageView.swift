@@ -77,7 +77,12 @@ private struct PointsView: View {
       let time = now.date.timeIntervalSinceReferenceDate
       Canvas { context, size in
         guard synth.isPlaying, synth.draws(at: time) else { return }
-        let scan = synth.engine.scan(), style = synth.style
+        #if DEBUG
+        let scan = StoreScene.held ?? synth.engine.scan()
+        #else
+        let scan = synth.engine.scan()
+        #endif
+        let style = synth.style
         for mark in trails.art.marks(scan.points, in: size, at: time, style, playhead: scan.playhead) { draw(mark, in: &context) }
         func words(_ name: String) -> GraphicsContext.ResolvedText { context.resolve(Text(name).font(.caption2.monospaced().weight(.semibold)).foregroundStyle(.white)) }
         let clear = synth.clear.values.map { $0.offsetBy(dx: -corner.x, dy: -corner.y).insetBy(dx: -4, dy: -4) }

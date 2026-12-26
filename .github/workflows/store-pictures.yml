@@ -1,0 +1,59 @@
+name: Store pictures
+# The App Store's pictures (roadmap 2.06, PLAN 41): the app's own screens, each under its caption. Only when asked,
+# by a label on a pull request:
+#   store pictures   opens the app on each device and takes its screens, about half an hour of a Mac each, then the captions
+#   store captions   the captions alone, on the screens that were taken last
+on:
+  pull_request:
+    types: [labeled]
+permissions:
+  contents: read
+  actions: read # for the screens of an earlier run
+jobs:
+  # A job for each device, one after the other on one of this repository's two Macs, so that another job can come
+  # between them. A job that is ended at its own limit leaves no log, so the steps have limits that come sooner.
+  screens:
+    if: github.event.label.name == 'store pictures'
+    strategy:
+      fail-fast: false
+      max-parallel: 1 # so that another job can take its turn between two devices
+      matrix: { device: [Mac, iPhone-large, iPhone-medium, iPad] }
+    concurrency: { group: mac-1, queue: max } # apple.yml says why
+    runs-on: macos-26-intel
+    timeout-minutes: 75
+    defaults:
+      run:
+        working-directory: native/apple
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo mdutil -a -i off # apple-simulators.yml says why
+      - run: ./store-pictures.sh ${{ matrix.device }} build
+        timeout-minutes: 12
+      - run: ./store-pictures.sh ${{ matrix.device }}
+        timeout-minutes: 45 # 5 on the Mac; the first iPhone took 25 with its build
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        with: { name: 'store-screens-${{ matrix.device }}', path: native/apple/store, retention-days: 30 }
+  captions:
+    needs: screens
+    if: ${{ !cancelled() && startsWith(github.event.label.name, 'store ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - id: taken
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: echo "run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '[.artifacts[] | select((.name | startswith("store-screens")) and (.expired | not))] | sort_by(.created_at) | last | .workflow_run.id')" | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8
+        with: { pattern: 'store-screens*', merge-multiple: true, path: screens, run-id: '${{ steps.taken.outputs.run }}', github-token: '${{ github.token }}' }
+      - run: |
+          npm ci
+          npm install --no-save playwright@1.63.0
+          npx playwright install --only-shell chromium
+      - run: node scripts/native/store-pictures.mjs screens store-pictures --log
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with: { name: store-pictures, path: store-pictures, retention-days: 90 }
