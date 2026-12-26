@@ -12,7 +12,9 @@ The order of work is `PLAN.md`, roadmap 2A, and `plan/`; what is built and measu
 | `apple/ChromaKit/…/ChromaUnit/` | The plug-in (AUv3) without its window: what a host plays, moves and saves. `Controls.swift` lists every control a host sees |
 | `apple/PlugIn/` | The plug-in's window. It shows the app's own screens: the project file names each file of `App/` that it takes, so a new one that they need is added there |
 | `apple/App/` | The app. `Synth.swift` is the one place the screens change anything |
-| `apple/ChromaKit/…/Recording.swift` | WAV files and films, live and exported. `FilmArt.swift` draws the points on a film as `StageView.swift` does on the screen: change both |
+| `apple/ChromaKit/…/Recording.swift` | WAV files and films, live and exported. `FilmArt.swift` draws a film's pictures |
+| `apple/ChromaKit/…/PointArt.swift` | The points, their trails and lines as plain shapes. `StageView.swift` (the screen) and `FilmArt.swift` (a film) both draw what it says |
+| `apple/ChromaKit/…/Look.swift` | The palettes and the picture's filters, out of `look.json`, and how a patch keeps them. The points read the picture as it is, whatever its filter |
 | `apple/use-app.sh` | Runs the UI tests on an iPhone or iPad simulator |
 | `apple/plug-in.sh` | Puts the plug-in in this Mac's list, runs Apple's test of it and opens its window |
 | `desktop/` | The desktop plug-in: VST3, Audio Unit and CLAP, in C++ on `core/`, with a window of its own. `src/controls.cpp` has the same list as `Controls.swift`: change both. `mac-trial.sh` tries it on a Mac |
@@ -59,4 +61,7 @@ What matters to one part only stands at the top of that part's file, not here.
   makes the apps' copies again, and `check:native-patches` fails until then.
 - **A picture that moves** is a `LivePicture` (`ChromaKit/Movie.swift`, `App/Camera.swift`). It must
   hand over what the screen shows: the same frame, cut, turn and mirroring.
+- **A sound from outside the engine** goes in by `chroma_input_write` (`core/src/input.hpp`), with the time it is
+  due, never beside the engine to the speakers: it would miss the limiter and every recording. A video's is
+  taken from the player in `ChromaKit/VideoSound.swift`.
 - Code that follows someone else's is credited in `THIRD-PARTY.md`, which the app must show.

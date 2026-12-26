@@ -65,6 +65,7 @@
 				EffectControls.swift,
 				Keeping.swift,
 				Look.swift,
+				LookControls.swift,
 				Picture.swift,
 				"Pictures/aurora-tall.jpg",
 				"Pictures/aurora-wide.jpg",

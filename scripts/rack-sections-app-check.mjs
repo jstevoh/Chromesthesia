@@ -1,7 +1,8 @@
 // In-app check for Rack voices in the drone and the sequencer (PLAN 27, roadmap 1.52):
 // serves a built dist/ in headless Chromium and checks that
 //   - every Rack drone and sequence sounds, as loud as the plain ones, without clipping, and no
-//     drone peaks over 0.75 on its bus with Drone Gain at 100 % (as in check:drone)
+//     drone peaks over 0.75 on its bus with Drone Gain at 100 % (as in check:drone), in 16 s of
+//     each; check:rack-drones-peak hears minutes
 //   - what is heard comes from the Rack: with its worklet unplugged the section is silent
 //   - a plain preset brings the oscillators back and leaves the Rack silent
 //   - the drone's Spread LFO reaches the Rack's pitch, and turning it off lets the notes go
@@ -105,8 +106,9 @@ const lines = await Promise.all(['drone', 'sequencer'].flatMap(kind => [0, 1].ma
   if (kind === 'sequencer') await click(pg, 'button[title="Toggle Drone"]');
   await click(pg, `button[title="${kind === 'drone' ? 'Drone' : 'Sequencer'} Settings"]`);
   await pg.waitForTimeout(700);
-  // A drone needs its slowest attack, up to 6 s; a sequence two bars.
-  for (const name of [...PLAIN[kind], ...RACK[kind]].filter((_, i) => i % 2 === half)) { await click(pg, 'button span', name); await pg.waitForTimeout(kind === 'drone' ? 7000 : 3000); heard[name] = await listen(pg, wavs ? 14000 : kind === 'drone' ? 3000 : 5500, !!wavs); if (wavs) await saveWav(pg, name); }
+  // A drone needs its slowest attack, up to 6 s; a sequence two bars. A Rack drone swells and sinks
+  // by up to 6 dB, so 3 s of it say little: over 16 s it stays within about 2 dB of its mean.
+  for (const name of [...PLAIN[kind], ...RACK[kind]].filter((_, i) => i % 2 === half)) { await click(pg, 'button span', name); await pg.waitForTimeout(kind === 'drone' ? 7000 : 3000); heard[name] = await listen(pg, wavs ? 14000 : kind === 'sequencer' ? 5500 : RACK.drone.includes(name) ? 16000 : 3000, !!wavs); if (wavs) await saveWav(pg, name); }
   if (!half) { await pg.context().close(); return []; }
   await click(pg, 'button span', PLAIN[kind][1]); await pg.waitForTimeout(8000);
   const back = await listen(pg, kind === 'drone' ? 3000 : 5500), heard0 = heard[PLAIN[kind][1]].out.lufs;

@@ -85,6 +85,20 @@ bool chroma_is_formula(const char *text);
 // The picture under the points: RGBA, 8 bits each, rows from the top, no padding. Copied.
 void chroma_set_picture(ChromaEngine *engine, const uint8_t *rgba, int width, int height);
 
+// A sound from outside, such as a video's own, played beside the engine's: through the master bus and the
+// limiter, and through the scanner's effects first when asked. Make one for each source, which hands its sound
+// over in pieces from any one thread, also one that must not wait: chroma_input_write takes no lock and no
+// memory. `ahead` is the seconds until the last sample of the piece is due; from it the engine
+// keeps the sound at its place, also after either of them stood still. `fresh` says that the piece doesn't
+// follow the one before, as when a video goes round. While the engine is stopped the sound waits.
+typedef struct ChromaInput ChromaInput;
+ChromaInput *chroma_input_create(const ChromaEngine *engine, double sample_rate); // from any thread
+void chroma_input_release(ChromaInput *input); // the engine lets go of it by itself
+void chroma_input_write(ChromaInput *input, const float *left, const float *right, int frames, double ahead, bool fresh);
+// The one to play, in place of the one before; NULL for none. From any thread but the audio one, one at a time.
+void chroma_set_input(ChromaEngine *engine, const ChromaInput *input);
+void chroma_set_input_level(ChromaEngine *engine, double level, bool through_effects);
+
 void chroma_set_playing(ChromaEngine *engine, bool playing);
 
 // ---------- As an instrument in a host (the plug-in) ----------
