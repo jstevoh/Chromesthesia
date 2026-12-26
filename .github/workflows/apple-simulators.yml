@@ -25,7 +25,7 @@ jobs:
         device: [iPhone, iPad]
     concurrency: { group: "${{ matrix.device == 'iPhone' && 'mac-1' || 'mac-2' }}", queue: max } # apple.yml says why
     runs-on: macos-26-intel
-    timeout-minutes: 80
+    timeout-minutes: 100 # the steps' own limits, and some
     steps:
       - uses: actions/checkout@v7
       # Spotlight reads through the simulator's files as they appear. On 2026-12-25 it took up to 1.5 of the Mac's
@@ -37,6 +37,17 @@ jobs:
       - name: Use it
         timeout-minutes: 60 # most take 20 to 30, but starting the simulator alone once took 23
         run: ./use-app.sh ${{ matrix.device }}
+      # The kit's tests make 10 s and 4 s of film on every push (apple.yml); here 20 s of each size, two parts joined.
+      # The count is looked for because `swift test` is content when a filter finds nothing.
+      - name: Make the long films
+        if: ${{ !cancelled() && matrix.device == 'iPhone' }}
+        timeout-minutes: 18 # 2 to 5 to build, and 3 were measured for the films
+        env: { CHROMESTHESIA_LONG_FILMS: '1' }
+        run: |
+          set -o pipefail
+          xcrun simctl shutdown all
+          swift test --package-path ChromaKit --no-parallel --filter takesNoMoreRoomThanItSays 2>&1 | tee "$RUNNER_TEMP/films.txt"
+          test "$(grep -c 'a film of .*, 20\(\.0\)\{0,1\} s: ' "$RUNNER_TEMP/films.txt")" = 2
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with: { name: "shots-${{ matrix.device }}", path: native/apple/shots, retention-days: 7 }

@@ -125,9 +125,13 @@ private func far(_ a: Pixels, _ b: Pixels) -> Int { zip(a.rgba, b.rgba).filter {
 }
 
 /// How long the real sizes take and how large they get: read in the log, and held to what the app tells before.
-/// One whole part, and less of 4K, whose pictures take GitHub's Mac 0.2 s each. A short film is the harder case: its whole
-/// first picture weighs more. Films of 20 s had 52 and 34 % of what was told (PLAN 39).
-@Test(.timeLimit(.minutes(5)), arguments: [FilmPlan(for: .tiktok, seconds: 10), FilmPlan(for: .youtube, seconds: 4, in4K: true)]) func takesNoMoreRoomThanItSays(_ plan: FilmPlan) async throws {
+/// A push makes one whole part, and less of 4K, whose pictures take GitHub's Mac 0.2 s each. The full set makes
+/// 20 s of each, two parts joined: apple-simulators.yml sets CHROMESTHESIA_LONG_FILMS, because the label `full`
+/// can come after the kit's tests have started.
+private let realSizes = ProcessInfo.processInfo.environment["CHROMESTHESIA_LONG_FILMS"] == "1"
+  ? [FilmPlan(for: .tiktok, seconds: 20), FilmPlan(for: .youtube, seconds: 20, in4K: true)]
+  : [FilmPlan(for: .tiktok, seconds: 10), FilmPlan(for: .youtube, seconds: 4, in4K: true)]
+@Test(.timeLimit(.minutes(5)), arguments: realSizes) func takesNoMoreRoomThanItSays(_ plan: FilmPlan) async throws {
   let url = place("full.mp4"), began = Recording.now
   defer { try? FileManager.default.removeItem(at: url) }
   _ = try await firstLight().film(to: url, plan, still(plan))
