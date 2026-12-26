@@ -21,6 +21,7 @@ public:
   void process(float *left, float *right, int n);
   /// dB being taken away now, 0 or more.
   double reduction() const { return taken; }
+  size_t delaySamples() const { return ahead; } // it looks this far ahead
 
 private:
   static constexpr int DIVISION = 32; // samples between looks at the gain it is heading for

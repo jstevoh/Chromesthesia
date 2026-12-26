@@ -202,8 +202,8 @@ similar products.
   from our own site, about $29 to $49. The most work: Windows is new.
 - **A live show upgrade**, about $9.99 once: the visuals full screen on a projector or into VJ
   software, with MIDI control of everything on stage.
-- **A video maker upgrade**, about $4.99 once: long, high-resolution videos in the shapes that
-  TikTok, Reels and YouTube want. The least work, on top of the export in section 39.
+- **A video maker** was the third idea here, as a $4.99 upgrade. The owner wanted it now and in the app's
+  own price (2026-12-25): roadmap 2.73.
 
 ### Phase 3: marketing and sharing
 
@@ -2969,9 +2969,8 @@ iPhone, and the share menu ran backwards. Not tried on a real iPhone, nor betwee
 ## 39. Recording and export in the Apple app (2026-12-24)
 
 Roadmap 2.54. The record button in the bar opens one screen: record what is played, or export the
-sound from its start without waiting, 10 seconds to 5 minutes. Either makes a WAV (24 bits, 48 kHz, as on
-the web) or an MP4 (H.264 and AAC) of the picture with its points and note names. An exported video can be
-upright, square, wide or as on the screen, 1920 on its long side. The files are in the app's
+sound from its start without waiting. Either makes a WAV (24 bits, 48 kHz, as on
+the web) or an MP4 (H.264 and AAC) of the picture with its points and note names. The files are in the app's
 Documents, which the iPhone's Files app shows; a tap plays one, and it can be sent or deleted.
 
 `Recording.swift` and `FilmArt.swift` in ChromaKit do it, without the app. An export plays an engine of
@@ -2980,7 +2979,7 @@ speakers and draws 30 pictures a second on a queue of its own. When the speakers
 headphones), silence is written, so the pictures keep with the sound. A full disk ends a recording at once
 and keeps what was written; so does leaving the app during a video.
 
-*Trap:* the film's encoder weaves sound and pictures together and refuses one until it has more of the
+*Trap, for a file that gets both sides from one writer:* the film's encoder weaves sound and pictures together and refuses one until it has more of the
 other, or is told that no more comes. With all the sound in but not declared finished, it took 109 of 120
 pictures and then none, for ever. So each side is ended as soon as its last piece is in.
 
@@ -2995,10 +2994,58 @@ be opened at all ("Cannot Open", -12431), not even for a thumbnail. The first pi
 frames that the engine reads the points' colours from, turned and mirrored the same way. Export is
 not offered then, and the screen says so.
 
+**The video maker** (2.73, 2026-12-25). An export is made for a place, which sets its shape, its lengths
+and whether 4K is offered. What they take, looked up on 2026-12-25:
+
+| | Shape | Longest here | Why |
+|---|---|---|---|
+| TikTok | 1080 × 1920 | 10 min | Takes 60 min from a phone ([its help](https://support.tiktok.com/en/using-tiktok/creating-videos/camera-tools)), but its iPhone app is said to refuse more than 287 MB. That is not in TikTok's own words ([a list of sizes](https://postfa.st/sizes/tiktok/video)). So a file stays under 270 MB: from 3 minutes on with fewer bits, 3.3 Mbit/s at 10 |
+| Instagram Reels | 1080 × 1920 | 20 min | Its longest. Over 3 minutes it isn't suggested to new people, and the app says so ([Instagram's page](https://help.instagram.com/2720958398006062), read through [this summary](https://captain-hook.ai/video-specs/instagram-reels)) |
+| YouTube Shorts | upright, up to 4K | 3 min | [Three minutes, square or upright](https://support.google.com/youtube/answer/15424877) |
+| YouTube | wide, up to 4K | 60 min | Takes 12 hours, but over 15 minutes only from a confirmed account, and the app says so ([length](https://support.google.com/youtube/answer/71673), [rates](https://support.google.com/youtube/answer/1722171)) |
+| Square, As on screen | up to 4K | 60 min | |
+
+`FilmPlan.swift` has these numbers and the room a film needs, and is tested without a Mac. `FilmExport.swift`
+makes the film in parts of ten seconds, each a file of its own, and joins them without encoding again.
+
+Measured on GitHub's Intel Mac, which has no graphics chip to encode with (an iPhone should be faster; not measured):
+
+| 20 seconds of | Takes | Size | Of what the app says it can be |
+|---|---|---|---|
+| 1080 × 1920 | 18 to 36 s | 14 to 16 MB | 46 to 52 % |
+| 3840 × 2160 | 57 to 102 s | 30 to 35 MB | 30 to 34 % |
+
+A film of 23 s left for half a second in the middle has all its 690 pictures in their time, the same ones as
+a film that was not left, and its sound is 0 samples off its place.
+
+*Trap:* AVFoundation can join the parts by itself (a composition, exported as it is), but the film is then a list of cuts, one for each
+part. YouTube asks for a file without one. So the packets are written into one new track, which takes pictures encoded in their own order.
+
+
+- **Leaving the app.** The system takes the video encoder from an iPhone app that is out of sight, and a file it was
+  writing is lost for good ([Apple's answer](https://developer.apple.com/forums/thread/672056)). So only the part being made is drawn
+  again when the app is back. Its sound and the points' places are kept, because the engine can't go back. An app that the
+  system ends in the meantime loses the film; what it left behind is cleared at the next start.
+- **A full disk.** Before each part the room is checked for it, for the joining and for 200 MB more. A film that won't fit ends
+  in time, with a fade, and is kept; the screen says how long it is. Before it starts, it says how much would fit.
+- **What a film shows** comes from a `FilmScene`, asked picture by picture: a video's frames will be another one.
+
+*Not known:* whether iOS 26's `BGContinuedProcessingTask` lets an iPhone go on encoding out of sight. Apple gives the
+graphics chip to no iPhone there, and says nothing of the video encoder. It takes a real iPhone to find out.
+
+*Left here:* our own demo pictures are 1600 on their long side, so in 4K they are soft. A person's photo is kept at 3840 now (2560 before).
+
 A video's own sound is in a recording since it goes through the engine (2.62): both are taken from what goes to the
 speakers.
 
-*Left:* a film of a video made without playing it, and turning the phone during a video recording: the film keeps its shape while the points follow the screen's.
+**A video without playing it** (2.54). `MovieScene.swift` reads the file itself, as fast as the device can: the
+frame of each picture, and the sound in pieces that go to the engine a quarter of a second before they are due. It
+goes round in the loop that was set, and each round's sound begins and ends within 3 ms of silence, so the seam
+doesn't click. The master bus holds every sound back 16 ms at 48 kHz; in a film the video's own sound goes in that
+much sooner, so it comes with its picture. What the system breaks off while the app is out of sight is read again from the same place. The sound
+alone can be exported in the same way, and then waits too while the app is out of sight. Only the camera must still be recorded while it plays.
+
+*Left:* turning the phone during a video recording: the film keeps its shape while the points follow the screen's.
 
 ## 40. The way to TestFlight (2026-12-24)
 

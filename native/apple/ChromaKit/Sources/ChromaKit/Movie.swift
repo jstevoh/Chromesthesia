@@ -26,7 +26,7 @@ public struct LiveTrouble: LocalizedError {
 @MainActor @Observable
 public final class Movie: LivePicture {
   /// One file: a scene may have a wide and a tall one.
-  private struct Clip: Sendable {
+  struct Clip: Sendable {
     private(set) var asset: AVURLAsset
     let turn: CGImagePropertyOrientation, shape: Double, seconds: Double
     /// The tracks with its sound, if it has any.
@@ -239,14 +239,28 @@ public final class Movie: LivePicture {
   /// then nothing plays an old frame.
   public func counts(played: @escaping @Sendable () -> Double) { feed.counts(played) }
 
-  private func chooseClip() {
-    guard let best = clips.indices.max(by: { clips[$0].shows(in: shape) < clips[$1].shows(in: shape) }), best != showing else { return }
-    let item = AVPlayerItem(asset: clips[best].asset)
-    // Plain colours: a point plays 8 bits of red, green and blue, also of an HDR video.
-    let output = AVPlayerItemVideoOutput(outputSettings: [
+  /// A point plays 8 bits of red, green and blue, also of an HDR video.
+  nonisolated static var plainColours: [String: Any] {
+    [
       kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
       AVVideoColorPropertiesKey: [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2, AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2],
-    ])
+    ]
+  }
+  /// The file that shows most in a view of this shape.
+  private func best(for shape: Double) -> Int? { clips.indices.max { clips[$0].shows(in: shape) < clips[$1].shows(in: shape) } }
+
+  /// The same video for a film or a sound that is made without playing it, in the size and the look of `art`, with its
+  /// loop and its sound as they are now. That sound goes into `engine`, which plays nothing else.
+  public func scene(like art: FilmArt, for engine: Engine) -> MovieScene? {
+    guard let best = best(for: Double(art.width) / Double(art.height)) else { return nil }
+    engine.setInput(level: isMuted ? 0 : 1, throughEffects: isThroughEffects)
+    return MovieScene(clips[best], loop, like: art, for: engine, isHeard: !isMuted, keeping: MovieScene.Kept(what: keeping))
+  }
+
+  private func chooseClip() {
+    guard let best = best(for: shape), best != showing else { return }
+    let item = AVPlayerItem(asset: clips[best].asset)
+    let output = AVPlayerItemVideoOutput(outputSettings: Self.plainColours)
     item.add(output)
     sound?.end()
     sound = engine.map { VideoSound(engine: $0, output: output) }
