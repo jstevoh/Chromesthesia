@@ -2780,11 +2780,21 @@ and changes between the device's cameras.
   the screen had hung at its end, and fell behind the sound: by 0.55 s on a busy Mac at GitHub (2026-12-25).
   The kit's tests hang the screen there for 0.3 and 0.5 s: it lost 0.22 and 0.39 s, and loses 0.03 and 0.04 s
   now (0.1 s allowed).
+  It lost 0.12 s once more on a GitHub Mac later that day: the jump back takes time itself, which was not allowed
+  for. It now goes that much further, learns how long jumps take, and makes up once for one that took over 0.06 s longer.
+  On a GitHub Mac a jump took 0.03 s, and at most 0.004 s was lost where it was 0.02 to 0.05 s before.
 - Not as on the web, on purpose: the camera that faces the person is mirrored, as in every
   other app on the device, and an app in the background keeps the last frame, because an iPhone
   lets nothing be drawn there. The sound goes on.
-- Not there yet: a video's own sound goes straight to the speakers at the app's volume, not
-  through the effects, the master bus or the limiter. The engine needs a way in for it: 2.62.
+- A video's own sound (2.62) goes through the engine: the master bus and the limiter, and the scanner's effects
+  first when the switch in the video's bar is on, with the patch's trim undone as on the web. The system's player
+  hands it over a little ahead of time and stays silent itself, as Safari does it (`VideoSound.swift`). The
+  engine (`input.hpp`) keeps it at its place by the video's clock, changes its rate when it isn't 48 kHz, and starts,
+  stops and jumps without a click. `check:native-video`: 41 to 49 dB under the web's own routing, 0.00 ms off
+  its place, also after the speakers started 0.7 s late, after 0.5 s without a piece and as the video goes
+  round; 44.1 and 96 kHz within -97 dB of 48. A full-scale video over a loud patch peaks at -2.6 dB with
+  the ceiling at -1. On a GitHub Mac
+  the player hands it over 0.40 to 0.42 s ahead, and it was heard 0 and 5 ms behind the picture in two rounds. The two switches for it are not shown for a video without sound, such as our three.
 - Not tried yet: a real camera. Simulators and GitHub's Macs have none.
 
 **On a Mac the picture has the keyboard as the app opens** (2.59). Nothing in the app asked for it, so
@@ -2929,8 +2939,10 @@ pictures a second instead of 30, though the encoder refused none. A timer that k
 frames that the engine reads the points' colours from, turned and mirrored the same way. Export is
 not offered then, and the screen says so.
 
-*Left:* a film of a video made without playing it, a video's own sound in a recording (it goes
-past the engine until 2.62), and turning the phone during a video recording: the film keeps its shape while the points follow the screen's.
+A video's own sound is in a recording since it goes through the engine (2.62): both are taken from what goes to the
+speakers.
+
+*Left:* a film of a video made without playing it, and turning the phone during a video recording: the film keeps its shape while the points follow the screen's.
 
 ## 40. The way to TestFlight (2026-12-24)
 

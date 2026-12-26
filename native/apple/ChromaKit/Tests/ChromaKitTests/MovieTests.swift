@@ -175,7 +175,7 @@ private func isLike(_ a: RGB, _ b: RGB) -> Bool { abs(Int(a.r) - Int(b.r)) < 40 
   movie.follow(playing: true, seen: true)
   func place() -> Double { movie.player.currentTime().seconds }
   func hang(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
-  var lost: [Double] = []
+  var lost: [Double] = [], later: [Double] = []
   for stall in [0, 0.3, 0.5] {
     try await heard.wait { _ in place() > 0.8 && place() < 1.6 }
     let (began, from) = (CACurrentMediaTime(), place())
@@ -183,10 +183,16 @@ private func isLike(_ a: RGB, _ b: RGB) -> Bool { abs(Int(a.r) - Int(b.r)) < 40 
     if stall > 0 { hang(stall) }
     try await heard.wait { _ in place() < 1.6 }
     try await Task.sleep(for: .seconds(0.3))
-    lost.append((CACurrentMediaTime() - began - place() + from).remainder(dividingBy: movie.length))
+    func behind() -> Double { (CACurrentMediaTime() - began - place() + from).remainder(dividingBy: movie.length) }
+    lost.append(behind())
+    try await Task.sleep(for: .seconds(0.2)) // a jump that took far too long is made up for by then
+    later.append(behind())
   }
-  print("seconds lost at the end of a video, the screen hanging for 0, 0.3 and 0.5 s: \(lost)")
+  print("seconds lost at the end of a video, the screen hanging for 0, 0.3 and 0.5 s: \(lost), and 0.2 s later: \(later)")
+  // What it would have lost without allowing for the jump is the two together.
+  print("seconds each jump took, allowed and beyond: \(movie.rounds.map { ($0.allowed, $0.lost, $0.isSecondTry ? "second try" : "") })")
   #expect(lost.allSatisfy { abs($0) < 0.1 }, "seconds lost: \(lost)")
+  #expect(later.allSatisfy { abs($0) < 0.1 }, "seconds still lost 0.2 s later: \(later)")
 }
 
 @Test @MainActor func aPassingColourChangesTheNotes() async throws {

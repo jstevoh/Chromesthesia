@@ -269,6 +269,9 @@ final class Synth {
 
   // MARK: The picture
 
+  /// A video's own sound goes through the scanner's effects first; it holds for the next video too.
+  var isVideoThroughEffects = false { didSet { (picture.live as? Movie)?.isThroughEffects = isVideoThroughEffects } }
+
   /// A picture that nobody has seen, and a sound for it when asked, as the web's "I'm Feeling Lucky".
   func surprise(withSound: Bool) async throws {
     guard let image = await GeneratedArt.new() else { throw LiveTrouble("The picture could not be made.") }
@@ -286,7 +289,11 @@ final class Synth {
     if next != picture { picture.live?.end() }
     picture = next
     if let its = next.palette { look.suit(its) }
-    (next.live as? Movie)?.counts(played: output.played)
+    if let movie = next.live as? Movie {
+      movie.counts(played: output.played)
+      movie.isThroughEffects = isVideoThroughEffects
+      movie.sounds(through: engine)
+    }
     next.live?.start(filling: shape) { [engine] in engine.setPicture($0) }
     sample()
   }
