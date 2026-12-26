@@ -6,6 +6,9 @@ struct MainView: View {
   enum Sheet: String, Identifiable { case patches, sound, look, record; var id: String { rawValue } }
 
   @Environment(Synth.self) private var synth
+  #if DEBUG
+  @Environment(Recorder.self) private var recorder
+  #endif
   @Binding var showsAbout: Bool
   @State private var sheet: Sheet?
   @State private var showsControls = true
@@ -66,6 +69,9 @@ struct MainView: View {
     .onChange(of: synth.isPlaying) { if synth.isPlaying { withAnimation { visit.played() } } }
     #if os(macOS)
     .defaultFocus($isOnPicture, true)
+    #endif
+    #if DEBUG
+    .task { await StoreScene.show(synth, recorder) { wanted, on in page = on; sheet = isWide && wanted == .sound ? nil : wanted } }
     #endif
     .sheet(isPresented: $showsAbout) { AboutView() }
     .sheet(item: $sheet) { which in

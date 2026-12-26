@@ -8,3 +8,6 @@ xcuserdata/
 native/apple/*.xcresult/
 native/apple/*-pictures/
 native/apple/shots/
+native/apple/*-store/
+native/apple/store/
+native/apple/store-pictures/

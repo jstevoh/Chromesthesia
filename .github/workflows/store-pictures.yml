@@ -1,0 +1,63 @@
+name: Store pictures
+# The App Store's pictures (roadmap 2.06, PLAN 41): the app's own screens, each under its caption. Only when asked,
+# by the label `store pictures` on a pull request: it holds one of this repository's two Macs for most of an hour.
+on:
+  pull_request:
+    types: [labeled]
+permissions:
+  contents: read
+jobs:
+  screens:
+    if: github.event.label.name == 'store pictures'
+    concurrency: { group: mac-1, queue: max } # apple.yml says why
+    runs-on: macos-26-intel
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: native/apple
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo mdutil -a -i off # apple-simulators.yml says why
+      # Each device is tried even when one before it failed, so that one run tells everything.
+      - run: ./store-pictures.sh Mac
+        timeout-minutes: 15
+      - run: ./store-pictures.sh iPhone-large
+        if: ${{ !cancelled() }}
+        timeout-minutes: 25
+      - run: ./store-pictures.sh iPhone-medium
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+      - run: ./store-pictures.sh iPad
+        if: ${{ !cancelled() }}
+        timeout-minutes: 25
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with: { name: store-screens, path: native/apple/store, retention-days: 7 }
+  captions:
+    needs: screens
+    if: ${{ !cancelled() && github.event.label.name == 'store pictures' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - uses: actions/download-artifact@v8
+        with: { name: store-screens, path: screens }
+      - run: |
+          npm ci
+          npm install --no-save playwright@1.63.0
+          npx playwright install --only-shell chromium
+      - run: node scripts/native/store-pictures.mjs screens store-pictures
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with: { name: store-pictures, path: store-pictures, retention-days: 90 }
+      # Small ones into the log, for scripts/native/pictures.mjs: a cloud session can't reach the artifact's host.
+      - if: ${{ !cancelled() }}
+        run: |
+          for picture in store-pictures/*.jpg; do
+            name=$(basename "$picture" .jpg)
+            convert "$picture" -resize 1000x1000 -quality 75 "$RUNNER_TEMP/$name.jpg"
+            echo "picture $name of $(stat -c %s "$RUNNER_TEMP/$name.jpg") bytes"
+            base64 -w 4000 "$RUNNER_TEMP/$name.jpg" | sed "s/^/picture $name /"
+          done

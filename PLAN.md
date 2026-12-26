@@ -3051,7 +3051,7 @@ Change the words there, not here. Nothing has gone to Apple.
 
 - **The name** is "Chromesthesia: Image Synth" (26 of 30 characters): "Chromesthesia" alone belongs to an app
   of 2016 for Philips Hue lights.
-- **The words** say only what the app on `main` does. MIDI, generated art, opening as it was left,
+- **The words** say only what the app on `main` does. MIDI,
   iCloud, sound in the background and one purchase for all three devices each have a line in the draft, to go in
   when that part is in and has been tried on a real device. Paid packs and the plug-in are not mentioned.
 - **The privacy label** is "Data Not Collected", read from the code on `main` at `ad5c6c8`: no network request anywhere in
@@ -3064,8 +3064,13 @@ Change the words there, not here. Nothing has gone to Apple.
 - **Pictures:** eight a device, at 1320 × 2868 and 1206 × 2622 (iPhone), 2752 × 2064 (iPad) and 2880 × 1800 (Mac). From April 2027 an app
   built with the iOS 27.1 SDK or later needs iPhone Duo's too. The video is 25 seconds of the app's own screen, because Apple allows
   no hands in it. The camera's scene needs a real iPhone.
+- **How they are made:** the label `store pictures` on a pull request starts `.github/workflows/store-pictures.yml`. A debug
+  build sets up each scene itself (`App/StoreScene.swift`, `-storeScene 1` to 8), `native/apple/store-pictures.sh` takes the
+  screens of an iPhone 17 Pro Max, an iPhone 17 Pro, an iPad Pro 13-inch and the Mac, and
+  `scripts/native/store-pictures.mjs` puts each under its caption at Apple's size, and fails if one doesn't fit. GitHub's Mac has no Retina
+  screen, so the final Mac pictures come from running the script on one that has.
 
-Found while checking the app against Apple's rules: no privacy manifest (2.63, since done), no privacy link in the app, no
+Found while checking the app against Apple's rules: no privacy manifest (2.63) and no privacy link in the app (2.56), both since done, no
 support page, and a privacy page that spoke only of the website (2.64). The two pages are done:
 `public/privacy.html` has a part of its own for the app, and `public/support.html` has the same contact address and
 answers for no sound, the camera, recordings and links. `check:consent` holds both to it, on a phone and a desktop.
