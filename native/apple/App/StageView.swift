@@ -64,6 +64,8 @@ private struct PointsView: View {
   @Environment(Synth.self) private var synth
   @Environment(\.accessibilityReduceMotion) private var still
   @State private var trails = Trails()
+  /// Where the picture starts in the window.
+  @State private var corner = CGPoint.zero
   /// What was drawn a moment ago. Not watched: it changes with every drawing.
   private final class Trails { var art = PointArt() }
 
@@ -76,10 +78,16 @@ private struct PointsView: View {
         guard synth.isPlaying, synth.draws(at: time) else { return }
         let points = synth.engine.points(), style = synth.style
         for mark in trails.art.marks(points, in: size, at: time, style) { draw(mark, in: &context) }
-        if style.points && style.names { for point in points { name(point, in: &context, size) } }
+        func words(_ name: String) -> GraphicsContext.ResolvedText { context.resolve(Text(name).font(.caption2.monospaced().weight(.semibold)).foregroundStyle(.white)) }
+        let clear = synth.clear.values.map { $0.offsetBy(dx: -corner.x, dy: -corner.y).insetBy(dx: -4, dy: -4) }
+        for (name, box) in trails.art.names(points, in: size, clear: clear, style, width: { words($0).measure(in: size).width }) {
+          context.fill(Path(roundedRect: box, cornerRadius: 6), with: .color(.black.opacity(0.7)))
+          context.draw(words(name), at: CGPoint(x: box.midX, y: box.midY))
+        }
       }
     }
     .allowsHitTesting(false)
+    .onGeometryChange(for: CGPoint.self) { $0.frame(in: .global).origin } action: { corner = $0 }
   }
 
   private func draw(_ mark: PointArt.Mark, in context: inout GraphicsContext) {
@@ -95,15 +103,5 @@ private struct PointsView: View {
     case .glow(let at, let radius):
       context.fill(Path(ellipseIn: circle(at, radius)), with: .radialGradient(Gradient(colors: [colour, Color(mark.colour).opacity(0)]), center: at, startRadius: 0, endRadius: radius))
     }
-  }
-
-  private func name(_ point: ScanPoint, in context: inout GraphicsContext, _ size: CGSize) {
-    guard let hertz = point.hertz else { return }
-    let at = CGPoint(x: point.x * size.width, y: point.y * size.height)
-    let name = context.resolve(Text(Note.name(hertz: hertz)).font(.caption2.monospaced().weight(.semibold)).foregroundStyle(.white))
-    let words = name.measure(in: size), above = at.y > 40
-    let box = CGRect(x: min(size.width - words.width - 14, max(2, at.x - words.width / 2 - 6)), y: above ? at.y - 32 : at.y + 14, width: words.width + 12, height: 18)
-    context.fill(Path(roundedRect: box, cornerRadius: 6), with: .color(.black.opacity(0.7)))
-    context.draw(name, at: CGPoint(x: box.midX, y: box.midY))
   }
 }

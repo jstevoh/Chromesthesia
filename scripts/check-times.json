@@ -6,9 +6,12 @@
  "native-master": 27,
  "native-rack": 28,
  "native-drone": 75,
+ "native-sequencer": 45,
  "native-formula": 8,
  "native-art": 5,
+ "native-legend": 2,
  "native-files": 3,
+ "native-midi": 3,
  "native-patches": 3,
  "safari-phone": 80,
  "safari-first-run": 65,
@@ -71,6 +74,8 @@
  "scanner-steps": 1,
  "seq": 1,
  "shards": 1,
+ "ready": 2,
+ "plan": 1,
  "share": 1,
  "timing": 1
 }

@@ -80,8 +80,9 @@ private func loudness(_ samples: some Collection<Float>) -> Double { 10 * log10(
   #expect(at(603, 100) == [0, 255, 0], "a quiet point is a ring: its middle shows the picture")
   let ring = at(607, 100)
   #expect(ring[0] > 90 && ring[1] == 255)
-  // Its note, "A4", in white on a dark plate above it.
-  let plate = (301 - 32..<301 - 14).flatMap { y in (190..<213).map { at($0, y) } }
+  // Its note, "A4", in white on a dark plate to its right, where the web has it.
+  var plate: [[UInt8]] = []
+  for y in 292..<310 { for x in 214..<236 { plate.append(at(x, y)) } }
   #expect(plate.contains { $0.allSatisfy { $0 > 200 } } && plate.contains { $0.allSatisfy { $0 < 90 } })
 }
 
@@ -159,6 +160,22 @@ private func tenth(_ value: Float) throws -> AVAudioPCMBuffer {
   // 30, on a Mac that is not busy. When it is fewer: was no picture drawn, or did the encoder not take it?
   let pace = recording.pace, gaps = zip(pace.looks.dropFirst(), pace.looks).map { Int(($0 - $1) * 1000) }
   #expect(rate > 15, "\(rate) pictures a second: \(pace.looks.count) drawn, first at \(pace.looks.first ?? -1) s, ms between them \(gaps); the encoder refused \(pace.refused)")
+}
+
+/// A busy device: the first sound reaches the recording 0.6 s after it was heard.
+@Test(.timeLimit(.minutes(1))) func aFilmBeginsWithAPicture() async throws {
+  let url = place("begins.mp4")
+  defer { try? FileManager.default.removeItem(at: url) }
+  let recording = try Recording(to: url, sampleRate: 48000, art: try #require(FilmArt(quarters(), width: 320, height: 160)))
+  let began = Recording.now - 0.6
+  for n in 0..<10 { recording.hear(try tenth(0.1), at: began + Double(n) / 10) }
+  try await Task.sleep(for: .seconds(0.4))
+  let film = AVURLAsset(url: try await recording.finish()), looks = recording.pace.looks
+  #expect(looks.first == 0, "the first picture was drawn at \(looks.first ?? -1) s")
+  let look = AVAssetImageGenerator(asset: film)
+  look.requestedTimeToleranceBefore = .zero
+  look.requestedTimeToleranceAfter = .zero
+  for seconds in [0, 0.3] { _ = try await look.image(at: CMTime(seconds: seconds, preferredTimescale: 600)) }
 }
 
 @Test(.timeLimit(.minutes(1))) func nothingPlayedIsNoRecording() async throws {

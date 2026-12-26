@@ -12,6 +12,10 @@ final class Synth {
   private(set) var isWaiting = false
   /// The shipped drone that was chosen last, if any.
   private(set) var drone: Drone?
+  /// The shipped sequence that was chosen last, if any.
+  private(set) var sequence: StepSequence?
+  /// What the sequencer's four voices are called.
+  private(set) var voiceNames: [String] = []
   /// Something for the person to read: why there is no sound, or what was opened.
   var trouble: String?
   private(set) var picture: Picture
@@ -30,6 +34,8 @@ final class Synth {
       onLook(false)
     }
   }
+  /// What lies on the picture, in the window: no note's name is written there. Read as the points are drawn, so nothing watches it.
+  @ObservationIgnored var clear: [String: CGRect] = [:]
   private(set) var formulas = ["", ""]
   private(set) var formulaTrouble: [String?] = [nil, nil]
 
@@ -47,10 +53,13 @@ final class Synth {
   }
   /// Counts changes to the engine's numbers, so that the controls showing them follow.
   private var changes = 0
+  /// How many of them are in the file the app opens on next time.
+  @ObservationIgnored private var kept = 0
   /// The shape the picture is shown at, width over height.
   @ObservationIgnored private(set) var shape = 1.0
-  /// For the recorder: Stop was pressed, or the picture or its shape changed.
-  @ObservationIgnored var onStop: () -> Void = {}
+  /// Stop was pressed: for the recorder, and for MIDI, whose notes must end too.
+  @ObservationIgnored var onStop: [() -> Void] = []
+  /// For the recorder: the picture or its shape changed.
   @ObservationIgnored var onPicture: () -> Void = {}
   /// The look changed, and whether that is how the picture is shown.
   @ObservationIgnored var onLook: (_ isPicture: Bool) -> Void = { _ in }
@@ -62,7 +71,11 @@ final class Synth {
     patch = Patch.shipped.first ?? Patch(name: "Chromesthesia", fields: [:])
     picture = Picture.demos[0]
     if let its = picture.palette { look.suit(its) }
-    start(patch)
+    if let last = LastSound.own() {
+      engine.device = last.device
+      start(last.patch, leftAt: last.sound)
+    } else { start(patch) }
+    kept = changes // a first visit keeps nothing until something is changed
     output.onStop = { [weak self] why in
       guard let self, isPlaying else { return }
       stop()
@@ -93,7 +106,7 @@ final class Synth {
     isPlaying = false
     isWaiting = false
     output.stopWhenQuiet()
-    onStop()
+    for tell in onStop { tell() }
   }
   /// Gives all that goes to the speakers to `ear` too, until it is called with nil.
   func listen(_ ear: Speakers.Ear?) { output.listen(ear) }
@@ -101,12 +114,16 @@ final class Synth {
   // MARK: The patch
 
   func load(_ next: Patch) { start(next.keepingDrone(of: sound)) }
-  private func start(_ next: Patch) {
+  /// `left` is the patch with its controls as they were left.
+  private func start(_ next: Patch, leftAt left: Patch? = nil) {
+    let now = left ?? next
     patch = next
-    drone = next.drone
-    if let its = Look(fields: next.fields) { look = its }
-    engine.load(next)
-    formulas = [next.formula(.x), next.formula(.y)]
+    drone = now.drone
+    if let its = Look(fields: now.fields) { look = its }
+    sequence = now.sequence
+    voiceNames = Patch.voiceNames(in: now.fields)
+    engine.load(now)
+    formulas = [now.formula(.x), now.formula(.y)]
     formulaTrouble = [nil, nil]
     changes += 1
   }
@@ -116,6 +133,7 @@ final class Synth {
     _ = changes
     var now = engine.sound(of: patch)
     if let drone { now = now.named(after: drone) }
+    if let sequence { now = now.named(after: sequence) }
     var fields = now.fields
     for (i, key) in ["formulaX", "formulaY"].enumerated() where formulaTrouble[i] == nil { fields[key] = formulas[i] }
     fields.merge(look.fields) { $1 }
@@ -125,10 +143,21 @@ final class Synth {
   /// changes with the picture too, and a patch is first of all a sound.
   var isMoved: Bool {
     _ = changes
-    return engine.isMoved(from: patch) || drone != patch.drone || formulas != [patch.formula(.x), patch.formula(.y)]
+    return engine.isMoved(from: patch) || drone != patch.drone || sequence != patch.sequence || formulas != [patch.formula(.x), patch.formula(.y)]
   }
   /// What is playing was saved, or has another name now. The sound goes on as it is.
-  func saved(as next: Patch) { patch = next }
+  func saved(as next: Patch) {
+    patch = next
+    changes += 1
+  }
+
+  /// Keeps the sound on this device, for the app to open on. Called once a second and when the
+  /// app is left; it writes only if something changed.
+  func keep() {
+    guard changes != kept else { return }
+    kept = changes
+    LastSound(patch: patch, sound: sound, device: engine.device).keep()
+  }
 
   func step(_ by: Int) {
     let all = Patch.shipped, at = all.firstIndex { $0.id == patch.id } ?? 0
@@ -158,8 +187,25 @@ final class Synth {
   func play(_ next: Drone) {
     engine.play(next, after: drone)
     drone = next
+    if next.kind == .scene { // it has a sequence of its own
+      sequence = nil
+      voiceNames = Patch.voiceNames(in: next.fields)
+    }
     changes += 1
   }
+  func play(_ next: StepSequence) {
+    engine.play(next, after: sequence)
+    sequence = next
+    voiceNames = Patch.voiceNames(in: next.fields)
+    changes += 1
+  }
+  func shuffleSteps() {
+    var chance = SystemRandomNumberGenerator()
+    engine.shuffleSteps(by: &chance)
+    changes += 1
+  }
+  /// The engine has changed its own steps, as it does in Generative mode.
+  func followSteps() { changes += 1 }
   var isDroneOn: Binding<Bool> {
     let number = binding("isDroneEnabled")
     return Binding { number.wrappedValue >= 0.5 } set: {
@@ -179,6 +225,7 @@ final class Synth {
   func setFormula(_ text: String, axis: Engine.Axis) {
     let i = Int(axis.rawValue)
     formulas[i] = text
+    changes += 1
     do throws(Engine.FormulaError) {
       try engine.setFormula(text, for: axis)
       formulaTrouble[i] = nil
@@ -186,6 +233,20 @@ final class Synth {
   }
 
   // MARK: The look
+
+  /// Whether the points sound at all, or only the drone.
+  var playsPoints: Bool {
+    _ = changes
+    return engine[.named("isSynthMatrixEnabled")] >= 0.5
+  }
+  var legend: Legend {
+    _ = changes
+    return engine.legend()
+  }
+  var colourCircle: (arcs: [Legend.Arc], isEven: Bool) {
+    _ = changes
+    return engine.colourCircle()
+  }
 
   /// How the points are drawn now.
   var style: PointStyle {
@@ -245,13 +306,23 @@ final class Synth {
 /// What is drawn of the points, kept on this device.
 struct Shows: Equatable {
   var points = true, lines = true, names = true
+  /// Open or closed by the person. Until then the screen's height decides.
+  var legend: Bool?
 
   private static let place = "shows"
   init() {
+    #if DEBUG
+    if CommandLine.arguments.contains("--first-visit") { UserDefaults.standard.removeObject(forKey: Self.place) } // for the UI tests
+    #endif
     guard let data = UserDefaults.standard.data(forKey: Self.place), let kept = try? JSONDecoder().decode([String: Bool].self, from: data) else { return }
     points = kept["points"] ?? true
     lines = kept["lines"] ?? true
     names = kept["names"] ?? true
+    legend = kept["legend"]
   }
-  func keep() { UserDefaults.standard.set(try? JSONEncoder().encode(["points": points, "lines": lines, "names": names]), forKey: Self.place) }
+  func keep() {
+    var kept = ["points": points, "lines": lines, "names": names]
+    kept["legend"] = legend
+    UserDefaults.standard.set(try? JSONEncoder().encode(kept), forKey: Self.place)
+  }
 }

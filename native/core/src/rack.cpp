@@ -138,12 +138,14 @@ void Rack::set(const std::optional<RackSettings> &s, Sample now) {
   level.to(on ? BUS_GAIN : 0, static_cast<double>(now), 0.03 * rate);
 }
 
-void Rack::voice(int i, double at, const ScanVoice &v) {
-  if (!on) return;
+std::optional<RackEvent> Rack::voice(int i, double at, const ScanVoice &v) {
+  if (!on) return std::nullopt;
   // Stopped long enough to be silent, and then left standing: what still rang is over.
   if (stopped && at - static_cast<double>(*stopped) > 0.4 * rate) engine.clear();
   stopped.reset();
-  if (const auto e = striker.read(i, at / rate, v, strum)) engine.push(*e);
+  const auto e = striker.read(i, at / rate, v, strum);
+  if (e) engine.push(*e);
+  return e;
 }
 
 void Rack::stop(Sample now) {

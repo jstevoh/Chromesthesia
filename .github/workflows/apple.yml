@@ -1,11 +1,18 @@
 name: Apple
-# The native app: the kit's tests, the Mac app built and opened, and the app used on an iPhone
-# and an iPad simulator. One job does all of that: Macs are few, and each job queues for its own (20
-# minutes, or never, on 2026-12-23). It runs only when the native code changes. GitHub's Macs
-# are free while the repository is public, and count ten times over once it is private.
+# The native app, on two of GitHub's Macs side by side (roadmap 2.80), on every push that changes it:
+#   release        the build for the App Store, short of its signature
+#   kit and Mac    the kit's tests, and the Mac app built and opened
+# The app used on an iPhone and an iPad is apple-simulators.yml, which waits for the label `full`.
+# `node scripts/ready.mjs <pull request>` says whether all four passed on its newest commit: only then
+# may it be merged. That is no job here, because a job would wait for a machine to say so.
+#
+# mac-1 and mac-2 are this repository's two Macs: a job waits for its own, whichever pull request had it
+# before. The account has 5 for all its repositories, and ChromaGlass goes first until its show on
+# 2027-01-19 (the owner, 2026-12-25). After it, more groups are more Macs at once.
+# They are free while this repository is public, and count ten times over once it is private.
 on:
   pull_request:
-    paths: ['native/**', '.github/workflows/apple.yml']
+    paths: ['native/**', '!native/**.md', '.github/workflows/apple*.yml']
 permissions:
   contents: read
 concurrency:
@@ -18,25 +25,20 @@ jobs:
   # The archive that will go to TestFlight, short of its signature (roadmap 2.07). A job of its own:
   # it needs no simulator and is done long before the tests are.
   release:
+    concurrency: { group: mac-1, queue: max }
     runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - run: ./archive.sh "$RUNNER_TEMP/release" 7.1 ABCDE12345
-  # For now, beside the job above, only the films are tested: until this pull request's turn on the Macs.
-  films:
-    runs-on: macos-26-intel
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - run: swift test --package-path ChromaKit --no-parallel --filter 'film|Film|export|Export|FullDisk|takesNoMoreRoom|Pause|nothingPlayed'
   # Each app is tried even when a step before it failed, so that one run tells everything.
-  apps:
-    if: false # for now: only to see that it compiles, until this pull request's turn on the Macs
+  kit:
+    name: kit and Mac
+    concurrency: { group: mac-2, queue: max }
     # Intel comes at once. Apple silicon (macos-26) runs these tests in a third of the time, but for
     # about half the jobs on 2026-12-23 no such Mac came, after 40 to 60 minutes (PLAN 36).
     runs-on: macos-26-intel
-    timeout-minutes: 150
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - name: Test the kit
@@ -70,30 +72,9 @@ jobs:
           pkill -x Chromesthesia
           cat "$RUNNER_TEMP/opening.txt"
           grep -q '^opening: a key leaves the path alone; the keyboard is on KeyViewProxy; scrolled \[0\]' "$RUNNER_TEMP/opening.txt"
-      - name: Build for the simulator
-        id: simulator
-        if: ${{ !cancelled() }}
-        timeout-minutes: 12
-        run: set -o pipefail; xcodebuild build-for-testing -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) -quiet
-      - name: Use it on an iPhone
-        if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
-        timeout-minutes: 60 # most take 7 to 14, but starting the simulator alone once took 23
-        run: ./use-app.sh iPhone
-      - name: Use it on an iPad
-        if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
-        timeout-minutes: 60 # most take 7 to 14, but starting the simulator alone once took 23
-        run: ./use-app.sh iPad
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
-        with: { name: shots, path: native/apple/shots, retention-days: 7 }
-      # Read back by scripts/native/pictures.mjs, where the artifact's own host is out of reach.
+        with: { name: shots-mac, path: native/apple/shots, retention-days: 7 }
       - name: Print the pictures
         if: ${{ !cancelled() }}
-        run: |
-          for picture in shots/*.png; do
-            name=$(basename "$picture" .png)
-            sips -s format jpeg -s formatOptions 70 -Z 1600 "$picture" --out "$RUNNER_TEMP/$name.jpg" > /dev/null
-            echo "picture $name of $(stat -f %z "$RUNNER_TEMP/$name.jpg") bytes"
-            base64 -i "$RUNNER_TEMP/$name.jpg" | fold -w 4000 | sed "s/^/picture $name /"
-            echo # a last line without an end
-          done
+        run: ./print-pictures.sh

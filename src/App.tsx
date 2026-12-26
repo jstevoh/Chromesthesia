@@ -25,10 +25,10 @@ import { idOf, type Entry, type Tab } from './browser/catalogue';
 import RackSectionPanel, { RackWaves } from './components/RackSectionPanel';
 import HeadroomPanel from './components/HeadroomPanel';
 import VoicesPanel from './components/VoicesPanel';
-import { FEW_MAX, bandSemis, pathPlace, type VoiceCount } from './voices/voices';
+import { FEW_SAVED, bandSemis, fewOn, pathPlace, switchFew, type VoiceCount } from './voices/voices';
 import { CHANGE_RANGE } from './voices/onChange';
 import { buildDrone, type Drone, type DroneSettings } from './audio/drone';
-import { DRONE_DEFAULTS, defaultDroneVoices } from './audio/droneDefaults';
+import { DRONE_DEFAULTS, defaultDroneVoices, defaultSequencerVoices } from './audio/droneDefaults';
 import { buildMasterBus, type MasterBus } from './audio/masterBus';
 import { lfoDepth, LFO_RANGES, CEILING_DB_DEFAULT, LOUDNESS_CONTOUR_DEFAULT, type LfoTarget } from './audio/headroom';
 import { SCALES, voiceSpacingSemis, evolveBaseFreq, evolveFreqRange, type PitchMode, type ColourMode } from './lib/perceptual';
@@ -426,10 +426,10 @@ export default function App() {
   const autoPaletteFrameCountRef = useRef(0);
 
   const [enabledVoices, setEnabledVoices] = useState<boolean[]>(new Array(SAMPLE_POINTS).fill(true));
-  // 4 or 8 voices have switches of their own, so going back to 16 finds the patch's as they were.
+  // Fewer voices have switches of their own, so going back to 16 finds the patch's as they were.
   const [voiceCount, setVoiceCount] = useState<VoiceCount>(16);
-  const [fewVoicesOn, setFewVoicesOn] = useState<boolean[]>(new Array(FEW_MAX).fill(true));
-  const voicesOn = voiceCount === 16 ? enabledVoices : fewVoicesOn.slice(0, voiceCount);
+  const [fewVoicesOn, setFewVoicesOn] = useState<boolean[]>(new Array(FEW_SAVED).fill(true));
+  const voicesOn = voiceCount === 16 ? enabledVoices : fewOn(fewVoicesOn, voiceCount);
   const [playOnChange, setPlayOnChange] = useState(false);
   const [changeAmount, setChangeAmount] = useState(CHANGE_RANGE.usual);
   const [error, setError] = useState<string | null>(null);
@@ -486,18 +486,7 @@ export default function App() {
   const [droneSequencerBpm, setDroneSequencerBpm] = useState(120);
   const [droneSequencerSwing, setDroneSequencerSwing] = useState(0);
   const [droneSequencerLinkToMatrix, setDroneSequencerLinkToMatrix] = useState(false);
-  const [droneSequencerVoices, setDroneSequencerVoices] = useState<SeqVoice[]>(
-    ['Lead', 'Bass', 'Pad', 'Perc'].map((name, i) => ({
-      name,
-      type: i === 3 ? 'auto' : 'sine',
-      steps: new Array(16).fill(false),
-      probability: new Array(16).fill(1.0),
-      duration: new Array(16).fill(0.5),
-      pitch: new Array(16).fill(60), // MIDI note
-      volume: new Array(16).fill(0.5),
-      adsr: { attack: 0.01, decay: 0.1, sustain: 0.5, release: 0.2 }
-    }))
-  );
+  const [droneSequencerVoices, setDroneSequencerVoices] = useState<SeqVoice[]>(defaultSequencerVoices);
   const droneSequencerVoicesRefState = useRef(droneSequencerVoices);
   useEffect(() => {
     droneSequencerVoicesRefState.current = droneSequencerVoices;
@@ -649,7 +638,7 @@ export default function App() {
     })));
     setEnabledVoices(new Array(SAMPLE_POINTS).fill(true));
     setVoiceCount(16);
-    setFewVoicesOn(new Array(FEW_MAX).fill(true));
+    setFewVoicesOn(new Array(FEW_SAVED).fill(true));
     setPlayOnChange(false);
     setChangeAmount(CHANGE_RANGE.usual);
     setCharacterEffect('none');
@@ -798,7 +787,7 @@ export default function App() {
     setEnabledVoices(s.enabledVoices);
     const vs = s as { voiceCount?: VoiceCount; playOnChange?: boolean; changeAmount?: number };
     setVoiceCount(vs.voiceCount ?? 16);
-    setFewVoicesOn(new Array(FEW_MAX).fill(true));
+    setFewVoicesOn(new Array(FEW_SAVED).fill(true));
     setPlayOnChange(vs.playOnChange ?? false);
     setChangeAmount(vs.changeAmount ?? CHANGE_RANGE.usual);
     setIsSequencerEnabled(s.isSequencerEnabled);
@@ -3041,7 +3030,7 @@ export default function App() {
                     </div>
                     <h3 className="text-lg font-black uppercase tracking-tighter text-white">Core Modules</h3>
                     <p className="text-xs text-white/70 leading-relaxed font-medium">
-                      **Optical Synth**: Translates pixels into 4, 8 or 16 voices (Picture to Sound in the Optical panel picks how: by colour or by height). **Drone Unit**: Generates evolving atmospheric textures. **Poly Sequencer**: Creates rhythmic patterns and melodies synced to the global BPM.
+                      **Optical Synth**: Translates pixels into 1 to 16 voices (Picture to Sound in the Optical panel picks how: by colour or by height). **Drone Unit**: Generates evolving atmospheric textures. **Poly Sequencer**: Creates rhythmic patterns and melodies synced to the global BPM.
                     </p>
                   </div>
 
@@ -5402,7 +5391,7 @@ export default function App() {
 
               <VoicesPanel
                 count={voiceCount} setCount={(n) => { setVoiceCount(n); setSelectedVoice(v => Math.min(v, n - 1)); }}
-                on={voicesOn} setOn={voiceCount === 16 ? setEnabledVoices : (on) => setFewVoicesOn(was => was.map((v, i) => on[i] ?? v))}
+                on={voicesOn} setOn={voiceCount === 16 ? setEnabledVoices : (on) => setFewVoicesOn(was => switchFew(was, on))}
                 onSelect={setSelectedVoice} byPicture={pitchMode === 'picture'} byRack={rack !== null}
                 playOnChange={playOnChange} setPlayOnChange={setPlayOnChange}
                 changeAmount={changeAmount} setChangeAmount={setChangeAmount}

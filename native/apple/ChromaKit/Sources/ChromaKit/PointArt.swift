@@ -36,10 +36,30 @@ public struct PointArt: Sendable {
 
   /// What was drawn a moment ago, to leave behind: when, and the points that sounded, by colour.
   private var past: [(at: Double, dots: [(colour: RGB, places: [CGPoint])])] = []
+  private var places = NamePlaces()
   /// A trail fades to a third in this time, and is let go after `kept`.
   private static let fade = 0.16, kept = 0.42, apart = 0.03
 
   public init() {}
+
+  /// How much larger than usual a point is drawn.
+  private static func grown(_ style: PointStyle) -> Double { max(1, style.size * 0.375) }
+
+  /// The notes' names and the boxes they stand in, each beside its point. `clear` is what must not be
+  /// covered, and `width` how wide a name is written.
+  public mutating func names(_ points: [ScanPoint], in space: CGSize, clear: [CGRect] = [], _ style: PointStyle, width: (String) -> Double) -> [(name: String, box: CGRect)] {
+    guard style.points, style.names else { return [] }
+    var names: [Int: String] = [:]
+    let named = points.compactMap { point -> (id: Int, at: CGPoint, width: Double)? in
+      guard let hertz = point.hertz else { return nil }
+      let name = Note.name(hertz: hertz)
+      names[point.id] = name
+      return (point.id, CGPoint(x: min(1, max(0, point.x)) * space.width, y: min(1, max(0, point.y)) * space.height), width(name) + 12)
+    }
+    let inside = CGRect(x: 2, y: 2, width: space.width - 4, height: space.height - 4)
+    let boxes = places.place(named, height: 18, gap: 5 + 6 * Self.grown(style), in: inside, clear: clear)
+    return named.compactMap { one in boxes[one.id].map { (names[one.id] ?? "", $0) } }
+  }
 
   /// All that is drawn of the points at a time, in a space of this size, the lowest first.
   public mutating func marks(_ points: [ScanPoint], in space: CGSize, at time: Double, _ style: PointStyle) -> [Mark] {
@@ -48,7 +68,7 @@ public struct PointArt: Sendable {
     let at = points.map { CGPoint(x: min(1, max(0, $0.x)) * space.width, y: min(1, max(0, $0.y)) * space.height) }
     let palette = style.palette.isEmpty ? [.white] : style.palette
     let colours = points.enumerated().map { style.isAuto ? ($1.under?.opposite ?? .white) : palette[$0 % palette.count] }
-    let grown = max(1, style.size * 0.375), beats = !style.calm
+    let grown = Self.grown(style), beats = !style.calm
     var marks: [Mark] = []
 
     if beats {

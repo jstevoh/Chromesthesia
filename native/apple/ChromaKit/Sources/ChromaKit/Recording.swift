@@ -185,7 +185,12 @@ public final class Recording: @unchecked Sendable { // all that changes belongs 
       guard !isOver, problem == nil else { return }
       do {
         let began = began ?? time
-        self.began = began
+        if self.began == nil {
+          // The film's first picture belongs to its first sound. Left to the clock it came as late as the clock did,
+          // once 0.63 s while the encoders started, and a film shows nothing before its first picture.
+          self.began = began
+          look(at: began)
+        }
         // Other headphones, and the speakers paused: silence, or the pictures would run ahead.
         let gap = Int((time - began) * sampleRate) - Int(file.samples)
         if gap > Int(sampleRate / 10), let silence = Self.silence(min(gap, Int(sampleRate) * 10), like: buffer) { try file.add(silence) }
@@ -196,7 +201,8 @@ public final class Recording: @unchecked Sendable { // all that changes belongs 
 
   /// A picture of now, once there is sound.
   private func look(at time: Double) {
-    guard !isOver, problem == nil, let last = art, let began, time >= began else { return }
+    guard !isOver, problem == nil, let last = art, let began, time >= began,
+      looks.last.map({ time - began - $0 > 0.001 }) ?? true else { return } // two pictures at one time stop the encoder
     let frame = next.withLock { next in defer { next = nil }; return next }
     let art = frame.flatMap { FilmArt($0, like: last) } ?? last
     self.art = art
