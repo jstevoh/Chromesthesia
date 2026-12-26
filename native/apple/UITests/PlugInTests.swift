@@ -22,18 +22,18 @@ final class PlugInTests: XCTestCase {
     XCTAssertEqual(number("before", in: told), 0, "it sounds before a key: \(told)")
     XCTAssertGreaterThan(number("held", in: told), 0.01, "a key is not heard: \(told)")
     XCTAssertEqual(number("window", in: told), 1, "it has no window: \(told)")
-    // Its picture is full of colour, and an empty window black or white. The simulator may take its time to draw it.
-    var colourful = 0.0
+    // Its picture is full of color, and an empty window black or white. The simulator may take its time to draw it.
+    var colorful = 0
     for _ in 0..<20 {
       sleep(3)
-      colourful = try colours()
-      if colourful > 0.1 { break }
+      colorful = try colorfulParts()
+      if colorful >= 2 { break }
     }
     let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
     picture.name = "23-plug-in"
     picture.lifetime = .keepAlways
     add(picture)
-    XCTAssertGreaterThan(colourful, 0.1, "its window shows no picture")
+    XCTAssertGreaterThanOrEqual(colorful, 2, "its window shows no picture")
   }
 
   private func number(_ name: String, in words: String) -> Double {
@@ -41,8 +41,9 @@ final class PlugInTests: XCTestCase {
     return parts.firstIndex { $0 == name }.flatMap { $0 + 1 < parts.count ? Double(parts[$0 + 1]) : nil } ?? -1
   }
 
-  /// The share of the screen that has a strong colour.
-  private func colours() throws -> Double {
+  /// Of the screen in ten by ten parts, how many are full of strong color. The picture alone fills any: an iPad mini has 3
+  /// or more, an iPhone 7, and each 0 without it. The share of the whole screen told less: 8 % on the iPad, with its picture there.
+  private func colorfulParts() throws -> Int {
     let shot = XCUIScreen.main.screenshot().pngRepresentation, width = 90, height = 90
     let source = try XCTUnwrap(CGImageSourceCreateWithData(shot as CFData, nil)), screen = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
     var pixels = [UInt8](repeating: 0, count: width * height * 4)
@@ -51,7 +52,13 @@ final class PlugInTests: XCTestCase {
       let context = try XCTUnwrap(CGContext(data: place.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
       context.draw(screen, in: CGRect(x: 0, y: 0, width: width, height: height))
     }
-    let count = stride(from: 0, to: pixels.count, by: 4).filter { let rgb = pixels[$0..<($0 + 3)]; return Int(rgb.max() ?? 0) - Int(rgb.min() ?? 0) > 80 }.count
-    return Double(count) / Double(width * height)
+    var strong = [Int](repeating: 0, count: 100)
+    for y in 0..<height {
+      for x in 0..<width {
+        let at = (y * width + x) * 4, rgb = pixels[at..<(at + 3)]
+        if Int(rgb.max() ?? 0) - Int(rgb.min() ?? 0) > 80 { strong[y / 9 * 10 + x / 9] += 1 }
+      }
+    }
+    return strong.count { $0 > 56 } // of 81
   }
 }
