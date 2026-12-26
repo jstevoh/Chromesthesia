@@ -6,7 +6,7 @@ GOAL
   behavior in it. Write a tool that plays it hard, and a check that builds both with the checkers on and fails on the first fault.
 
 WHERE YOU ARE
-  A clone of the public repository chromesthesia, on a branch of your own. Read COMMON.txt first (beside this brief).
+  A clone of the public repository chromesthesia, on a branch of your own. The rules for every job stand at the end of this brief: read them first.
   Then native/README.md, native/core/include/chroma_core.h (which call belongs to which thread) and native/core/tools/render.cpp.
   No npm install: use only Node's own modules.
 
@@ -45,4 +45,4 @@ PROVE IT
   If the engine has a fault, that is the best result there is. Hand back the check red, with the seed and the whole report under
   "Found:", then go on with that one seed left out of your own trial (not of the check) to see whether there are more.
 
-Rules, when to stop, and how to hand back: COMMON.txt.
+Rules, when to stop, and how to hand back: below.

@@ -9,7 +9,7 @@ GOAL
 
 WHERE YOU ARE
   A clone of the public repository chromesthesia, on a branch of your own. No npm install: this check needs none.
-  Read COMMON.txt first (beside this brief; it has the line that sets Java up), then native/README.md, plan/2.51.md and the top of
+  The rules for every job stand at the end of this brief, with the line that sets Java up. Read them first, then native/README.md, plan/2.51.md and the top of
   scripts/android-kit-check.mjs: the questions the check asks are the interface.
   If native/android/kit or that script is missing, stop.
 
@@ -38,4 +38,4 @@ PROVE IT
   That FAIL is right and expected: leave package.json alone, Claude takes the word out when it lands your work.
   The other parts must read as they did before you began.
 
-Rules, when to stop, and how to hand back: COMMON.txt.
+Rules, when to stop, and how to hand back: below.

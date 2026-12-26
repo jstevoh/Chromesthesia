@@ -20,7 +20,7 @@ Stop and hand back, finished or not, when
   - you would have to touch a file outside the list.
 
 Hand back
-  Commit on the branch you are on. Then write RESULT.md in the top folder (not committed): the commit you began from; the exact
+  Commit on the branch you are on. Then write RESULT.md in the top folder (if you commit it, then last and in a commit of its own): the commit you began from; the exact
   line each command printed; the files changed; everything that passes now and didn't before; "Found:" anything odd you saw;
   "Failed:" what you tried that did not work and why. Quote printed lines, never "passed". A half-finished job with an honest
   RESULT.md is a good result.

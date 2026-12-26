@@ -6,7 +6,7 @@ GOAL
   the same memory unguarded has never been measured. Write a tool that does both at once and a check that fails on the first data race.
 
 WHERE YOU ARE
-  A clone of the public repository chromesthesia, on a branch of your own. Read COMMON.txt first (beside this brief).
+  A clone of the public repository chromesthesia, on a branch of your own. The rules for every job stand at the end of this brief: read them first.
   Then native/README.md, the whole of native/core/include/chroma_core.h (it says which call may come from which thread: that is
   the contract to test, no more and no less) and native/core/src/handoff.hpp.
   No npm install: use only Node's own modules.
@@ -42,4 +42,4 @@ PROVE IT
   node scripts/native-threads-check.mjs --plant     prints "caught" three times, exit status 0
   A real race is the best result there is: hand back the check red, with the report under "Found:".
 
-Rules, when to stop, and how to hand back: COMMON.txt.
+Rules, when to stop, and how to hand back: below.

@@ -6,7 +6,7 @@ GOAL
   stop. FilesTests.swift tries a list made by hand. Add a test that damages good files and links by chance, thousands of times.
 
 WHERE YOU ARE
-  A clone of the public repository chromesthesia, on a branch of your own. Read COMMON.txt first (beside this brief).
+  A clone of the public repository chromesthesia, on a branch of your own. The rules for every job stand at the end of this brief: read them first.
   Then native/apple/ChromaKit/Sources/ChromaKit/PatchFile.swift and native/apple/ChromaKit/Tests/ChromaKitTests/FilesTests.swift.
   Xcode is on this machine. No simulator, no xcodebuild: swift test alone.
 
@@ -37,4 +37,4 @@ PROVE IT
   must fail each time. Put both back:  git diff --stat  shows the new file alone. Quote the failing lines in RESULT.md.
   Last:  rm -rf native/apple/ChromaKit/.build
 
-Rules, when to stop, and how to hand back: COMMON.txt.
+Rules, when to stop, and how to hand back: below.
