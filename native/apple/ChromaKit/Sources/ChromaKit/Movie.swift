@@ -227,7 +227,7 @@ public final class Movie: LivePicture {
   public func scene(like art: FilmArt, for engine: Engine) -> MovieScene? {
     guard let best = best(for: Double(art.width) / Double(art.height)) else { return nil }
     engine.setInput(level: isMuted ? 0 : 1, throughEffects: isThroughEffects)
-    return MovieScene(clips[best], loop, like: art, for: engine, isHeard: !isMuted, keeping: keeping)
+    return MovieScene(clips[best], loop, like: art, for: engine, isHeard: !isMuted, keeping: MovieScene.Kept(what: keeping))
   }
 
   private func chooseClip() {

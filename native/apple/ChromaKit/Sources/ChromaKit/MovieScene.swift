@@ -6,7 +6,7 @@ public actor MovieScene: FilmScene {
   private let clip: Movie.Clip, loop: ClosedRange<Double>, blank: FilmArt, shape: Double
   private let input: EngineInput?, rate: Double
   /// What the file needs while it is read. Only held.
-  private struct Kept: @unchecked Sendable { let what: AnyObject? }
+  struct Kept: @unchecked Sendable { let what: AnyObject? }
   private let keeping: Kept
   /// What the points read, always onward.
   private let frames: FrameReader
@@ -21,9 +21,9 @@ public actor MovieScene: FilmScene {
   private var written = 0
   private static var lead: Double { 0.25 }
 
-  init(_ clip: Movie.Clip, _ loop: ClosedRange<Double>, like art: FilmArt, for engine: Engine, isHeard: Bool, keeping: AnyObject? = nil) {
+  init(_ clip: Movie.Clip, _ loop: ClosedRange<Double>, like art: FilmArt, for engine: Engine, isHeard: Bool, keeping: Kept = Kept(what: nil)) {
     self.clip = clip
-    self.keeping = Kept(what: keeping)
+    self.keeping = keeping
     self.loop = loop
     blank = art
     shape = Double(art.width) / Double(art.height)
