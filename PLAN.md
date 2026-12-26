@@ -2956,6 +2956,20 @@ and whether 4K is offered. What they take, looked up on 2026-12-25:
 `FilmPlan.swift` has these numbers and the room a film needs, and is tested without a Mac. `FilmExport.swift`
 makes the film in parts of ten seconds, each a file of its own, and joins them without encoding again.
 
+Measured on GitHub's Intel Mac, which has no graphics chip to encode with (an iPhone should be faster; not measured):
+
+| 20 seconds of | Takes | Size | Of what the app says it can be |
+|---|---|---|---|
+| 1080 × 1920 | 18 to 27 s | 14 to 16 MB | 46 to 52 % |
+| 3840 × 2160 | 57 to 102 s | 30 to 35 MB | 30 to 34 % |
+
+A film of 23 s left for half a second in the middle has all its 690 pictures in their time, the same ones as
+a film that was not left, and its sound is 0 samples off its place.
+
+*Trap:* AVFoundation can join the parts by itself (a composition, exported as it is), but the film is then a list of cuts, one for each
+part. YouTube asks for a file without one. So the packets are written into one new track, which takes pictures encoded in their own order.
+
+
 - **Leaving the app.** The system takes the video encoder from an iPhone app that is out of sight, and a file it was
   writing is lost for good ([Apple's answer](https://developer.apple.com/forums/thread/672056)). So only the part being made is drawn
   again when the app is back. Its sound and the points' places are kept, because the engine can't go back. An app that the

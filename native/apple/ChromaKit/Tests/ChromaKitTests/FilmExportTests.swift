@@ -85,7 +85,7 @@ private func far(_ a: Pixels, _ b: Pixels) -> Int { zip(a.rgba, b.rgba).filter {
     #expect(zip(film.times, 0...).allSatisfy { abs($0 - Double($1) / 30) < 0.001 }, "a picture out of its time")
     #expect(try await track.load(.formatDescriptions).count == 1, "the parts are not alike")
     #expect(try await track.load(.segments).count == 1, "the film is a list of cuts")
-    #expect(abs(film.sound.count - 23 * 48000) < 2400)
+    #expect(abs(film.sound.count - 23 * 48000) < 100, "\(film.sound.count - 23 * 48000) samples too many")
     for seconds in [1.0, 9.95, 14, 19.95, 22] {
       let (samples, decibels) = behind(film.sound, sound, at: seconds)
       print("the sound at \(seconds) s is \(samples) samples behind, \(decibels) dB")
@@ -104,7 +104,7 @@ private func far(_ a: Pixels, _ b: Pixels) -> Int { zip(a.rgba, b.rgba).filter {
     return room - files.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
   }
   let result = try await firstLight().film(to: url, plan, still(plan), free: free)
-  #expect(result.isShort && result.seconds >= 20 && result.seconds < 60)
+  #expect(result.isShort && result.seconds >= 20 && result.seconds < 60, "\(result)")
   let film = try await read(url)
   #expect(film.times.count == Int(result.seconds * 30))
   #expect(abs(Double(film.sound.count) / 48000 - result.seconds) < 0.05)

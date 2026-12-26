@@ -46,8 +46,8 @@ extension Engine {
     setPlaying(true)
     var isShort = false
     for part in 0..<plan.parts {
-      let long = Double(plan.frames(in: part)) / Double(FilmPlan.framesPerSecond), room = free(folder)
-      guard plan.hasRoom(for: long, free: room, made: maker.bytes) else {
+      let room = free(folder)
+      guard plan.canStart(part, free: room, made: maker.bytes) else {
         if maker.parts.isEmpty { throw RecordingProblem("There is not enough room left on this device.") }
         isShort = true
         break
@@ -220,7 +220,7 @@ private struct FilmMaker<Scene: FilmScene> {
   /// cuts, one for each part, and YouTube asks for a file without such a list.
   private func weave(into url: URL) async throws {
     try? FileManager.default.removeItem(at: url)
-    let end = CMTime(value: CMTimeValue(frames), timescale: CMTimeScale(FilmPlan.framesPerSecond))
+    let end = CMTime(value: CMTimeValue(frames), timescale: CMTimeScale(FilmPlan.framesPerSecond)), soundEnd = end + CMTime(value: 1, timescale: 1)
     var pictures = try await Packets(parts, .video), heard = try await Packets([soundURL], .audio)
     let writer = try AVAssetWriter(url: url, fileType: .mp4)
     let inputs = [AVAssetWriterInput(mediaType: .video, outputSettings: nil, sourceFormatHint: pictures.format), AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: heard.format)]
@@ -244,8 +244,9 @@ private struct FilmMaker<Scene: FilmScene> {
           continue
         }
         asked = Recording.now
-        // A film that ended early may have more sound than pictures.
-        if let next = side == 0 ? try await pictures.next() : try await heard.next(), CMSampleBufferGetPresentationTimeStamp(next) < end {
+        // A film that ended early may have more sound than pictures. Not cut at the end itself: a packet's sound comes
+        // later than its own time says.
+        if let next = side == 0 ? try await pictures.next() : try await heard.next(), CMSampleBufferGetPresentationTimeStamp(next) < soundEnd {
           guard inputs[side].append(next) else { throw writer.error ?? RecordingProblem("The video could not be put together.") }
         } else {
           inputs[side].markAsFinished()

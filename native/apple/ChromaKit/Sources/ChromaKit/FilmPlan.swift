@@ -95,7 +95,12 @@ public struct FilmPlan: Equatable, Sendable {
   private var copies: Int64 { playsWhileSent ? 3 : 2 }
 
   /// Whether another part fits, and can still be joined, with `made` bytes of parts already on the disk.
-  func hasRoom(for part: Double, free: Int64, made: Int64) -> Bool { free >= (copies - 1) * made + copies * bytes(of: part) + Self.spare }
+  func hasRoom(for part: Double, free: Int64, made: Int64, spare: Int64 = spare) -> Bool { free >= (copies - 1) * made + copies * bytes(of: part) + spare }
+  /// Whether the next part can be started. After the first, half of the spare room may be gone: a part can get larger than
+  /// it should, and a film that was going on is not to stop at a place where its sound was not faded.
+  func canStart(_ part: Int, free: Int64, made: Int64) -> Bool {
+    hasRoom(for: Double(frames(in: part)) / Double(Self.framesPerSecond), free: free, made: made, spare: part == 0 ? Self.spare : Self.spare / 2)
+  }
   /// Whether `part` is the last that is made: the film's own last, or the one after it would not fit.
   func isLast(_ part: Int, free: Int64, made: Int64) -> Bool {
     part == parts - 1 || !hasRoom(for: Double(frames(in: part) + frames(in: part + 1)) / Double(Self.framesPerSecond), free: free, made: made)

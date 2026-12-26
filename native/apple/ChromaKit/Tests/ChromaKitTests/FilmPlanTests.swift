@@ -38,32 +38,43 @@ import Testing
 }
 
 /// Goes through a film as the exporter does, on a disk with `free` bytes: how long it gets, and the least room there was.
-private func fill(_ plan: FilmPlan, free: Int64) -> (seconds: Int, least: Int64) {
+private func fill(_ plan: FilmPlan, free: Int64, larger: Double = 1) -> (seconds: Int, least: Int64, isFaded: Bool) {
   var made: Int64 = 0, seconds = 0, least = free
   for part in 0..<plan.parts {
     let long = Double(plan.frames(in: part)) / 30
-    guard plan.hasRoom(for: long, free: free - made, made: made) else { break }
+    guard plan.canStart(part, free: free - made, made: made) else { return (seconds, least, false) }
     let isLast = plan.isLast(part, free: free - made, made: made)
-    made += plan.bytes(of: long)
+    made += Int64(Double(plan.bytes(of: long)) * larger)
     seconds += Int(long)
     // The joining writes all of it once more, twice when it can play while it is sent.
     least = min(least, free - made * (plan.playsWhileSent ? 3 : 2))
     if isLast { break }
   }
-  return (seconds, least)
+  return (seconds, least, true)
 }
 
 @Test func aFullDiskEndsItInTime() {
   for plan in [FilmPlan(for: .shorts, seconds: 30, in4K: true), FilmPlan(for: .tiktok, seconds: 60), FilmPlan(for: .shorts, seconds: 180, in4K: true), FilmPlan(for: .youtube, seconds: 3600, in4K: true)] {
     var most = 0
     for step in 0...40 {
-      let free = plan.bytes * Int64(step) / 7, (seconds, least) = fill(plan, free: free), told = plan.fits(in: free)
+      let free = plan.bytes * Int64(step) / 7, (seconds, least, _) = fill(plan, free: free), told = plan.fits(in: free)
       #expect(seconds == 0 || least >= FilmPlan.spare, "\(plan) with \(free): \(least) left")
       #expect(told == seconds, "\(free): \(told) told, \(seconds) made")
       #expect(seconds >= most)
       most = seconds
     }
     #expect(most == plan.seconds)
+  }
+}
+
+@Test func aPartThatGetsTooLargeDoesNotCutTheSound() {
+  // The first Mac run: the encoder went over what it was told, and the film stopped after the part before without a fade.
+  let small = FilmPlan(width: 640, height: 320, seconds: 60, pictureRate: 1_500_000), room = 3 * small.bytes(of: 20) + FilmPlan.spare + 1000
+  let (seconds, least, isFaded) = fill(small, free: room, larger: 1.3)
+  #expect(seconds == 20 && isFaded && least > FilmPlan.spare / 2)
+  for step in 0...20 {
+    let plan = FilmPlan(for: .youtube, seconds: 600), made = fill(plan, free: FilmPlan.spare + plan.bytes * Int64(step) / 7, larger: 1.3)
+    #expect(made.seconds == 0 || made.isFaded)
   }
 }
 
