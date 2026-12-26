@@ -57,6 +57,19 @@ import Testing
     #expect(trail.count == 3 && trail[2][4] == CGPoint(x: 0.25, y: 0.25))
   }
 
+  @Test func readsEquationsAsPeopleWriteThem() {
+    #expect(ScanPath.spelled("w/2 + cos(t + i)*w*0.4") == "w/2 + Math.cos(t + i)*w*0.4")
+    #expect(ScanPath.spelled("sin(2*pi*t)") == "Math.sin(2*Math.PI*t)")
+    for name in ["sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "asinh", "acosh", "atanh", "exp", "expm1", "log", "log1p", "log2", "log10", "sqrt", "cbrt", "abs", "sign", "floor", "ceil", "round", "trunc", "min", "max", "hypot"] {
+      let call = "\(name)(\(name == "atanh" ? 0.5 : 1))" // atanh(1) is infinite, which is no place
+      #expect(ScanPath.trail([call, "h/2"]).isEmpty, "\(name) is read without help")
+      #expect(!ScanPath.trail([ScanPath.spelled(call), "h/2"]).isEmpty, "\(name)")
+    }
+    #expect(!ScanPath.trail([ScanPath.spelled("pow(t, 2) + atan2(1, 2) + random()"), "h/2"]).isEmpty)
+    // What is right already stays, or every built-in path would change as it is touched.
+    for path in ScanPath.shipped { #expect(path.formulas.map(ScanPath.spelled) == path.formulas) }
+  }
+
   @Test func theMakerStaysInThePicture() {
     var made = 0
     for shape in PathMaker.Shape.allCases {

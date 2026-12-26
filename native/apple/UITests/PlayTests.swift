@@ -355,6 +355,17 @@ final class PlayTests: XCTestCase {
     app.buttons["delete-path"].tap()
     XCTAssertTrue(app.buttons["delete-path"].waitForNonExistence(timeout: 60), "the path was not deleted")
     XCTAssertFalse(mine.exists, "the deleted path is still there")
+
+    let write = app.buttons["write-path"], across = app.descendants(matching: .any)["formula-x"].firstMatch
+    reach(write)
+    write.tap()
+    XCTAssertTrue(across.waitForExistence(timeout: 60), "the equations did not open")
+    reach(across)
+    across.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.85)).tap()
+    across.typeText("+cos(t)")
+    keep("31-write-a-path")
+    XCTAssertTrue((across.value as? String ?? "").contains("+cos(t)"), "what was typed did not stay: \(across.value ?? "")")
+    XCTAssertFalse(app.staticTexts["formula-trouble"].exists, "cos(t) is not understood")
   }
   /// Scrolls the controls to it, down and then up again. The rows are made as they come near.
   private func reach(_ element: XCUIElement) {

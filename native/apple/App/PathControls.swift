@@ -2,7 +2,7 @@ import ChromaKit
 import SwiftUI
 
 /// The way the points move over the picture: paths to tap, one of your own to make, how fast and how large,
-/// and the two formulas behind it all.
+/// and the two equations behind it all.
 ///
 /// The app had the formulas alone, at the end of the Sound page. The first person to try it took the four sound
 /// modes for all the choice there was and asked for more scan modes (2.86), so this has a page of its own, and
@@ -11,6 +11,7 @@ struct PathControls: View {
   @Environment(Synth.self) private var synth
   @State private var book = PathBook.own
   @State private var showsAll = false
+  @State private var writes = false
   @State private var isNaming = false
   @State private var typed = ""
 
@@ -30,12 +31,6 @@ struct PathControls: View {
       Toggle("On the beat", isOn: synth.toggle("isSequencerEnabled"))
       Dial("Tempo", "bpm", 40...240, .beats)
     }
-    Section {
-      Formula("Across (x)", .x)
-      Formula("Down (y)", .y)
-    } header: { Text("As formulas") } footer: {
-      Text("t is the time and i the point’s number out of n. w and h are the picture’s width and height.")
-    }
   }
 
   private func paths(_ now: [String], _ playing: ScanPath?) -> some View {
@@ -43,6 +38,12 @@ struct PathControls: View {
     return Section {
       make(isMade)
       if isMade { MakerControls(book: book) }
+      write
+      if writes {
+        Formula("Across (x)", .x)
+        Formula("Down (y)", .y)
+        Text("t is the time and i the point’s number out of n. w and h are the picture’s width and height. Try w/2 + cos(t + i)*w*0.4").font(.caption).foregroundStyle(.secondary)
+      }
       if isMade || playing == nil {
         Button("Save This Path", systemImage: "square.and.arrow.down") { typed = ""; isNaming = true }
           .foregroundStyle(Color.lilac).buttonStyle(.plain).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).disabled(!canSave)
@@ -55,6 +56,23 @@ struct PathControls: View {
       grid(first(now, playing), now)
       more
     } header: { Text("Scan path") } footer: { Text(says(playing)).accessibilityIdentifier("path-about") }
+  }
+
+  /// The owner looked for the equations beside the maker, not at the end of the page where they stood.
+  private var write: some View {
+    Button { writes.toggle() } label: {
+      HStack(spacing: 12) {
+        Image(systemName: "function").font(.title3).frame(width: 72, height: 41).background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 6)).accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 2) {
+          Text("Write your own").font(.body.weight(.medium))
+          Text("An equation for each direction").font(.caption).foregroundStyle(.secondary)
+        }
+        Spacer(minLength: 0)
+        Image(systemName: writes ? "chevron.up" : "chevron.down").foregroundStyle(Color.lilac).accessibilityHidden(true)
+      }
+      .frame(minHeight: 48).contentShape(Rectangle())
+    }
+    .buttonStyle(.plain).accessibilityLabel("Write your own path").accessibilityValue(writes ? "Open" : "Closed").accessibilityIdentifier("write-path")
   }
 
   private var more: some View {
@@ -206,18 +224,25 @@ struct PathDrawing: View {
 private struct Formula: View {
   @Environment(Synth.self) private var synth
   let name: String, axis: Engine.Axis
+  /// What was typed stays as typed: putting `Math.` in while someone writes would throw the cursor to the end.
+  @State private var typed: String?
   init(_ name: String, _ axis: Engine.Axis) { self.name = name; self.axis = axis }
 
   var body: some View {
     let i = Int(axis.rawValue)
     VStack(alignment: .leading, spacing: 4) {
       Text(name)
-      TextField(name, text: Binding { synth.formulas[i] } set: { synth.setFormula($0, axis: axis) }, axis: .vertical)
-        .labelsHidden().font(.callout.monospaced()).autocorrectionDisabled()
+      TextField(name, text: Binding {
+        if let typed, ScanPath.spelled(typed) == synth.formulas[i] { typed } else { synth.formulas[i] }
+      } set: {
+        typed = $0
+        synth.setFormula(ScanPath.spelled($0), axis: axis)
+      }, axis: .vertical)
+        .labelsHidden().font(.callout.monospaced()).autocorrectionDisabled().accessibilityIdentifier(i == 0 ? "formula-x" : "formula-y")
         #if os(iOS)
         .textInputAutocapitalization(.never).keyboardType(.asciiCapable)
         #endif
-      if let trouble = synth.formulaTrouble[i] { Text(trouble).font(.caption).foregroundStyle(.orange) }
+      if let trouble = synth.formulaTrouble[i] { Text(trouble).font(.caption).foregroundStyle(.orange).accessibilityIdentifier("formula-trouble") }
     }
   }
 }

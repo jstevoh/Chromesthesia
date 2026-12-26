@@ -34,6 +34,15 @@ public struct ScanPath: Codable, Equatable, Identifiable, Sendable {
   public static let few = ["Rose Petals", "Five-Point Star", "Pendulum Wave", "Sunflower", "Typewriter", "Fireflies", "Kaleidoscope", "Planets", "Horizontal Scan", "Circular Orbit"]
     .compactMap { name in shipped.first { $0.name == name } }
 
+  /// What a person types, as the engine reads it: `cos(t)` and `pi` are how anyone writes them, but the web and
+  /// the engine share a grammar that knows only `Math.cos(t)` and `Math.PI`, and a saved patch has to play in both.
+  public static func spelled(_ typed: String) -> String {
+    let names = "sinh?|cosh?|tanh?|asinh?|acosh?|atan[2h]?|expm1|exp|log1p|log2|log10|log|sqrt|cbrt|pow|hypot|abs|sign|floor|ceil|round|trunc|min|max|random"
+    return typed
+      .replacingOccurrences(of: "(?<![A-Za-z0-9_.])(\(names))\\(", with: "Math.$1(", options: .regularExpression)
+      .replacingOccurrences(of: "(?<![A-Za-z0-9_.])(pi|PI|π)(?![A-Za-z0-9_])", with: "Math.PI", options: .regularExpression)
+  }
+
   static func read(_ file: String) -> [ScanPath] {
     guard let url = kitFiles.url(forResource: file, withExtension: "json"), let data = try? Data(contentsOf: url) else { return [] }
     return (try? JSONDecoder().decode([ScanPath].self, from: data)) ?? []
