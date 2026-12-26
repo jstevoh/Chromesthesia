@@ -121,10 +121,14 @@ final class MidiTests: XCTestCase {
     for note in [UInt8(60), 64, 67] { other.send(0x80, note, 0) }
     sleep(1)
     for note in [UInt8(62), 66, 69] { other.send(0x90, note, 100) } // D F♯ A
+    // The tempo's rows came above the keyboard's, and on an iPhone a row below the sheet's edge isn't there at all.
+    let list = app.collectionViews.firstMatch
+    for _ in 0..<6 where !app.staticTexts["midi-key"].exists { list.scroll(by: 0.3, inTheMargin: true) }
     wait(for: [expectation(for: NSPredicate(format: "label == %@", "Key, D Pentatonic Major"), evaluatedWith: app.staticTexts["midi-key"])], timeout: 60)
 
     // Another app's clock leads this one: its Start plays, its tempo is told, its Stop stops.
     let leader = app.descendants(matching: .any)["midi-leader"].firstMatch
+    for _ in 0..<6 where !leader.isHittable { list.scroll(by: -0.3, inTheMargin: true) }
     leader.tap()
     XCTAssertTrue(app.buttons["Other apps"].waitForExistence(timeout: 60), "the menu did not open")
     app.buttons["Other apps"].tap()
@@ -137,7 +141,7 @@ final class MidiTests: XCTestCase {
     other.system([0xfc])
     wait(for: [expectation(for: NSPredicate(format: "label == 'Play'"), evaluatedWith: play)], timeout: 60)
 
-    let speed = app.buttons["knob-scanSpeed"], list = app.collectionViews.firstMatch
+    let speed = app.buttons["knob-scanSpeed"]
     for _ in 0..<8 where !speed.isHittable { list.swipeUp(velocity: .slow) }
     XCTAssertEqual(speed.value as? String, "CC 16")
     speed.tap()
