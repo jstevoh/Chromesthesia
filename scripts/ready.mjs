@@ -19,15 +19,18 @@ import { pathToFileURL } from 'node:url';
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 2 ** 28, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const APPLE = ['release', 'kit and Mac', 'iPhone', 'iPad'];
 // The same as `paths` in apple.yml and apple-simulators.yml, which start them; check:ready compares them.
-export const needsMacs = file => (file.startsWith('native/') && !file.endsWith('.md')) || /^\.github\/workflows\/apple[^/]*\.yml$/.test(file);
+export const needsMacs = file => (file.startsWith('native/') && !file.startsWith('native/desktop/') && !file.endsWith('.md')) || /^\.github\/workflows\/apple[^/]*\.yml$/.test(file);
+// The same for desktop.yml, the desktop plug-in, which is no part of the app.
+const DESKTOP = ['desktop on Linux', 'desktop on a Mac'];
+export const needsDesktop = file => (file.startsWith('native/desktop/') && !file.endsWith('.md')) || file === '.github/workflows/desktop.yml';
 
 /** What is missing before a merge, nothing when it may be merged. `jobs`: all of them on its newest commit. */
 export function missing(files, jobs) {
   const found = [];
-  for (const name of ['checks', ...(files.some(needsMacs) ? APPLE : [])]) {
+  for (const name of ['checks', ...(files.some(needsMacs) ? APPLE : []), ...(files.some(needsDesktop) ? DESKTOP : [])]) {
     // A skipped job counts as passed on GitHub. Here it is a job that never ran.
     const ran = jobs.filter(j => j.name === name && j.conclusion !== 'skipped').sort((a, b) => b.id - a.id);
-    if (!ran.length) found.push(`${name}: never ran on this commit${name === 'release' || name === 'kit and Mac' ? '' : ' (the label `full` starts it)'}`);
+    if (!ran.length) found.push(`${name}: never ran on this commit${['release', 'kit and Mac', ...DESKTOP].includes(name) ? '' : ' (the label `full` starts it)'}`);
     else if (ran[0].status !== 'completed') found.push(`${name}: ${ran[0].status}`);
     else if (ran[0].conclusion !== 'success') found.push(`${name}: ${ran[0].conclusion}`);
   }
@@ -95,7 +98,7 @@ function pages(path, key) {
 function ask(number) {
   const pr = gh(`${REPO}/pulls/${number}`);
   const files = pages(`${REPO}/pulls/${number}/files`).flatMap(f => [f.filename, f.previous_filename ?? []].flat());
-  const runs = pages(`${REPO}/actions/runs?event=pull_request&head_sha=${pr.head.sha}`, 'workflow_runs').filter(r => /^\.github\/workflows\/(checks|apple|apple-simulators)\.yml$/.test(r.path));
+  const runs = pages(`${REPO}/actions/runs?event=pull_request&head_sha=${pr.head.sha}`, 'workflow_runs').filter(r => /^\.github\/workflows\/(checks|apple|apple-simulators|desktop)\.yml$/.test(r.path));
   const jobs = runs.flatMap(r => pages(`${REPO}/actions/runs/${r.id}/jobs`, 'jobs'));
   return { pr, found: missing(files, jobs) };
 }

@@ -56,6 +56,7 @@
     "check:native-midi": "node scripts/native-midi-check.mjs",
     "check:native-patches": "node scripts/native-patches-check.mjs",
     "check:native-rack": "node scripts/native-rack-check.mjs",
+    "check:native-desktop": "node scripts/native-desktop-check.mjs",
     "check:native-drone": "node scripts/native-drone-check.mjs",
     "check:native-plugin": "node scripts/native-plugin-check.mjs",
     "check:native-sequencer": "node scripts/native-sequencer-check.mjs",

@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import YAML from 'yaml';
 import { checksFor, readChecks, readDiff } from './check-shards.mjs';
-import { besideTheApp, look, missing, needsMacs, onTopOfMain } from './ready.mjs';
+import { besideTheApp, look, missing, needsDesktop, needsMacs, onTopOfMain } from './ready.mjs';
 
 const root = path.resolve(import.meta.dirname, '..'), { all } = readChecks(root);
 let bad = 0;
@@ -38,8 +38,11 @@ rule(!missing(['src/App.tsx'], passed.slice(0, 1)).length && missing(['src/App.t
 
 const flow = file => YAML.parse(fs.readFileSync(path.join(root, '.github/workflows', file), 'utf8'));
 const apple = flow('apple.yml'), simulators = flow('apple-simulators.yml'), checks = flow('checks.yml');
-rule([apple, simulators].every(y => JSON.stringify(y.on.pull_request.paths) === '["native/**","!native/**.md",".github/workflows/apple*.yml"]') && ['native/a/b.swift', '.github/workflows/apple.yml', '.github/workflows/apple-simulators.yml'].every(needsMacs) && !['native/a/b.md', 'src/a.ts', '.github/workflows/checks.yml'].some(needsMacs), 'the Apple workflows start for the files that need them');
-const macs = [apple.jobs.release, apple.jobs.kit, simulators.jobs.simulator], device = simulators.jobs.simulator.strategy.matrix.device;
+rule([apple, simulators].every(y => JSON.stringify(y.on.pull_request.paths) === '["native/**","!native/**.md","!native/desktop/**",".github/workflows/apple*.yml"]') && ['native/a/b.swift', '.github/workflows/apple.yml', '.github/workflows/apple-simulators.yml'].every(needsMacs) && !['native/a/b.md', 'src/a.ts', '.github/workflows/checks.yml'].some(needsMacs), 'the Apple workflows start for the files that need them');
+const desktop = flow('desktop.yml'), plugIn = ['native/desktop/src/window.cpp'], both = Object.values(desktop.jobs).map((j, k) => ({ name: j.name, id: 20 + k, status: 'completed', conclusion: 'success' }));
+rule(JSON.stringify(desktop.on.pull_request.paths) === '["native/desktop/**","!native/**.md",".github/workflows/desktop.yml"]' && ['.github/workflows/desktop.yml', ...plugIn].every(f => needsDesktop(f) && !needsMacs(f)) && !needsDesktop('native/desktop/a.md') && !needsDesktop(app[0]), 'the desktop plug-in starts its own two jobs, and none of the app\'s');
+rule(both.length === 2 && !missing(plugIn, [...passed.slice(0, 1), ...both]).length && both.every(j => missing(plugIn, [...passed, ...both.filter(o => o !== j)]).length === 1), 'and is not ready without both');
+const macs = [apple.jobs.release, apple.jobs.kit, simulators.jobs.simulator, desktop.jobs.mac], device = simulators.jobs.simulator.strategy.matrix.device;
 rule(JSON.stringify([apple.jobs.release.name ?? 'release', apple.jobs.kit.name, ...device]) === '["release","kit and Mac","iPhone","iPad"]' && Object.keys(apple.jobs).length === 2 && Object.keys(simulators.jobs).length === 1, 'their jobs have the names that are asked for');
 rule(macs.every(j => /^(macos-(26|15)(-intel)?|xcode-27)$/.test(j['runs-on'])), 'free standard Macs only');
 // A group runs one job at a time in the whole repository, and `queue: max` keeps every other waiting: without

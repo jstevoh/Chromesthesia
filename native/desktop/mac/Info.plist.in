@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>@NAME@</string>
+<key>CFBundleIdentifier</key><string>@BUNDLE@.@ending@</string>
+<key>CFBundleName</key><string>@NAME@</string>
+<key>CFBundlePackageType</key><string>BNDL</string>
+<key>CFBundleSignature</key><string>????</string>
+<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+<key>CFBundleShortVersionString</key><string>@PROJECT_VERSION@</string>
+<key>CFBundleVersion</key><string>@PROJECT_VERSION@</string>
+<key>LSMinimumSystemVersion</key><string>@CMAKE_OSX_DEPLOYMENT_TARGET@</string>
+<key>NSHumanReadableCopyright</key><string>© 2026 Plum Tree Art LLC</string>
+<key>NSHighResolutionCapable</key><true/>
+@PLIST_COMPONENTS@
+</dict></plist>
