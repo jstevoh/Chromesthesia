@@ -3,7 +3,8 @@ Size: about 250 lines, all new.
 
 GOAL
   The engine's audio thread never locks, while the screen's thread sets controls, patches and pictures. Whether the two ever touch
-  the same memory unguarded has never been measured. Write a tool that does both at once and a check that fails on the first data race.
+  the same memory unguarded is measured by no check. A trial by hand (20 plays of 15 s) saw no race, and three faults of another kind that your
+  clone's last commit mends. Write a tool that does both at once and a check that fails on the first data race.
 
 WHERE YOU ARE
   A clone of the public repository chromesthesia, on a branch of your own. The rules for every job stand at the end of this brief: read them first.

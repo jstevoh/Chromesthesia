@@ -2,8 +2,8 @@ Chromesthesia 2.83, first half: the sound engine under Clang's memory and undefi
 Size: about 250 lines, all new.
 
 GOAL
-  The C++ engine in native/core plays in every app we make, and nothing has ever looked for memory faults or undefined
-  behavior in it. Write a tool that plays it hard, and a check that builds both with the checkers on and fails on the first fault.
+  The C++ engine in native/core plays in every app we make, and no check looks for memory faults or undefined behavior in
+  it. A first trial by hand found three, all with a host's song or keys; your clone's last commit mends them. Write a tool that plays it hard, and a check that builds both with the checkers on and fails on the first fault.
 
 WHERE YOU ARE
   A clone of the public repository chromesthesia, on a branch of your own. The rules for every job stand at the end of this brief: read them first.
@@ -33,6 +33,10 @@ THE CHECK
   Works on Linux too (the check runs there on GitHub): no Mac-only flags.
 
 WHAT GOES WRONG EASILY
+  - Plays that are too tame. The three needed a picture with detail (on an even one the voices never change), a song that jumps several times
+    within 10 ms, keys and blocks of 1 to 128 samples close together, and Sync, the drone sequencer and the step sequencer switched in between.
+    Give those their share of the time. To see that yours would have found them: with the last commit taken back in a copy of
+    native/core (git show HEAD, git apply -R), some seed must fail. Quote it in RESULT.md. The tool must not stop at an assert that isn't there: no NDEBUG.
   - The two-thread rules: with one thread every call is allowed, but still only between two renders.
   - A check that can't fail. So with  --plant  it copies native/core to a temporary folder, makes one mistake in the copy, and must
     report each: a read one past a buffer's end, a use after free, a signed overflow, a double too large made an int, a NaN in the sound. Five
