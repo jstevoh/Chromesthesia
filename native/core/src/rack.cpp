@@ -13,7 +13,7 @@ constexpr double ROLL = 0.045;    // s between notes that land together, at full
 
 // ---------- The voices ----------
 
-RackEngine::RackEngine(double r) : rate(r), space(r), bay(r, VOICES, 101) {
+RackEngine::RackEngine(double r) : rate(r), space(r), bay(r, SIXTEEN, 101), more(r, VOICES - SIXTEEN, 401) {
   voices.reserve(VOICES);
   for (int i = 0; i < VOICES; i++) voices.emplace_back(rate, i);
 }
@@ -22,7 +22,7 @@ void RackEngine::set(const RackSettings &s) {
   const RackModel was = settings.model, bedWas = bed.model;
   settings = s;
   bed = bedOf(s);
-  for (int k = 0; k < VOICES; k++) if ((k < BED_FROM ? was : bedWas) != of(k).model) voices[static_cast<size_t>(k)].silence();
+  for (int k = 0; k < VOICES; k++) if ((playsBed(k) ? bedWas : was) != of(k).model) voices[static_cast<size_t>(k)].silence();
 }
 
 void RackEngine::push(const RackEvent &e) {
@@ -44,8 +44,8 @@ void RackEngine::clear() {
 void RackEngine::apply(const RackEvent &e) {
   RackVoice &v = voices[static_cast<size_t>(e.voice)];
   v.hz = std::clamp(e.hz, 28.0, rate * 0.2); v.level = e.level; v.bright = e.bright; v.pan = e.pan; v.open = e.open;
-  bay.hear(e.voice, e.bright, v.hz);
-  now[e.voice] = bay.voice(of(e.voice), e.voice);
+  (e.voice < SIXTEEN ? bay : more).hear(e.voice % SIXTEEN, e.bright, v.hz);
+  now[e.voice] = dialsOf(e.voice);
   if (e.strike) v.strike(now[e.voice]);
 }
 
@@ -54,10 +54,11 @@ void RackEngine::startBlock() {
   double sounding = 0;
   for (int k = 0; k < VOICES; k++) {
     RackVoice &v = voices[static_cast<size_t>(k)];
-    now[k] = bay.voice(of(k), k);
+    if (k >= SIXTEEN && v.quiet() && !v.open) { pans[k].at = v.pan; continue; }
+    now[k] = dialsOf(k);
     sounding += std::min(1.0, v.loudness() * 5);
     Pan &p = pans[k];
-    p.trim = TRIM[static_cast<int>(now[k].model)] * (k >= BED_FROM && settings.bed != RackModel::none ? 0.5 : 1);
+    p.trim = TRIM[static_cast<int>(now[k].model)] * (playsBed(k) && settings.bed != RackModel::none ? 0.5 : 1);
     if (v.quiet() && !v.open) p.at = v.pan;
     const auto place = [&] { return (p.at * 0.8 + 1) * TAU / 8; };
     p.left = std::cos(place()); p.right = std::sin(place());
@@ -74,7 +75,7 @@ void RackEngine::process(float *left, float *right, Sample from, int n) {
   std::fill(left, left + n, 0.0f);
   std::fill(right, right + n, 0.0f);
   const bool starts = from % BLOCK == 0;
-  if (starts) bay.step(settings);
+  if (starts) { bay.step(settings); more.step(settings); }
   for (int k = 0; k < n;) {
     while (events.due((static_cast<double>(from + k) + 0.5) / rate)) apply(events.pop());
     if (k == 0 && starts) startBlock();

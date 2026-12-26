@@ -51,20 +51,35 @@ struct Control: Sendable {
   static let all: [Control] = {
     let offOn = ["Off", "On"]
     var all = [
-      Control("Sound", "Volume", "volume"), Control("Sound", "Scanner", "isSynthMatrixEnabled", words: offOn), Control("Sound", "Scanner volume", "synthMatrixVolume"),
+      Control("Sound", "Sound mode", "soundMode", words: ["Points", "Landscape", "Score", "Color"]), Control("Sound", "Volume", "volume"), Control("Sound", "Scanner", "isSynthMatrixEnabled", words: offOn), Control("Sound", "Scanner volume", "synthMatrixVolume"),
       Control("Sound", "Glide", "glide", 0.005...1, .seconds), Control("Sound", "Brightness", "cutoffMod", 0...15000, .hertz), Control("Sound", "Resonance", "qMod", 0...30, .plain),
       Control("Sound", "Light needed for a note", "triggerThreshold"),
       Control("Pitch", "Lowest", "baseFreq", 20...2000, .hertz, byEar: true), Control("Pitch", "Range", "freqRange", 0...4000, .hertz),
       Control("Pitch", "Keep to a scale", "isScaleLocked", words: offOn), Control("Pitch", "Scale", "scaleName"), Control("Pitch", "Root", "rootNoteIndex", words: Note.names),
       Control("Pitch", "Spacing", "pitchMode"),
       Control("Voices", "Points", "voiceCount", nil, .count), Control("Voices", "Wave", "voiceWaveShapes"), Control("Voices", "Play on change", "playOnChange", words: offOn),
+      Control("Voices", "Play on motion", "playOnMotion", words: offOn), Control("Voices", "Movement needed", "motionAmount"), Control("Voices", "Bend up and down", "motionBend", nil, .plain),
+      Control("Voices", "Lean left and right", "motionPan"),
       Control("Voices", "Attack", "adsr.attack", 0...10, .seconds), Control("Voices", "Decay", "adsr.decay", 0...5, .seconds), Control("Voices", "Sustain", "adsr.sustain"),
       Control("Voices", "Release", "adsr.release", 0...15, .seconds),
       Control("Scan", "Speed", "scanSpeed", 0...5, .times), Control("Scan", "Speed with the tempo", "isScanSpeedSynced", words: offOn), Control("Scan", "Size", "scanScale", 0.1...3, .times),
-      Control("Scan", "Centre across", "scanCenterX"), Control("Scan", "Centre down", "scanCenterY"), Control("Scan", "On the beat", "isSequencerEnabled", words: offOn),
+      Control("Scan", "Center across", "scanCenterX"), Control("Scan", "Center down", "scanCenterY"), Control("Scan", "On the beat", "isSequencerEnabled", words: offOn),
       Control("Scan", "Tempo", "bpm", 20...240, .beats), Control("Scan", "Evolution", "isEvolving", words: offOn), Control("Scan", "Evolution amount", "mutationAmount"),
       Control("Rack", "Rack voice", "rack.model"), Control("Rack", "Rack bed", "rack.bed"),
     ]
+    let traits = ["x": "X position", "y": "Y position (down)", "height": "Height (up)", "size": "Size of the area"] // as in the app
+    all += [("Pitch", "frequency"), ("Loudness", "amplitude"), ("Filter", "cutoff"), ("Resonance", "q"), ("Left to right", "pan"), ("Attack", "attack"), ("Decay", "decay"), ("Sustain", "sustain"), ("Release", "release")].map { name, key in
+      Control("Picture to Sound", "\(name) from", "voiceMappings.\(key)", words: Parameter.named("voiceMappings.\(key)").choices.map { traits[$0] ?? $0.capitalized })
+    }
+    all += [
+      Control("Landscape", "Reach", "landscapeReach"), Control("Landscape", "Smooth", "landscapeSmooth"),
+      Control("Score", "Sweep", "scoreTime", nil, .seconds, byEar: true), Control("Score", "Sweep on the beat", "scoreSynced", words: offOn),
+      Control("Score", "Direction", "scoreDirection", words: ["Left to right", "Right to left", "There and back"]), Control("Score", "Detail", "scoreDetail"),
+      Control("Score", "Fade", "scoreFade", nil, .seconds, byEar: true), Control("Score", "Stereo width", "scoreWidth"),
+      Control("Score", "Score lowest", "scoreLow", nil, .hertz, byEar: true), Control("Score", "Score range", "scoreOctaves", nil, .plain), Control("Score", "Rows", "scoreRows", words: ["64", "128", "256"]),
+      Control("Color", "Colors", "colourCount", nil, .count), Control("Color", "Octaves between colors", "colourSpread", nil, .plain), Control("Color", "Picture in the tone", "colourTone"),
+    ]
+    all += (0..<6).map { Control("Color", "Color \($0 + 1)", "colourOn", nth: $0, words: offOn) }
     let rack = [("timbre", "timbre"), ("tone", "tone"), ("attack", "attack"), ("decay", "decay"), ("hold", "hold"), ("body", "body"), ("drift", "drift"), ("level", "level"), ("strum", "strum"),
       ("space", "space"), ("size", "size"), ("shimmer", "shimmer"), ("echo", "echo"), ("echoFeedback", "repeats")]
     all += rack.map { Control("Rack", "Rack \($1)", "rack.\($0)") }

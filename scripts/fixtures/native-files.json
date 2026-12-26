@@ -173,6 +173,52 @@
    },
    "leftOut": 3
   },
+  "any number of points": {
+   "text": "{\"app\":\"chromesthesia\",\"version\":1,\"name\":\"x\",\"data\":{\"voiceCount\":11,\"fewVoicesOn\":[true,true,true,true,true,true,true,true,true,false],\"bpm\":82}}",
+   "patch": {
+    "voiceCount": 11,
+    "fewVoicesOn": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false
+    ],
+    "bpm": 82
+   },
+   "leftOut": 0
+  },
+  "no points": {
+   "text": "{\"app\":\"chromesthesia\",\"version\":1,\"name\":\"x\",\"data\":{\"voiceCount\":0,\"fewVoicesOn\":[true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true],\"bpm\":83}}",
+   "patch": {
+    "voiceCount": 1,
+    "bpm": 83
+   },
+   "leftOut": 1
+  },
+  "switches from before": {
+   "text": "{\"app\":\"chromesthesia\",\"version\":1,\"name\":\"x\",\"data\":{\"voiceCount\":8,\"fewVoicesOn\":[false,true,true,true,true,true,true,true],\"bpm\":84}}",
+   "patch": {
+    "voiceCount": 8,
+    "fewVoicesOn": [
+     false,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    "bpm": 84
+   },
+   "leftOut": 0
+  },
   "one bad voice": {
    "text": "{\"app\":\"chromesthesia\",\"version\":1,\"name\":\"x\",\"data\":{\"adsr\":[{\"attack\":0.5,\"decay\":0.2,\"sustain\":0.5,\"release\":1},{\"attack\":0.5,\"decay\":0.2,\"sustain\":0.5,\"release\":1},{\"attack\":0.5,\"decay\":0.2,\"sustain\":0.5,\"release\":1},{\"attack\":0.5,\"decay\":0.2,\"sustain\":0.5,\"release\":1},{\"attack\":0.5,\"decay\":0.2,\"sustain\":0.5,\"release\":1},{\"attack\":0.5,\"decay\":0.2,\"sustain\":0.5,\"release\":1},{\"attack\":0.5,\"decay\":0.2,\"sustain\":0.5,\"release\":1},{\"attack\":0.5,\"decay\":0.2,\"sustain\":0.5,\"release\":1},{\"attack\":0.5,\"decay\":0.2,\"sustain\":0.5,\"release\":1},{\"attack\":0.5,\"decay\":0.2,\"sustain\":0.5,\"release\":1},{\"attack\":0.5,\"decay\":0.2,\"sustain\":0.5,\"release\":1},{\"attack\":0.5,\"decay\":0.2,\"sustain\":0.5,\"release\":1},{\"attack\":0.5,\"decay\":0.2,\"sustain\":0.5,\"release\":1},{\"attack\":0.5,\"decay\":0.2,\"sustain\":0.5,\"release\":1},{\"attack\":0.5,\"decay\":0.2,\"sustain\":0.5,\"release\":1},{\"attack\":1,\"decay\":1,\"sustain\":1}],\"voiceWaveShapes\":[\"sine\",\"sine\",\"sine\",\"sine\",\"sine\",\"sine\",\"sine\",\"sine\",\"sine\",\"sine\",\"sine\",\"sine\",\"sine\",\"sine\",\"sine\",\"Brass\"],\"bpm\":78}}",
    "patch": {

@@ -32,7 +32,7 @@ const fields = { ...PATCH, ...SETTINGS }, source = fs.readFileSync(path.join(roo
 const listed = (name) => [...(new RegExp(`${name}\\[\\] = \\{([^}]*)\\}`).exec(source)?.[1] ?? '').matchAll(/"([^"]*)"/g)].map(m => m[1]);
 const { SCALES } = load('lib/perceptual.ts');
 const choices = {
-  pitchMode: listed('PITCH_MODES'), hueWheel: listed('HUE_WHEELS'), colourMode: listed('COLOUR_MODES'), voiceCount: listed('VOICE_COUNT_NAMES').map(Number), voiceWaveShapes: listed('WAVE_NAMES'),
+  pitchMode: listed('PITCH_MODES'), hueWheel: listed('HUE_WHEELS'), colourMode: listed('COLOUR_MODES'), voiceWaveShapes: listed('WAVE_NAMES'),
   'rack.model': listed('RACK_NAMES'), 'rack.bed': listed('RACK_NAMES'), 'rack.cables.from': listed('CABLE_FROM_NAMES'), 'rack.cables.to': listed('CABLE_TO_NAMES'),
   scaleName: [...fs.readFileSync(path.join(root, 'native/core/src/pitch.cpp'), 'utf8').matchAll(/^ {2}\{"([^"]+)", \d+, \{([\d, ]+)\}\}/gm)].map(m => { need(`${SCALES[m[1]]}` === m[2].replaceAll(' ', ''), `the scale ${m[1]} has other notes`); return m[1]; }),
 };
@@ -41,12 +41,18 @@ for (const end of ['from', 'to']) choices[`droneRack.cables.${end}`] = choices[`
 for (const slot of ['character', 'movement', 'diffusion', 'texture']) choices[`${slot}Effect`] = choices[`drone${slot[0].toUpperCase()}${slot.slice(1)}Effect`] = choices[`seq${slot[0].toUpperCase()}${slot.slice(1)}Effect`] = load('lib/choices.ts')[`${slot.toUpperCase()}_EFFECTS`].map(e => e.id); // check:native-effects has the engine's
 // What the app sets beside a patch, which no saved patch holds: a preset's trim in dB (levels.ts).
 const APPS_OWN = ['scannerTrim', 'droneTrim'];
+// What a voice can follow in the app and not on the web, which leaves out a list with one of these (check:native-surface).
+const APPS_TRAITS = ['edges', 'texture', 'size'];
+// Settings of a patch that only the app has (Engine.ownKeys): no field of the web's format, but held to the engine's.
+const ONLY_IN_APP = ['soundMode', 'landscapeReach', 'landscapeSmooth', 'scoreRows', 'scoreLow', 'scoreOctaves', 'scoreTime', 'scoreSynced', 'scoreDirection', 'scoreDetail', 'scoreFade', 'scoreWidth', 'colourCount', 'colourSpread', 'colourTone', 'colourOn', 'playOnMotion', 'motionAmount', 'motionBend', 'motionPan'];
+choices.soundMode = listed('SOUND_MODES'); choices.scoreRows = listed('SCORE_ROWS_NAMES').map(Number); choices.scoreDirection = listed('SCORE_DIRECTIONS');
 const shipped = JSON.parse(fs.readFileSync(PATCH_FILE)), drones = JSON.parse(fs.readFileSync(DRONE_FILE)), sequences = JSON.parse(fs.readFileSync(SEQUENCE_FILE)), withCables = (all, key) => all.map(p => p.data[key]).find(r => r?.cables?.length);
 const readable = { ...shipped[0].data, rack: shipped.find(p => p.data.rack?.cables?.length === 4)?.data.rack, droneVoices: load('audio/droneDefaults.ts').defaultDroneVoices(), droneRack: withCables(drones, 'droneRack'), seqRack: withCables(sequences, 'seqRack'), droneSequencerVoices: sequences[0].data.droneSequencerVoices };
 need(readable.rack, 'no patch with four cables is left to read with');
 need(readable.droneRack && readable.seqRack, 'no drone or no sequence with a cable is left to read with');
 for (const p of params) {
-  if (APPS_OWN.includes(p.key)) { need(!(p.key in fields), `${p.key} is in the saved format after all`); continue; }
+  if (ONLY_IN_APP.includes(p.key) && choices[p.key]) need(choices[p.key].length === p.max + 1, `${p.key} has ${choices[p.key].length} names for 0 to ${p.max}`);
+  if ([...APPS_OWN, ...ONLY_IN_APP].includes(p.key)) { need(!(p.key in fields), `${p.key} is in the saved format after all`); continue; }
   const [key, part, last] = p.key.split('.'), field = fields[key];
   need(field, `${p.key} is no field of the saved format`);
   if (!field) continue;
@@ -65,8 +71,10 @@ for (const p of params) {
   const names = key === 'voiceMappings' ? listed('TRAIT_NAMES') : choices[p.key];
   if (names) {
     need(names.length === p.max + 1, `${p.key} has ${names.length} names for 0 to ${p.max}`);
-    for (const n of names) need(read(n) === n, `${p.key}: the saved format doesn't know "${n}"`);
+    for (const n of names) need(APPS_TRAITS.includes(n) ? read(n) === undefined : read(n) === n, `${p.key}: the saved format ${APPS_TRAITS.includes(n) ? 'knows' : 'doesn\'t know'} "${n}"`);
   } else if (read(true) === true) need(p.min === 0 && p.max === 1, `${p.key} is a switch`);
+  // More than the web's 16 points are the app's own: the web opens such a patch with its most.
+  else if (p.key === 'voiceCount') need(p.max === 32 && read(p.min) === p.min && [16, 24, 32].every(n => read(n) === 16), 'the web does not open a patch with more points than it has');
   else { need(read(p.min) === p.min && read(p.max) === p.max, `${p.key} runs past the saved format's range`); need(read(p.min - 1e4) === p.min && read(p.max + 1e5) === p.max, `${p.key} stops short of the saved format's range`); }
 }
 need(Object.keys(SCALES).length === choices.scaleName.length, 'a scale is missing');
@@ -74,6 +82,19 @@ const waves = [...load('lib/choices.ts').WAVE_TABLES ? Object.keys(load('lib/cho
 need(waves.length && waves.every(w => choices.voiceWaveShapes.includes(w)), 'a wave is missing');
 const { RACK_MODELS } = load('rack/settings.ts'), { CABLE_FROM, CABLE_TO } = load('rack/cables.ts');
 for (const [key, all] of [['rack.model', RACK_MODELS], ['rack.cables.from', CABLE_FROM], ['rack.cables.to', CABLE_TO]]) need(all.every(name => choices[key].includes(name)), `${key} is missing one of ${all}`);
+// The app's own patches: every setting is one that the engine or the web's format reads as it stands.
+const own = JSON.parse(fs.readFileSync(path.join(root, 'native/apple/ChromaKit/Sources/ChromaKit/Resources/app-patches.json')));
+for (const { name, data } of own) {
+  need(name && data.patchName === name && !shipped.some(p => p.name === name), `${name}: its patchName is ${data.patchName}, or the web has one of that name`);
+  need(ONLY_IN_APP.some(key => key in data) || data.voiceMappings?.some(m => Object.values(m).some(t => APPS_TRAITS.includes(t))), `${name} plays nothing that only the app can: it belongs in the web's list`);
+  for (const [key, v] of Object.entries(data)) {
+    const p = params.find(p => p.key === key);
+    if (ONLY_IN_APP.includes(key)) need(choices[key] ? choices[key].includes(v) : p.count > 1 ? v.length === p.count && v.every(on => typeof on === 'boolean') : typeof v === (/Synced$|^playOn/.test(key) ? 'boolean' : 'number') && +v >= p.min && +v <= p.max, `${name}: ${key} can't be ${v}`);
+    else if (key === 'voiceMappings') need(v.length === 16 && v.every(m => Object.keys(m).length === 9 && Object.entries(m).every(([part, t]) => params.some(p => p.key === `voiceMappings.${part}`) && listed('TRAIT_NAMES').includes(t))), `${name}: the engine doesn't know what its voices follow`);
+    else need(fields[key] && JSON.stringify(fields[key](v)) === JSON.stringify(v), `${name}: the saved format reads another ${key} than ${JSON.stringify(v)}`);
+  }
+}
+console.log(`own         ${own.length} patches that only the app has`);
 console.log(`parameters  ${params.length}, choices in ${Object.keys(choices).length + 9}`);
 
 const app = path.join(root, 'native/apple/App'), swift = fs.readdirSync(app).filter(f => f.endsWith('.swift')).map(f => fs.readFileSync(path.join(app, f), 'utf8')).join('\n');
@@ -88,13 +109,14 @@ for (const [, key, min, max] of sliders) {
   need(p && +min >= p.min && +max <= p.max && +min < +max, `the app's slider for ${key} is none of the engine's, or runs past its range`);
   shown.add(key);
 }
-for (const [, key] of swift.matchAll(/(?:\bChoice\("[^"]+", |synth\.(?:toggle|choice|binding)\()"([\w.]+)"/g)) { need(params.some(p => p.key === key), `the app has a control for ${key}, which the engine does not know`); shown.add(key); }
+for (const [, key] of swift.matchAll(/(?:\b(?:Choice|Trait)\("[^"]+", |synth\.(?:toggle|choice|binding)\()"([\w.]+)"/g)) { need(params.some(p => p.key === key), `the app has a control for ${key}, which the engine does not know`); shown.add(key); }
 for (const p of params) {
   if (/EffectSlots\(EffectSlot\.all\)/.test(swift) && /^(character|movement|diffusion|texture)(Effect|Params)$/.test(p.key)) shown.add(p.key);
   if (/EffectSlots\(EffectSlot\.drone\)/.test(swift) && /^drone(Character|Movement|Diffusion|Texture)(Effect|Params)$/.test(p.key)) shown.add(p.key);
   if (/EffectSlots\(EffectSlot\.sequencer\)/.test(swift) && /^seq(Character|Movement|Diffusion|Texture)(Effect|Params)$/.test(p.key)) shown.add(p.key);
 }
 if (/isOn: synth\.isDroneOn/.test(swift)) shown.add('isDroneEnabled');
+if (/^ +Points\(\)$/m.test(swift)) shown.add('voiceCount');
 need(shown.size > 20, 'the app\'s controls were not read');
 // The LFO's depth has a slider for each of its targets, as far as the web's.
 const depths = [...swift.matchAll(/\bDial\("Depth", "droneLfoAmount", 0\.\.\.([\d.]+)/g)].map(m => +m[1]), { LFO_RANGES } = load('audio/headroom.ts');

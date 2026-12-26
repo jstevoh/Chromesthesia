@@ -43,7 +43,7 @@ struct MidiControls: View {
     if let trouble = midi.state.trouble { return trouble }
     return switch (midi.output, midi.channel) {
     case (.none, _): "Each scan point plays its note, on a synth or in another app."
-    case (_, .each): "Sixteen channels, with pitch bend (2 semitones) between the notes. Channel 10 is often drums."
+    case (_, .each): "Sixteen channels, for the first 16 points, with pitch bend (2 semitones) between the notes. Channel 10 is often drums."
     case (.apps, _): "In the other app, choose Chromesthesia as the MIDI input. With the volume at 0, only the other app is heard."
     default: "Rounded to the nearest note. With the volume at 0, the notes go on."
     }

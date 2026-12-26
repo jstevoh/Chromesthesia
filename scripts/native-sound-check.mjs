@@ -11,6 +11,8 @@
 //   buffers  the engine asked for 64, 471 or 4096 samples at a time: the same samples
 //   memory   none taken or given back on the audio thread, nor when a reverb is changed
 //   load     the share of the time there is that the engine takes
+//   more     17 to 32 points, which the web doesn't have, against the web's sixteen: as loud,
+//            and gone without a trace when the count falls
 //   notices  a level 0.5 dB out, a detune of 2 cents, an attack a third longer
 //   node scripts/native-sound-check.mjs [part of a name]
 import { execFileSync } from 'node:child_process';
@@ -47,6 +49,8 @@ const moving = { formulaX: 'w * (0.5 + 0.48 * Math.sin(t * 1.5 + i * 0.7))', for
 const cases = {
   ...Object.fromEntries(PATCHES.map(p => [p.name, { patch: savedPatch(p), trim: trimOf(p.name) }])),
   '4 voices': with_({ ...moving, voiceCount: 4 }), '8 voices, fixed level': with_({ ...moving, voiceCount: 8, autoLevel: false }),
+  ...Object.fromEntries([1, 2, 3, 7, 11, 15].map(n => [`${n} voice${n > 1 ? 's' : ''}`, with_({ ...moving, voiceCount: n })])), '14 voices on one note': with_({ ...moving, voiceCount: 14, pitchMode: 'picture' }),
+  ...Object.fromEntries([1, 5, 14].map(n => [`the Rack, ${n} voice${n > 1 ? 's' : ''}`, with_({ ...moving, voiceCount: n, rack: rackOf('Bowed Horizon') })])), '1 voice, fixed level': with_({ ...moving, voiceCount: 1, autoLevel: false }),
   'linear pitch': with_({ ...moving, pitchMode: 'linear' }), 'picture pitch, long glide': with_({ ...moving, pitchMode: 'picture', glide: 0.4 }),
   'pitch from height': with_({ ...moving, pitchMode: 'picture', voiceMappings: mapped({ frequency: 'height', pan: 'x', cutoff: 'saturation' }) }),
   'HSL, Scriabin': with_({ ...moving, colourMode: 'hsl', hueWheel: 'scriabin', isScaleLocked: false }), 'OKLab, Newton': with_({ ...moving, hueWheel: 'newton' }), 'Harbisson': with_({ ...moving, hueWheel: 'harbisson', isScaleLocked: false }),
@@ -117,7 +121,7 @@ async function web(names) {
       bus.setEffects({ reverbSend: c.patch.masterReverbSend ?? 0, compression: c.patch.masterCompression ?? 0, saturation: c.patch.masterSaturation ?? 0, filterCutoff: c.patch.masterFilterCutoff ?? 1 }, 0);
       let s, paths;
       const take = (p) => {
-        s = { ...p, isMuted: false, adjustedScale: M.SCALES[p.scaleName].map(pc => (pc + p.rootNoteIndex) % 12).sort((a, b) => a - b), voicesOn: p.voiceCount === 16 ? p.enabledVoices : p.fewVoicesOn.slice(0, p.voiceCount) };
+        s = { ...p, isMuted: false, adjustedScale: M.SCALES[p.scaleName].map(pc => (pc + p.rootNoteIndex) % 12).sort((a, b) => a - b), voicesOn: p.voiceCount === 16 ? p.enabledVoices : M.fewOn(p.fewVoicesOn, p.voiceCount) };
         paths = [p.formulaX, p.formulaY].map((text, k) => { const f = new M.ScanFormula(() => 0), why = f.set(text); if (why) throw new Error(why); if (paths) f.out = paths[k].out; return f; });
       };
       take(c.patch);
@@ -200,14 +204,14 @@ const tool = buildEngine(), rgba = path.join(work, 'picture.rgba');
 fs.writeFileSync(rgba, picture);
 let files = 0;
 /** `more` are score lines after the patch's. */
-function native(c, { block = 512, more = [] } = {}) {
+function native(c, { block = 512, more = [], seconds = SECONDS } = {}) {
   const lines = [`block ${block}`, 'begin', ...scoreOf(c.patch), `set scannerTrim 0 ${c.trim ?? 0}`, `set volume 0 ${c.volume ?? 0.5}`, ...more, 'fresh', `midi ${c.midi === 'one' ? 1 : 2} 0`, 'play'];
   const at = (s) => Math.ceil(s * SR / 128 - 1e-6) * 128; // 2.2 s is a hair over a block in floats
   let from = 0;
   const until = (s) => { lines.push(`run ${at(s) - from}`); from = at(s); };
   if (c.then) { until(c.then[0]); lines.push('begin', ...scoreOf(c.then[1]), `set scannerTrim 0 ${c.then[2] ?? 0}`, 'fresh'); }
   if (c.stop) { until(c.stop); lines.push('stop'); }
-  until(SECONDS);
+  until(seconds);
   const n = ++files, score = path.join(work, `${n}.txt`), out = path.join(work, `${n}.f32`);
   fs.writeFileSync(score, lines.join('\n'));
   const told = JSON.parse(execFileSync(tool, ['sound', score, rgba, `${W}`, `${H}`, out]));
@@ -245,6 +249,22 @@ if (!only) {
   for (const block of [64, 471, 4096]) { const d = Math.max(...native(c, { block }).x.reduce((m, v, i) => { m[0] = Math.max(m[0], Math.abs(v - plain[i])); return m; }, [0])); console.log(`Buffers of ${block}: differ by ${d}`); need(d === 0, `buffers of ${block} change the sound by ${d}`); }
   const notices = { '0.5 dB': [`set volume 0 ${0.5 * 10 ** (0.5 / 20)}`], '2 cents': [`set baseFreq 0 ${c.patch.baseFreq * 2 ** (2 / 1200)}`, `set freqRange 0 ${c.patch.freqRange * 2 ** (2 / 1200)}`, 'set isScaleLocked 0 0'], 'a longer attack': each(0).map((_, i) => `set adsr.attack ${i} ${c.patch.adsr[i].attack * 1.33}`) };
     for (const [what, more] of Object.entries(notices)) { const gap = apart(native(c, { more }).x, plain); console.log(`Notices ${what}: ${gap.toFixed(1)} dB`); need(gap > LIMIT + 5, `would miss ${what}`); }
+}
+if (!only || 'more'.includes(only.toLowerCase())) {
+  const loud = (x) => db(rms(x.subarray(SR)));
+  for (const [name, patch, more = []] of [['oscillators', { ...first, ...moving }], ['fixed level', { ...first, ...moving, autoLevel: false }], ...['Slow Voltage', 'Glass Strings', 'Bowed Horizon', 'Krell Garden'].map(n => [n, { ...first, ...moving, rack: rackOf(n) }]), ...['Neon Pulse', 'Golden Hour', 'Celestial Helix'].map(n => [n, savedPatch(PATCHES.find(p => p.name === n))]), ...['landscape', 'colour'].map(n => [n, { ...first, ...moving }, [`set soundMode 0 ${n}`]])]) {
+    const at = {}, loads = {};
+    for (const n of [16, 17, 24, 32]) { const own = native({ patch: { ...patch, voiceCount: n } }, { more }); at[n] = loud(own.x); loads[n] = own.load; need(own.memory === 0 && own.x.every(Number.isFinite), `${name}, ${n} points: memory or numbers`); }
+    console.log(`  ${name.padEnd(16)} 16 points ${at[16].toFixed(1)} dB; ${[17, 24, 32].map(n => `${n}: ${(at[n] - at[16]).toFixed(1)}`).join(', ')} dB on that; load ${(100 * loads[16]).toFixed(1)} and ${(100 * loads[32]).toFixed(1)} %`);
+    for (const n of [17, 24, 32]) need(Math.abs(at[n] - at[16]) < 4, `${name}: ${n} points are ${(at[n] - at[16]).toFixed(1)} dB from 16`);
+    need(loads[32] < 0.4, `${name}: 32 points are too slow for a phone`); // half as much again as 16, whose limit is 25 %
+    // From 32 to 1, which plays nothing: 7 s later, when strings have rung out, no more is left of them than of 16.
+    const dark = { ...patch, voiceCount: 1, triggerThreshold: 1, characterEffect: 'none', movementEffect: 'none', diffusionEffect: 'none', textureEffect: 'none', ...(patch.rack && { rack: { ...patch.rack, space: 0, echo: 0, hold: 0, decay: 0 } }) };
+    const [of16, of32] = [16, 32].map(n => Math.max(-100, db(rms(native({ patch: { ...patch, voiceCount: n }, then: [1, dark] }, { seconds: 9, more }).x.subarray(2 * 8 * SR)))));
+    console.log(`    then nothing to play: ${of32.toFixed(0)} dB, ${of16.toFixed(0)} after 16`); need(of32 < -60, `${name}: something of the 32 goes on at ${of32.toFixed(0)} dB`);
+  }
+  const c = { patch: { ...first, ...moving, voiceCount: 32 } }, plain = native(c).x;
+  need([64, 471, 4096].every(block => native(c, { block }).x.every((v, i) => v === plain[i])), '32 points: the size of the buffers changes the sound');
 }
 if (!only || 'reverb'.includes(only.toLowerCase())) {
   // Space's size is moved while it plays: the new reverb comes from the engine's own thread.

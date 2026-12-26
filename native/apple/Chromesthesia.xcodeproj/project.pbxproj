@@ -61,11 +61,14 @@
 		C0000000000000000000E002 /* Exceptions for "App" folder in "ChromesthesiaPlugIn" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				ColorControls.swift,
 				DroneControls.swift,
 				EffectControls.swift,
 				Keeping.swift,
+				LandscapeControls.swift,
 				Look.swift,
 				LookControls.swift,
+				ModeControls.swift,
 				Picture.swift,
 				"Pictures/aurora-tall.jpg",
 				"Pictures/aurora-wide.jpg",
@@ -79,6 +82,7 @@
 				"Pictures/rose-window-wide.jpg",
 				PrivacyInfo.xcprivacy,
 				RackVoices.swift,
+				ScoreControls.swift,
 				SequencerControls.swift,
 				SoundControls.swift,
 				StageView.swift,
