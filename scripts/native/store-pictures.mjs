@@ -1,6 +1,8 @@
 // Puts the app's own screens, taken by native/apple/store-pictures.sh, under their captions at the sizes
 // Apple asks for (roadmap 2.06, PLAN 41):
-//   node scripts/native/store-pictures.mjs <folder of screens> <folder for the pictures>
+//   node scripts/native/store-pictures.mjs <folder of screens> <folder for the pictures> [--log]
+// With --log a small copy of each goes into the output too, for scripts/native/pictures.mjs: a cloud session can't
+// reach the host that keeps GitHub's artifacts.
 // The captions are those of the store page's draft. A change there has to be made here too.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -40,7 +42,7 @@ export function sizeOf(data) {
 }
 
 if (process.argv[1] === import.meta.filename) {
-  const [from, to] = process.argv.slice(2);
+  const [from, to, log] = process.argv.slice(2);
   if (!from || !to) { console.error('node scripts/native/store-pictures.mjs <folder of screens> <folder for the pictures>'); process.exit(2); }
   fs.mkdirSync(to, { recursive: true });
   const browser = await chromium.launch(), wrong = [];
@@ -60,6 +62,15 @@ if (process.argv[1] === import.meta.filename) {
     if (sizeOf(made).join() !== [device.width, device.height].join()) wrong.push(`${file}: came out as ${sizeOf(made).join(' x ')}`);
     fs.writeFileSync(path.join(to, `${name}-${nth}.jpg`), made);
     console.log(`${name}-${nth}.jpg ${device.width} x ${device.height}, ${Math.round(made.length / 1024)} KB`);
+    if (log === '--log') {
+      const half = 1000 / Math.max(device.width, device.height), size = { width: Math.round(device.width * half), height: Math.round(device.height * half) };
+      await tab.setViewportSize(size);
+      await tab.setContent(`<!doctype html><style>*{margin:0}</style><img src="data:image/jpeg;base64,${made.toString('base64')}" style="display:block;width:${size.width}px;height:${size.height}px">`);
+      await tab.evaluate(() => document.images[0].decode());
+      const small = await tab.screenshot({ type: 'jpeg', quality: 75 });
+      console.log(`picture ${name}-${nth} of ${small.length} bytes`);
+      for (const part of small.toString('base64').match(/.{1,4000}/g)) console.log(`picture ${name}-${nth} ${part}`);
+    }
     await tab.close();
   }
   await browser.close();
