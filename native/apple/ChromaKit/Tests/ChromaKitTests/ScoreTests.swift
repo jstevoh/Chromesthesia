@@ -24,6 +24,8 @@ private func line(at row: Int, width: Int = 64) -> Pixels {
   let note = try #require(scan.points.first), hertz = try #require(note.hertz)
   #expect(abs(hertz / (110 * exp2(5 * 97.0 / 127)) - 1) < 0.0005)
   #expect(abs(note.y - 30.5 / 128) < 0.001 && abs(note.x - playhead) < 0.001)
+  let legend = engine.legend()
+  #expect(legend.kind == .ramp && legend.trait == "height" && legend.pitch == "Higher up is higher" && legend.loud == "Brighter is louder")
   engine.setPlaying(false)
   for _ in 0..<200 { engine.render(left: &left, right: &right, frames: 480) }
   #expect(engine.scan().playhead == nil)
@@ -52,4 +54,18 @@ private func line(at row: Int, width: Int = 64) -> Pixels {
   #expect(Score.sweep(30, bpm: 120, onTheBeat: false) == "30 s")
   #expect(Score.sweep(5, bpm: 90, onTheBeat: true) == "8 beats")
   #expect(Score.sweep(0.5, bpm: 60, onTheBeat: true) == "1 beat")
+}
+
+@Test func drawsTheLineAScoreIsReadBy() {
+  var art = PointArt()
+  let space = CGSize(width: 400, height: 200), style = PointStyle(), points = [0.2, 0.6].enumerated().map { ScanPoint(id: $0, x: 0.5, y: $1, hertz: 440) }
+  /// Lines from the top to the bottom, by their colour.
+  func uprights(_ marks: [PointArt.Mark]) -> [RGB] {
+    marks.compactMap { if case .line(let ends, _) = $0.shape, ends == [CGPoint(x: 200, y: 0), CGPoint(x: 200, y: 200)] { $0.colour } else { nil } }
+  }
+  #expect(uprights(art.marks(points, in: space, at: 0, style, playhead: 0.5)) == [.black, .white])
+  #expect(uprights(art.marks([], in: space, at: 0, style, playhead: 0.5)) == [.black, .white], "also where nothing sounds")
+  #expect(uprights(art.marks(points, in: space, at: 0, style)).isEmpty)
+  let names = art.names(points, in: space, style, playhead: 0.5) { _ in 14 }
+  #expect(names.count == 2 && names.allSatisfy { $0.box.maxX <= 197 || $0.box.minX >= 203 }, "a name covers the line")
 }

@@ -28,6 +28,8 @@ public final class Movie: LivePicture {
   /// One file: a scene may have a wide and a tall one.
   private struct Clip: Sendable {
     let asset: AVURLAsset, turn: CGImagePropertyOrientation, shape: Double, seconds: Double
+    /// The tracks with its sound, if it has any.
+    let sounds: [CMPersistentTrackID]
 
     init(_ url: URL) async throws {
       asset = AVURLAsset(url: url)
@@ -45,6 +47,9 @@ public final class Movie: LivePicture {
       turn = CGImagePropertyOrientation(transform)
       shape = turn.isOnItsSide ? size.height / size.width : size.width / size.height
       seconds = length.seconds
+      var sounds: [CMPersistentTrackID] = []
+      for track in (try? await asset.loadTracks(withMediaType: .audio)) ?? [] where (try? await track.load(.isEnabled)) ?? true { sounds.append(track.trackID) }
+      self.sounds = sounds
     }
     /// How much of it shows in a view of this shape.
     func shows(in view: Double) -> Double { min(shape / view, view / shape) }
@@ -56,7 +61,13 @@ public final class Movie: LivePicture {
   public let length: Double
   /// The part that goes round.
   public private(set) var loop: ClosedRange<Double>
-  public var isMuted = false { didSet { player.isMuted = isMuted } }
+  /// Whether it has a sound of its own.
+  public var hasSound: Bool { clips.contains { !$0.sounds.isEmpty } }
+  public var isMuted = false { didSet { setLevel() } }
+  /// Its sound goes through the scanner's effects first.
+  public var isThroughEffects = false { didSet { setLevel() } }
+  /// For when the sound can't go through the engine, which has a volume of its own.
+  @ObservationIgnored public var volume = 1.0 { didSet { setLevel() } }
 
   @ObservationIgnored public var shape = 1.0 { didSet { if shape != oldValue { chooseClip(); feed.fill(shape) } } }
   @ObservationIgnored private let clips: [Clip]
@@ -64,6 +75,9 @@ public final class Movie: LivePicture {
   /// What the files need while they play, such as leave to read them. Let go with the movie.
   @ObservationIgnored private let keeping: AnyObject?
   @ObservationIgnored private let feed = FrameFeed()
+  /// Where its sound goes: into an engine, or straight to the speakers when there is none.
+  @ObservationIgnored private var engine: Engine?
+  @ObservationIgnored private var sound: VideoSound?
   @ObservationIgnored private var watching: Task<Void, Never>?
   @ObservationIgnored private var isSeeking = false
   @ObservationIgnored private var wanted: Double?
@@ -100,6 +114,16 @@ public final class Movie: LivePicture {
     player.allowsExternalPlayback = false // on a television the points would have no picture under them
   }
 
+  /// Call it before `start`.
+  public func sounds(through engine: Engine) {
+    self.engine = engine
+  }
+  private func setLevel() {
+    player.volume = sound == nil ? Float(volume) : 1
+    player.isMuted = sound == nil && isMuted
+    if sound != nil { engine?.setInput(level: isMuted ? 0 : 1, throughEffects: isThroughEffects) }
+  }
+
   public func start(filling shape: Double, _ onFrame: @escaping @Sendable (Pixels) -> Void) {
     self.shape = shape
     feed.fill(shape)
@@ -126,6 +150,7 @@ public final class Movie: LivePicture {
   public func end() {
     watching?.cancel()
     feed.stop()
+    sound?.end()
     player.pause()
     player.replaceCurrentItem(with: nil)
   }
@@ -171,6 +196,17 @@ public final class Movie: LivePicture {
     public var slowest = 0.0, behind = 0.0
   }
   public var pace: Pace { feed.measured() }
+  /// For the checks: how the system hands over its sound. `ahead` is of the last sample of each piece.
+  public struct Pieces: Sendable {
+    public var count = 0, jumps = 0, longest = 0
+    public var leastAhead = Double.infinity, mostAhead = -Double.infinity
+    mutating func add(_ frames: Int, ahead: Double, jumps: Bool) {
+      count += 1
+      longest = max(longest, frames)
+      if jumps { self.jumps += 1 } else if ahead.isFinite { leastAhead = min(leastAhead, ahead); mostAhead = max(mostAhead, ahead) }
+    }
+  }
+  public var pieces: Pieces { sound?.measured ?? Pieces() }
   public func measureAgain() { feed.measureAgain() }
   /// Seconds of sound the speakers have taken. A device that stops for a moment stops the sound too, and
   /// then nothing plays an old frame.
@@ -185,6 +221,11 @@ public final class Movie: LivePicture {
       AVVideoColorPropertiesKey: [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2, AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2],
     ])
     item.add(output)
+    sound?.end()
+    sound = engine.map { VideoSound(engine: $0, output: output) }
+    item.audioMix = sound?.mix(for: clips[best].sounds)
+    if item.audioMix == nil { sound = nil }
+    setLevel()
     feed.take(from: output, turn: clips[best].turn)
     let isFirst = showing == nil
     showing = best
