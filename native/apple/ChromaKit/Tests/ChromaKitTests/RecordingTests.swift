@@ -160,6 +160,50 @@ private func tenth(_ value: Float) throws -> AVAudioPCMBuffer {
   // 30, on a Mac that is not busy. When it is fewer: was no picture drawn, or did the encoder not take it?
   let pace = recording.pace, gaps = zip(pace.looks.dropFirst(), pace.looks).map { Int(($0 - $1) * 1000) }
   #expect(rate > 15, "\(rate) pictures a second: \(pace.looks.count) drawn, first at \(pace.looks.first ?? -1) s, ms between them \(gaps); the encoder refused \(pace.refused)")
+  #expect(await moments([0, 1, 1.95], of: url) == [0, 1, 1.95])
+}
+
+/// Which of these moments of a film have a picture. A player shows nothing at the others.
+private func moments(_ asked: [Double], of film: URL) async -> [Double] {
+  var shown: [Double] = []
+  for at in asked {
+    let look = AVAssetImageGenerator(asset: AVURLAsset(url: film)) // one each time: it may not be shared between threads
+    look.requestedTimeToleranceBefore = .zero
+    look.requestedTimeToleranceAfter = .zero
+    if (try? await look.image(at: CMTime(seconds: at, preferredTimescale: 600))) != nil { shown.append(at) }
+  }
+  return shown
+}
+
+/// A busy device's encoder takes its first picture late, and none of the last ones.
+@Test(.timeLimit(.minutes(1))) func aFilmHasAPictureFromStartToEnd() async throws {
+  let url = place("behind.mp4"), art = try #require(FilmArt(quarters(), width: 320, height: 160))
+  defer { try? FileManager.default.removeItem(at: url) }
+  let file = try TakeFile(url, sampleRate: 48000, size: (320, 160))
+  // Half a second at most each time: an encoder may wait for pictures before it takes more sound.
+  func soon(_ isSo: () -> Bool) async throws { for _ in 0..<250 where !isSo() { try await Task.sleep(for: .milliseconds(2)) } }
+  for tenths in 0..<30 {
+    try await soon { file.takesSound }
+    try file.add(try tenth(0.1))
+    guard (5...10).contains(tenths) else { continue }
+    try await soon { file.takesPictures }
+    try file.add([], on: art, at: Double(tenths) / 10)
+  }
+  #expect(file.refused == 0)
+  try await file.close()
+  let asked = [0, 0.1, 0.4, 0.5, 1, 1.5, 2.5, 2.95], shown = await moments(asked, of: url)
+  #expect(shown == asked, "pictures only at \(shown) s")
+}
+
+/// Stopped before the encoder took any picture.
+@Test(.timeLimit(.minutes(1))) func theShortestFilmHasAPicture() async throws {
+  let url = place("short.mp4"), art = try #require(FilmArt(quarters(), width: 320, height: 160))
+  defer { try? FileManager.default.removeItem(at: url) }
+  let file = try TakeFile(url, sampleRate: 48000, size: (320, 160))
+  try file.add(try tenth(0.1))
+  try await file.needsPicture([], on: art)
+  try await file.close()
+  #expect(await moments([0, 0.05, 0.09], of: url) == [0, 0.05, 0.09])
 }
 
 /// A busy device: the first sound reaches the recording 0.6 s after it was heard.

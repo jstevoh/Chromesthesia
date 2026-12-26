@@ -111,6 +111,13 @@ public final class Engine: @unchecked Sendable {
     pixels.rgba.withUnsafeBufferPointer { chroma_set_picture(core, $0.baseAddress, Int32(pixels.width), Int32(pixels.height)) }
   }
 
+  /// A place for a sound from outside, such as a video's own, in its own rate. From any thread.
+  func input(sampleRate: Double) -> EngineInput { EngineInput(chroma_input_create(core, sampleRate)) }
+  /// The sound from outside to play beside the engine's own, or none. From any thread, one at a time.
+  func plug(_ input: EngineInput?) { chroma_set_input(core, input?.core) }
+  /// How loud it is, 0 to 1, and whether it goes through the scanner's effects.
+  public func setInput(level: Double, throughEffects: Bool) { chroma_set_input_level(core, level, throughEffects) }
+
   public func setPlaying(_ playing: Bool) { chroma_set_playing(core, playing) }
 
   /// The audio thread's: fills both sides. `heardAt` is the second the first of the samples is
@@ -152,6 +159,18 @@ public final class Engine: @unchecked Sendable {
     var peak: Float = 0
     chroma_meter(core, &peak, nil)
     return Double(peak)
+  }
+}
+
+/// Where a sound from outside is handed over, piece by piece, from one thread.
+final class EngineInput: @unchecked Sendable {
+  fileprivate let core: OpaquePointer
+  fileprivate init(_ core: OpaquePointer) { self.core = core }
+  deinit { chroma_input_release(core) }
+
+  /// The next piece, whose last sample is due in `ahead` seconds. `isFresh`: it doesn't follow the one before. Never waits.
+  func write(left: UnsafePointer<Float>, right: UnsafePointer<Float>, frames: Int, ahead: Double, isFresh: Bool) {
+    chroma_input_write(core, left, right, Int32(frames), ahead, isFresh)
   }
 }
 

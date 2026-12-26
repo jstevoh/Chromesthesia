@@ -24,6 +24,8 @@ final class TakeFile {
   /// Pictures the encoder was behind for, for the checks.
   private(set) var refused = 0
   private var trails = PointArt()
+  /// The last picture the encoder took, and when it is shown.
+  private var last: (picture: CVPixelBuffer, at: Double)?
 
   private struct Film {
     let writer: AVAssetWriter, sound: AVAssetWriterInput, pictures: AVAssetWriterInput, adaptor: AVAssetWriterInputPixelBufferAdaptor
@@ -82,7 +84,7 @@ final class TakeFile {
     if let film {
       guard film.writer.status == .writing else { throw RecordingProblem(film.writer.error, writing: url) }
       // Live, what an encoder that is behind can't take is left out, and the rest keeps its time.
-      if film.sound.isReadyForMoreMediaData, let packed = packed(buffer), !film.sound.append(packed) { throw RecordingProblem(film.writer.error, writing: url) }
+      if film.sound.isReadyForMoreMediaData, let packed = Self.packed(buffer, at: samples), !film.sound.append(packed) { throw RecordingProblem(film.writer.error, writing: url) }
     } else {
       do { try sound?.write(from: buffer) } catch { throw RecordingProblem(error, writing: url) }
     }
@@ -94,14 +96,48 @@ final class TakeFile {
     var made: CVPixelBuffer?
     guard CVPixelBufferPoolCreatePixelBuffer(nil, pool, &made) == kCVReturnSuccess, let made else { return }
     art.draw(points, at: seconds, trails: &trails, into: made)
-    if !film.adaptor.append(made, withPresentationTime: CMTime(seconds: seconds, preferredTimescale: 48000)) { throw RecordingProblem(film.writer.error, writing: url) }
+    // The first is shown from the very start, also when the encoder refused those before it: until its first
+    // picture a film has none at all, not even for its thumbnail.
+    try append(made, at: last == nil ? 0 : seconds)
+  }
+
+  private func append(_ picture: CVPixelBuffer, at seconds: Double) throws {
+    guard let film else { return }
+    if !film.adaptor.append(picture, withPresentationTime: CMTime(seconds: seconds, preferredTimescale: 48000)) { throw RecordingProblem(film.writer.error, writing: url) }
+    last = (picture, seconds)
+  }
+
+  /// Whether the encoder can take more; WAV always can.
+  var takesSound: Bool { film?.sound.isReadyForMoreMediaData ?? true }
+  var takesPictures: Bool { film?.pictures.isReadyForMoreMediaData ?? false }
+
+  /// Until the encoder has caught up, but not for ever.
+  private func untilItTakesPictures() async throws {
+    let asked = Recording.now
+    while !takesPictures, film?.writer.status == .writing, Recording.now - asked < 5 { try await Task.sleep(for: .milliseconds(5)) }
+  }
+
+  /// Gives a film that ends before the encoder took a picture this one.
+  func needsPicture(_ points: [ScanPoint], on art: FilmArt) async throws {
+    guard film != nil, last == nil else { return }
+    try await untilItTakesPictures()
+    try add(points, on: art, at: 0)
+  }
+
+  /// The last picture stays until the sound ends, also when the encoder was too far behind for those after it.
+  private func holdLastPicture() async throws {
+    let end = Double(samples) / sampleRate - 1 / Double(FilmPlan.framesPerSecond)
+    guard let last, end - last.at > 0.001 else { return }
+    try await untilItTakesPictures()
+    if takesPictures { try append(last.picture, at: end) }
   }
 
   func close() async throws {
     sound?.close()
     guard let film else { return }
-    film.pictures.markAsFinished()
     film.sound.markAsFinished()
+    try await holdLastPicture()
+    film.pictures.markAsFinished()
     film.writer.endSession(atSourceTime: CMTime(value: samples, timescale: Int32(sampleRate)))
     await film.writer.finishWriting()
     if film.writer.status != .completed { throw RecordingProblem(film.writer.error, writing: url) }
@@ -114,8 +150,9 @@ final class TakeFile {
     try? FileManager.default.removeItem(at: url)
   }
 
-  private func packed(_ buffer: AVAudioPCMBuffer) -> CMSampleBuffer? {
-    let rate = Int32(sampleRate)
+  /// Sound as an encoder takes it, from this sample of the film on.
+  static func packed(_ buffer: AVAudioPCMBuffer, at samples: Int64) -> CMSampleBuffer? {
+    let rate = Int32(buffer.format.sampleRate)
     var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: rate), presentationTimeStamp: CMTime(value: samples, timescale: rate), decodeTimeStamp: .invalid)
     var made: CMSampleBuffer?
     guard CMSampleBufferCreate(allocator: nil, dataBuffer: nil, dataReady: false, makeDataReadyCallback: nil, refcon: nil, formatDescription: buffer.format.formatDescription,
@@ -215,15 +252,16 @@ public final class Recording: @unchecked Sendable { // all that changes belongs 
 
   /// The finished file. A recording with no sound in it is none.
   public func finish() async throws -> URL {
-    let (nothing, problem) = queue.sync {
+    let (nothing, problem, art) = queue.sync {
       isOver = true
       timer?.cancel()
-      return (file.samples == 0, self.problem)
+      return (file.samples == 0, self.problem, self.art)
     }
     if nothing {
       file.discard()
       throw problem ?? RecordingProblem("Nothing was played, so nothing was recorded.")
     }
+    if let art, problem == nil { try await file.needsPicture(points(), on: art) }
     // What was written before the trouble is kept when it can be.
     try await file.close()
     return file.url
