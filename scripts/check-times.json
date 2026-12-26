@@ -19,6 +19,7 @@
  "native-clock": 14,
  "native-patches": 3,
  "native-plugin": 40,
+ "native-desktop": 45,
  "native-surface": 25,
  "native-motion": 30,
  "safari-phone": 80,

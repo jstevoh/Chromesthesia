@@ -194,12 +194,11 @@ features of the app, included in its price, and are being built: see `plan/`.
 | | **Pro I/O:** MIDI out to a DAW (1.43), a mixer with stems (14g), tempo and MIDI clock (14f) | 14b, 14f, 14g |
 
 **2D. Ideas for after launch.** Not scheduled; the owner asked on 2026-12-24 to keep them here.
-The $4.99 app stays complete, and who buys it says which comes first: musicians the first,
-performers or video people the others. The prices are first guesses, not checked against
+The $4.99 app stays complete, and who buys it says which comes first. The prices are first guesses, not checked against
 similar products.
 
-- **A desktop plug-in for Mac and Windows** (VST3 and AU, for Ableton, Logic, FL Studio), sold
-  from our own site, about $29 to $49. The most work: Windows is new.
+- **A desktop plug-in for Mac and Windows**: no longer an idea for later. The owner asked for it on 2026-12-25, as a product of
+  its own: 2.75 and 2.76.
 - **A live show**: no longer an idea for later, and no paid upgrade. The owner asked for it on 2026-12-25, in
   the app's price: 2.70 to 2.72, section 45.
 - **A video maker** was the third idea here, as a $4.99 upgrade. The owner wanted it now and in the app's

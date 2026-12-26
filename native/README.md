@@ -20,6 +20,7 @@ The order of work is `PLAN.md`, roadmap 2A, and `plan/`; what is built and measu
 | `apple/tools/` | `try-second-screen.sh` joins a pretended screen to a Mac and shows the picture on it |
 | `apple/use-app.sh` | Runs the UI tests on an iPhone or iPad simulator |
 | `apple/plug-in.sh` | Puts the plug-in in this Mac's list, runs Apple's test of it and opens its window |
+| `desktop/` | The desktop plug-in: VST3, Audio Unit and CLAP, in C++ on `core/`, with a window of its own. `src/controls.cpp` has the same list as `Controls.swift`: change both. `mac-trial.sh` tries it on a Mac |
 | `apple/UITests/` | Opens the app in a simulator, uses it and keeps pictures |
 
 To run it, open `apple/Chromesthesia.xcodeproj` in Xcode 26 or later. A new Swift file in
@@ -35,7 +36,7 @@ Those that compare sounds take a name after `--` and run only the cases that hav
 video's frame comes), opens the Mac app and presses a key in it, and, with the label `full`, uses the app on an
 iPhone and an iPad simulator. Each job keeps its pictures;
 `node scripts/native/pictures.mjs <job id> <folder>` fetches them. `node scripts/ready.mjs <pull request>` says
-whether all of it passed, and merges.
+whether all of it passed, and merges. The desktop plug-in has `desktop.yml`, on Linux and a Mac.
 
 ## Rules
 

@@ -128,6 +128,8 @@ async function keep(screen) {
   const s = await saved(pg, s => s.patchName === 'First Light');
   say(s.patchName === 'First Light', `${screen}: the saved patch opens (${s.patchName})`);
   // Color Wheel was once spelled another way: its star, and a sound saved with it, still find it.
+  // The app is left first: it saves what it plays as it goes, and would write over what is changed here.
+  await pg.goto(new URL('/icon.svg', url).href);
   await pg.evaluate(() => {
     localStorage.setItem('chromesthesia.favourites', '["patch:Colour Wheel"]');
     for (const key of Object.keys(localStorage)) if (localStorage[key].includes('"patchName":"First Light"')) localStorage[key] = localStorage[key].replace('"patchName":"First Light"', '"patchName":"Colour Wheel"');
