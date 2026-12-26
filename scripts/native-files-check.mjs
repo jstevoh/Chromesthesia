@@ -64,6 +64,7 @@ const given = {
   'out of range': { baseFreq: -5, glide: 1e300, scanCenterX: 7, triggerThreshold: -1, rootNoteIndex: 99, changeAmount: 0 },
   'wrong kinds': { bpm: true, patchName: 5, isScaleLocked: 1, isEvolving: 'true', voiceCount: '8', scaleName: 3, glide: null, playOnChange: null, scanSpeed: 2 },
   'lists of the wrong length': { adsr: adsr(15), enabledVoices: new Array(17).fill(false), voiceWaveShapes: new Array(16).fill('nonsense'), fewVoicesOn: new Array(8).fill(false), bpm: 77 },
+  'any number of points': { voiceCount: 11, fewVoicesOn: [...new Array(9).fill(true), false], bpm: 82 }, 'no points': { voiceCount: 0, fewVoicesOn: new Array(16).fill(true), bpm: 83 }, 'switches from before': { voiceCount: 8, fewVoicesOn: [false, ...new Array(7).fill(true)], bpm: 84 },
   'one bad voice': { adsr: [...adsr(15), { attack: 1, decay: 1, sustain: 1 }], voiceWaveShapes: [...new Array(15).fill('sine'), 'Brass'], bpm: 78 },
   'a formula too long': { formulaX: `w/2${' '.repeat(2000)}`, formulaY: 'h/2', bpm: 79 },
   'effects': { characterEffect: 'drive', characterParams: { drive: 0.2, tone: 4, stranger: 0.5 }, movementEffect: 'nonsense', movementParams: { rate: 'fast' }, diffusionEffect: 'space', diffusionParams: [1], textureParams: { on: true }, patchName: 'Deep Sea Echo' },

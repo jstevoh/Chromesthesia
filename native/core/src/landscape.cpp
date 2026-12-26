@@ -24,7 +24,7 @@ double apart(const Place &a, const Place &b) { return std::hypot(a.x - b.x, a.y 
 /// One point's path, kept near the picture: a tangent goes to infinity.
 struct Track {
   const Formula &fx, &fy;
-  int point;
+  double point;
   double w, h;
   Place at(double t) const {
     const double x = fx.at(t, point, ScanFormula::POINTS, w, h), y = fy.at(t, point, ScanFormula::POINTS, w, h);
@@ -97,10 +97,10 @@ std::optional<Round> roundOf(const Track &track) {
 }
 } // namespace
 
-Loops::Loops(const Formula &x, const Formula &y, int w, int h) : places(static_cast<size_t>(ScanFormula::POINTS) * LENGTH) {
+Loops::Loops(const Formula &x, const Formula &y, int w, int h) : places(static_cast<size_t>(MAX_VOICES) * LENGTH) {
   std::optional<Round> round;
-  for (int i = 0; i < ScanFormula::POINTS; i++) {
-    const Track track{x, y, i, static_cast<double>(w), static_cast<double>(h)};
+  for (int i = 0; i < MAX_VOICES; i++) {
+    const Track track{x, y, i < ScanFormula::POINTS ? i : i - ScanFormula::POINTS + 0.5, static_cast<double>(w), static_cast<double>(h)};
     Place *out = &places[static_cast<size_t>(i) * LENGTH];
     // Most paths take every point round in the same time.
     const bool same = round && round->closed && apart(track.at(0), track.at(round->seconds * 0.37)) > 1 && missed(track, round->seconds, 1e-3 * h).times <= JUMPS;
@@ -178,11 +178,10 @@ void Landscape::draw(Voice &v, double hz, double smooth, int fade) {
 
 void Landscape::look(Sample from, const float *heights, const Loops &loops, const LoopView &view, const Loops::Place *at, const double *hz, int count) {
   if (view.w < 1 || view.h < 1) return;
-  const int every = MAX_VOICES / count; // the scan's: fewer voices take every fourth or second place
   for (int i = 0; i < count; i++) {
     Voice &v = voices[static_cast<size_t>(i)];
     const bool due = !v.made || (from / BLOCK + i) % EVERY == 0;
-    if (due) { survey(v, heights, loops.of(i * every), view, at[i]); draw(v, hz[i], view.smooth, EVERY * BLOCK); }
+    if (due) { survey(v, heights, loops.of(pathPlace(i, count)), view, at[i]); draw(v, hz[i], view.smooth, EVERY * BLOCK); }
     else if (hz[i] * v.partials > rate / 2) draw(v, hz[i], view.smooth, BLOCK);
   }
 }

@@ -30,7 +30,7 @@ void ChangeGate::strike(int i, double at, const Reading &c, double hz, double ho
 
 Scanner::Scanner(double r, std::shared_ptr<const Waves> w) : rate(r), waves(std::move(w)), bus(voiceCountGain(1, true)), volume(1), rack(r), landscape(r) {
   voices.reserve(MAX_VOICES);
-  for (int i = 0; i < MAX_VOICES; i++) { voices.emplace_back(rate); voices.back().osc.set(&waves->sine); }
+  for (int i = 0; i < MAX_VOICES; i++) { voices.emplace_back(rate); voices.back().osc.set(&waves->sine); voices.back().idle = i >= FULL; }
 }
 
 bool Scanner::hearsSurface(const Settings &s) {
@@ -53,7 +53,7 @@ void Scanner::stop(Sample now) {
 void Scanner::scan(const std::optional<Reading> readings[], const Settings &s, double now, bool step, bool onMotion, std::optional<Note> notes[], std::optional<GateMove> gates[], const Palettes &palettes) {
   const bool byColour = s.mode() == SoundMode::colour;
   const Palette &palette = palettes.with(s.choice(CHROMA_COLOUR_COUNT));
-  const int voiceCount = VOICE_COUNTS[s.choice(CHROMA_VOICE_COUNT)];
+  const int voiceCount = s.choice(CHROMA_VOICE_COUNT);
   const bool onChange = s.on(CHROMA_PLAY_ON_CHANGE) && !onMotion;
   if (!onChange) changes.forget();
   if (!onMotion) for (MotionGate &m : motions) m.forget();
@@ -74,24 +74,27 @@ void Scanner::scan(const std::optional<Reading> readings[], const Settings &s, d
     notes[i].reset();
     gates[i].reset();
     Voice &v = voices[static_cast<size_t>(i)];
-    if (i >= voiceCount || !s.on(voiceCount == MAX_VOICES ? CHROMA_VOICE_ON : CHROMA_FEW_VOICE_ON, i)) {
+    const int own = settingsOf(i, voiceCount); // whose settings it has
+    if (i >= voiceCount || !s.on(voiceCount >= FULL ? CHROMA_VOICE_ON : CHROMA_FEW_VOICE_ON, own)) {
       changes.forget(i);
       motions[i].forget();
       v.gate.fade(t, 0.05);
       rack.voice(rackVoiceOf(i, voiceCount), now, {});
       v.on = false;
+      if (i >= FULL && !v.idle && v.gate.over(now)) { v.idle = true; v.heard = false; }
       gates[i] = GateMove{now};
       continue;
     }
     if (!readings[i]) continue;
+    v.idle = false;
     const Reading &c = *readings[i];
     const Colour colour = readColour(c.r, c.g, c.b, colours, v.hue);
     if (colour.hasHue) v.hue = colour.hue;
     double traits[TRAITS] = {colour.brightness, colour.hue, colour.saturation, colour.lightness, c.x, c.y, 1 - c.y, c.around.edges, c.around.texture, c.around.size};
-    const auto mapped = [&](int id) { return traits[s.choice(id, i)]; };
+    const auto mapped = [&](int id) { return traits[s.choice(id, own)]; };
 
     const Pitch pitch = pitchOf({mode, s.choice<HueWheel>(CHROMA_HUE_WHEEL), colours, i, voiceCount, s.get(CHROMA_BASE_FREQ), s.get(CHROMA_FREQ_RANGE),
-      s.get(CHROMA_FREQ_MOD), s.get(CHROMA_PITCH_MOD_SEMIS), mapped(CHROMA_MAP_FREQUENCY), s.choice(CHROMA_MAP_FREQUENCY, i) == HUE, colour.hasHue,
+      s.get(CHROMA_FREQ_MOD), s.get(CHROMA_PITCH_MOD_SEMIS), mapped(CHROMA_MAP_FREQUENCY), s.choice(CHROMA_MAP_FREQUENCY, own) == HUE, colour.hasHue,
       s.choice(CHROMA_ROOT_NOTE), v.offset});
     v.offset = pitch.offset;
     double hz = pitch.hz;
@@ -107,7 +110,7 @@ void Scanner::scan(const std::optional<Reading> readings[], const Settings &s, d
         // A deep blue is as good an instrument as a yellow: light counts against the colour's own.
         traits[BRIGHTNESS] = traits[LIGHTNESS] = std::clamp(0.7 + 1.5 * (under.L - palette.of[place].at.L), 0.0, 1.0);
         // The colour has the instrument and the octave, so the note is the height's where it was the hue's.
-        const double trait = s.choice(CHROMA_MAP_FREQUENCY, i) == HUE ? traits[HEIGHT] : mapped(CHROMA_MAP_FREQUENCY);
+        const double trait = s.choice(CHROMA_MAP_FREQUENCY, own) == HUE ? traits[HEIGHT] : mapped(CHROMA_MAP_FREQUENCY);
         hz = colourPitch(place, palette.count, s.get(CHROMA_COLOUR_SPREAD), s.get(CHROMA_BASE_FREQ), s.get(CHROMA_FREQ_RANGE), trait);
       }
       amp = place >= 0 && s.on(CHROMA_COLOUR_ON, place) ? mapped(CHROMA_MAP_AMPLITUDE) * lit(under) : 0;
@@ -115,7 +118,7 @@ void Scanner::scan(const std::optional<Reading> readings[], const Settings &s, d
     if (s.on(CHROMA_SCALE_LOCKED) || s.on(CHROMA_SEQUENCER_ENABLED))
       hz += (quantize(hz, SCALES[s.choice(CHROMA_SCALE)], s.choice(CHROMA_ROOT_NOTE)) - hz) * s.get(CHROMA_QUANTIZE_AMOUNT);
 
-    const Adsr times = envelopeTimes({s.get(CHROMA_ATTACK, i), s.get(CHROMA_DECAY, i), s.get(CHROMA_SUSTAIN, i), s.get(CHROMA_RELEASE, i)},
+    const Adsr times = envelopeTimes({s.get(CHROMA_ATTACK, own), s.get(CHROMA_DECAY, own), s.get(CHROMA_SUSTAIN, own), s.get(CHROMA_RELEASE, own)},
       {mapped(CHROMA_MAP_ATTACK), mapped(CHROMA_MAP_DECAY), mapped(CHROMA_MAP_SUSTAIN), mapped(CHROMA_MAP_RELEASE)});
     const MotionGate::Heard moves = onMotion ? motions[i].hear(seconds, c.moved, s.get(CHROMA_MOTION_AMOUNT), times.attack + times.decay) : MotionGate::Heard{};
     if (onMotion) {
@@ -169,7 +172,7 @@ void Scanner::scan(const std::optional<Reading> readings[], const Settings &s, d
     const auto struck = rack.voice(rackVoiceOf(i, voiceCount), now, {hz, std::min(1.0, amp * weight * ampMod * Rack::VOICE_LEVEL),
       std::clamp(mapped(CHROMA_MAP_CUTOFF) + filterOctaves(i, voiceCount) / 5, 0.0, 1.0), pan, on, onChange || onMotion ? std::optional(strikes) : std::nullopt});
     gates[i] = GateMove{struck ? struck->at * rate : t, on, struck ? struck->hz : hz, amp, rack.playing() ? std::optional(struck && struck->strike) : onChange || onMotion ? std::optional(strikes) : changed && place >= 0 ? std::optional(true) : std::nullopt};
-    v.osc.set(waves->pick(s.choice(CHROMA_VOICE_WAVE, i), i, voiceCount, hslHue(c.r, c.g, c.b)));
+    v.osc.set(waves->pick(s.choice(CHROMA_VOICE_WAVE, own), i, voiceCount, hslHue(c.r, c.g, c.b)));
   }
 
   const double norm = weighed ? std::sqrt(weights / weighed) : 1;
@@ -231,6 +234,7 @@ void Scanner::renderOscillators(float *l, float *r, Sample from, int n) {
   if (seen) landscapeShare.fill(share, from, n);
   for (int i = 0; i < MAX_VOICES; i++) {
     Voice &v = voices[static_cast<size_t>(i)];
+    if (v.idle) continue;
     v.hz.fill(hz, from, n); v.cutoff.fill(cutoff, from, n); v.q.fill(q, from, n); v.pan.fill(pan, from, n); v.level.fill(level, from, n);
     if (!seen || mixes) source(v, sound, hz, from, n);
     if (seen) landscape.fill(i, mixes ? picture : sound, hz, n);

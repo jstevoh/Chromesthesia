@@ -16,7 +16,7 @@ extern "C" {
 
 typedef struct ChromaEngine ChromaEngine;
 
-enum { CHROMA_POINTS = 16, CHROMA_STEPS = 16 }; // steps of the drone sequencer's round
+enum { CHROMA_POINTS = 32, CHROMA_STEPS = 16 }; // the most there can be; CHROMA_VOICE_COUNT says how many there are. Steps: of the drone sequencer's round
 
 typedef enum ChromaParam {
 #define CHROMA_ID(id, NAME, key, count, min, max, usual) CHROMA_##NAME = id,

@@ -73,6 +73,24 @@ private struct Web: Decodable {
   #expect(Parameter.named("scaleName").choices.allSatisfy { Legend.web.scales[$0] != nil }, "a scale without its steps")
 }
 
+/// With any number of points, and for the traits that only the app has.
+@Test func theLegendCountsThePointsThatPlay() throws {
+  let engine = Engine(sampleRate: 48000), pitch = Parameter.named("voiceMappings.frequency"), loud = Parameter.named("voiceMappings.amplitude")
+  engine.load(try #require(Patch.shipped.first))
+  // The first 5 follow the height and the rest the hue: most of 8 points, and not of 16 or more.
+  for voice in 0..<5 { engine[pitch, voice] = Double(try #require(pitch.choices.firstIndex(of: "height"))) }
+  for (count, trait) in [(8, "height"), (16, "hue"), (24, "hue"), (32, "hue")] {
+    engine[.named("voiceCount")] = Double(count)
+    #expect(engine.legend().trait == trait, "\(count) points")
+  }
+  engine[.named("pitchMode")] = 1
+  for (nth, trait) in pitch.choices.enumerated() {
+    for voice in 0..<16 { engine[pitch, voice] = Double(nth); engine[loud, voice] = Double(nth) }
+    let legend = engine.legend()
+    #expect(legend.trait == trait && !legend.pitch.isEmpty && !legend.loud.isEmpty, "no words for \(trait)")
+  }
+}
+
 /// A film writes the names where the screen does: in reach, apart, and only of points that sound.
 @Test func namesStandBesideTheirPoints() {
   var art = PointArt()

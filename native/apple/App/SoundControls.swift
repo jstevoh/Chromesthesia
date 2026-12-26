@@ -69,10 +69,7 @@ struct SoundControls: View {
       Text("With edges and texture, sharp edges open the filter, rough places resonate, and large areas let their notes last.")
     }
     Section("Voices") {
-      LabeledContent("Points") {
-        Picker("Points", selection: synth.choice("voiceCount")) { Text("4").tag(0); Text("8").tag(1); Text("16").tag(2) }
-          .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 170)
-      }
+      Points()
       if mode == "points" { Choice("Wave", "voiceWaveShapes") }
       Toggle("Play on change", isOn: synth.toggle("playOnChange"))
       Toggle("Play on motion", isOn: synth.toggle("playOnMotion"))
@@ -149,6 +146,21 @@ struct Dial: View {
     case .cutoff: v >= 0.99 ? "Open" : "\(Int((200 * pow(100, v)).rounded())) Hz" // as the engine reads it (master.cpp)
     case .note: Note.name(midi: Int(v.rounded()))
     case .said(let words): words(v)
+    }
+  }
+}
+
+/// How many points there are: a slider to sweep, and a stepper for one more or one fewer.
+struct Points: View {
+  @Environment(Synth.self) private var synth
+  var body: some View {
+    let count = synth.choice("voiceCount"), range = Parameter.named("voiceCount").range
+    VStack(alignment: .leading, spacing: 4) {
+      Stepper(value: count, in: Int(range.lowerBound)...Int(range.upperBound)) {
+        HStack { Text("Points"); Spacer(); Text("\(count.wrappedValue)").foregroundStyle(.secondary).monospacedDigit() }
+      }.accessibilityIdentifier("voiceCount.step")
+      Slider(value: Binding { Double(count.wrappedValue) } set: { count.wrappedValue = Int($0.rounded()) }, in: range, step: 1) { Text("Points") }
+        .labelsHidden().accessibilityValue("\(count.wrappedValue)").accessibilityIdentifier("voiceCount")
     }
   }
 }

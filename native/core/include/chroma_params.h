@@ -32,7 +32,7 @@
   P(16, SCAN_SCALE,       "scanScale",          1, 0.05, 5, 1) \
   P(17, SCAN_POINT_SIZE,  "scanPointSize",      1, 1, 30, 1) \
   P(18, TRIGGER_THRESHOLD,"triggerThreshold",   1, 0, 1, 0.1) \
-  P(19, VOICE_COUNT,      "voiceCount",         1, 0, 2, 2) \
+  P(19, VOICE_COUNT,      "voiceCount",         1, 1, 32, 16) \
   P(20, PLAY_ON_CHANGE,   "playOnChange",       1, 0, 1, 0) \
   P(21, CHANGE_AMOUNT,    "changeAmount",       1, 0.02, 0.5, 0.12) \
   P(22, SYNTH_ENABLED,    "isSynthMatrixEnabled", 1, 0, 1, 1) \
@@ -50,7 +50,7 @@
   P(34, LIMITER_CEILING,  "limiterCeiling",     1, -6, -0.3, -1) \
   P(35, VOICE_WAVE,       "voiceWaveShapes",   16, 0, 8, 0) \
   P(36, VOICE_ON,         "enabledVoices",     16, 0, 1, 1) \
-  P(37, FEW_VOICE_ON,     "fewVoicesOn",        8, 0, 1, 1) \
+  P(37, FEW_VOICE_ON,     "fewVoicesOn",       15, 0, 1, 1) \
   P(38, ATTACK,           "adsr.attack",       16, 0, 60, 0.1) \
   P(39, DECAY,            "adsr.decay",        16, 0, 60, 0.2) \
   P(40, SUSTAIN,          "adsr.sustain",      16, 0, 1, 0.5) \

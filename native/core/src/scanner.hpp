@@ -1,7 +1,7 @@
-// The scanner's sixteen voices: src/audio/scanner.ts. The engine reads the picture; `scan`
+// The scanner's voices, sixteen on the web and up to 32 here: src/audio/scanner.ts. The engine reads the picture; `scan`
 // turns what it read into pitches, gates and levels, and `render` plays them.
 //
-//   sixteen of: oscillator, or in landscape mode the picture → lowpass → the picture's level → gate → pan
+//   for each: oscillator, or in landscape mode the picture → lowpass → the picture's level → gate → pan
 //   → level for the voices sounding → muted while the Rack plays ─┬→ volume
 //                                                        the Rack ─┘
 #pragma once
@@ -72,6 +72,7 @@ private:
     Lowpass filter;
     float setHz = 0, setQ = 0, setPan = 2, leftGain = 0, rightGain = 0; // as last worked out
     bool on = false, heard = false;
+    bool idle = false; // past the web's sixteen, unused and silent: not worked out
     std::optional<double> hue, offset;
     // Colour as an instrument: the voice's tone, and the sound it had, on its way out.
     Tone tones[2];
@@ -94,7 +95,7 @@ private:
   Glide landscapeShare; // of the voices' wave, 0 or 1 but for a moment
   double busLevel = 0, landscapeWanted = 0;
   bool mixes = false, seen = false; // both waves are heard; the picture's is
-  int count = MAX_VOICES;
+  int count = FULL;
   /// Gives a voice another sound, at a pitch of its own, while the last one fades.
   void change(Voice &v, int colour, const Partials *tone, double hz, double now);
   void source(Voice &v, float *out, const float *hz, Sample from, int n);

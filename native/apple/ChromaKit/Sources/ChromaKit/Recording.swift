@@ -274,7 +274,7 @@ public final class Recording: @unchecked Sendable { // all that changes belongs 
       file.discard()
       throw problem ?? RecordingProblem("Nothing was played, so nothing was recorded.")
     }
-    if let art, problem == nil { try await file.needsPicture(points(), on: art) }
+    if let art, problem == nil { try await file.needsPicture(scan(), on: art) }
     // What was written before the trouble is kept when it can be.
     try await file.close()
     return file.url

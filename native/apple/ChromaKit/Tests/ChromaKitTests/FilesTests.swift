@@ -172,6 +172,35 @@ private func moveEveryControl(of engine: Engine, rack: Bool) -> Int {
   for step in steps { #expect((step as? NSNumber)?.isSwitch == true, "a step is a switch, not a number") }
 }
 
+/// The number of points: any from 1 to 32, as a plain number, with a switch for each under 16.
+@Test func keepsAnyNumberOfPoints() throws {
+  let engine = Engine(sampleRate: 48000), start = try #require(Patch.shipped.first)
+  for count in [1, 7, 16, 24, 32] {
+    engine.load(start)
+    engine[.named("voiceCount")] = Double(count)
+    engine[.named("fewVoicesOn"), 9] = 0
+    let file = try PatchFile(data: PatchFile(engine.sound(of: start)).data())
+    #expect(file.patch.fields["voiceCount"] as? Int == count && file.leftOut == 0)
+    let other = Engine(sampleRate: 48000)
+    other.load(file.patch)
+    #expect(other[.named("voiceCount")] == Double(count) && other[.named("fewVoicesOn"), 9] == 0 && other[.named("fewVoicesOn"), 10] == 1)
+  }
+  // From the web, when 8 switches were the most and before there was a choice at all.
+  engine.load(Patch(name: "x", fields: ["voiceCount": 8, "fewVoicesOn": [true, false, true, true, true, true, true, false]]))
+  #expect(engine[.named("voiceCount")] == 8 && (0..<15).filter { engine[.named("fewVoicesOn"), $0] == 0 } == [1, 7])
+  engine.load(Patch(name: "x", fields: ["bpm": 90]))
+  #expect(engine[.named("voiceCount")] == 16)
+  // As many points as were asked for are on the picture, all in different places.
+  engine.setPicture(try #require(Pixels(quarters(blueGreen: 0.5), filling: 2)))
+  engine.setPlaying(true)
+  var left = [Float](repeating: 0, count: 4800), right = left
+  for count in [1, 5, 16, 32] {
+    engine[.named("voiceCount")] = Double(count)
+    engine.render(left: &left, right: &right, frames: 4800)
+    #expect(engine.points().count == count && Set(engine.points().map(\.y)).count == count, "\(count) points")
+  }
+}
+
 /// Each shipped drone is one the engine can read, and comes back from a file as it was.
 @Test func opensEveryDrone() throws {
   #expect(Drone.shipped.count == 33 && Drone.shipped.filter { $0.kind == .preset }.count == 19)

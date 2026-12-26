@@ -115,7 +115,7 @@ extension Engine {
       if p.isSwitch { return v >= 0.5 }
       guard !p.choices.isEmpty else { return v }
       let name = p.choices[Int(v)]
-      if let number = Int(name) { return number } // 4, 8 or 16 voices
+      if let number = Int(name) { return number } // 64, 128 or 256 rows of a score
       return name
     }
     /// `path` is what is left of the parameter's name. "droneVoices.adsr.attack" is in each of the
@@ -155,15 +155,17 @@ extension Engine {
       return sliders.allSatisfy { name, at in name.utf16.count <= 40 && (at as? NSNumber).map { !$0.isSwitch } ?? false }
     }
     for p in settings[key] ?? [] where !p.key.contains("ack.cables.") && !p.key.hasSuffix("ack.rate") { // older saves have none
-      if p.count > 1, (value as? [Any])?.count != p.lists { return false }
+      // The switches of fewer than 16 points: a patch from when 8 was the most of them has only 8.
+      let few = key == "fewVoicesOn", listed = (value as? [Any])?.count ?? 0
+      if p.count > 1, !((few ? 8 : p.lists)...p.lists).contains(listed) { return false }
       if p.hasSteps, let voices = value as? [[String: Any]], let part = p.key.split(separator: ".").last {
         guard voices.allSatisfy({ ($0[String(part)] as? [Any])?.count == Parameter.steps }) else { return false }
       }
       let isSwitch = p.isSwitch
-      for voice in 0..<p.count {
+      for voice in 0..<(few ? listed : p.count) {
         guard let found = found(p, voice: voice, in: [key: value]) else { return false }
         if p.choices.isEmpty { guard let number = found as? NSNumber, number.isSwitch == isSwitch else { return false } }
-        // A name for a name, and a number for the number of voices.
+        // A name for a name, and a number for a score's rows.
         else if (found is String) == (Int(p.choices[0]) != nil) || Self.value(of: p, voice: voice, in: [key: value]) == nil { return false }
       }
     }

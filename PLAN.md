@@ -179,6 +179,7 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.58 | The app opens on the sound it was left on, as the web does (1.27) | | shipped, section 36 |
 | 2.59 | On a Mac the app opened with the cursor in the path's formula and the controls scrolled down to it, where a key pressed changes the path. It opens at the top, with the keyboard on the picture | | shipped, section 36 |
 | 2.63 | A privacy manifest (`PrivacyInfo.xcprivacy`) for the app: why it uses its settings, the free disk space, file dates and the system clock. Apple refuses an upload without one | | shipped, section 40 |
+| 2.74 | Any number of points from 1 to 32 in the app. The web has up to 16 (1.70) and opens such a patch with 16 | | shipped, section 14m |
 
 **2B. The packs** (the in-app purchases). Built in the native engine, sold only in the
 apps; the free web version shows a short preview of each (the owner's decision, 2026-11-29).
@@ -1631,6 +1632,23 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   off a scale): a fuller wash, not a clearer one, at twice the work (2 % of a core against
   4 %, the oscillators alone). The owner decided the same day that more than 16 is for the
   Apple app only (2.74). A patch from there with more opens on the web with 16.
+  **1 to 32 in the Apple app (roadmap 2.74).** Up to 16 the engine plays what the web plays
+  (`npm run check:native-sound` compares eleven more cases of them, all under
+  -45 dB apart). Past 16 they share the patch's register closer together, and their places go
+  between the path's sixteen (with 32, every other one is halfway), so no path runs off the
+  picture. They take the settings and switches of the patch's sixteen in order, so a patch holds
+  no more than it did but the number, and a web from any time opens it with 16. On the Rack a
+  quarter play the bass. Measured on nine patches: 17, 24 and 32 points within 2.2 dB of 16's
+  loudness, no memory taken while playing, nothing left sounding when the number falls, and
+  with 32 the engine takes 14 to 33 % of one core of a cloud machine, against 10 to 20 % with
+  16. Not tried yet: a real iPhone. `voiceCount` (id 19) is now the number itself, 1 to 32, and
+  no longer a place in a list of three; `fewVoicesOn` (id 37) has 15 switches.
+  Over MIDI all of them play on one channel; with one channel per point the first 16 do, since
+  there are no more channels and two points on one would bend each other (`check:native-midi`).
+  Landscape, Color, edges and texture and Play on motion take any number too, all within 1 dB of
+  16's loudness with 17, 24 and 32 (Landscape and Color); Score has no points. In Landscape a
+  point between two of the sixteen has a loop of its own (`check:native-landscape`: 72 dB from the
+  sums with 32), and for 17 to 31 the nearest of 32 loops, up to a quarter of a place beside it.
   *Fixed on the way:* switching to Perf mode left every other voice sounding for good if it
   was on; picking Auto and then the same wave table again kept the Auto wave.
 - **14n. Show what the sound means (S11).** A legend on the canvas (up is higher, the

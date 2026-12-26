@@ -10,7 +10,6 @@ namespace {
 constexpr const char *PITCH_MODES[] = {"octaves", "linear", "picture"};
 constexpr const char *HUE_WHEELS[] = {"even", "newton", "scriabin", "harbisson"};
 constexpr const char *COLOUR_MODES[] = {"oklab", "hsl"};
-constexpr const char *VOICE_COUNT_NAMES[] = {"4", "8", "16"};
 constexpr const char *WAVE_NAMES[] = {"auto", "sine", "triangle", "square", "sawtooth", "Organ", "Brass", "Strings", "Electric Piano"};
 constexpr const char *HELD_WAVE_NAMES[] = {"auto", "sine", "triangle", "square", "sawtooth", "Organ", "Brass", "Strings", "Electric Piano", "fold", "ladder", "string", "bell"}; // the drone's and its sequencer's
 constexpr const char *LFO_TARGETS[] = {"cutoff", "pan", "volume", "spread", "resonance"};
@@ -28,7 +27,6 @@ const char *choice(int id, int n) {
     case CHROMA_PITCH_MODE: return nthOf(PITCH_MODES, n);
     case CHROMA_HUE_WHEEL: return nthOf(HUE_WHEELS, n);
     case CHROMA_COLOUR_MODE: return nthOf(COLOUR_MODES, n);
-    case CHROMA_VOICE_COUNT: return nthOf(VOICE_COUNT_NAMES, n);
     case CHROMA_SOUND_MODE: return nthOf(SOUND_MODES, n);
     case CHROMA_VOICE_WAVE: return nthOf(WAVE_NAMES, n);
     case CHROMA_DRONE_WAVE: case CHROMA_SEQ_WAVE: return nthOf(HELD_WAVE_NAMES, n);

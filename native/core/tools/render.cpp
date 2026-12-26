@@ -8,7 +8,7 @@
 //   tell <key>                            tells the setting's values as they are now
 //   run <samples>                         block <samples>, the size of the buffers asked for
 //   film <frames.rgba> <frames a second>  a video of pictures of that size, from now on, and once
-//   follow <file>                         from now on: each block's pitches, or 0 when quiet, and places: 48 floats
+//   follow <file>                         from now on: each block's pitches, or 0 when quiet, and places: 96 floats
 //   points                                what the screen shows now, as a line of JSON
 //   picture <file.rgba> <width> <height>  another one          colours   prints the picture's, as JSON
 //   input open <rate> <in.f32>            a video's own sound, taken from the file piece by piece:

@@ -1,6 +1,7 @@
 // Motion plays notes, in the native engine (PLAN 14k), which the website doesn't have: so against
 // films drawn here, where what moves is known. No browser, seconds:
 //   square    one square crosses sixteen points: each plays as it comes by, within a frame, and the points beside its path never
+//   more points 32 in a row: each as the square comes by
 //   nothing   a still film, a camera's grain, a light that goes on, a cut to another scene and a photo play what they should: no
 //             notes, and for the photo the notes it has without the switch
 //   way       up bends a note up and down bends it down, by what the speed asks for; left and right lean that way
@@ -33,13 +34,13 @@ const film = (seconds, fps, at) => {
 const DARK = [30, 30, 60], first = path.join(work, 'first.rgba');
 { const px = Buffer.alloc(W * H * 4, 255); for (let i = 0; i < px.length; i += 4) { px[i] = 200; px[i + 1] = 90; px[i + 2] = 40; } fs.writeFileSync(first, px); }
 const patch = { ...savedPatch(PATCHES.find(p => p.name === 'First Light')), characterEffect: 'none', movementEffect: 'none', diffusionEffect: 'none', textureEffect: 'none', scanScale: 1, scanCenterX: 0.5, scanCenterY: 0.5, isScaleLocked: false, isEvolving: false, glide: 0.005, adsr: each({ attack: 0.02, decay: 0.05, sustain: 0.5, release: 0.05 }) };
-const BLOCK = 128;
+const BLOCK = 128, SLOTS = 32; // points the engine tells of, whether they are shown or not
 /** Plays a film, and tells each point's pitch and place every 2.7 ms, or every `block`. */
 const play = async (picture, { block = BLOCK, extra = [], ...more } = {}, motion = 1) => {
   const score = path.join(work, `score-${files++}`), out = `${score}.f32`, points = `${score}.points`;
   fs.writeFileSync(score, ['begin', ...scoreOf({ ...patch, ...more }), `set playOnMotion 0 ${motion}`, ...extra, 'fresh', `block ${block}`, `follow ${points}`, ...(picture ? [`film ${picture.file} ${picture.fps}`] : []), 'play', `run ${SR * (picture?.seconds ?? 2)}`, 'run 48000'].join('\n'));
   const { stdout, stderr } = await run(tool, ['sound', score, first, W, H, out]), read = (p) => { const b = fs.readFileSync(p); return new Float32Array(b.buffer, b.byteOffset, b.length / 4); };
-  const all = read(points), hz = each(0).map((_, i) => Float32Array.from({ length: all.length / 48 }, (_, k) => all[k * 48 + i * 3]));
+  const all = read(points), hz = Array.from({ length: SLOTS }, (_, i) => Float32Array.from({ length: all.length / SLOTS / 3 }, (_, k) => all[(k * SLOTS + i) * 3]));
   // When each point starts, in seconds.
   const starts = hz.map(h => Array.from(h.keys()).filter(k => h[k] > 0 && !(h[k - 1] > 0)).map(k => k * block / SR));
   return { x: read(out), hz, starts, notes: starts.flat().length, cost: JSON.parse(stdout), film: stderr ? JSON.parse(stderr) : null };
@@ -52,7 +53,7 @@ const inRow = { formulaX: 'w * (i + 0.5) / 16', formulaY: 'h * (i % 2 ? 0.5 : 0.
 for (const [fps, block] of [[24, BLOCK], [60, BLOCK], [30, 4096]]) {
   const square = film(3.2, fps, (x, y, t) => { const left = SPEED * t - SIDE; return x >= left && x < left + SIDE && Math.abs(y - H / 2) < SIDE / 2 ? [250, 200, 40] : DARK; });
   const played = await play(square, { ...inRow, block }), late = [], beside = [], extra = [];
-  played.starts.forEach((starts, i) => {
+  played.starts.slice(0, 16).forEach((starts, i) => {
     if (i % 2 === 0) { beside.push(...starts); return; }
     const comes = W * (i + 0.5) / 16 / SPEED, goes = comes + SIDE / SPEED;
     late.push(starts.length ? starts[0] - comes : Infinity);
@@ -62,6 +63,16 @@ for (const [fps, block] of [[24, BLOCK], [60, BLOCK], [30, 4096]]) {
   need(late.every(l => Math.abs(l) <= 1 / fps + 1 / 60 + block / SR), `a point doesn't play within a frame of the square (${late.map(l => f(1000 * l, 0))} ms)`);
   need(!beside.length && !extra.length, 'a point plays where nothing moved');
   if (block === BLOCK) { need(played.cost.memory === 0, 'the audio thread takes memory'); print('thread', `${played.cost.memory} memory calls on the audio thread; a frame takes ${f(played.film.ms)} ms, at most ${f(played.film.slowest)}`); }
+}
+
+// ---------- More points than sixteen ----------
+{
+  const square = film(3.2, 30, (x, y, t) => { const left = SPEED * t - SIDE; return x >= left && x < left + SIDE && Math.abs(y - H / 2) < SIDE / 2 ? [250, 200, 40] : DARK; });
+  const { starts, cost } = await play(square, { formulaX: 'w * (i + 0.5) / 16', formulaY: 'h / 2', voiceCount: 32 });
+  const late = starts.map((s, i) => (s[0] ?? Infinity) - Math.min(W - 1, W * (i / 2 + 0.5) / 16) / SPEED);
+  print('more points', `${late.filter(isFinite).length} of 32 play, ${f(1000 * Math.min(...late), 0)} to ${f(1000 * Math.max(...late), 0)} ms after the square reaches them`);
+  need(late.every(l => Math.abs(l) <= 1 / 30 + 1 / 60 + BLOCK / SR), `one of 32 points doesn't play within a frame of the square (${late.map(l => f(1000 * l, 0))} ms)`);
+  need(cost.memory === 0, '32 points: the audio thread takes memory');
 }
 
 // ---------- Nothing moves ----------
