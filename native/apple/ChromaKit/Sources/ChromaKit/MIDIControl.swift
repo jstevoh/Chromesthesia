@@ -37,7 +37,7 @@ struct MIDITable: Decodable, Sendable {
   let targets: [MIDITarget], scales: [Scale]
 
   static let web: MIDITable = {
-    guard let url = Bundle.module.url(forResource: "midi", withExtension: "json"), let data = try? Data(contentsOf: url),
+    guard let url = kitFiles.url(forResource: "midi", withExtension: "json"), let data = try? Data(contentsOf: url),
       let table = try? JSONDecoder().decode(MIDITable.self, from: data)
     else { preconditionFailure("the app is missing midi.json") }
     return table
