@@ -1972,6 +1972,13 @@ in Safari's engine as well (`check:safari-phone`, section 35).
 a slow machine the menu was still gliding, so the tap only stopped it. It now waits until menus stand
 still, by watching them. Four copies at once, each slowed 3 times: 3 of 8 runs passed before, 7 of 8 after.
 
+*Fixed 2026-12-26:* `check:phone` failed once on main with "Recording: a control in it does not answer". The page
+was right. The check took a button as tappable when the panel around it was what lay at the button's centre, so a
+button scrolled just under Recording's 1 px top edge was tapped, and only the edge got the tap. That was so at 6 to 8
+exact scroll positions (the first at 148 px), and the check's own swipe ends at 143 to 152 px on a busy machine. Now
+the control itself must be there: 0 such positions, on all three screens. Known and left: on its side, Recording has
+no switch in view past 687 px; the swipe ended at 337 at the most.
+
 *Fixed 2026-12-23:* `check:filters-step` could take a panel for open while it was sliding away, since on
 a phone opening one panel now closes the last. It and `check:scan-under-points` now read the panel button's
 `aria-expanded`; new checks should too. Four copies at once: 3 of 4 passed before, 7 of 7 after.
