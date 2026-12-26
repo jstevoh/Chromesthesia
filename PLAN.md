@@ -2968,8 +2968,9 @@ speakers.
 
 ## 40. The way to TestFlight (2026-12-24)
 
-`.github/workflows/testflight.yml`, started by hand, builds the iPhone and iPad app on GitHub's
-Mac, signs it and sends it to TestFlight. Its build number is the run's own, so none comes twice.
+`.github/workflows/testflight.yml`, started by hand, builds the app for iPhone and iPad and for the Mac on GitHub's
+Mac, signs both and sends them to TestFlight. Their build number is the run's own, so none comes twice.
+The iPhone's goes first; the Mac's is tried even when that fails, so that one run tells what is wrong with either.
 
 **The key.** The repository is public and Apple gives cloud signing only to a key with the Admin
 role, which can do anything in the account. So: the key is in a GitHub environment that only
@@ -2982,7 +2983,7 @@ Apple's tools say, and neither the build nor its log is kept as a download.
 script against stand-ins for Apple, GitHub and Xcode.
 
 **The release build** (`native/apple/archive.sh`) needs no key, so the Apple workflow makes one on
-every pull request and reads back what is in it: id, build number, iCloud, background sound, icon.
+every pull request, and one for the Mac, and reads back what is in it: id, build number, iCloud, background sound, icon.
 
 **What the job does at Apple:** registers the app's id with iCloud if it is not there, checks that
 the app has its page in App Store Connect (Apple lets only a person make one), uploads, waits
@@ -3001,7 +3002,12 @@ Xcode 26 is taken, so the first builds go from today's job. The plan, after the 
 An app built with the iOS 27 SDK is said to get no scene for a second screen unless it registers one: try it
 with the projector (2.70 to 2.72).
 
-**Not done:** the Mac app to TestFlight; the store page (2.06, section 41). If the repository goes private,
+**The Mac app** is part of the same purchase, so it is a second build of the same app at Apple. `archive.sh … macOS`
+makes it and reads back what the Mac App Store asks for: sandbox, category, both kinds of Mac, macOS 15.
+*Not proven until the first upload:* that Apple's cloud also signs the installer the Mac app travels in, with a key and no
+certificate on the machine. If it doesn't, the iPhone app is in TestFlight all the same, and the log says so.
+
+**Not done:** the store page (2.06, section 41). If the repository goes private,
 GitHub's free plan ignores environments and their secrets: move the key first.
 
 ## 41. The App Store page (drafted 2026-12-25)
