@@ -67,6 +67,32 @@ final class PlayTests: XCTestCase {
     XCTAssertLessThan(took, 90, "the screen waited for the speakers")
   }
 
+  /// iOS can restart its audio service, and then every audio object the app has is dead. The app stops, says
+  /// so, and the next Play is heard. Before 2026-12-26 Play failed until the app was closed.
+  func testPlaysAfterTheSoundServiceRestarts() throws {
+    app.terminate()
+    app.launchArguments = ["--first-visit", "-hasPlayed", "YES", "--measure-video", "-soundRestarts", "4"]
+    app.launch()
+    XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 180), "the app did not open")
+    app.buttons["play"].tap()
+    waitForSound()
+    let says = app.staticTexts["The system restarted its sound. Press Play to go on."]
+    XCTAssertTrue(says.waitForExistence(timeout: 60), "the app does not tell that the sound stopped")
+    XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 10), "it says it plays, and nothing is heard")
+    keep("26-sound-restarted")
+    app.buttons["play"].tap()
+    let points = app.staticTexts["points-drawn"]
+    XCTAssertTrue(points.waitForExistence(timeout: 10), "Play did not answer")
+    waitForSound()
+    let first = points.label
+    sleep(4)
+    XCTAssertTrue(points.exists, "the sound stopped again")
+    let told = points.label
+    measured("after the restart: \(first) | \(told)")
+    XCTAssertGreaterThan(number("sound", in: told) - number("sound", in: first), 1, "nothing is heard after the restart: \(first) | \(told)")
+    XCTAssertFalse(says.exists)
+  }
+
   /// A first visit starts with one tap anywhere on the picture, and says what to try next. Then the
   /// legend tells what is heard, and closes and opens again.
   func testTheFirstVisitAndTheLegend() {
@@ -87,7 +113,7 @@ final class PlayTests: XCTestCase {
     XCTAssertTrue(close.waitForNonExistence(timeout: 10))
     let says = app.staticTexts["legend-pitch"]
     XCTAssertTrue(says.waitForExistence(timeout: 10), "no legend")
-    XCTAssertEqual(says.label, "Colour picks the note")
+    XCTAssertEqual(says.label, "Color picks the note")
     keep("20-legend")
     app.buttons["legend-close"].tap()
     XCTAssertTrue(app.buttons["legend-open"].waitForExistence(timeout: 10))
@@ -136,7 +162,7 @@ final class PlayTests: XCTestCase {
     XCTAssertTrue(app.buttons["Patch: Crystal Lattice"].waitForExistence(timeout: 5))
     app.buttons["picture"].tap()
     let city = app.buttons["Night City"] // far up in a phone's menu, which grows from the bar and makes a row only when it is near
-    XCTAssertTrue(app.buttons["Colours and Filters"].waitForExistence(timeout: 60), "the menu did not open")
+    XCTAssertTrue(app.buttons["Colors and Filters"].waitForExistence(timeout: 60), "the menu did not open")
     for _ in 0..<4 where !city.exists { app.swipeDown() }
     city.tap()
     sleep(2)
@@ -213,7 +239,7 @@ final class PlayTests: XCTestCase {
     let without = try blue()
     XCTAssertLessThan(without, 0.15, "the pond is blue before the filter, so this measures nothing")
     app.buttons["picture"].tap()
-    let look = app.buttons["Colours and Filters"]
+    let look = app.buttons["Colors and Filters"]
     XCTAssertTrue(look.waitForExistence(timeout: 60), "the menu did not open")
     look.tap()
     let filter = app.buttons["filter-trippy"], list = app.collectionViews.firstMatch
@@ -222,7 +248,7 @@ final class PlayTests: XCTestCase {
     filter.tap()
     wait(for: [expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: filter)], timeout: 60)
     if app.frame.width < 500 { // on a phone the look covers the video
-      app.staticTexts["Colours and filters"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+      app.staticTexts["Colors and filters"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
     }
     sleep(3)
     keep("22-filtered-video")
@@ -442,7 +468,7 @@ final class PlayTests: XCTestCase {
     wait(for: [made], timeout: 60) // unoptimized, on a busy Mac
     app.buttons["play"].tap()
     app.buttons["picture"].tap()
-    let look = app.buttons["Colours and Filters"]
+    let look = app.buttons["Colors and Filters"]
     XCTAssertTrue(look.waitForExistence(timeout: 60), "the menu did not open again")
     look.tap()
     let sunset = app.buttons["palette-Sunset"], filter = app.buttons["filter-trippy"]

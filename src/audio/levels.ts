@@ -24,7 +24,7 @@ export const SCANNER_TRIM: Record<string, number> = {
   'Plasma Storm': 3, 'Arctic Wind': 4.5, 'Celestial Helix': 3.5, Supernova: 1.5,
   'Dewdrop Morning': 1, 'Midnight Lullaby': 0.5, 'Aurora Borealis': 0, 'Cloud Nine': -0.5,
   'Midnight Synthwave': -1.5, 'Emerald Forest': -1, 'Deep to Bright': -1.5, Bioluminescence: -1.5,
-  'Colour Wheel': -2, 'Ethereal Clouds': -2.5, 'Crimson Tide': -4.5, 'First Light': -4,
+  'Color Wheel': -2, 'Ethereal Clouds': -2.5, 'Crimson Tide': -4.5, 'First Light': -4,
   'Moonlit Garden': -4, 'Neon Pulse': -5.5, 'Solar Flare': -6, 'Velvet Dusk': -6, 'Binary Sunset': -6,
   Highlights: -6, 'Golden Hour': -6.5, 'Silk Threads': -7.5,
   Quartet: -4.5, 'Skipping Stones': 0,

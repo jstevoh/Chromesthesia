@@ -819,8 +819,8 @@ export const PATCHES = [
   {
     // Showcase for PLAN 16 and 17: hue picks the note (red is the root), greys keep
     // still, and everything is snapped to C pentatonic with a slow glide between notes.
-    name: "Colour Wheel",
-    description: "Hue plays the note, red is the root and greys stay still; always in key.",
+    name: "Color Wheel",
+    description: "Hue plays the note, red is the root and grays stay still; always in key.",
     icon: Sparkles,
     settings: {
       baseFreq: 130.81, freqRange: 392, freqMod: 200, ampMod: 0.8, cutoffMod: 3000, qMod: 3,
@@ -938,7 +938,7 @@ export const PATCHES = [
     // Showcase for PLAN 14m's Play on change: eight points cross the picture, and each one
     // sounds a short note only where the colour under it changes.
     name: "Skipping Stones",
-    description: "Eight points skim the picture and ring only where its colours change.",
+    description: "Eight points skim the picture and ring only where its colors change.",
     icon: Droplets,
     settings: {
       baseFreq: 196, freqRange: 1175, freqMod: 200, ampMod: 1.0, cutoffMod: 5500, qMod: 2,

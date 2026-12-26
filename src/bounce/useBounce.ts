@@ -40,7 +40,7 @@ export function useBounce(engine: BounceEngine) {
   /** How much is rendered, 0 to 1. Read by the progress bar, so that the app needn't redraw. */
   const progress = useRef(0);
 
-  const cancel = useCallback(() => abort.current?.abort(new DOMException('Cancelled', 'AbortError')), []);
+  const cancel = useCallback(() => abort.current?.abort(new DOMException('Canceled', 'AbortError')), []);
 
   const bounce = useCallback(async (seconds: number) => {
     if (abort.current) return;

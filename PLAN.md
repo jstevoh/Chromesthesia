@@ -1714,7 +1714,7 @@ and bottom pitches (so every patch keeps its register), traits bend pitch in sem
 (Pitch Mod, 0 to 36), and a new **Pitch & Colour** panel on the Optical tab holds Voice
 Spacing (Semitones / Hertz), Snap to Scale (works without the sequencer), Root, Scale,
 Snap Strength and Glide (5 to 600 ms, was a fixed 50). Two new patches show it off:
-**Colour Wheel** (hue picks the note, C pentatonic, slow glide) and **Even Steps**
+**Color Wheel** (hue picks the note, C pentatonic, slow glide) and **Even Steps**
 (a vertical line of voices; lighter is higher, D Dorian).
 
 Found and fixed on the way:
@@ -1730,7 +1730,7 @@ Found and fixed on the way:
 *Measured* by `npm run check:pitch` (headless Chromium, OfflineAudioContext + FFT, the
 module the scan loop runs): voice gaps 99–498 cents before, 206.6–206.9 after against a
 set spacing of 206.8. `npm run check:pitch-app` (the built app, a test card, Play):
-Colour Wheel's scan pitches 100 % in key; Moonlit Garden without snap 17 %.
+Color Wheel's scan pitches 100 % in key; Moonlit Garden without snap 17 %.
 
 ## 17. Greys get a hue, hue jumps at red, brightness is the RGB mean (S2)
 
@@ -2781,6 +2781,13 @@ it (`testAnswersWhileTheSpeakersAreSlow` makes the speakers 90 s late and uses t
 What no app can prevent: if that service still says nothing for so long after Play, Apple's code
 aborts then too. Opening is when a phone or a Mac is busiest, so that should be much rarer.
 
+iOS can restart its audio service, seldom, and every audio object and video player made before it is dead then. The app kept
+them, so no Play was heard until the app was closed. Now it stops, says "The system restarted its sound. Press Play to go on.",
+and makes them again: the audio engine on the next Play, a video's player at once, at the same place. It doesn't play
+by itself, as Apple asks. The camera already started again. `testPlaysAfterTheSoundServiceRestarts` (an audio engine from before the
+restart refuses to start, 4 s after Play) and `goesOnWithANewPlayer` (a video) hold it. Neither restarts the real service: on an
+iPhone in developer mode, Settings, Developer, Reset Media Services does.
+
 The test runner itself sometimes does not start on a busy Mac; `use-app.sh` opens
 the app once first, waits until the Mac has half its time to spare, and runs again only when no
 test ran. Xcode also filmed every UI test, on a Mac without a graphics chip; the scheme now asks for
@@ -3124,7 +3131,7 @@ call, and until they make it the rewrite rule stands.
 Roadmap 2.56, its first half. The app drew every point white, showed a picture one way only and
 had nothing but our eight demos and the person's own. In the picture's menu now:
 
-- **Colours and Filters** opens beside the picture, or over the lower half of a phone's screen. The web's six
+- **Colors and Filters** opens beside the picture, or over the lower half of a phone's screen. The web's six
   palettes, each demo's own colours, or for each point the opposite of the colour under it; the
   web's six filters, shown on the picture in small; the points' size, the lines between them and the
   note names; and a slow drift. A patch keeps all of it but which parts are drawn, in the web's own

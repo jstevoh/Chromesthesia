@@ -12,7 +12,7 @@ struct AboutView: View {
           Section {
             VStack(alignment: .leading, spacing: 6) {
               Text("Chromesthesia").font(.title2.bold())
-              Text("Points of light move over a picture, and the colour under each one is a sound.")
+              Text("Points of light move over a picture, and the color under each one is a sound.")
               Text(version).font(.callout).foregroundStyle(.secondary).accessibilityIdentifier("version")
             }
           }
@@ -23,7 +23,7 @@ struct AboutView: View {
           } footer: { Text("Your pictures and what the camera sees stay on this device.") }
           Section {
             NavigationLink { Notices() } label: { Label("Other People’s Work", systemImage: "doc.text") }.accessibilityIdentifier("notices")
-          } footer: { Text("Parts of the sound engine follow open source code. Its licences are here.") }
+          } footer: { Text("Parts of the sound engine follow open source code. Its licenses are here.") }
         }
         .listRowBackground(Color.row)
       }

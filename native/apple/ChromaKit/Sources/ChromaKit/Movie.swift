@@ -27,7 +27,8 @@ public struct LiveTrouble: LocalizedError {
 public final class Movie: LivePicture {
   /// One file: a scene may have a wide and a tall one.
   private struct Clip: Sendable {
-    let asset: AVURLAsset, turn: CGImagePropertyOrientation, shape: Double, seconds: Double
+    private(set) var asset: AVURLAsset
+    let turn: CGImagePropertyOrientation, shape: Double, seconds: Double
     /// The tracks with its sound, if it has any.
     let sounds: [CMPersistentTrackID]
 
@@ -51,11 +52,18 @@ public final class Movie: LivePicture {
       for track in (try? await asset.loadTracks(withMediaType: .audio)) ?? [] where (try? await track.load(.isEnabled)) ?? true { sounds.append(track.trackID) }
       self.sounds = sounds
     }
+    /// The same file, from the system's service as it is now. What was read of it still holds.
+    func again() -> Clip {
+      var clip = self
+      clip.asset = AVURLAsset(url: asset.url)
+      return clip
+    }
     /// How much of it shows in a view of this shape.
     func shows(in view: Double) -> Double { min(shape / view, view / shape) }
   }
 
-  @ObservationIgnored public let player = AVPlayer()
+  /// Another one after `makeAgain`.
+  public private(set) var player = Movie.newPlayer()
   /// Where it is, in seconds from its start.
   public private(set) var seconds = 0.0
   public let length: Double
@@ -70,7 +78,7 @@ public final class Movie: LivePicture {
   @ObservationIgnored public var volume = 1.0 { didSet { setLevel() } }
 
   @ObservationIgnored public var shape = 1.0 { didSet { if shape != oldValue { chooseClip(); feed.fill(shape) } } }
-  @ObservationIgnored private let clips: [Clip]
+  @ObservationIgnored private var clips: [Clip]
   @ObservationIgnored private var showing: Int?
   /// What the files need while they play, such as leave to read them. Let go with the movie.
   @ObservationIgnored private let keeping: AnyObject?
@@ -110,8 +118,26 @@ public final class Movie: LivePicture {
     self.length = length
     self.keeping = keeping
     loop = 0...length
+  }
+  private static func newPlayer() -> AVPlayer {
+    let player = AVPlayer()
     player.actionAtItemEnd = .none
     player.allowsExternalPlayback = false // on a television the points would have no picture under them
+    return player
+  }
+
+  /// The system restarted its media service, and players made before it are dead. This one goes on at the
+  /// same place, standing still until `follow` says that it plays.
+  public func makeAgain() {
+    let place = wanted ?? seconds
+    player.pause()
+    clips = clips.map { $0.again() }
+    player = Self.newPlayer()
+    isSeeking = false // the old player may never answer
+    round = nil
+    showing = nil
+    chooseClip()
+    go(to: place)
   }
 
   /// Call it before `start`.
@@ -173,8 +199,9 @@ public final class Movie: LivePicture {
     guard !isSeeking, let to = wanted else { return }
     wanted = nil
     isSeeking = true
-    Task {
+    Task { [player] in
       _ = await player.seek(to: CMTime(seconds: to, preferredTimescale: 6000), toleranceBefore: .zero, toleranceAfter: .zero)
+      guard player === self.player else { return }
       isSeeking = false
       landedAt = CACurrentMediaTime()
       seek()
@@ -236,7 +263,8 @@ public final class Movie: LivePicture {
   /// Keeps the slider and the loop.
   private func follow() {
     let now = player.currentTime(), clock = CACurrentMediaTime()
-    guard !isSeeking, wanted == nil, now.isNumeric else { return }
+    // A player that the system has let go of says it stands at 0.
+    guard !isSeeking, wanted == nil, now.isNumeric, player.currentItem?.status == .readyToPlay else { return }
     // Ten times a second is enough for the slider, and each time its bar is drawn again.
     if abs(seconds - now.seconds) >= 0.1 || (player.rate == 0 && seconds != now.seconds) { seconds = now.seconds }
     guard player.rate > 0 else { onTheWay = nil; round = nil; return }
