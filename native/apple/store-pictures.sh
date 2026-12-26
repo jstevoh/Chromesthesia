@@ -47,12 +47,27 @@ else
   xcrun simctl status_bar "$id" override --time 9:41 --batteryState discharging --batteryLevel 100 --dataNetwork wifi --wifiBars 3 --cellularMode active --cellularBars 4
   rm -rf "$device.xcresult" "$device-store"
   failed=0
+  # What the app is busy with, once a minute: the last few are printed if a picture doesn't come.
+  rm -rf "$device-busy"; mkdir "$device-busy"
+  while sleep 60; do
+    app=$(pgrep -n -f 'Chromesthesia.app/Chromesthesia' || true)
+    if [ -n "$app" ]; then sample "$app" 2 -mayDie -file "$device-busy/$(date +%H%M%S).txt" > /dev/null 2>&1 || true; fi
+  done &
+  watching=$!
   TEST_RUNNER_STORE_PICTURES=1 xcodebuild test-without-building -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination "id=$id" -derivedDataPath build -resultBundlePath "$device.xcresult" -only-testing:UITests/StorePictures -quiet || failed=$?
+  kill "$watching" || true
   xcrun simctl shutdown "$id" || true
   xcrun xcresulttool export attachments --path "$device.xcresult" --output-path "$device-store"
   jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' "$device-store/manifest.json" |
     while IFS=$'\t' read -r file name; do case ${name%%_*} in [1-8]) cp "$device-store/$file" "store/$device-${name%%_*}.${file##*.}" ;; esac; done
-  if [ "$failed" != 0 ]; then exit "$failed"; fi
+  if [ "$failed" != 0 ]; then
+    xcrun xcresulttool get test-results tests --path "$device.xcresult" | jq -r '.. | objects | select(.nodeType? == "Failure Message") | .name' || true
+    for busy in $(find "$device-busy" -name '*.txt' | sort | tail -3); do echo "at $(basename "$busy" .txt)"; sed -n '/^Call graph/,/^Total number/p' "$busy" | head -90 | cut -c1-240; done
+    # The screen as it was then, in the job's log: scripts/native/pictures.mjs reads it back.
+    last=$(jq -r '[.[].attachments[] | select(.exportedFileName | endswith(".jpeg"))] | sort_by(.timestamp) | last | .exportedFileName // empty' "$device-store/manifest.json")
+    if [ -n "$last" ]; then mkdir -p shots; sips -s format png "$device-store/$last" --out "shots/$device-failed.png" > /dev/null; ./print-pictures.sh; fi
+    exit "$failed"
+  fi
 fi
 for picture in store/"$device"-*; do echo "$picture: $(sips -g pixelWidth -g pixelHeight "$picture" | awk '/pixel/ { print $2 }' | xargs)"; done
 wanted=7; if [ "$device" = Mac ]; then wanted=8; fi
