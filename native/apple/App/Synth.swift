@@ -45,6 +45,8 @@ final class Synth {
   @ObservationIgnored private(set) var drawings = 0
   /// Seconds of sound a busy device has dropped, for the UI test.
   var missed: Double { output.missed }
+  /// Seconds of sound the speakers have taken, for the UI test.
+  var played: Double { output.played() }
   @ObservationIgnored private var drawnAt = 0.0
   func draws(at time: Double) -> Bool {
     if time != drawnAt { drawings += 1 }
@@ -81,6 +83,7 @@ final class Synth {
       stop()
       trouble = why
     }
+    output.onRestart = { [weak self] in (self?.picture.live as? Movie)?.makeAgain() }
   }
 
   // MARK: Playing
