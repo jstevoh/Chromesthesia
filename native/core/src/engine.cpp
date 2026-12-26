@@ -6,6 +6,7 @@
 #include "effects.hpp"
 #include "formula.hpp"
 #include "handoff.hpp"
+#include "input.hpp"
 #include "landscape.hpp"
 #include "master.hpp"
 #include "note_out.hpp"
@@ -36,7 +37,7 @@ using namespace chroma;
 
 struct ChromaEngine {
   explicit ChromaEngine(double r) : ChromaEngine(r, std::make_shared<const EffectShare>(r, std::make_shared<const Waves>(r))) {}
-  ChromaEngine(double r, const std::shared_ptr<const EffectShare> &share) : rate(r), scanner(r, share->waves), score(r), effects(share), drone(share), sequencer(share), master(r, std::make_shared<const Impulse>(Master::room(r), r)) {
+  ChromaEngine(double r, const std::shared_ptr<const EffectShare> &share) : rate(r), scanner(r, share->waves), score(r), effects(share), drone(share), sequencer(share), input(r), master(r, std::make_shared<const Impulse>(Master::room(r), r)) {
     for (int id = 0; id < PARAMS; id++) for (int k = 0; k < INFO[id].count; k++) {
       shared[FIRST[id] + k].store(INFO[id].usual, std::memory_order_relaxed);
       now.values[FIRST[id] + k] = INFO[id].usual;
@@ -54,6 +55,8 @@ struct ChromaEngine {
   struct Shown { std::atomic<float> x{0.5f}, y{0.5f}, hz{0}; std::atomic<bool> shown{false}; } shown[CHROMA_POINTS];
   std::atomic<int> sounding{0};
   std::atomic<float> playhead{-1};
+  std::atomic<double> inputLevel{1};
+  std::atomic<bool> inputThrough{false};
   std::atomic<float> peak{0}, reduction{0};
   NoteOut midi;
   std::atomic<int> step{-1};        // the drone sequencer's
@@ -85,6 +88,7 @@ struct ChromaEngine {
   EffectChain effects;
   Drone drone;
   Sequencer sequencer;
+  InputPlayer input;
   Master master;
   Sample clock = 0;
   double heardFrom = 0; // s: when sample 0 was heard, on the caller's clock
@@ -144,6 +148,7 @@ struct ChromaEngine {
     if (const double v = heard ? now.get(CHROMA_SYNTH_VOLUME) : 0; v != heardVolume) { scanner.setVolume(v, clock); heardVolume = v; }
     if (const double v = now.get(CHROMA_MASTER_VOLUME); v != heardMaster || wasPlaying != heardPlay) { master.setLevel(heardMaster = v, heardPlay = wasPlaying, clock); }
     if (const double v = now.get(CHROMA_SCANNER_TRIM); v != heardTrim) effects.setTrim(undb(heardTrim = v), clock);
+    input.setLevel(inputLevel.load(std::memory_order_relaxed), inputThrough.load(std::memory_order_relaxed), undb(heardTrim), clock);
     const MasterEffects e{now.get(CHROMA_MASTER_REVERB_SEND), now.get(CHROMA_MASTER_COMPRESSION), now.get(CHROMA_MASTER_SATURATION), now.get(CHROMA_MASTER_FILTER_CUTOFF)};
     if (e != heardEffects) master.setEffects(heardEffects = e, clock);
     master.setCeiling(now.get(CHROMA_LIMITER_CEILING));
@@ -320,12 +325,14 @@ struct ChromaEngine {
       scanner.render(left, right, now, clock, n);
       score.render(left, right, now, {picture.rgba.data(), picture.w, picture.h}, clock, n);
       if (scoring && clock % SHOW_EVERY == 0) showScore();
-      const bool scanning = scanner.sounding() > 0 || score.sounding(), heard = wasPlaying || clock / BLOCK < quietFrom;
+      const bool scanning = scanner.sounding() > 0 || score.sounding(), heard = wasPlaying || clock / BLOCK < quietFrom, given = input.render(clock, n, wasPlaying);
+      if (given) input.addToEffects(left, right, n);
       if (heard) {
         effects.setSounding(scanning);
         effects.set(scannerEffects(now), clock);
         effects.render(left, right, clock, n);
       }
+      if (given) input.addToMaster(left, right, n);
       drone.render(left, right, clock, n, scanning, heard);
       sequencer.render(left, right, clock, n, scanning, heard);
       master.render(left, right, clock, n);
@@ -393,6 +400,16 @@ void chroma_set_picture(ChromaEngine *e, const uint8_t *rgba, int w, int h) {
   if (w == e->pictureW && h == e->pictureH) return;
   e->pictureW = w; e->pictureH = h;
   e->redraw();
+}
+
+struct ChromaInput { std::shared_ptr<Input> held; };
+ChromaInput *chroma_input_create(const ChromaEngine *e, double sample_rate) { return new ChromaInput{std::make_shared<Input>(sample_rate, e->rate)}; }
+void chroma_input_release(ChromaInput *input) { delete input; }
+void chroma_input_write(ChromaInput *input, const float *left, const float *right, int frames, double ahead, bool fresh) { input->held->write(left, right, frames, ahead, fresh); }
+void chroma_set_input(ChromaEngine *e, const ChromaInput *input) { e->input.plug(input ? input->held : nullptr); }
+void chroma_set_input_level(ChromaEngine *e, double level, bool through_effects) {
+  if (!std::isnan(level)) e->inputLevel.store(std::clamp(level, 0.0, 4.0), std::memory_order_relaxed);
+  e->inputThrough.store(through_effects, std::memory_order_relaxed);
 }
 
 void chroma_set_playing(ChromaEngine *e, bool playing) {
