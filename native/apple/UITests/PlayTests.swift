@@ -249,6 +249,20 @@ final class PlayTests: XCTestCase {
     keep("12-output")
   }
 
+  func testHearsEdgesAndTexture() {
+    app.buttons["play"].tap()
+    if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
+    XCTAssertTrue(app.sliders["volume"].waitForExistence(timeout: 60), "the controls did not open")
+    let list = app.collectionViews.firstMatch, isOn = app.switches["Hear edges and texture"].firstMatch, filter = app.descendants(matching: .any)["voiceMappings.cutoff"].firstMatch
+    XCTAssertTrue(reach(isOn, in: list) { list.swipeUp(velocity: .slow) }, "the switch is out of reach")
+    XCTAssertEqual(isOn.value as? String, "0")
+    isOn.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() // the switch's own end of the row
+    wait(for: [expectation(for: NSPredicate(format: "value == '1'"), evaluatedWith: isOn)], timeout: 60)
+    XCTAssertTrue(reach(filter, in: list) { list.swipeUp(velocity: .slow) }, "the filter's menu is out of reach")
+    XCTAssertTrue("\(filter.label) \(filter.value ?? "")".contains("Edges"), "the filter follows something else: \(filter.label) \(filter.value ?? "")")
+    keep("17-edges-and-texture")
+  }
+
   func testPlaysThePicturesColors() {
     app.buttons["play"].tap()
     if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
@@ -262,12 +276,12 @@ final class PlayTests: XCTestCase {
     // High to low, so the lowest of the four is the last row.
     let highest = app.buttons["colourOn.3"], lowest = app.buttons["colourOn.0"], list = app.collectionViews.firstMatch
     XCTAssertTrue(highest.waitForExistence(timeout: 60), "the picture's colors are not there")
-    keep("17-colors")
+    keep("22-colors")
     XCTAssertTrue(reach(lowest, in: list) { list.swipeUp(velocity: .slow) }, "the lowest color is out of reach")
     XCTAssertEqual(lowest.value as? String, "On")
     lowest.tap()
     wait(for: [expectation(for: NSPredicate(format: "value == 'Off'"), evaluatedWith: lowest)], timeout: 60)
-    keep("18-one-color-silent")
+    keep("23-one-color-silent")
   }
 
   func testPlaysADrone() {
@@ -300,6 +314,26 @@ final class PlayTests: XCTestCase {
     XCTAssertTrue(reach(isOn, in: list) { list.swipeDown(velocity: .slow) }, "the drone's switch is out of reach")
     isOn.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() // the switch's own end of the row
     wait(for: [expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: isOn)], timeout: 60)
+  }
+
+  func testReadsThePictureAsAScore() {
+    app.buttons["play"].tap()
+    if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
+    let mode = app.descendants(matching: .any)["soundMode"].firstMatch
+    XCTAssertTrue(mode.waitForExistence(timeout: 60), "no menu of the sound modes")
+    mode.tap()
+    let score = app.buttons["Score"]
+    XCTAssertTrue(score.waitForExistence(timeout: 60), "the menu did not open")
+    score.tap()
+    let sweep = app.sliders["scoreTime"], list = app.collectionViews.firstMatch
+    XCTAssertTrue(reach(sweep, in: list) { list.swipeUp(velocity: .slow) }, "the sweep is out of reach")
+    XCTAssertEqual(sweep.value as? String, "8.0 s")
+    XCTAssertFalse(app.sliders["cutoffMod"].exists, "the points' controls are still there")
+    waitForSound()
+    sleep(2)
+    keep("20-score")
+    drag(sweep, from: 0.58) // 8 s, by octaves from 0.5 to 60
+    keep("21-score-sweep")
   }
 
   func testPlaysASequence() {

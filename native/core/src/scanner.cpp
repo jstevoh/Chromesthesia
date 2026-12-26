@@ -33,6 +33,10 @@ Scanner::Scanner(double r, std::shared_ptr<const Waves> w) : rate(r), waves(std:
   for (int i = 0; i < MAX_VOICES; i++) { voices.emplace_back(rate); voices.back().osc.set(&waves->sine); }
 }
 
+bool Scanner::hearsSurface(const Settings &s) {
+  for (int k = FIRST[CHROMA_MAP_FREQUENCY]; k < FIRST[CHROMA_MAP_RELEASE + 1]; k++) if (static_cast<int>(s.values[k]) >= EDGES) return true;
+  return false;
+}
 int Scanner::sounding() const { int n = 0; for (const Voice &v : voices) n += v.on; return n; }
 void Scanner::renew() { for (Voice &v : voices) { v.hue.reset(); v.offset.reset(); } }
 void Scanner::see(Sample from, const float *heights, const Loops &loops, const LoopView &view, const Loops::Place *at) {
@@ -81,7 +85,7 @@ void Scanner::scan(const std::optional<Reading> readings[], const Settings &s, d
     const Reading &c = *readings[i];
     const Colour colour = readColour(c.r, c.g, c.b, colours, v.hue);
     if (colour.hasHue) v.hue = colour.hue;
-    double traits[TRAITS] = {colour.brightness, colour.hue, colour.saturation, colour.lightness, c.x, c.y, 1 - c.y};
+    double traits[TRAITS] = {colour.brightness, colour.hue, colour.saturation, colour.lightness, c.x, c.y, 1 - c.y, c.around.edges, c.around.texture, c.around.size};
     const auto mapped = [&](int id) { return traits[s.choice(id, i)]; };
 
     const Pitch pitch = pitchOf({mode, s.choice<HueWheel>(CHROMA_HUE_WHEEL), colours, i, voiceCount, s.get(CHROMA_BASE_FREQ), s.get(CHROMA_FREQ_RANGE),

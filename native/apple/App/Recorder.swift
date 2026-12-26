@@ -62,7 +62,7 @@ final class Recorder {
       let art = kind == .film ? try art(.screen) : nil
       filmSize = art.map { ($0.width, $0.height) }
       let engine = synth.engine
-      let recording = try Recording(to: url(kind), sampleRate: engine.sampleRate, art: art) { engine.points() }
+      let recording = try Recording(to: url(kind), sampleRate: engine.sampleRate, art: art) { engine.scan() }
       self.recording = recording
       if kind == .film { follow(synth.picture) }
       synth.listen { buffer, time in recording.hear(buffer, at: time.isHostTimeValid ? AVAudioTime.seconds(forHostTime: time.hostTime) : Recording.now) }

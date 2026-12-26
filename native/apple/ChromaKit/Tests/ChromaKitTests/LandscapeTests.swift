@@ -7,12 +7,12 @@ private func numbers(_ engine: Engine) -> [String] {
   Parameter.all.filter { !Engine.unsavedKeys.contains($0.key) }.flatMap { p in (0..<p.count).map { "\(p.key) \($0) \(Float(engine[p, $0]))" } }
 }
 
-@Test func aLandscapePatchComesBackFromAFileAndALink() throws {
+@Test func aPatchOfTheAppsOwnComesBackFromAFileAndALink() throws {
   #expect(Patch.own.count >= 3 && Patch.shipped.count == Patch.web.count + Patch.own.count)
   let engine = Engine(sampleRate: 48000)
-  for patch in Patch.own where patch.fields["soundMode"] as? String == "landscape" {
+  for patch in Patch.own {
     engine.load(patch)
-    #expect(engine.mode == "landscape" && !engine.isMoved(from: patch), "\(patch.name)")
+    #expect(engine.mode != "points" && engine.mode == patch.fields["soundMode"] as? String && !engine.isMoved(from: patch), "\(patch.name)")
     engine[.named("landscapeReach")] = 0.61
     let played = numbers(engine), sent = PatchFile(engine.sound(of: patch))
     for file in [try PatchFile(data: sent.data()), try PatchFile(link: #require(sent.link()).absoluteString)] {

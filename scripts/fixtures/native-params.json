@@ -175,8 +175,17 @@
  "soundMode": 173,
  "landscapeReach": 174,
  "landscapeSmooth": 175,
- "colourCount": 176,
- "colourSpread": 177,
- "colourTone": 178,
- "colourOn": 179
+ "scoreRows": 176,
+ "scoreLow": 177,
+ "scoreOctaves": 178,
+ "scoreTime": 179,
+ "scoreSynced": 180,
+ "scoreDirection": 181,
+ "scoreDetail": 182,
+ "scoreFade": 183,
+ "scoreWidth": 184,
+ "colourCount": 185,
+ "colourSpread": 186,
+ "colourTone": 187,
+ "colourOn": 188
 }

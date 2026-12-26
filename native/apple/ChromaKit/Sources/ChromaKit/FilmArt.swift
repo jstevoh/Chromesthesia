@@ -50,7 +50,7 @@ public struct FilmArt: Sendable {
   }
 
   /// `buffer` has this art's size, in 32BGRA.
-  public func draw(_ points: [ScanPoint], into buffer: CVPixelBuffer) {
+  public func draw(_ scan: Scan, into buffer: CVPixelBuffer) {
     CVPixelBufferLockBaseAddress(buffer, [])
     defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
     guard let base = CVPixelBufferGetBaseAddress(buffer), CVPixelBufferGetWidth(buffer) == width, CVPixelBufferGetHeight(buffer) == height else { return }
@@ -63,8 +63,17 @@ public struct FilmArt: Sendable {
     context.translateBy(x: 0, y: Double(height))
     context.scaleBy(x: scale, y: -scale)
     let size = CGSize(width: Double(width) / scale, height: Double(height) / scale)
-    for point in points { draw(point.loop, in: context, size) } // under them all
-    for point in points { draw(point, in: context, size) }
+    for point in scan.points { draw(point.loop, in: context, size) } // under them all
+    if let playhead = scan.playhead { draw(playhead: playhead * size.width, in: context, size) }
+    for point in scan.points { draw(point, beside: scan.playhead != nil, in: context, size) }
+  }
+
+  /// A bright line with a dark edge, to be seen on any picture.
+  private func draw(playhead x: Double, in context: CGContext, _ size: CGSize) {
+    context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.35))
+    context.fill(CGRect(x: x - 2, y: 0, width: 4, height: size.height))
+    context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.9))
+    context.fill(CGRect(x: x - 1, y: 0, width: 2, height: size.height))
   }
 
   /// The loop that is a point's wave, in landscape mode.
@@ -79,7 +88,8 @@ public struct FilmArt: Sendable {
     }
   }
 
-  private func draw(_ point: ScanPoint, in context: CGContext, _ size: CGSize) {
+  /// `beside`: its name stands to the right of it, clear of the line that a score is read by.
+  private func draw(_ point: ScanPoint, beside: Bool, in context: CGContext, _ size: CGSize) {
     let at = CGPoint(x: point.x * size.width, y: point.y * size.height)
     func circle(_ r: Double) -> CGRect { CGRect(x: at.x - r, y: at.y - r, width: 2 * r, height: 2 * r) }
     func white(_ alpha: Double) -> CGColor { CGColor(srgbRed: 1, green: 1, blue: 1, alpha: alpha) }
@@ -101,7 +111,9 @@ public struct FilmArt: Sendable {
 
     let words = Self.line(Note.name(hertz: hertz)), wide = CTLineGetTypographicBounds(words, nil, nil, nil)
     let above = at.y > 40
-    let box = CGRect(x: min(size.width - wide - 14, max(2, at.x - wide / 2 - 6)), y: above ? at.y - 32 : at.y + 14, width: wide + 12, height: 18)
+    let box = beside
+      ? CGRect(x: at.x + wide + 26 > size.width ? at.x - wide - 24 : at.x + 12, y: at.y - 9, width: wide + 12, height: 18)
+      : CGRect(x: min(size.width - wide - 14, max(2, at.x - wide / 2 - 6)), y: above ? at.y - 32 : at.y + 14, width: wide + 12, height: 18)
     context.addPath(CGPath(roundedRect: box, cornerWidth: 6, cornerHeight: 6, transform: nil))
     context.setFillColor(black(0.7))
     context.fillPath()

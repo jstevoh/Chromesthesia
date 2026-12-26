@@ -14,11 +14,13 @@ constexpr const char *VOICE_COUNT_NAMES[] = {"4", "8", "16"};
 constexpr const char *WAVE_NAMES[] = {"auto", "sine", "triangle", "square", "sawtooth", "Organ", "Brass", "Strings", "Electric Piano"};
 constexpr const char *HELD_WAVE_NAMES[] = {"auto", "sine", "triangle", "square", "sawtooth", "Organ", "Brass", "Strings", "Electric Piano", "fold", "ladder", "string", "bell"}; // the drone's and its sequencer's
 constexpr const char *LFO_TARGETS[] = {"cutoff", "pan", "volume", "spread", "resonance"};
-constexpr const char *TRAIT_NAMES[] = {"brightness", "hue", "saturation", "lightness", "x", "y", "height"};
+constexpr const char *TRAIT_NAMES[] = {"brightness", "hue", "saturation", "lightness", "x", "y", "height", "edges", "texture", "size"};
 constexpr const char *RACK_NAMES[] = {"none", "fold", "ladder", "string", "bell"}; // none: the oscillators, or no bed
 constexpr const char *CABLE_FROM_NAMES[] = {"light", "slow", "steps", "note"};
 constexpr const char *CABLE_TO_NAMES[] = {"timbre", "tone", "decay", "body", "hold", "space", "shimmer", "echo"};
-constexpr const char *SOUND_MODES[] = {"points", "landscape", "colour"}; // what makes the scanner's sound: the app's own
+constexpr const char *SOUND_MODES[] = {"points", "landscape", "score", "colour"}; // what makes the scanner's sound: the app's own
+constexpr const char *SCORE_ROWS_NAMES[] = {"64", "128", "256"};
+constexpr const char *SCORE_DIRECTIONS[] = {"right", "left", "both"};
 template <int N> const char *nthOf(const char *const (&names)[N], int n) { return n >= 0 && n < N ? names[n] : nullptr; }
 
 const char *choice(int id, int n) {
@@ -31,6 +33,8 @@ const char *choice(int id, int n) {
     case CHROMA_VOICE_WAVE: return nthOf(WAVE_NAMES, n);
     case CHROMA_DRONE_WAVE: case CHROMA_SEQ_WAVE: return nthOf(HELD_WAVE_NAMES, n);
     case CHROMA_DRONE_LFO_TARGET: return nthOf(LFO_TARGETS, n);
+    case CHROMA_SCORE_ROWS: return nthOf(SCORE_ROWS_NAMES, n);
+    case CHROMA_SCORE_DIRECTION: return nthOf(SCORE_DIRECTIONS, n);
     case CHROMA_SCALE: return n >= 0 && n < SCALE_COUNT ? SCALES[n].name : nullptr;
     case CHROMA_RACK_MODEL: case CHROMA_RACK_BED: return nthOf(RACK_NAMES, n);
     case CHROMA_RACK_CABLE_FROM: case CHROMA_DRONE_RACK_CABLE_FROM: case CHROMA_SEQ_RACK_CABLE_FROM: return nthOf(CABLE_FROM_NAMES, n);
@@ -53,7 +57,7 @@ constexpr bool isSwitch(int id) {
     case CHROMA_CHARACTER_EFFECT: case CHROMA_MOVEMENT_EFFECT: case CHROMA_DIFFUSION_EFFECT: case CHROMA_TEXTURE_EFFECT:
     case CHROMA_DRONE_CHARACTER_EFFECT: case CHROMA_DRONE_MOVEMENT_EFFECT: case CHROMA_DRONE_DIFFUSION_EFFECT: case CHROMA_DRONE_TEXTURE_EFFECT:
     case CHROMA_DRONE_ENABLED: case CHROMA_DRONE_LFO_TARGET: case CHROMA_DRONE_WAVE: case CHROMA_DRONE_RACK_CABLE_FROM: case CHROMA_DRONE_RACK_CABLE_TO:
-    case CHROMA_SOUND_MODE: case CHROMA_COLOUR_COUNT: case CHROMA_COLOUR_ON:
+    case CHROMA_SOUND_MODE: case CHROMA_SCORE_ROWS: case CHROMA_SCORE_SYNCED: case CHROMA_SCORE_DIRECTION: case CHROMA_COLOUR_COUNT: case CHROMA_COLOUR_ON:
     case CHROMA_SEQ_CHARACTER_EFFECT: case CHROMA_SEQ_MOVEMENT_EFFECT: case CHROMA_SEQ_DIFFUSION_EFFECT: case CHROMA_SEQ_TEXTURE_EFFECT:
     case CHROMA_SEQ_ENABLED: case CHROMA_SEQ_LINKED: case CHROMA_SEQ_SYNCED: case CHROMA_SEQ_GENERATIVE: case CHROMA_SEQ_STEP_ON:
     case CHROMA_SEQ_WAVE: case CHROMA_SEQ_RACK_CABLE_FROM: case CHROMA_SEQ_RACK_CABLE_TO:

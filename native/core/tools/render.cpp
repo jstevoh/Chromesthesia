@@ -7,6 +7,7 @@
 //   watch                                 from here on, tells when its steps and the scans fall: the end of the buffer
 //   tell <key>                            tells the setting's values as they are now
 //   run <samples>                         block <samples>, the size of the buffers asked for
+//   points                                what the screen shows now, as a line of JSON
 //   picture <file.rgba> <width> <height>  another one          colours   prints the picture's, as JSON
 //   chroma-render rack <score> <out.f32>
 // The Rack's parts alone (scripts/native-rack-check.mjs), for the score's
@@ -23,6 +24,8 @@
 //   chroma-render sliders    every effect's sliders and their usual values, as JSON
 //   chroma-render formulas   one formula a line, each as "text" or "point <t i n w h>" first;
 //                            answers "= value" or "! what is wrong"
+//   chroma-render surface <picture.rgba> <width> <height>   a place in it a line, as "x y";
+//                            answers with its edges, texture and size
 //   chroma-render room <seconds> <decay> <brightness> <seed> <out.f32>      a reverb's impulse
 //   chroma-render convolve <in.f32> <impulse.f32> <block> <out.f32>         sound through a reverb
 //   chroma-render master <score> <in.f32> <seed> <out.f32>                  sound through the master bus
@@ -37,6 +40,7 @@
 #include "note_out.hpp"
 #include "rack.hpp"
 #include "rack_section.hpp"
+#include "surface.hpp"
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -74,6 +78,17 @@ static int formulas() {
     for (size_t k = 0; k < line.size(); k++) if (line[k] == '\\' && k + 1 < line.size()) { const char c = line[++k]; text += c == 'n' ? '\n' : c == 'r' ? '\r' : c; } else text += line[k];
     try { std::printf("= %.17g\n", chroma::Formula::parse(text).at(p[0], p[1], p[2], p[3], p[4])); }
     catch (const chroma::FormulaError &e) { std::printf("! %s\n", e.what()); }
+  }
+  return 0;
+}
+
+static int surface(const char *path, int w, int h) {
+  std::ifstream in(path, std::ios::binary);
+  const std::string rgba((std::istreambuf_iterator<char>(in)), {});
+  if (w < 1 || h < 1 || rgba.size() != static_cast<size_t>(w) * static_cast<size_t>(h) * 4) { std::cerr << "a picture of another size\n"; return 2; }
+  for (int x, y; std::cin >> x >> y;) {
+    const chroma::Surface s = chroma::surfaceAt(reinterpret_cast<const uint8_t *>(rgba.data()), w, h, std::clamp(x, 0, w - 1), std::clamp(y, 0, h - 1));
+    std::printf("%.17g %.17g %.17g\n", s.edges, s.texture, s.size);
   }
   return 0;
 }
@@ -336,6 +351,7 @@ int main(int argc, char **argv) {
   if (argc == 2 && !std::strcmp(argv[1], "notes")) return notes();
   if (argc == 5 && !std::strcmp(argv[1], "effects")) return effects(argv + 2);
   if (argc == 2 && !std::strcmp(argv[1], "formulas")) return formulas();
+  if (argc == 5 && !std::strcmp(argv[1], "surface")) return surface(argv[2], std::atoi(argv[3]), std::atoi(argv[4]));
   if (argc == 7 && !std::strcmp(argv[1], "room")) { writeSound(argv[6], chroma::roomImpulse(48000, std::atof(argv[2]), std::atof(argv[3]), std::atof(argv[4]), static_cast<uint32_t>(std::strtoul(argv[5], nullptr, 10)))); return 0; }
   if (argc == 6 && !std::strcmp(argv[1], "master")) return master(argv[2], argv[3], static_cast<uint32_t>(std::strtoul(argv[4], nullptr, 10)), argv[5]);
   if (argc == 6 && !std::strcmp(argv[1], "convolve")) return convolve(argv[2], argv[3], std::max(1, std::atoi(argv[4])), argv[5]);
@@ -369,6 +385,13 @@ int main(int argc, char **argv) {
     else if (what == "fresh") chroma_end(engine, true);
     else if (what == "play") chroma_set_playing(engine, true);
     else if (what == "stop") chroma_set_playing(engine, false);
+    else if (what == "points") {
+      ChromaPoint points[CHROMA_POINTS];
+      chroma_read(engine, points);
+      std::printf("{\"playhead\": %.6f, \"points\": [", chroma_playhead(engine));
+      for (int i = 0, n = 0; i < CHROMA_POINTS; i++) if (points[i].shown) std::printf("%s{\"x\": %.6f, \"y\": %.6f, \"hz\": %.4f}", n++ ? ", " : "", points[i].x, points[i].y, points[i].hz);
+      std::printf("]}\n");
+    }
     else if (what == "picture") {
       std::string file; int pw, ph; in >> file >> pw >> ph;
       std::ifstream next(file, std::ios::binary);

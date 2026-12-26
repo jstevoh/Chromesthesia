@@ -1,6 +1,6 @@
 # Chromesthesia
 
-An optical synth in the browser: 4, 8 or 16 scan points move along formulas over an
+An optical synth in the browser: 1 to 16 scan points move along formulas over an
 image, a video, the webcam or generated art, and each point's pixel plays a voice.
 It is an OmniBrains tool. The plan of work is in [PLAN.md](PLAN.md).
 

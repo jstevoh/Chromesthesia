@@ -12,6 +12,7 @@
 #include "pitch.hpp"
 #include "rack.hpp"
 #include "settings.hpp"
+#include "surface.hpp"
 #include "wave.hpp"
 #include <memory>
 #include <optional>
@@ -19,8 +20,8 @@
 
 namespace chroma {
 
-/// The colour under a scan point, 0 to 255 a channel, and its place in the picture, 0 to 1.
-struct Reading { double r, g, b, x, y; };
+/// The colour under a scan point, 0 to 255 a channel, its place in the picture, 0 to 1, and what is around it.
+struct Reading { double r, g, b, x, y; Surface around = {}; };
 /// What a voice plays: its pitch, and the hue and brightness it read.
 struct Note { double hz, hue, brightness; };
 /// What a scan did to a voice's gate, for MIDI: when, in samples, at which pitch and at the
@@ -43,6 +44,8 @@ private:
 
 class Scanner {
 public:
+  /// Whether any voice plays by a reading's `around`; otherwise nobody has to look.
+  static bool hearsSurface(const Settings &s);
   Scanner(double rate, std::shared_ptr<const Waves> waves);
   /// One scan at `now`, in samples; the next block rendered is the first to hear it. A step's notes fall on it exactly; between
   /// steps the gates move 10 ms later, as the web's do.

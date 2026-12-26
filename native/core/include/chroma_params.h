@@ -8,7 +8,8 @@
 // chroma_effect_slider has their names. The drone sequencer's sixteen steps in each of four voices
 // are numbers voice × 16 + step. (SEQ_... is that sequencer; SEQUENCER_ENABLED, the older name in
 // a patch, has the scanner play in steps.) `scannerTrim` is the app's own, not a patch's: the dB
-// that bring a shipped patch to the level of the others (src/audio/levels.ts).
+// that bring a shipped patch to the level of the others (src/audio/levels.ts). The last three
+// traits of `voiceMappings` (edges, texture, size) are the app's own too: the website has the first seven.
 //
 // clang-format off
 #define CHROMA_PARAMS(P) \
@@ -54,15 +55,15 @@
   P(39, DECAY,            "adsr.decay",        16, 0, 60, 0.2) \
   P(40, SUSTAIN,          "adsr.sustain",      16, 0, 1, 0.5) \
   P(41, RELEASE,          "adsr.release",      16, 0, 60, 0.8) \
-  P(42, MAP_FREQUENCY,    "voiceMappings.frequency", 16, 0, 6, 1) \
-  P(43, MAP_AMPLITUDE,    "voiceMappings.amplitude", 16, 0, 6, 0) \
-  P(44, MAP_CUTOFF,       "voiceMappings.cutoff",    16, 0, 6, 3) \
-  P(45, MAP_Q,            "voiceMappings.q",         16, 0, 6, 2) \
-  P(46, MAP_PAN,          "voiceMappings.pan",       16, 0, 6, 4) \
-  P(47, MAP_ATTACK,       "voiceMappings.attack",    16, 0, 6, 0) \
-  P(48, MAP_DECAY,        "voiceMappings.decay",     16, 0, 6, 2) \
-  P(49, MAP_SUSTAIN,      "voiceMappings.sustain",   16, 0, 6, 3) \
-  P(50, MAP_RELEASE,      "voiceMappings.release",   16, 0, 6, 1) \
+  P(42, MAP_FREQUENCY,    "voiceMappings.frequency", 16, 0, 9, 1) \
+  P(43, MAP_AMPLITUDE,    "voiceMappings.amplitude", 16, 0, 9, 0) \
+  P(44, MAP_CUTOFF,       "voiceMappings.cutoff",    16, 0, 9, 3) \
+  P(45, MAP_Q,            "voiceMappings.q",         16, 0, 9, 2) \
+  P(46, MAP_PAN,          "voiceMappings.pan",       16, 0, 9, 4) \
+  P(47, MAP_ATTACK,       "voiceMappings.attack",    16, 0, 9, 0) \
+  P(48, MAP_DECAY,        "voiceMappings.decay",     16, 0, 9, 2) \
+  P(49, MAP_SUSTAIN,      "voiceMappings.sustain",   16, 0, 9, 3) \
+  P(50, MAP_RELEASE,      "voiceMappings.release",   16, 0, 9, 1) \
   P(51, RACK_MODEL,         "rack.model",         1, 0, 4, 0) \
   P(52, RACK_BED,           "rack.bed",           1, 0, 4, 0) \
   P(53, RACK_TIMBRE,        "rack.timbre",        1, 0, 1, 0.4) \
@@ -185,11 +186,20 @@
   P(170, SEQ_MOVEMENT_PARAMS, "seqMovementParams", 5, 0, 1, 0.5) \
   P(171, SEQ_DIFFUSION_PARAMS, "seqDiffusionParams", 5, 0, 1, 0.5) \
   P(172, SEQ_TEXTURE_PARAMS, "seqTextureParams", 5, 0, 1, 0.5) \
-  P(173, SOUND_MODE, "soundMode", 1, 0, 2, 0) \
+  P(173, SOUND_MODE, "soundMode", 1, 0, 3, 0) \
   P(174, LANDSCAPE_REACH, "landscapeReach", 1, 0.02, 1, 0.35) \
   P(175, LANDSCAPE_SMOOTH, "landscapeSmooth", 1, 0, 1, 0.25) \
-  P(176, COLOUR_COUNT, "colourCount", 1, 2, 6, 4) \
-  P(177, COLOUR_SPREAD, "colourSpread", 1, 0, 2, 2) \
-  P(178, COLOUR_TONE, "colourTone", 1, 0, 1, 0) \
-  P(179, COLOUR_ON, "colourOn", 6, 0, 1, 1)
+  P(176, SCORE_ROWS, "scoreRows", 1, 0, 2, 1) \
+  P(177, SCORE_LOW, "scoreLow", 1, 20, 2000, 110) \
+  P(178, SCORE_OCTAVES, "scoreOctaves", 1, 1, 9, 5) \
+  P(179, SCORE_TIME, "scoreTime", 1, 0.5, 120, 8) \
+  P(180, SCORE_SYNCED, "scoreSynced", 1, 0, 1, 0) \
+  P(181, SCORE_DIRECTION, "scoreDirection", 1, 0, 2, 0) \
+  P(182, SCORE_DETAIL, "scoreDetail", 1, 0, 1, 0.5) \
+  P(183, SCORE_FADE, "scoreFade", 1, 0.005, 5, 0.12) \
+  P(184, SCORE_WIDTH, "scoreWidth", 1, 0, 1, 0.6) \
+  P(185, COLOUR_COUNT, "colourCount", 1, 2, 6, 4) \
+  P(186, COLOUR_SPREAD, "colourSpread", 1, 0, 2, 2) \
+  P(187, COLOUR_TONE, "colourTone", 1, 0, 1, 0) \
+  P(188, COLOUR_ON, "colourOn", 6, 0, 1, 1)
 // clang-format on

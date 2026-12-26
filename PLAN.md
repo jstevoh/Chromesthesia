@@ -1,6 +1,6 @@
 # Plan: Chromesthesia
 
-Chromesthesia is an optical synth in the browser. Sixteen scan points move along
+Chromesthesia is an optical synth in the browser. One to sixteen scan points move along
 editable formulas over an image, a video, the webcam or generated art. Each point's
 pixel (brightness, hue, saturation, lightness, position) plays a Web Audio voice: its
 pitch, amplitude, filter, pan and envelope. Around the scanner sit a four-voice drone
@@ -77,6 +77,7 @@ The numbers stay as they are.
 | 1.67 | The checks run in Safari's engine too: the phone's menus, and sound after one tap (shipped 2026-12-23) | 35 |
 | 1.68 | The drone's LFO: no burst when its target changes, no thump when it shuts the filter (shipped 2026-12-23) | 6, 37 |
 | 1.69 | No click when a drone or sequencer voice changes to, from or between the Rack's instruments (shipped 2026-12-23) | 27, 37 |
+| 1.70 | Any number of points from 1 to 16, not only 4, 8 or 16 (shipped 2026-12-25) | 14m |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
 native core needs one audio boundary to stand behind, and it cannot run `new Function`.
@@ -1579,12 +1580,12 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   *Found:* after Reset the scanner is about 15 LU quieter than a patch on the same picture
   (-34 against -19 LUFS, before and after this): its bare settings have no trim (fixed with
   1.56, section 31).
-- **14i. Terrain mode (S5). Built in the Apple app as landscape mode, section 42 (2.08).** Wave-terrain synthesis in an AudioWorklet: the image's
+- **14i. Terrain mode (S5). Built in the Apple app as landscape mode, `plan/2.08.md`.** Wave-terrain synthesis in an AudioWorklet: the image's
   luminance is the terrain, each scan formula is run at audio rate as an orbit, and the
   pixels it crosses are its waveform. Needs item 2's safe expression parser (14a).
   *Check:* a circle orbit at 220 Hz over N radial stripes: fundamental 220 Hz ±1 cent,
   strongest partial at N × 220 Hz.
-- **14j. Score mode (S6).** An ANS-style sweep: 64 to 256 rows, each a sine at a
+- **14j. Score mode (S6). Built in the Apple app, `plan/2.09.md`.** An ANS-style sweep: 64 to 256 rows, each a sine at a
   log-spaced pitch (optionally on the scale), loud where the row is bright.
   *Check:* one white horizontal line renders one sine at its row's pitch ±1 cent; a black
   image renders under −90 dBFS.
@@ -1594,7 +1595,7 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   onsets only as it passes each point, within a frame; a still frame gives none.
 - **14l. Texture and edges (S9).** Three new traits: local contrast (Sobel), texture
   (patch variance), region size. *Check:* checkerboard vs flat grey at equal mean: edge
-  trait 0 vs about 1, and the filter follows.
+  trait 0 vs about 1, and the filter follows. **Built for the Apple app 2026-12-25: `plan/2.10.md`.**
 - **14m. Fewer, clearer voices (S10).** 4, 8 or 16 voices, a register band and a timbre
   offset each, and "play on change". *Check:* distinct spectral peaks on a busy photo,
   before and after.
@@ -1612,6 +1613,22 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   Quartet, Skipping Stones. `npm run check:voices`: voices with a spectral peak to themselves
   (nothing within 3 semitones), 11 % of 16, 65 % of 8, 96 % of 4; loudness with 8 and 4
   within 2 LU of 16 on six patches. Code: `src/voices/`.
+  **Any number from 1 to 16 (roadmap 1.70, shipped 2026-12-25).** The owner asked why 16 was
+  fixed. A slider, with buttons for one more and one fewer, replaces the three choices. 4, 8 and 16 play as
+  they did (a fixture holds what 4 and 8 played), so old patches, files and links sound the
+  same. The others follow the same rules: up to 4 voices at least an octave apart, 8 a fifth,
+  9 to 15 in the room 8 have. Each takes the middle of its share of the path, because the
+  path's first place is held at the picture's edge on ten of the forty shipped paths. On the
+  Rack one voice plays the instrument, 2 to 13 have one bass, and 14, 15 and 16 have 2, 3 and
+  4. All counts under 16 share one list of switches: 8 of them in older patches, up to 15 now.
+  Voices with a spectral peak to themselves: all of 1, 2 and 3, 96 % of 4, 85 % of 5, 77 % of
+  6, 70 % of 7, 65 % of 8, 49 % of 10, 36 % of 12, 28 % of 15, 11 % of 16. Loudness on six
+  patches stays within 4 LU of 16; one lone plucked string is 5 LU under.
+  *Why the web stops at 16:* sixteen, 24 and 32 sines with the patches' own law leave 1.9, 1.7
+  and 1.8 notes that stand out, though 9.2, 11.2 and 12.1 different ones sound (12, 16 and 19
+  off a scale): a fuller wash, not a clearer one, at twice the work (2 % of a core against
+  4 %, the oscillators alone). The owner decided the same day that more than 16 is for the
+  Apple app only (2.74). A patch from there with more opens on the web with 16.
   *Fixed on the way:* switching to Perf mode left every other voice sounding for good if it
   was on; picking Auto and then the same wave table again kept the Auto wave.
 - **14n. Show what the sound means (S11).** A legend on the canvas (up is higher, the
@@ -2951,44 +2968,35 @@ Xcode 26 is taken, so the first builds go from today's job. The plan, after the 
 An app built with the iOS 27 SDK is said to get no scene for a second screen unless it registers one: try it
 with the projector (2.70 to 2.72).
 
-**Not done:** the Mac app to TestFlight; the store page (2.06). If the repository goes private,
+**Not done:** the Mac app to TestFlight; the store page (2.06, section 41). If the repository goes private,
 GitHub's free plan ignores environments and their secrets: move the key first.
 
-## 42. Landscape mode, and the app's own sound modes (2026-12-25)
+## 41. The App Store page (drafted 2026-12-25)
 
-Roadmap 2.08, only in the Apple app. Bright is high ground, dark is low. Each point's formula
-gives a closed loop over the picture, and the heights along it are one turn of that voice's wave
-(`native/core/src/landscape.*`). Notes, gates, filter and pan stay the scanner's.
+Roadmap 2.06. The draft, with every field, is a Claude Doc: https://claude.ai/artifact/8BKu8pnsrLioCFE9sjaP8Q.
+Change the words there, not here. Nothing has gone to Apple.
 
-- **The loop.** Where a formula comes back to where it was, the loop is that round. Where it only
-  comes near, the rest is closed evenly. A point that stands still gets a circle. *Reach* draws
-  the loop smaller around the point, *Smooth* takes the fine detail out.
-- **The wave** holds only the partials that fit under half the sample rate at the note it plays,
-  256 at most. A new one fades in, so moving points and pictures don't click.
-- **One choice for every mode**, `soundMode`: points or landscape now, score and colour to come.
-- **Settings of the app's own** (`Engine.ownKeys`) are not in the web's patch format. A saved
-  patch, file or link has them only when they are not as usual, so an older patch is unchanged and
-  a patch without them still opens on the website.
-- **Presets:** Ridge Walker, Valley Choir, Skyline (`app-patches.json`), in a group of their own.
+- **The name** is "Chromesthesia: Image Synth" (26 of 30 characters): "Chromesthesia" alone belongs to an app
+  of 2016 for Philips Hue lights.
+- **The words** say only what the app on `main` does. MIDI, generated art, opening as it was left,
+  iCloud, sound in the background and one purchase for all three devices each have a line in the draft, to go in
+  when that part is in and has been tried on a real device. Paid packs and the plug-in are not mentioned.
+- **The privacy label** is "Data Not Collected", read from the code on `main` at `ad5c6c8`: no network request anywhere in
+  `native/`, no microphone, patches in the person's own iCloud. **A pull request that adds a network request,
+  analytics or crash reports to the app changes this answer.**
+- **The age rating** is 4+: every answer is no or none, also to the two questions Apple added in November 2026,
+  which every app must have answered by 12 January 2027.
+- **Decided by the owner, 2026-12-25:** the copyright line is Plum Tree Art LLC's, and the app is sold in the
+  European Union too. The contact details Apple shows there are typed in at Apple, never kept here.
+- **Pictures:** eight a device, at 1320 × 2868 and 1206 × 2622 (iPhone), 2752 × 2064 (iPad) and 2880 × 1800 (Mac). From April 2027 an app
+  built with the iOS 27.1 SDK or later needs iPhone Duo's too. The video is 25 seconds of the app's own screen, because Apple allows
+  no hands in it. The camera's scene needs a real iPhone.
 
-*Check:* `check:native-landscape`, against the method, as there is no web version to hold it to.
-
-- A circle at 220 Hz over 3, 5, 8 and 16 stripes is strongest at 3, 5, 8 and 16 × 220 Hz, 0.002
-  cents off; everything else is 45 dB or more under. An even slope gives a sine, the rest 61 dB under.
-- Sixty partials of a hilly picture are within -72.8 dB of what the picture's heights say, -83.2
-  with Smooth at 60 %. It sees a Reach 2 % out (-17.8 dB) and a tuning 2 cents out.
-- On one flat colour there is no sound (-200 dB). What a high note folds back is 77 dB under.
-- Changing the mode while it plays makes no jump, and buffer sizes change nothing.
-- All 50 patches in landscape mode on one picture: 1.5 dB under their own level in the middle,
-  5.4 dB over at most. Supernova is 18 dB quieter, the only one more than 15 under.
-- Load: 16 % of a core of the check's machine with sixteen voices. No memory taken while it plays.
-- A patch with no mode gives the same samples as before this, all 50 of them.
-
-**Found, on main before this and not fixed:** with effects on, a buffer of 471 samples and one of
-64 differ by about -90 dB (Emerald Forest). Something in the effects is read at the buffer's start
-and not once a block. Too quiet to hear, but it breaks the rule in `native/README.md`.
-
-**Untried:** a real iPhone, iPad and Mac.
+Found while checking the app against Apple's rules: no privacy manifest (2.63, since done), no privacy link in the app, no
+support page, and a privacy page that spoke only of the website (2.64). The two pages are done:
+`public/privacy.html` has a part of its own for the app, and `public/support.html` has the same contact address and
+answers for no sound, the camera, recordings and links. `check:consent` holds both to it, on a phone and a desktop.
+A change to what the app keeps or sends goes on the privacy page too.
 
 ## Beside ChromaGlass
 
