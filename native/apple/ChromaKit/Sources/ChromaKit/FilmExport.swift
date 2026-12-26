@@ -160,7 +160,7 @@ private struct FilmMaker<Scene: FilmScene> {
         let asked = Recording.now
         while !input.isReadyForMoreMediaData {
           try Task.checkCancellation()
-          guard writer.status == .writing, gate.isOpen else { throw writer.error ?? AVError(.operationInterrupted) }
+          guard writer.status == .writing, gate.isOpen else { throw writer.error ?? RecordingProblem("The video encoder stopped.") }
           // Not for ever: an encoder that gave up is never ready again.
           if Recording.now - asked > 20 { throw RecordingProblem("The video could not be made: its encoder stopped answering.") }
           try await Task.sleep(for: .milliseconds(2))
