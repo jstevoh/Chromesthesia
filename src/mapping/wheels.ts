@@ -9,17 +9,17 @@ export type HueWheel = typeof HUE_WHEELS[number];
 type Spot = readonly [number, number];
 
 /** Opticks (1704), book I part II, prop. VI: seven colours on the seven notes from D to C. */
-const NEWTON: readonly Spot[] = [[0, 2], [30, 4], [60, 5], [120, 7], [210, 9], [240, 11], [275, 0]];
+export const NEWTON: readonly Spot[] = [[0, 2], [30, 4], [60, 5], [120, 7], [210, 9], [240, 11], [275, 0]];
 
 /**
  * The keys of Prometheus (1910) in fifths: C red, G orange, D yellow, A green, E sky blue,
  * B pearly blue, F# bright blue, C# violet, G# lilac, F deep red. E flat and B flat were the
  * colour of steel, which is no hue, so no colour plays them.
  */
-const SCRIABIN: readonly Spot[] = [[0, 0], [30, 7], [60, 2], [120, 9], [190, 4], [215, 11], [240, 6], [270, 1], [300, 8], [335, 5]];
+export const SCRIABIN: readonly Spot[] = [[0, 0], [30, 7], [60, 2], [120, 9], [190, 4], [215, 11], [240, 6], [270, 1], [300, 8], [335, 5]];
 
 /** Harbisson's red: his scale puts the 360 degrees on one octave, in microtones, from F. */
-const HARBISSON_RED = 5;
+export const HARBISSON_RED = 5;
 
 const gap = (a: number, b: number) => Math.abs(((a - b) % 360 + 540) % 360 - 180);
 const nearest = (spots: readonly Spot[], deg: number) => spots.reduce((a, b) => (gap(b[0], deg) < gap(a[0], deg) ? b : a))[1];

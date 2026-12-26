@@ -10,7 +10,9 @@ The order of work is `PLAN.md`, roadmap 2A, and `plan/`; what is built and measu
 | `core/tools/render.cpp` | The engine from the command line, for the checks |
 | `apple/ChromaKit/` | The engine in Swift's terms, patches, reading a picture, a video's frames. The AUv3 plug-in will share it, so nothing here draws or opens the speakers for the engine |
 | `apple/App/` | The app. `Synth.swift` is the one place the screens change anything |
-| `apple/ChromaKit/…/Recording.swift` | WAV files and films, live and exported. `FilmArt.swift` draws the points on a film as `StageView.swift` does on the screen: change both |
+| `apple/ChromaKit/…/Recording.swift` | WAV files and films, live and exported. `FilmArt.swift` draws a film's pictures |
+| `apple/ChromaKit/…/PointArt.swift` | The points, their trails and lines as plain shapes. `StageView.swift` (the screen) and `FilmArt.swift` (a film) both draw what it says |
+| `apple/ChromaKit/…/Look.swift` | The palettes and the picture's filters, out of `look.json`, and how a patch keeps them. The points read the picture as it is, whatever its filter |
 | `apple/use-app.sh` | Runs the UI tests on an iPhone or iPad simulator |
 | `apple/UITests/` | Opens the app in a simulator, uses it and keeps pictures |
 

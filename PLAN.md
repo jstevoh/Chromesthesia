@@ -3011,3 +3011,55 @@ plate. A fuller module map, both ways, is in the project files at
 ideas, write new code here. Since the same day this repo is under the same licence
 (item 22), so sharing ChromaGlass code here could now be allowed; that is the owner's
 call, and until they make it the rewrite rule stands.
+
+## 42. The look of the Apple app (2026-12-25)
+
+Roadmap 2.56, its first half. The app drew every point white, showed a picture one way only and
+had nothing but our eight demos and the person's own. In the picture's menu now:
+
+- **Colours and Filters** opens beside the picture, or over the lower half of a phone's screen. The web's six
+  palettes, each demo's own colours, or for each point the opposite of the colour under it; the
+  web's six filters, shown on the picture in small; the points' size, the lines between them and the
+  note names; and a slow drift. A patch keeps all of it but which parts are drawn, in the web's own
+  settings, so it travels in files and links both ways. The shipped patches say nothing of a look, so
+  choosing one leaves it alone.
+- **Make a New Picture** draws one as the web's "I'm Feeling Lucky" does, **New Picture and Sound** picks a patch with it.
+
+`PointArt.swift` says what is drawn as plain shapes, and the screen and a film both draw those: each had
+code of its own. Trails are kept for 0.42 s and so can't add up, as the web's once did. With Reduce Motion
+on there are no trails, and nothing beats or turns.
+
+*Not as on the web, on purpose:* Clean shows a picture at its full light, where the web dims it to 0.7,
+because the owner liked the app as it was; the other filters are counted from there. The colours lie over the picture, where the web's
+are added to it: on a bright one they show better.
+
+Checks: `check:native-art` holds twelve pictures, two of each figure, to what the web draws, and ChromaKit's
+tests hold the app to the same twelve, the filters to Chromium's CSS (2 of 255), and a film's to the screen's. `check:native-patches` holds
+the palettes and filters to today's web, `check:native-files` a look in files and links, good and damaged.
+
+*Trap:* the web's pictures ask for a chance in a loop's condition, so it is asked again each time round.
+The app has to do the same or every picture after it is another.
+
+*Seen on the way:* `App.tsx` is 260 lines shorter: the pictures are in `src/art/generated.ts`, the palettes in `src/lib/palettes.ts`.
+
+## 43. First visit, legend and About in the Apple app (2026-12-25)
+
+The second half of roadmap 2.56, and the app's half of 2.64.
+
+- **First visit:** the picture under one "Tap to play", then three things to try. Over once something has played on the device (`hasPlayed`) and the hints are closed.
+- **Legend**, on the picture while it plays: which note each colour is, or what is higher, and what is louder. It closes to a
+  button. Its words, scales and wheels come out of the web's code (`legend.json`), and the wheel is painted as Chromium paints the web's.
+- **Note names** go where the web's do: a side that is free, kept while it fits, never on the legend, the bars or another name.
+  Before, they stood above their points and over each other. A film has them the same way.
+- **About**, in the picture's menu above the lists of videos and pictures, where an iPhone shows it without a scroll, and in the Mac's own menu: the version, `/privacy.html`, `/support.html`, and `native/THIRD-PARTY.md` in full.
+
+Checks: `check:native-legend` holds 112 colour circles, 60 mappings and 310 placed names to today's web, and ChromaKit's
+`LegendTests.swift` holds the app to the same, on Linux too. `check:native-patches` fails when the notices in the app are not the repository's.
+In the UI tests a first visit is `-hasPlayed NO`; every other test starts with `YES`.
+
+**All filters answer.** On an iPad three of the six stopped answering to the accessibility system, which VoiceOver uses, once a palette was chosen: SwiftUI had made
+their samples, marked as decoration, elements of their own. A finger still worked. The samples are hidden from it now, and all six answer; not tried with VoiceOver itself. Check: `testChangesTheLook`.
+
+**A film begins with a picture.** On a busy device a recorded film showed nothing at first: its first picture waited for the
+clock, 0.63 s after the first sound on GitHub's Mac. It is now drawn with the first sound, at 0 s. This was
+the failure of `recordsTheFramesOfAVideo` ("Cannot Open", -12431) in PR 121; PR 126 saw the same error without the readings. Check: `aFilmBeginsWithAPicture`.
