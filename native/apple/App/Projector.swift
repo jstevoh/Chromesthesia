@@ -20,7 +20,7 @@ final class ProjectorFinder: NSObject, UIApplicationDelegate {
 final class ProjectorScene: UIResponder, UIWindowSceneDelegate {
   var window: UIWindow?
   private var scene: UIWindowScene?
-  private let id = UUID()
+  private var id = UUID() // each window's own: the last one's view may leave late
 
   func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
     self.scene = scene as? UIWindowScene
@@ -40,6 +40,7 @@ final class ProjectorScene: UIResponder, UIWindowSceneDelegate {
       return synth.showing.gone(id)
     }
     guard window == nil else { return }
+    id = UUID()
     let window = UIWindow(windowScene: scene)
     window.rootViewController = UIHostingController(rootView: ShowView(name: "the big screen", given: id).environment(synth).preferredColorScheme(.dark))
     window.isHidden = false // not the key window: a keyboard goes on playing the app
@@ -93,7 +94,7 @@ final class Projector {
 
   @ObservationIgnored private let synth: Synth
   @ObservationIgnored private(set) var window: NSWindow?
-  @ObservationIgnored private let id = UUID()
+  @ObservationIgnored private var id = UUID() // each window's own: the last one's view may leave late
   @ObservationIgnored private var watching: [any NSObjectProtocol] = []
 
   init(_ synth: Synth) {
@@ -114,6 +115,7 @@ final class Projector {
       if window.frame != screen.frame { window.setFrame(screen.frame, display: true) }
       return
     }
+    id = UUID()
     let wall = Wall(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
     wall.isReleasedWhenClosed = false
     wall.backgroundColor = .black

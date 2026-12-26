@@ -3205,6 +3205,8 @@ larger by the wall's shorter side over 402, as in a film.
 
 **A video or the camera there** is not a second layer of the player's or the camera's own, because Apple promises a picture in one only.
 The frames that the engine reads are given to an `AVSampleBufferDisplayLayer`, off the main thread, turned upright.
+A new filter makes a new view of it. On 2026-12-26 the old view once left after the new one had come and, under the same number, took the new
+one's frames away: the wall was black under its points, in 1 run of 4. Each view has its own number now, and the Mac's check changes the filter 11 times.
 
 **Two ways to be given the screen.** An app built with Xcode 26 is offered a scene for it (`ProjectorFinder`). One built with
 Xcode 27 is not, on iOS 27: it registers a scene accessory (`OffersProjector`), or the app is silently mirrored. Both are written; the

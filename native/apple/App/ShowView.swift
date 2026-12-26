@@ -21,7 +21,7 @@ struct ShowView: View {
         Color.black
         ZStack {
           if let live = synth.picture.live {
-            WallVideo(live: live, screen: id).id(synth.picture.id).modifier(Filtered(filter: synth.look.filter, scale: ShowPlace.scale(of: size)))
+            WallVideo(live: live).id(synth.picture.id).modifier(Filtered(filter: synth.look.filter, scale: ShowPlace.scale(of: size)))
           } else if let image = synth.picture.image(for: size.width / max(1, size.height)) {
             Image(decorative: image, scale: 1).resizable().scaledToFill()
               .modifier(Filtered(filter: synth.look.filter, scale: ShowPlace.scale(of: size)))
@@ -46,13 +46,15 @@ struct ShowView: View {
 /// A video or the camera there. Not a second layer of the player's or the camera's own: Apple promises
 /// a picture in one of those only. The frames that the engine reads are shown.
 private struct WallVideo: View {
-  let live: any LivePicture, screen: UUID
+  let live: any LivePicture
   @State private var wall = Wall()
+  /// Its own, not the screen's: a new filter makes a new view, and the old one may leave after that has come.
+  @State private var id = UUID()
 
   var body: some View {
     LayerView { wall.layer }
-      .onAppear { live.mirror(screen) { [wall] in wall.show($0) } }
-      .onDisappear { live.mirror(screen, nil) }
+      .onAppear { live.mirror(id) { [wall] in wall.show($0) } }
+      .onDisappear { live.mirror(id, nil) }
   }
 
   /// `show` is called from the picture's own thread, one frame at a time.

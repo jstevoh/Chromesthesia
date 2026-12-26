@@ -7,6 +7,8 @@ struct LiveStage: View {
   @Environment(Synth.self) private var synth
   @Environment(\.scenePhase) private var phase
   let live: any LivePicture
+  /// A new filter makes a new view, and the old one may leave after that has come.
+  @State private var id = UUID()
 
   var body: some View {
     LayerView { layer }
@@ -16,7 +18,7 @@ struct LiveStage: View {
       .onChange(of: [synth.isPlaying, phase == .background], initial: true) { follow() }
       .onChange(of: synth.binding("volume").wrappedValue, initial: true) { _, volume in (live as? Movie)?.volume = volume }
       #if os(iOS)
-      .onDisappear { Awake.stays(false, for: "video") }
+      .onDisappear { Awake.stays(false, for: "video \(id)") }
       #endif
   }
 
@@ -31,7 +33,7 @@ struct LiveStage: View {
     #if os(iOS)
     live.follow(playing: synth.isPlaying, seen: phase != .background)
     // Nobody touches a phone that watches: it must not fall asleep.
-    Awake.stays(synth.isPlaying, for: "video")
+    Awake.stays(synth.isPlaying, for: "video \(id)")
     #else
     live.follow(playing: synth.isPlaying, seen: true)
     #endif

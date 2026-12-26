@@ -30,9 +30,16 @@ enum ShowCheck {
       await wait(8)
     } catch { say("show video: WRONG, \(error.localizedDescription)") }
 
-    synth.look.filter = PictureFilter.all.first { $0.id == "trippy" } ?? .plain
-    await wait(2)
-    say("show filter: \(synth.look.filter.name)")
+    // Each change makes the wall's view anew. Once the old one left after the new had come, and took its frames away: black.
+    let trippy = PictureFilter.all.first { $0.id == "trippy" } ?? .plain
+    var fed = 0
+    for turn in 0..<11 {
+      synth.look.filter = turn.isMultiple(of: 2) ? trippy : .plain
+      await wait(0.5)
+      if (synth.picture.live as? Movie)?.mirrors == 1 { fed += 1 }
+    }
+    await wait(1)
+    say("show filter: \(synth.look.filter.name), the video came to the wall after \(fed) of 11 changes\(fed == 11 ? "" : ", WRONG")")
     await wait(8)
 
     synth.showing.isBlack = true

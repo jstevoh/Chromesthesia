@@ -18,6 +18,7 @@ public final class FrameFan: Sendable {
   public func open(_ id: UUID, _ give: @escaping @Sendable (Frame) -> Void) { all.withLock { $0[id] = give } }
   public func close(_ id: UUID) { all.withLock { $0[id] = nil } }
   public func close() { all.withLock { $0 = [:] } }
+  var count: Int { all.withLock { $0.count } }
   public func send(_ frame: Frame) { all.withLock { for give in $0.values { give(frame) } } }
 }
 

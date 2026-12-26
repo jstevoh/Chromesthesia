@@ -175,6 +175,8 @@ public final class Movie: LivePicture {
 
   public func film(_ give: (@Sendable (Frame) -> Void)?) { feed.films(give) }
   public func mirror(_ screen: UUID, _ give: (@Sendable (Frame) -> Void)?) { feed.mirrors(screen, give) }
+  /// For the checks: how many screens take its frames.
+  public var mirrors: Int { feed.walls.count }
 
   public func end() {
     watching?.cancel()
