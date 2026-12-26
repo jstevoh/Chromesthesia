@@ -1,0 +1,41 @@
+Chromesthesia 2.51b: the legend, in Kotlin
+Size: about 200 lines.
+
+GOAL
+  The Android app explains what a picture's sound means: a few words ("Color picks the note", "Brighter is louder"), a colour
+  circle with the notes on it, and the notes' names beside their points. Port that logic, no drawing, from
+  native/apple/ChromaKit/Sources/ChromaKit/Legend.swift  (Legend, its arcs, NamePlaces).
+  The web's original is src/legend/noteLegend.ts. Words and wheels come from legend.json, which the kit already loads.
+
+WHERE YOU ARE
+  A clone of the public repository chromesthesia, on a branch of your own. No npm install: this check needs none.
+  Read COMMON.txt first (beside this brief; it has the line that sets Java up), then native/README.md, plan/2.51.md and the top of
+  scripts/android-kit-check.mjs: the questions the check asks are the interface.
+  If native/android/kit or that script is missing, stop.
+
+FILES YOU MAY TOUCH
+  native/android/kit/src/main/kotlin/org/omnibrains/chromesthesia/kit/Legend.kt            new
+  native/android/kit/src/main/kotlin/org/omnibrains/chromesthesia/kit/ask/AskLegend.kt     answers the check's questions; there as a stub
+  native/android/kit/src/test/kotlin/**/LegendTest.kt   new, if you want tests of your own
+  Nothing else. In particular not: anything in scripts/, package.json, native/core/, native/apple/, src/, PLAN.md, plan/,
+  other parts of the kit. If one of those seems wrong, write it under "Found" in RESULT.md and leave it as it is.
+
+WHAT GOES WRONG EASILY
+  - No voice switched on means all of them count (the web's rule), not none.
+  - The most used trait: on a tie the one met first wins. Compare with >, not >=.
+  - Of two spots on a colour wheel equally near, the first in the list wins.
+  - Swift's rounded() takes a half away from zero. Kotlin's round() takes it to the even number: don't use it.
+  - The remainder of a negative number is negative in both languages. Keep the "+ many) % many" forms.
+  - Names: sides are tried in the order right, left, above, below, but the side a name had in the step before comes first.
+    A point that is null in a step loses its side. Names placed earlier in the same step are in the way of later ones.
+  - The app has three traits the web lacks (edges, texture, size), with words of its own in Legend.swift. The check does not
+    ask about them; port them, and say in RESULT.md that you did.
+
+PROVE IT
+  node scripts/android-kit-check.mjs legend
+  It must print exactly:   ok   legend  176/176 as on the web      and end with exit status 0.
+  Then  npm run check:android-kit  must say  "FAIL legend ... it is built, so take it out of --owed".
+  That FAIL is right and expected: leave package.json alone, Claude takes the word out when it lands your work.
+  The other parts must read as they did before you began.
+
+Rules, when to stop, and how to hand back: COMMON.txt.

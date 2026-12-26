@@ -1,0 +1,44 @@
+Chromesthesia 2.51d: patch files and links, in Kotlin
+Size: about 350 lines, the largest of the three.
+
+GOAL
+  A patch made on the website or an iPhone opens on Android, and the other way round, as a file or a link. Files come from
+  strangers, so what makes no sense is refused or left out, never a crash. Port
+  native/apple/ChromaKit/Sources/ChromaKit/PatchFile.swift  and, from native/apple/ChromaKit/Sources/ChromaKit/Patch.swift, the part it uses to judge a setting: Engine.canRead, found, value(of:), isUsual.
+  The web's originals are src/patch/patchFile.ts, patchLink.ts and patchFormat.ts. The format is patch-format.json, already loaded.
+
+WHERE YOU ARE
+  A clone of the public repository chromesthesia, on a branch of your own. No npm install: this check needs none.
+  Read COMMON.txt first (beside this brief; it has the line that sets Java up), then native/README.md, plan/2.51.md and the top of
+  scripts/android-kit-check.mjs: the questions the check asks are the interface.
+  If native/android/kit or that script is missing, stop.
+
+FILES YOU MAY TOUCH
+  native/android/kit/src/main/kotlin/org/omnibrains/chromesthesia/kit/PatchFile.kt         new
+  native/android/kit/src/main/kotlin/org/omnibrains/chromesthesia/kit/PatchFormat.kt       new: canRead and what it needs
+  native/android/kit/src/main/kotlin/org/omnibrains/chromesthesia/kit/ask/AskFiles.kt      answers the check's questions; there as a stub
+  native/android/kit/src/test/kotlin/**/PatchFileTest.kt   new, if you want tests of your own
+  Nothing else. In particular not: anything in scripts/, package.json, native/core/, native/apple/, src/, PLAN.md, plan/,
+  other parts of the kit. If one of those seems wrong, write it under "Found" in RESULT.md and leave it as it is.
+
+WHAT GOES WRONG EASILY
+  - A link is raw deflate, no zlib header: java.util.zip.Inflater(true) and Deflater(level, true). Base64 is the URL kind
+    without padding, and a "z" stands at the end to show that the link is whole.
+  - Never unfold more than 64,000 bytes: one question unfolds into 5 MB. Stop there and answer damagedLink.
+  - One question is a file of 100,000 nested brackets. A recursive parser runs out of stack, so look at the depth before parsing.
+  - Size first: over 4 MiB is tooBig before anything is parsed.
+  - true is not 1, and "1" is not 1. "version": "1" is another version.
+  - null in a link means "not sent", but for the settings named in "nullable", where it is a value.
+  - Text lengths are counted as the Swift counts them: UTF-16 units in some places, whole characters (code points) for a
+    name's 60. A name of 70 emoji is one of the questions.
+  - Keep each kept setting as it came: the engine brings numbers into range when it plays them. Only links round, to six digits.
+  - What only the app has goes last in a link under "app". A patch without any must give the web's very values.
+
+PROVE IT
+  node scripts/android-kit-check.mjs files
+  It must print exactly:   ok   files   161/161 as on the web      and end with exit status 0.
+  Then  npm run check:android-kit  must say  "FAIL files ... it is built, so take it out of --owed".
+  That FAIL is right and expected: leave package.json alone, Claude takes the word out when it lands your work.
+  The other parts must read as they did before you began.
+
+Rules, when to stop, and how to hand back: COMMON.txt.

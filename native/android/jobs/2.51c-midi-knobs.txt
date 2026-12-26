@@ -1,0 +1,41 @@
+Chromesthesia 2.51c: MIDI's knobs and keys, in Kotlin
+Size: about 150 lines.
+
+GOAL
+  A MIDI knob moves a control of the app; it can be learned and freed; and it takes hold only once it reaches the control's
+  present value, so that nothing jumps. A key, or a chord, picks the root and the scale. Port that logic, no devices, from
+  native/apple/ChromaKit/Sources/ChromaKit/MIDIControl.swift  (MIDITarget, MIDIKnobs, MIDIKey).
+  The web's originals are src/midi/controlIn.ts and keys.ts. The list of controls is midi.json, which the kit already loads.
+
+WHERE YOU ARE
+  A clone of the public repository chromesthesia, on a branch of your own. No npm install: this check needs none.
+  Read COMMON.txt first (beside this brief; it has the line that sets Java up), then native/README.md, plan/2.51.md and the top of
+  scripts/android-kit-check.mjs: the questions the check asks are the interface.
+  If native/android/kit or that script is missing, stop.
+
+FILES YOU MAY TOUCH
+  native/android/kit/src/main/kotlin/org/omnibrains/chromesthesia/kit/MidiControl.kt       new
+  native/android/kit/src/main/kotlin/org/omnibrains/chromesthesia/kit/ask/AskMidi.kt       answers the check's questions; there as a stub
+  native/android/kit/src/test/kotlin/**/MidiControlTest.kt   new, if you want tests of your own
+  Nothing else. In particular not: anything in scripts/, package.json, native/core/, native/apple/, src/, PLAN.md, plan/,
+  other parts of the kit. If one of those seems wrong, write it under "Found" in RESULT.md and leave it as it is.
+
+WHAT GOES WRONG EASILY
+  - Controllers 120 and up are channel messages, not knobs. They do nothing, also while learning.
+  - A knob that was just learned moves nothing yet: only where it stands is kept.
+  - A binding without a channel answers on every channel, and gives way to any other on the same controller.
+  - A control whose value is absent (an effect that isn't there) is not moved and is not waiting; the knob's place is still kept.
+  - "waiting" lists controls in midi.json's order.
+  - Values are rounded to steps with floor(x + 0.5), then to six decimals. The lowest value of some controls is a step, not min.
+  - The scale of a chord: the first of those with the fewest notes, in midi.json's order, never Chromatic. The held keys may
+    repeat: count different ones.
+  - In a list of questions each "turns" begins with fresh knobs. A line's "set" changes the values before "waiting" is read.
+
+PROVE IT
+  node scripts/android-kit-check.mjs midi
+  It must print exactly:   ok   midi    310/310 as on the web      and end with exit status 0.
+  Then  npm run check:android-kit  must say  "FAIL midi ... it is built, so take it out of --owed".
+  That FAIL is right and expected: leave package.json alone, Claude takes the word out when it lands your work.
+  The other parts must read as they did before you began.
+
+Rules, when to stop, and how to hand back: COMMON.txt.
