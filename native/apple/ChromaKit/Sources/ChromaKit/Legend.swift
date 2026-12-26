@@ -20,7 +20,8 @@ public struct Legend: Equatable, Sendable {
   public let kind: Kind
   /// What of the picture sets the pitch: "hue", "brightness", "x" and so on.
   public let trait: String
-  public let pitch, loud: String
+  public let pitch: String
+  public fileprivate(set) var loud: String
 
   /// Voices can be mapped one by one: the trait that most of them use speaks. `first` is said before the pitch.
   init(frequency: [String], amplitude: [String], enabled: [Bool], pitchMode: String, semis: Double, freqMod: Double, freqRange: Double, wheel: String, first: String = "") {
@@ -133,8 +134,13 @@ extension Engine {
   }
   private func isOn(_ key: String, _ voice: Int = 0) -> Bool { self[.named(key), voice] >= 0.5 }
 
-  /// What the sound of the picture means now.
-  public func legend() -> Legend {
+  /// What the sound of the picture means now. `isLive`: it is a video or the camera, in which something can move.
+  public func legend(isLive: Bool = false) -> Legend {
+    var legend = pictureLegend()
+    if isLive && mode != "score" && isOn("playOnMotion") { legend.loud = "What moves plays, and more of it is louder" }
+    return legend
+  }
+  private func pictureLegend() -> Legend {
     // A score's rows: high at the top, and louder where it is brighter, whatever the points are set to.
     if mode == "score" { return Legend(frequency: ["height"], amplitude: ["brightness"], enabled: [true], pitchMode: "linear", semis: 0, freqMod: 1, freqRange: 0, wheel: "") }
     let count = Int(chosen("voiceCount")) ?? 16, voices = Array(0..<count)

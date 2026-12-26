@@ -187,5 +187,9 @@
  "colourCount": 185,
  "colourSpread": 186,
  "colourTone": 187,
- "colourOn": 188
+ "colourOn": 188,
+ "playOnMotion": 189,
+ "motionAmount": 190,
+ "motionBend": 191,
+ "motionPan": 192
 }

@@ -60,6 +60,7 @@
     "check:native-drone": "node scripts/native-drone-check.mjs",
     "check:native-score": "node scripts/native-score-check.mjs",
     "check:native-landscape": "node scripts/native-landscape-check.mjs",
+    "check:native-motion": "node scripts/native-motion-check.mjs",
     "check:native-surface": "node scripts/native-surface-check.mjs",
     "check:native-sequencer": "node scripts/native-sequencer-check.mjs",
     "check:native-sound": "node scripts/native-sound-check.mjs",

@@ -201,5 +201,9 @@
   P(185, COLOUR_COUNT, "colourCount", 1, 2, 6, 4) \
   P(186, COLOUR_SPREAD, "colourSpread", 1, 0, 2, 2) \
   P(187, COLOUR_TONE, "colourTone", 1, 0, 1, 0) \
-  P(188, COLOUR_ON, "colourOn", 6, 0, 1, 1)
+  P(188, COLOUR_ON, "colourOn", 6, 0, 1, 1) \
+  P(189, PLAY_ON_MOTION,  "playOnMotion",       1, 0, 1, 0) \
+  P(190, MOTION_AMOUNT,   "motionAmount",       1, 0.02, 0.5, 0.05) \
+  P(191, MOTION_BEND,     "motionBend",         1, 0, 12, 2) \
+  P(192, MOTION_PAN,      "motionPan",          1, 0, 1, 0.5)
 // clang-format on

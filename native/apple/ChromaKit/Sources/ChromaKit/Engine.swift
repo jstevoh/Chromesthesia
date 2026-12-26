@@ -138,6 +138,13 @@ public final class Engine: @unchecked Sendable {
     pixels.rgba.withUnsafeBufferPointer { chroma_set_picture(core, $0.baseAddress, Int32(pixels.width), Int32(pixels.height)) }
   }
 
+  /// The next frame of a video or a camera, so that the engine can tell what moves in it (`playOnMotion`).
+  /// `time` is in seconds, by a clock that runs on. From any thread, as `setPicture`.
+  public func setFrame(_ pixels: Pixels, at time: Double = ProcessInfo.processInfo.systemUptime) {
+    picture.withLock { $0 = pixels }
+    pixels.rgba.withUnsafeBufferPointer { chroma_set_frame(core, $0.baseAddress, Int32(pixels.width), Int32(pixels.height), time) }
+  }
+
   /// A place for a sound from outside, such as a video's own, in its own rate. From any thread.
   func input(sampleRate: Double) -> EngineInput { EngineInput(chroma_input_create(core, sampleRate)) }
   /// The sound from outside to play beside the engine's own, or none. From any thread, one at a time.

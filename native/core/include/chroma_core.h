@@ -84,6 +84,9 @@ bool chroma_is_formula(const char *text);
 
 // The picture under the points: RGBA, 8 bits each, rows from the top, no padding. Copied.
 void chroma_set_picture(ChromaEngine *engine, const uint8_t *rgba, int width, int height);
+// The same for the next frame of a video or a camera, `seconds` into it or by any clock that runs
+// on, for CHROMA_PLAY_ON_MOTION. From the thread that sets the pictures; a millisecond or two when it is on.
+void chroma_set_frame(ChromaEngine *engine, const uint8_t *rgba, int width, int height, double seconds);
 
 // A sound from outside, such as a video's own, played beside the engine's: through the master bus and the
 // limiter, and through the scanner's effects first when asked. Make one for each source, which hands its sound

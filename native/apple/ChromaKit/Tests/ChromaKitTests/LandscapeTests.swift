@@ -12,7 +12,7 @@ private func numbers(_ engine: Engine) -> [String] {
   let engine = Engine(sampleRate: 48000)
   for patch in Patch.own {
     engine.load(patch)
-    #expect(engine.mode != "points" && engine.mode == patch.fields["soundMode"] as? String && !engine.isMoved(from: patch), "\(patch.name)")
+    #expect(engine.mode == patch.fields["soundMode"] as? String ?? "points" && !engine.isMoved(from: patch), "\(patch.name)")
     engine[.named("landscapeReach")] = 0.61
     let played = numbers(engine), sent = PatchFile(engine.sound(of: patch))
     for file in [try PatchFile(data: sent.data()), try PatchFile(link: #require(sent.link()).absoluteString)] {

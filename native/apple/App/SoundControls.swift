@@ -75,6 +75,14 @@ struct SoundControls: View {
       }
       if mode == "points" { Choice("Wave", "voiceWaveShapes") }
       Toggle("Play on change", isOn: synth.toggle("playOnChange"))
+      Toggle("Play on motion", isOn: synth.toggle("playOnMotion"))
+      if synth.toggle("playOnMotion").wrappedValue {
+        Text(synth.picture.live == nil ? "For a video or the camera: a point plays when something moves under it. A photo plays as usual." : "A point plays when something moves under it.")
+          .font(.caption).foregroundStyle(.secondary)
+        Dial("Movement needed", "motionAmount", 0.02...0.5, .percent)
+        Dial("Bend up and down", "motionBend", 0...12, .said { String(format: "%.1f semitones", $0) })
+        Dial("Lean left and right", "motionPan", 0...1, .percent)
+      }
       Dial("Attack", "adsr.attack", 0...1, .seconds)
       Dial("Release", "adsr.release", 0...4, .seconds)
     }

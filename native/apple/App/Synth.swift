@@ -262,7 +262,7 @@ final class Synth {
   }
   var legend: Legend {
     _ = changes
-    return engine.legend()
+    return engine.legend(isLive: picture.live != nil)
   }
   var colourCircle: (arcs: [Legend.Arc], isEven: Bool) {
     _ = changes
@@ -315,7 +315,7 @@ final class Synth {
       movie.isThroughEffects = isVideoThroughEffects
       movie.sounds(through: engine)
     }
-    next.live?.start(filling: shape) { [engine] in engine.setPicture($0) }
+    next.live?.start(filling: shape) { [engine] in engine.setFrame($0) }
     sample()
   }
   /// The view has a new shape, so other parts of the picture show.

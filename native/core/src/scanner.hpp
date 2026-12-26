@@ -9,6 +9,7 @@
 #include "dsp.hpp"
 #include "envelope.hpp"
 #include "landscape.hpp"
+#include "motion.hpp"
 #include "pitch.hpp"
 #include "rack.hpp"
 #include "settings.hpp"
@@ -21,7 +22,7 @@
 namespace chroma {
 
 /// The colour under a scan point, 0 to 255 a channel, its place in the picture, 0 to 1, and what is around it.
-struct Reading { double r, g, b, x, y; Surface around = {}; };
+struct Reading { double r, g, b, x, y; Surface around = {}; Motion::At moved = {}; };
 /// What a voice plays: its pitch, and the hue and brightness it read.
 struct Note { double hz, hue, brightness; };
 /// What a scan did to a voice's gate, for MIDI: when, in samples, at which pitch and at the
@@ -48,8 +49,8 @@ public:
   static bool hearsSurface(const Settings &s);
   Scanner(double rate, std::shared_ptr<const Waves> waves);
   /// One scan at `now`, in samples; the next block rendered is the first to hear it. A step's notes fall on it exactly; between
-  /// steps the gates move 10 ms later, as the web's do.
-  void scan(const std::optional<Reading> readings[MAX_VOICES], const Settings &s, double now, bool step, std::optional<Note> notes[MAX_VOICES], std::optional<GateMove> gates[MAX_VOICES], const Palettes &palettes);
+  /// steps the gates move 10 ms later, as the web's do. `onMotion`: notes come from what moves, not from the light.
+  void scan(const std::optional<Reading> readings[MAX_VOICES], const Settings &s, double now, bool step, bool onMotion, std::optional<Note> notes[MAX_VOICES], std::optional<GateMove> gates[MAX_VOICES], const Palettes &palettes);
   void setVolume(double volume, Sample now);
   /// Closes every gate and fades out.
   void stop(Sample now);
@@ -86,6 +87,7 @@ private:
   std::shared_ptr<const Waves> waves;
   std::vector<Voice> voices;
   ChangeGate changes;
+  MotionGate motions[MAX_VOICES];
   Glide bus, volume;
   Rack rack;
   Landscape landscape;

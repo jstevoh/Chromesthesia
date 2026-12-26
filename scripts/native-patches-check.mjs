@@ -44,7 +44,7 @@ const APPS_OWN = ['scannerTrim', 'droneTrim'];
 // What a voice can follow in the app and not on the web, which leaves out a list with one of these (check:native-surface).
 const APPS_TRAITS = ['edges', 'texture', 'size'];
 // Settings of a patch that only the app has (Engine.ownKeys): no field of the web's format, but held to the engine's.
-const ONLY_IN_APP = ['soundMode', 'landscapeReach', 'landscapeSmooth', 'scoreRows', 'scoreLow', 'scoreOctaves', 'scoreTime', 'scoreSynced', 'scoreDirection', 'scoreDetail', 'scoreFade', 'scoreWidth', 'colourCount', 'colourSpread', 'colourTone', 'colourOn'];
+const ONLY_IN_APP = ['soundMode', 'landscapeReach', 'landscapeSmooth', 'scoreRows', 'scoreLow', 'scoreOctaves', 'scoreTime', 'scoreSynced', 'scoreDirection', 'scoreDetail', 'scoreFade', 'scoreWidth', 'colourCount', 'colourSpread', 'colourTone', 'colourOn', 'playOnMotion', 'motionAmount', 'motionBend', 'motionPan'];
 choices.soundMode = listed('SOUND_MODES'); choices.scoreRows = listed('SCORE_ROWS_NAMES').map(Number); choices.scoreDirection = listed('SCORE_DIRECTIONS');
 const shipped = JSON.parse(fs.readFileSync(PATCH_FILE)), drones = JSON.parse(fs.readFileSync(DRONE_FILE)), sequences = JSON.parse(fs.readFileSync(SEQUENCE_FILE)), withCables = (all, key) => all.map(p => p.data[key]).find(r => r?.cables?.length);
 const readable = { ...shipped[0].data, rack: shipped.find(p => p.data.rack?.cables?.length === 4)?.data.rack, droneVoices: load('audio/droneDefaults.ts').defaultDroneVoices(), droneRack: withCables(drones, 'droneRack'), seqRack: withCables(sequences, 'seqRack'), droneSequencerVoices: sequences[0].data.droneSequencerVoices };
@@ -84,10 +84,11 @@ for (const [key, all] of [['rack.model', RACK_MODELS], ['rack.cables.from', CABL
 const own = JSON.parse(fs.readFileSync(path.join(root, 'native/apple/ChromaKit/Sources/ChromaKit/Resources/app-patches.json')));
 for (const { name, data } of own) {
   need(name && data.patchName === name && !shipped.some(p => p.name === name), `${name}: its patchName is ${data.patchName}, or the web has one of that name`);
-  need(ONLY_IN_APP.some(key => key in data), `${name} plays nothing that only the app can: it belongs in the web's list`);
+  need(ONLY_IN_APP.some(key => key in data) || data.voiceMappings?.some(m => Object.values(m).some(t => APPS_TRAITS.includes(t))), `${name} plays nothing that only the app can: it belongs in the web's list`);
   for (const [key, v] of Object.entries(data)) {
     const p = params.find(p => p.key === key);
-    if (ONLY_IN_APP.includes(key)) need(choices[key] ? choices[key].includes(v) : p.count > 1 ? v.length === p.count && v.every(on => typeof on === 'boolean') : typeof v === (/Synced$/.test(key) ? 'boolean' : 'number') && +v >= p.min && +v <= p.max, `${name}: ${key} can't be ${v}`);
+    if (ONLY_IN_APP.includes(key)) need(choices[key] ? choices[key].includes(v) : p.count > 1 ? v.length === p.count && v.every(on => typeof on === 'boolean') : typeof v === (/Synced$|^playOn/.test(key) ? 'boolean' : 'number') && +v >= p.min && +v <= p.max, `${name}: ${key} can't be ${v}`);
+    else if (key === 'voiceMappings') need(v.length === 16 && v.every(m => Object.keys(m).length === 9 && Object.entries(m).every(([part, t]) => params.some(p => p.key === `voiceMappings.${part}`) && listed('TRAIT_NAMES').includes(t))), `${name}: the engine doesn't know what its voices follow`);
     else need(fields[key] && JSON.stringify(fields[key](v)) === JSON.stringify(v), `${name}: the saved format reads another ${key} than ${JSON.stringify(v)}`);
   }
 }

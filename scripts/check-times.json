@@ -18,6 +18,7 @@
  "native-midi": 3,
  "native-patches": 3,
  "native-surface": 25,
+ "native-motion": 30,
  "safari-phone": 80,
  "safari-first-run": 65,
  "headroom-app-max": 163,

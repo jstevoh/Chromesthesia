@@ -1,5 +1,13 @@
 import Foundation
 
+extension Patch {
+  /// Whether something in it follows edges, texture or the size of areas.
+  var followsSurface: Bool {
+    let own: Set = ["edges", "texture", "size"]
+    return (fields["voiceMappings"] as? [[String: String]] ?? []).contains { !own.isDisjoint(with: $0.values) }
+  }
+}
+
 /// Edges, texture and the size of areas in the sound (core/src/surface.hpp): the app's own, not on the web.
 extension Engine {
   /// The parts of the sound that follow them, and what each follows. Pitch, loudness and place stay as they were.
