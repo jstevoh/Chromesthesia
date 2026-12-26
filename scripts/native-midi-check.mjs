@@ -2,6 +2,7 @@
 //   notes    native/core/src/note_out.hpp and the web's noteOut.ts are given the same sixteen voices,
 //            wandering, switching, struck and stopped: the same messages, one for one. (What the
 //            scanner itself plays is compared in native-sound-check.mjs.)
+//   more     32 points: all on one channel, or the first 16 on one each, and nothing left on
 //   untaken  nobody takes the messages for a while: no note is left on when somebody does again
 //   table    the app's list of what a knob can move, and its scales, are today's web's
 //   cases    scripts/fixtures/native-midi.json holds what this web makes of knobs turned, learned and
@@ -59,6 +60,14 @@ for (const struck of [false, true]) for (const mode of ['one', 'each']) {
   need(odd < 0 && a.length === b.length, `${mode}${struck ? ', struck' : ''}: message ${odd} is ${a[odd]}, on the web ${b[odd]}`);
   need(theirs.length > 1000, 'too few notes to compare');
   need(!bad.hanging && !bad.doubled && !bad.stray, `${mode}${struck ? ', struck' : ''}: ${JSON.stringify(bad)}`);
+}
+for (const mode of [1, 2]) { // more points than MIDI has channels
+  const lines = [`mode ${mode} 5`];
+  for (let f = 0; f < 200; f++) for (let i = 0; i < 32; i++) lines.push(`voice ${i} ${f * 60} ${+(f % 5 < 4)} ${220 * 2 ** ((f % 12 + i) / 12)} 0.5 -`);
+  const got = native([...lines, 'off 12000']), bad = astray(got), channels = new Set(got.map(m => m[1] & 15)), first = native([...lines.filter(l => !(l.startsWith('voice') && +l.split(' ')[1] >= 16)), 'off 12000']);
+  console.log(`more        ${mode === 1 ? '32 points on one channel' : '32 points, one channel each'}: ${got.length} messages on ${channels.size}, ${first.length} with 16 points; ${JSON.stringify(bad)}`);
+  need(got.every(m => m[1] >= 0x80 && m[1] < 0xf0) && channels.size === (mode === 1 ? 1 : 16) && (mode === 1 ? got.length > first.length : got.length === first.length), `32 points, mode ${mode}: ${got.length} messages on ${channels.size} channels, ${first.length} with 16 points`);
+  need(!bad.hanging && !bad.doubled && !bad.stray, `32 points, mode ${mode}: ${JSON.stringify(bad)}`);
 }
 { // 16 voices that change note every 60 ms for 20 s: 10,000 messages, five times what is kept.
   const busy = ['mode 2 0', 'taken 0'];

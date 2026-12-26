@@ -23,11 +23,11 @@ struct PointsView: View {
         guard synth.isPlaying, isOnWall ? synth.showing.draws() : synth.draws(at: time) else { return }
         let scale = isOnWall ? ShowPlace.scale(of: whole) : 1, size = CGSize(width: whole.width / scale, height: whole.height / scale)
         context.scaleBy(x: scale, y: scale)
-        let points = synth.engine.points(), style = isOnWall ? synth.showing.style(from: synth.style) : synth.style
-        for mark in trails.art.marks(points, in: size, at: time, style) { draw(mark, in: &context) }
+        let scan = synth.engine.scan(), style = isOnWall ? synth.showing.style(from: synth.style) : synth.style
+        for mark in trails.art.marks(scan.points, in: size, at: time, style, playhead: scan.playhead) { draw(mark, in: &context) }
         func words(_ name: String) -> GraphicsContext.ResolvedText { context.resolve(Text(name).font(.caption2.monospaced().weight(.semibold)).foregroundStyle(.white)) }
         let clear = isOnWall ? [] : synth.clear.values.map { $0.offsetBy(dx: -corner.x, dy: -corner.y).insetBy(dx: -4, dy: -4) }
-        for (name, box) in trails.art.names(points, in: size, clear: clear, style, width: { words($0).measure(in: size).width }) {
+        for (name, box) in trails.art.names(scan.points, in: size, clear: clear, style, playhead: scan.playhead, width: { words($0).measure(in: size).width }) {
           context.fill(Path(roundedRect: box, cornerRadius: 6), with: .color(.black.opacity(0.7)))
           context.draw(words(name), at: CGPoint(x: box.midX, y: box.midY))
         }

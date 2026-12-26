@@ -27,7 +27,9 @@ const RULES = {
     return guard >= 0 && j.steps.every((s, i) => i > guard || !KEY.test(JSON.stringify(s)));
   }),
   'only app-store.mjs holds the key': (y) => !KEY.test(JSON.stringify({ ...y, jobs: Object.values(y.jobs).map(j => ({ ...j, steps: [] })) }))
-    && Object.values(y.jobs).flatMap(j => j.steps).every(s => !KEY.test(JSON.stringify(s)) || /^node scripts\/native\/app-store\.mjs (prepare|send "\$OUT" "\$TEAM"|wait "\$BUILD")$/.test(s.run ?? '')),
+    && Object.values(y.jobs).flatMap(j => j.steps).every(s => !KEY.test(JSON.stringify(s)) || /^node scripts\/native\/app-store\.mjs (prepare|send "\$OUT(\/mac)?" "\$TEAM"|wait "\$BUILD" (IOS|MAC_OS))$/.test(s.run ?? '')),
+  // A step that runs after a failure would also run when `guard` stopped, with the key.
+  'no step runs after a failure unless Apple\'s place was ready': (y) => Object.values(y.jobs).flatMap(j => j.steps).every(s => !('if' in s) || /^\$\{\{ !cancelled\(\)( && steps\.\w+\.outcome == 'success')+ \}\}$/.test(s.if) && s.if.includes("steps.apple.outcome == 'success'")),
   'other people\'s actions by commit, and none but checkout': (y) => Object.values(y.jobs).flatMap(j => j.steps).every(s => !s.uses || /^actions\/checkout@[0-9a-f]{40}$/.test(s.uses)),
   'keeps no build, log or key as a download': (y, src) => !/upload-artifact|actions\/cache/.test(src),
 };
@@ -42,6 +44,7 @@ const mistakes = {
   'its GitHub token can only read': swap('contents: read', 'contents: write'),
   'looks at the environment\'s rule before anything holds the key': swap('app-store.mjs guard\n', 'app-store.mjs guard\n        if: false\n'),
   'only app-store.mjs holds the key': swap('          TEAM: ${{ steps.apple.outputs.team }}\n', '          TEAM: ${{ steps.apple.outputs.team }}\n          K: ${{ secrets.ASC_KEY }}\n'),
+  'no step runs after a failure unless Apple\'s place was ready': swap("!cancelled() && steps.apple.outcome == 'success' && steps.built", '!cancelled() && steps.built'),
   'other people\'s actions by commit, and none but checkout': swap('actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1', 'actions/checkout@v7'),
   'keeps no build, log or key as a download': `${flow}      - uses: actions/upload-artifact@v7\n`,
 };
@@ -79,7 +82,7 @@ rule(!amiss(manifest, code).length, `privacy manifest: a reason for each of the 
 rule(amiss('', code).length === kinds && kinds > 0, 'a planted mistake is found: no privacy manifest');
 rule(amiss(manifest.replace('E174.1', 'E174.9'), code).length === 1, 'a planted mistake is found: a reason that Apple does not know');
 rule(amiss(manifest, `${code}\nUITextInputMode.activeInputModes`).length === 1, 'a planted mistake is found: a new use without a reason');
-rule(/^rule 'privacy manifest' /m.test(fs.readFileSync(path.join(root, 'native/apple/archive.sh'), 'utf8')), 'archive.sh looks for the manifest in every release build');
+rule((fs.readFileSync(path.join(root, 'native/apple/archive.sh'), 'utf8').match(/^ *rule 'privacy manifest' /gm) ?? []).length === 2, 'archive.sh looks for the manifest in both release builds');
 
 // Stand-ins. Every made-up name and number below must stay out of what is printed.
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'testflight-check-'));
@@ -140,11 +143,12 @@ for (const [text, answer, want] of [
 ]) rule((await run('guard', { apple: answer })).code === want, `guard, ${text}`);
 
 const BUNDLE = 'org.omnibrains.chromesthesia';
-const store = ({ known = true, cloud = true, app = true } = {}) => a => {
+const store = ({ known = true, cloud = true, app = true, systems = ['IOS', 'MAC_OS'] } = {}) => a => {
   if (a.path === '/v1/bundleIds' && a.method === 'GET') return { data: [{ id: 'other', attributes: { identifier: `${BUNDLE}.other`, seedId: 'WRONG12345' } }, ...(known ? [{ id: 'b1', attributes: { identifier: BUNDLE, seedId: SECRET.team } }] : [])] };
   if (a.path === '/v1/bundleIds') return { data: { id: 'b1', attributes: { ...a.body.data.attributes, seedId: SECRET.team } } };
   if (a.path === '/v1/bundleIds/b1/bundleIdCapabilities') return { data: cloud ? [{ attributes: { capabilityType: 'ICLOUD' } }] : [] };
   if (a.path === '/v1/bundleIdCapabilities') return { data: {} };
+  if (a.path === '/v1/apps/a1/appStoreVersions') return { data: systems.includes(a.query.get('filter[platform]')) ? [{ id: 'v1' }] : [] };
   if (a.path === '/v1/apps') return { data: app ? [{ id: 'a1', attributes: {} }] : [] };
   return { status: 404 };
 };
@@ -158,6 +162,8 @@ r = await run('prepare', { apple: store({ known: false, cloud: false }) });
 rule(r.code === 0 && posts(r).join() === '/v1/bundleIds,/v1/bundleIdCapabilities', 'prepare, a new app: registers it, with iCloud');
 r = await run('prepare', { apple: store({ app: false }) });
 rule(r.code === 1 && r.log.includes('appstoreconnect.apple.com/apps') && r.log.includes(BUNDLE), 'prepare, no page for the app: stops, and says how to make it');
+r = await run('prepare', { apple: store({ systems: ['IOS'] }) });
+rule(r.code === 1 && /no macOS version/.test(r.log) && !r.read('out'), 'prepare, a page for iPhones only: stops, and says how to add the Mac');
 r = await run('prepare', { env: { ASC_KEY: '' } });
 rule(r.code === 1 && /no ASC_KEY\./.test(r.log) && !r.asked.length, 'prepare, no key: says which is missing');
 r = await run('prepare', { env: { ASC_KEY: pem.split('\n')[1] } });
@@ -181,12 +187,16 @@ rule(r.code === 1 && /No profiles for team/.test(r.log) && /is not valid for/.te
 const builds = (states, groups = []) => (a, n) => (a.path === '/v1/apps' ? { data: [{ id: 'a1' }] }
   : a.path === '/v1/builds' ? { data: states[Math.min(n, states.length) - 1] ? [{ attributes: { processingState: states[Math.min(n, states.length) - 1] } }] : [] }
     : a.path === '/v1/apps/a1/betaGroups' ? { data: groups } : { data: {} });
-r = await run('wait', { args: ['7.1'], apple: builds([null, 'PROCESSING', 'VALID']) });
+r = await run('wait', { args: ['7.1', 'IOS'], apple: builds([null, 'PROCESSING', 'VALID']) });
 rule(r.code === 0 && posts(r).join() === '/v1/betaGroups' && r.asked.find(a => a.path === '/v1/builds').query.get('filter[version]') === '7.1', 'wait: until Apple has it, then makes our group');
-r = await run('wait', { args: ['7.1'], apple: builds(['VALID'], [{ attributes: { isInternalGroup: true, hasAccessToAllBuilds: true } }]) });
+r = await run('wait', { args: ['7.1', 'IOS'], apple: builds(['VALID'], [{ attributes: { isInternalGroup: true, hasAccessToAllBuilds: true } }]) });
 rule(r.code === 0 && !posts(r).length, 'wait: a group that is there stays as it is');
-rule((await run('wait', { args: ['7.1'], apple: builds(['INVALID']) })).code === 1, 'wait, turned down: fails');
-rule((await run('wait', { args: ['7.1'], apple: builds(['PROCESSING']) })).code === 1, 'wait, never done: fails');
+rule((await run('wait', { args: ['7.1', 'IOS'], apple: builds(['INVALID']) })).code === 1, 'wait, turned down: fails');
+rule((await run('wait', { args: ['7.1', 'IOS'], apple: builds(['PROCESSING']) })).code === 1, 'wait, never done: fails');
+// Both apps have the same build number, and only one of them is ready.
+const two = a => (a.path === '/v1/builds' && a.query.get('filter[preReleaseVersion.platform]') !== 'IOS' ? { data: [{ attributes: { processingState: 'PROCESSING' } }] } : builds(['VALID'])(a, 1));
+rule((await run('wait', { args: ['7.1', 'IOS'], apple: two })).code === 0 && (await run('wait', { args: ['7.1', 'MAC_OS'], apple: two })).code === 1, 'wait: the Mac app is not taken for the iPhone app of the same number');
+rule((await run('wait', { args: ['7.1'], apple: two })).code === 1, 'wait, for no system: fails');
 fs.rmSync(tmp, { recursive: true });
 
 console.log(`\n${problems.length} problems`);

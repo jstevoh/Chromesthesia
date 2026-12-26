@@ -6,13 +6,20 @@
 
 namespace chroma {
 
-constexpr int MAX_VOICES = 16;
-constexpr int VOICE_COUNTS[] = {4, 8, 16};
+/// The most voices there can be: the size of anything that has one for each.
+constexpr int MAX_VOICES = 32;
+/// The web's most, and how many a patch has settings and places on its path for. With as many
+/// or more, voices share the patch's register; fewer have one each.
+constexpr int FULL = 16;
+/// Whose settings of the patch's sixteen voice `voice` plays by. More voices share them out in order.
+constexpr int settingsOf(int voice, int count) { return count > FULL ? voice * FULL / count : voice; }
+/// The place on the path that voice `voice` follows, of its sixteen. More voices go between those.
+double pathPlace(int voice, int count);
 
 enum class PitchMode { octaves, linear, picture };
 enum class HueWheel { even, newton, scriabin, harbisson };
 enum class ColourMode { oklab, hsl };
-enum Trait { BRIGHTNESS, HUE, SATURATION, LIGHTNESS, X, Y, HEIGHT, TRAITS };
+enum Trait { BRIGHTNESS, HUE, SATURATION, LIGHTNESS, X, Y, HEIGHT, EDGES, ROUGHNESS, AREA, TRAITS };
 
 struct Scale { const char *name; int count; int notes[12]; };
 constexpr int SCALE_COUNT = 13;
@@ -23,6 +30,8 @@ double quantize(double hz, const Scale &scale, int root);
 struct Colour { double brightness, hue, saturation, lightness; bool hasHue; };
 Colour readColour(double r, double g, double b, ColourMode mode, std::optional<double> previousHue);
 double hslHue(double r, double g, double b);
+struct Lab { double L, a, b; };
+Lab oklab(double r, double g, double b);
 
 struct PitchAsk {
   PitchMode mode; HueWheel wheel; ColourMode colours;
@@ -39,8 +48,8 @@ Pitch pitchOf(const PitchAsk &ask);
 double unisonCents(int voice, int count);
 /// Octaves on a voice's filter: with fewer voices each has a tone of its own.
 double filterOctaves(int voice, int count);
-/// The Rack voice that plays point `voice`: its last ones play the bass, so the lowest of a few
-/// voices takes the last one, and the rest move up and stay unused.
+/// The Rack voice that plays point `voice`. 12 to 15, and 28 to 31, play the bass: they go to the
+/// lowest voices. Those past `count` get the ones left over, to be let go.
 int rackVoiceOf(int voice, int count);
 
 double loudnessWeight(double hz, double amount);

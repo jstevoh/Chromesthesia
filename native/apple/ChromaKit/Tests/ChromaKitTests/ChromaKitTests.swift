@@ -128,3 +128,64 @@ private func render(_ engine: Engine, seconds: Double) -> (peak: Float, last: Fl
   #expect(Note.name(hertz: 261.63) == "C4")
   #expect(Note.name(hertz: 30.87) == "B0")
 }
+
+/// On and off again leaves a patch as it was, whatever it follows itself; and the app's own traits are saved.
+@Test func hearsEdgesAndTexture() throws {
+  let engine = Engine(sampleRate: 48000), cutoff = Parameter.named("voiceMappings.cutoff"), pitch = Parameter.named("voiceMappings.frequency")
+  func trait(_ p: Parameter, _ voice: Int) -> String { p.choices[Int(engine[p, voice])] }
+  for patch in Patch.web {
+    engine.load(patch)
+    #expect(!engine.hearsSurface)
+    engine.hearSurface(true, else: patch)
+    #expect(engine.hearsSurface && trait(cutoff, 15) == "edges" && engine[pitch, 3] == Engine.given(pitch, 3, by: patch.fields), "\(patch.name)")
+    engine.hearSurface(false, else: patch)
+    #expect(!engine.isMoved(from: patch), "\(patch.name) is not as it was")
+  }
+  let first = try #require(Patch.shipped.first)
+  engine.load(first)
+  engine.hearSurface(true, else: first)
+  let sent = PatchFile(engine.sound(of: first))
+  for file in [try PatchFile(data: sent.data()), try PatchFile(link: #require(sent.link()).absoluteString)] {
+    engine.load(first)
+    engine.load(file.patch)
+    #expect(file.leftOut == 0 && engine.hearsSurface)
+    engine.hearSurface(false, else: file.patch)
+    #expect(!engine.hearsSurface && trait(cutoff, 0) == "lightness", "a patch saved with them can go back")
+  }
+}
+
+/// A bright square on its way across a dark picture plays the points it comes by, and a film where nothing moves plays none.
+@Test func whatMovesPlays() throws {
+  func frame(_ left: Int) -> Pixels {
+    var rgba = [UInt8](repeating: 40, count: 320 * 180 * 4)
+    for y in 70..<110 { for x in 0..<320 where x >= left && x < left + 40 { for c in 0..<3 { rgba[(y * 320 + x) * 4 + c] = 230 } } }
+    return Pixels(width: 320, height: 180, rgba: rgba)
+  }
+  func heard(moving: Bool) throws -> Set<Int> {
+    let engine = Engine(sampleRate: 48000), patch = try #require(Patch.shipped.first)
+    engine.load(patch)
+    engine[.named("playOnMotion")] = 1
+    try engine.setFormula("w * (i + 0.5) / 16", for: .x)
+    try engine.setFormula("i < 8 ? h / 2 : h * 0.9", for: .y)
+    engine.setPlaying(true)
+    var played: Set<Int> = []
+    for k in 0..<60 {
+      engine.setFrame(frame(moving ? k * 8 - 40 : 60), at: Double(k) / 30)
+      _ = render(engine, seconds: 1.0 / 30)
+      for point in engine.points() where point.hertz != nil { played.insert(point.id) }
+    }
+    return played
+  }
+  #expect(try heard(moving: true) == Set(0..<8))
+  #expect(try heard(moving: false).isEmpty)
+}
+
+/// On a video the legend says that motion sets the loudness; on a photo, where the switch does nothing, what it said before.
+@Test func theLegendTellsOfMotion() throws {
+  let engine = Engine(sampleRate: 48000)
+  engine.load(try #require(Patch.shipped.first { $0.name == "Passers-By" }))
+  #expect(engine.legend(isLive: true).loud == "What moves plays, and more of it is louder")
+  #expect(engine.legend().loud != engine.legend(isLive: true).loud && engine.legend().pitch == engine.legend(isLive: true).pitch)
+  engine[.named("playOnMotion")] = 0
+  #expect(engine.legend(isLive: true) == engine.legend())
+}

@@ -26,13 +26,14 @@ struct StageView: View {
       }
       .frame(width: size.width, height: size.height)
       .contentShape(Rectangle())
-      .gesture(drag(size).simultaneously(with: pinch))
-      .onTapGesture(count: 2) { put(x: 0.5, y: 0.5); synth.binding("scanScale").wrappedValue = 1 }
+      // A score is always read whole, from side to side: there is no scan to move.
+      .gesture(drag(size).simultaneously(with: pinch), including: synth.mode == "score" ? .none : .all)
+      .onTapGesture(count: 2) { if synth.mode != "score" { put(x: 0.5, y: 0.5); synth.binding("scanScale").wrappedValue = 1 } }
       .onChange(of: size, initial: true) { synth.shown(at: size) }
       .accessibilityElement()
       .accessibilityLabel("Picture: \(synth.picture.name)")
       .accessibilityIdentifier("stage")
-      .accessibilityHint("Drag to move the scan, pinch to size it")
+      .accessibilityHint(synth.mode == "score" ? "Read as a score, from side to side" : "Drag to move the scan, pinch to size it")
       .position(x: place.midX, y: place.midY)
     }
     .ignoresSafeArea()

@@ -71,6 +71,27 @@ private final class Speakers: @unchecked Sendable { // everything is the queue's
   func clock(_ at: Double) -> Double { began + at }
 }
 
+/// A look at a playing video: where it was at a moment of the clock.
+typealias Sighting = (clock: Double, place: Double)
+/// When a video came to `mark`, by its own pace. Two looks may be far apart, as a busy Mac pauses the one who looks: the
+/// video came by between them if it went no faster than the clock. If it did, it jumped over the mark.
+func passages(of mark: Double, in looks: [Sighting]) -> [Double] {
+  zip(looks, looks.dropFirst()).compactMap { a, b in
+    guard a.place < mark, b.place >= mark, b.place < mark + 0.2 || b.place - a.place < b.clock - a.clock + 0.05 else { return nil }
+    return b.clock - (b.place - mark)
+  }
+}
+
+@Test func aPauseOfTheMacHidesNoPassage() {
+  // A 3 s loop for 8 s, looked at each 4 ms, but not for 0.3 s around its second time at 1 s.
+  let looks: [Sighting] = (0..<2000).map { k in (100 + Double(k) * 0.004, (Double(k) * 0.004).truncatingRemainder(dividingBy: 3)) }
+  func times(_ looks: [Sighting]) -> [Double] { passages(of: 1, in: looks).map { ($0 * 100).rounded() / 100 } }
+  #expect(times(looks) == [101, 104, 107])
+  #expect(times(looks.filter { !(103.95..<104.25).contains($0.clock) }) == [101, 104, 107])
+  // From 0.5 s it jumps to 1.5 s, which is no passage, and the next is a second sooner.
+  #expect(times(looks.map { ($0.clock, ($0.clock - 100 + ($0.clock < 103.5 ? 0 : 1)).truncatingRemainder(dividingBy: 3)) }) == [101, 106])
+}
+
 /// Its own sound comes out of the engine, at its place, and does what the switches say.
 @Test(.timeLimit(.minutes(1))) @MainActor func aVideosSoundGoesThroughTheEngine() async throws {
   let began = ContinuousClock.now, url = try await video()
@@ -92,10 +113,11 @@ private final class Speakers: @unchecked Sendable { // everything is the queue's
 
   say("it is told to play")
 
-  // Where the video was, by the clock, over two rounds and a half.
-  var places: [(clock: Double, place: Double)] = []
+  // Where the video was, by the clock, over two rounds and a half from when it moves: the player says that it plays
+  // a good while sooner on GitHub's Macs.
+  var places: [Sighting] = []
   while places.last.map({ $0.clock - places[0].clock < 8 }) ?? true {
-    if movie.player.rate > 0 { places.append((CACurrentMediaTime(), movie.player.currentTime().seconds)) }
+    if movie.player.rate > 0, !places.isEmpty || movie.player.currentTime().seconds > 0 { places.append((CACurrentMediaTime(), movie.player.currentTime().seconds)) }
     try await Task.sleep(for: .milliseconds(4))
     try #require(speakers.now < 25, "in 25 s the video played \(places.count) looks long; \(movie.pieces)")
   }
@@ -104,7 +126,8 @@ private final class Speakers: @unchecked Sendable { // everything is the queue's
   print("a video's sound came in \(pieces.count) pieces of at most \(pieces.longest), \(pieces.leastAhead) to \(pieces.mostAhead) s ahead, with \(pieces.jumps) jumps")
 
   // Each time the picture came to 1 s, the tone began.
-  let starts = zip(places, places.dropFirst()).compactMap { a, b in a.place < 1 && b.place >= 1 && b.place < 1.2 ? b.clock - (b.place - 1) : nil }
+  let starts = passages(of: 1, in: places), longest = zip(places, places.dropFirst()).map { $1.clock - $0.clock }.max() ?? 0
+  print("a video was looked at \(places.count) times, at most \(longest) s apart, and came to 1 s at \(starts.map { $0 - places[0].clock }) s")
   #expect(starts.count >= 2, "the picture came to 1 s \(starts.count) times")
   let first = speakers.clock(0)
   let late = starts.map { start in speakers.tone(after: max(0, start - first - 0.5)).map { $0 - (start - first) } ?? .infinity }
