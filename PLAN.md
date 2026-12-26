@@ -3063,11 +3063,14 @@ The second half of roadmap 2.56, and the app's half of 2.64.
   button. Its words, scales and wheels come out of the web's code (`legend.json`), and the wheel is painted as Chromium paints the web's.
 - **Note names** go where the web's do: a side that is free, kept while it fits, never on the legend, the bars or another name.
   Before, they stood above their points and over each other. A film has them the same way.
-- **About**, last in the picture's menu and in the Mac's own menu: the version, `/privacy.html`, `/support.html`, and `native/THIRD-PARTY.md` in full.
+- **About**, in the picture's menu above the lists of videos and pictures, where an iPhone shows it without a scroll, and in the Mac's own menu: the version, `/privacy.html`, `/support.html`, and `native/THIRD-PARTY.md` in full.
 
 Checks: `check:native-legend` holds 112 colour circles, 60 mappings and 310 placed names to today's web, and ChromaKit's
 `LegendTests.swift` holds the app to the same, on Linux too. `check:native-patches` fails when the notices in the app are not the repository's.
 In the UI tests a first visit is `-hasPlayed NO`; every other test starts with `YES`.
+
+**All filters answer.** On an iPad three of the six stopped answering to the accessibility system, which VoiceOver uses, once a palette was chosen: SwiftUI had made
+their samples, marked as decoration, elements of their own. A finger still worked. The samples are hidden from it now, and all six answer; not tried with VoiceOver itself. Check: `testChangesTheLook`.
 
 **A film begins with a picture.** On a busy device a recorded film showed nothing at first: its first picture waited for the
 clock, 0.63 s after the first sound on GitHub's Mac. It is now drawn with the first sound, at 0 s. This was
