@@ -61,7 +61,7 @@ private func far(_ a: Pixels, _ b: Pixels) -> Int { zip(a.rgba, b.rgba).filter {
   defer { for url in [plain, left] { try? FileManager.default.removeItem(at: url) } }
   let first = try await firstLight().film(to: plain, plan, still(plan))
   // Out of sight for half a second, in the middle of the second part.
-  let second = try await firstLight().film(to: left, plan, still(plan), gate: gate) { progress in
+  let second = try await firstLight().film(to: left, plan, still(plan), gate: gate, progress: { progress in
     let leaves = said.withLock {
       if progress.isWaiting { $0.waits += 1 }
       if progress.left != nil { $0.lefts += 1 }
@@ -73,7 +73,7 @@ private func far(_ a: Pixels, _ b: Pixels) -> Int { zip(a.rgba, b.rgba).filter {
       gate.shut()
       Task { try await Task.sleep(for: .seconds(0.5)); gate.open() }
     }
-  }
+  })
   #expect(first == FilmResult(seconds: 23, isShort: false) && second == first)
   #expect(said.withLock { $0.waits == 1 && $0.lefts > 10 })
 

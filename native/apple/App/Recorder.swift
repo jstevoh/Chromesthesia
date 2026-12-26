@@ -147,7 +147,7 @@ final class Recorder {
     guard canExport, recording == nil, done == nil, !isFinishing else { return }
     trouble = nil
     do {
-      let art = try plan.map { try art(($0.width, $0.height)) }
+      let art = try plan.map { try self.art(($0.width, $0.height)) }
       // Its own engine, so that the one that plays goes on. The points see what the film shows.
       let engine = synth.engine.twin(formulas: [.x: synth.sound.formula(.x), .y: synth.sound.formula(.y)]), across = plan?.shape ?? synth.shape
       guard let image = synth.picture.image(for: across), let pixels = Pixels(image, filling: across) else { throw CocoaError(.featureUnsupported) }
