@@ -26,8 +26,8 @@ enum StoreScene: Int {
       recorder.export(seconds: 5, recorder.plan(for: .tiktok, seconds: 5, in4K: false))
     }
     while scene == .record, recorder.takes.isEmpty, recorder.trouble == nil { try? await Task.sleep(for: .seconds(0.5)) }
-    // The formulas are the last on their page, whose rows are made as they come near.
-    for _ in 0..<6 where scene == .path { try? await Task.sleep(for: .seconds(1)); scrollDown() }
+    // The formulas are the last on their page, whose rows are made as they come near, and a finished film is the last on its own.
+    for _ in 0..<6 where scene == .path || scene == .record { try? await Task.sleep(for: .seconds(1)); scrollDown() }
     #if os(macOS)
     try? await Task.sleep(for: .seconds(4))
     NSApp.activate()
@@ -42,7 +42,7 @@ enum StoreScene: Int {
     while ContinuousClock.now < until {
       try? await Task.sleep(for: .seconds(0.1))
       let scan = synth.engine.scan()
-      if scene == .score, !(0.64...0.7).contains(scan.playhead ?? 0) { continue }
+      if scene == .score, !(0.66...0.7).contains(scan.playhead ?? 0) { continue }
       if best.map({ sounding(scan) > sounding($0) }) ?? true { best = scan }
     }
     synth.held = best
