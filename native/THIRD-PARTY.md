@@ -6,7 +6,7 @@ The apps must show this text to the person using them (an "About" screen; roadma
 
 `native/core/src/compressor.cpp` follows the first's method and uses its release curve's
 numbers. `native/core/src/convolver.cpp` levels an impulse as the second does (Copyright (C)
-2010 Google Inc., the same licence), and `native/core/src/oversampler.hpp` makes its filters as
+2010 Google Inc., the same license), and `native/core/src/oversampler.hpp` makes its filters as
 the last two do.
 
 Copyright (C) 2011 Google Inc. All rights reserved.

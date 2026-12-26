@@ -108,7 +108,7 @@ const page = {
   }, name),
   button: (pg, name) => pg.evaluate((n) => { const b = [...document.querySelectorAll('button')].find(e => e.textContent.trim().toLowerCase().startsWith(n.toLowerCase())); b?.click(); return !!b; }, name),
   names: (pg, which) => pg.evaluate((w) => {
-    if (w === 'patches') { const sel = [...document.querySelectorAll('select')].find(s => [...s.options].some(o => /Colour Wheel|Moonlit/.test(o.textContent))); return sel ? [...sel.options].map(o => o.textContent.trim()).filter(Boolean) : []; }
+    if (w === 'patches') { const sel = [...document.querySelectorAll('select')].find(s => [...s.options].some(o => /Color Wheel|Moonlit/.test(o.textContent))); return sel ? [...sel.options].map(o => o.textContent.trim()).filter(Boolean) : []; }
     return null;
   }, which),
 };
@@ -154,7 +154,7 @@ await pg.evaluate(() => document.querySelector('button[title="Play"]')?.click())
 await pg.waitForTimeout(800);
 
 let patches = (await page.names(pg, 'patches'));
-if (quick) patches = patches.filter(n => /Colour Wheel|Deep to Bright|Highlights|Plasma|Moonlit/.test(n));
+if (quick) patches = patches.filter(n => /Color Wheel|Deep to Bright|Highlights|Plasma|Moonlit/.test(n));
 const HOLD = 2500;
 if (part('scanner')) for (const n of patches) {
   await page.select(pg, n); await pg.waitForTimeout(700);

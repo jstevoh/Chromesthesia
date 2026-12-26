@@ -179,6 +179,7 @@ public (the owner's choice, 2026-12-23); the paid packs do not. The web version 
 | 2.58 | The app opens on the sound it was left on, as the web does (1.27) | | shipped, section 36 |
 | 2.59 | On a Mac the app opened with the cursor in the path's formula and the controls scrolled down to it, where a key pressed changes the path. It opens at the top, with the keyboard on the picture | | shipped, section 36 |
 | 2.63 | A privacy manifest (`PrivacyInfo.xcprivacy`) for the app: why it uses its settings, the free disk space, file dates and the system clock. Apple refuses an upload without one | | shipped, section 40 |
+| 2.74 | Any number of points from 1 to 32 in the app. The web has up to 16 (1.70) and opens such a patch with 16 | | shipped, section 14m |
 
 **2B. The packs** (the in-app purchases). Built in the native engine, sold only in the
 apps; the free web version shows a short preview of each (the owner's decision, 2026-11-29).
@@ -1550,7 +1551,8 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   height or lightness to pitch, saturation to loudness, local contrast to filter, hue to
   timbre, x to pan. Then colour as instrument (EyeMusic): k-means colour clusters, each
   with its own timbre and register, and wavetables cut from rows of the image.
-  *Check:* a vertical gradient rises in pitch under Score and Default; a two-colour card
+  **S7** is in the Apple app only: `plan/2.11.md`.
+  *Check of S3:* a vertical gradient rises in pitch under Score and Default; a two-colour card
   gives two spectral centroids at least an octave apart.
   **S3 shipped 2026-12-22 (roadmap 1.30); colour as instrument (S7) is 2.11.** "Picture to
   Sound" in the Optical panel has six one-tap presets (`src/mapping/`), each with a line on
@@ -1580,12 +1582,12 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   *Found:* after Reset the scanner is about 15 LU quieter than a patch on the same picture
   (-34 against -19 LUFS, before and after this): its bare settings have no trim (fixed with
   1.56, section 31).
-- **14i. Terrain mode (S5).** Wave-terrain synthesis in an AudioWorklet: the image's
+- **14i. Terrain mode (S5). Built in the Apple app as landscape mode, `plan/2.08.md`.** Wave-terrain synthesis in an AudioWorklet: the image's
   luminance is the terrain, each scan formula is run at audio rate as an orbit, and the
   pixels it crosses are its waveform. Needs item 2's safe expression parser (14a).
   *Check:* a circle orbit at 220 Hz over N radial stripes: fundamental 220 Hz ±1 cent,
   strongest partial at N × 220 Hz.
-- **14j. Score mode (S6).** An ANS-style sweep: 64 to 256 rows, each a sine at a
+- **14j. Score mode (S6). Built in the Apple app, `plan/2.09.md`.** An ANS-style sweep: 64 to 256 rows, each a sine at a
   log-spaced pitch (optionally on the scale), loud where the row is bright.
   *Check:* one white horizontal line renders one sine at its row's pitch ±1 cent; a black
   image renders under −90 dBFS.
@@ -1593,9 +1595,10 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   for video and the webcam: motion under a point triggers its note, flow bends pitch or
   pan, motion energy sets density. *Check:* one square crossing a synthetic video gives
   onsets only as it passes each point, within a frame; a still frame gives none.
+  **Built for the Apple app 2026-12-25: `plan/2.10.md`.**
 - **14l. Texture and edges (S9).** Three new traits: local contrast (Sobel), texture
   (patch variance), region size. *Check:* checkerboard vs flat grey at equal mean: edge
-  trait 0 vs about 1, and the filter follows.
+  trait 0 vs about 1, and the filter follows. **Built for the Apple app 2026-12-25: `plan/2.10.md`.**
 - **14m. Fewer, clearer voices (S10).** 4, 8 or 16 voices, a register band and a timbre
   offset each, and "play on change". *Check:* distinct spectral peaks on a busy photo,
   before and after.
@@ -1629,6 +1632,23 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   off a scale): a fuller wash, not a clearer one, at twice the work (2 % of a core against
   4 %, the oscillators alone). The owner decided the same day that more than 16 is for the
   Apple app only (2.74). A patch from there with more opens on the web with 16.
+  **1 to 32 in the Apple app (roadmap 2.74).** Up to 16 the engine plays what the web plays
+  (`npm run check:native-sound` compares eleven more cases of them, all under
+  -45 dB apart). Past 16 they share the patch's register closer together, and their places go
+  between the path's sixteen (with 32, every other one is halfway), so no path runs off the
+  picture. They take the settings and switches of the patch's sixteen in order, so a patch holds
+  no more than it did but the number, and a web from any time opens it with 16. On the Rack a
+  quarter play the bass. Measured on nine patches: 17, 24 and 32 points within 2.2 dB of 16's
+  loudness, no memory taken while playing, nothing left sounding when the number falls, and
+  with 32 the engine takes 14 to 33 % of one core of a cloud machine, against 10 to 20 % with
+  16. Not tried yet: a real iPhone. `voiceCount` (id 19) is now the number itself, 1 to 32, and
+  no longer a place in a list of three; `fewVoicesOn` (id 37) has 15 switches.
+  Over MIDI all of them play on one channel; with one channel per point the first 16 do, since
+  there are no more channels and two points on one would bend each other (`check:native-midi`).
+  Landscape, Color, edges and texture and Play on motion take any number too, all within 1 dB of
+  16's loudness with 17, 24 and 32 (Landscape and Color); Score has no points. In Landscape a
+  point between two of the sixteen has a loop of its own (`check:native-landscape`: 72 dB from the
+  sums with 32), and for 17 to 31 the nearest of 32 loops, up to a quarter of a place beside it.
   *Fixed on the way:* switching to Perf mode left every other voice sounding for good if it
   was on; picking Auto and then the same wave table again kept the Auto wave.
 - **14n. Show what the sound means (S11).** A legend on the canvas (up is higher, the
@@ -1694,7 +1714,7 @@ and bottom pitches (so every patch keeps its register), traits bend pitch in sem
 (Pitch Mod, 0 to 36), and a new **Pitch & Colour** panel on the Optical tab holds Voice
 Spacing (Semitones / Hertz), Snap to Scale (works without the sequencer), Root, Scale,
 Snap Strength and Glide (5 to 600 ms, was a fixed 50). Two new patches show it off:
-**Colour Wheel** (hue picks the note, C pentatonic, slow glide) and **Even Steps**
+**Color Wheel** (hue picks the note, C pentatonic, slow glide) and **Even Steps**
 (a vertical line of voices; lighter is higher, D Dorian).
 
 Found and fixed on the way:
@@ -1710,7 +1730,7 @@ Found and fixed on the way:
 *Measured* by `npm run check:pitch` (headless Chromium, OfflineAudioContext + FFT, the
 module the scan loop runs): voice gaps 99–498 cents before, 206.6–206.9 after against a
 set spacing of 206.8. `npm run check:pitch-app` (the built app, a test card, Play):
-Colour Wheel's scan pitches 100 % in key; Moonlit Garden without snap 17 %.
+Color Wheel's scan pitches 100 % in key; Moonlit Garden without snap 17 %.
 
 ## 17. Greys get a hue, hue jumps at red, brightness is the RGB mean (S2)
 
@@ -1971,6 +1991,13 @@ in Safari's engine as well (`check:safari-phone`, section 35).
 *Fixed 2026-12-23:* `check:phone` failed twice on main. It tapped 500 ms after its own swipe, and on
 a slow machine the menu was still gliding, so the tap only stopped it. It now waits until menus stand
 still, by watching them. Four copies at once, each slowed 3 times: 3 of 8 runs passed before, 7 of 8 after.
+
+*Fixed 2026-12-26:* `check:phone` failed once on main with "Recording: a control in it does not answer". The page
+was right. The check took a button as tappable when the panel around it was what lay at the button's centre, so a
+button scrolled just under Recording's 1 px top edge was tapped, and only the edge got the tap. That was so at 6 to 8
+exact scroll positions (the first at 148 px), and the check's own swipe ends at 143 to 152 px on a busy machine. Now
+the control itself must be there: 0 such positions, on all three screens. Known and left: on its side, Recording has
+no switch in view past 687 px; the swipe ended at 337 at the most.
 
 *Fixed 2026-12-23:* `check:filters-step` could take a panel for open while it was sliding away, since on
 a phone opening one panel now closes the last. It and `check:scan-under-points` now read the panel button's
@@ -2754,6 +2781,13 @@ it (`testAnswersWhileTheSpeakersAreSlow` makes the speakers 90 s late and uses t
 What no app can prevent: if that service still says nothing for so long after Play, Apple's code
 aborts then too. Opening is when a phone or a Mac is busiest, so that should be much rarer.
 
+iOS can restart its audio service, seldom, and every audio object and video player made before it is dead then. The app kept
+them, so no Play was heard until the app was closed. Now it stops, says "The system restarted its sound. Press Play to go on.",
+and makes them again: the audio engine on the next Play, a video's player at once, at the same place. It doesn't play
+by itself, as Apple asks. The camera already started again. `testPlaysAfterTheSoundServiceRestarts` (an audio engine from before the
+restart refuses to start, 4 s after Play) and `goesOnWithANewPlayer` (a video) hold it. Neither restarts the real service: on an
+iPhone in developer mode, Settings, Developer, Reset Media Services does.
+
 The test runner itself sometimes does not start on a busy Mac; `use-app.sh` opens
 the app once first, waits until the Mac has half its time to spare, and runs again only when no
 test ran. Xcode also filmed every UI test, on a Mac without a graphics chip; the scheme now asks for
@@ -3015,8 +3049,9 @@ alone can be exported in the same way, and then waits too while the app is out o
 
 ## 40. The way to TestFlight (2026-12-24)
 
-`.github/workflows/testflight.yml`, started by hand, builds the iPhone and iPad app on GitHub's
-Mac, signs it and sends it to TestFlight. Its build number is the run's own, so none comes twice.
+`.github/workflows/testflight.yml`, started by hand, builds the app for iPhone and iPad and for the Mac on GitHub's
+Mac, signs both and sends them to TestFlight. Their build number is the run's own, so none comes twice.
+The iPhone's goes first; the Mac's is tried even when that fails, so that one run tells what is wrong with either.
 
 **The key.** The repository is public and Apple gives cloud signing only to a key with the Admin
 role, which can do anything in the account. So: the key is in a GitHub environment that only
@@ -3029,7 +3064,7 @@ Apple's tools say, and neither the build nor its log is kept as a download.
 script against stand-ins for Apple, GitHub and Xcode.
 
 **The release build** (`native/apple/archive.sh`) needs no key, so the Apple workflow makes one on
-every pull request and reads back what is in it: id, build number, iCloud, background sound, icon.
+every pull request, and one for the Mac, and reads back what is in it: id, build number, iCloud, background sound, icon.
 
 **What the job does at Apple:** registers the app's id with iCloud if it is not there, checks that
 the app has its page in App Store Connect (Apple lets only a person make one), uploads, waits
@@ -3048,7 +3083,12 @@ Xcode 26 is taken, so the first builds go from today's job. The plan, after the 
 An app built with the iOS 27 SDK is said to get no scene for a second screen unless it registers one: try it
 with the projector (2.70 to 2.72).
 
-**Not done:** the Mac app to TestFlight; the store page (2.06, section 41). If the repository goes private,
+**The Mac app** is part of the same purchase, so it is a second build of the same app at Apple. `archive.sh … macOS`
+makes it and reads back what the Mac App Store asks for: sandbox, category, both kinds of Mac, macOS 15.
+*Not proven until the first upload:* that Apple's cloud also signs the installer the Mac app travels in, with a key and no
+certificate on the machine. If it doesn't, the iPhone app is in TestFlight all the same, and the log says so.
+
+**Not done:** the store page (2.06, section 41). If the repository goes private,
 GitHub's free plan ignores environments and their secrets: move the key first.
 
 ## 41. The App Store page (drafted 2026-12-25)
@@ -3098,7 +3138,7 @@ call, and until they make it the rewrite rule stands.
 Roadmap 2.56, its first half. The app drew every point white, showed a picture one way only and
 had nothing but our eight demos and the person's own. In the picture's menu now:
 
-- **Colours and Filters** opens beside the picture, or over the lower half of a phone's screen. The web's six
+- **Colors and Filters** opens beside the picture, or over the lower half of a phone's screen. The web's six
   palettes, each demo's own colours, or for each point the opposite of the colour under it; the
   web's six filters, shown on the picture in small; the points' size, the lines between them and the
   note names; and a slow drift. A patch keeps all of it but which parts are drawn, in the web's own

@@ -67,6 +67,32 @@ final class PlayTests: XCTestCase {
     XCTAssertLessThan(took, 90, "the screen waited for the speakers")
   }
 
+  /// iOS can restart its audio service, and then every audio object the app has is dead. The app stops, says
+  /// so, and the next Play is heard. Before 2026-12-26 Play failed until the app was closed.
+  func testPlaysAfterTheSoundServiceRestarts() throws {
+    app.terminate()
+    app.launchArguments = ["--first-visit", "-hasPlayed", "YES", "--measure-video", "-soundRestarts", "4"]
+    app.launch()
+    XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 180), "the app did not open")
+    app.buttons["play"].tap()
+    waitForSound()
+    let says = app.staticTexts["The system restarted its sound. Press Play to go on."]
+    XCTAssertTrue(says.waitForExistence(timeout: 60), "the app does not tell that the sound stopped")
+    XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 10), "it says it plays, and nothing is heard")
+    keep("26-sound-restarted")
+    app.buttons["play"].tap()
+    let points = app.staticTexts["points-drawn"]
+    XCTAssertTrue(points.waitForExistence(timeout: 10), "Play did not answer")
+    waitForSound()
+    let first = points.label
+    sleep(4)
+    XCTAssertTrue(points.exists, "the sound stopped again")
+    let told = points.label
+    measured("after the restart: \(first) | \(told)")
+    XCTAssertGreaterThan(number("sound", in: told) - number("sound", in: first), 1, "nothing is heard after the restart: \(first) | \(told)")
+    XCTAssertFalse(says.exists)
+  }
+
   /// A first visit starts with one tap anywhere on the picture, and says what to try next. Then the
   /// legend tells what is heard, and closes and opens again.
   func testTheFirstVisitAndTheLegend() {
@@ -87,7 +113,7 @@ final class PlayTests: XCTestCase {
     XCTAssertTrue(close.waitForNonExistence(timeout: 10))
     let says = app.staticTexts["legend-pitch"]
     XCTAssertTrue(says.waitForExistence(timeout: 10), "no legend")
-    XCTAssertEqual(says.label, "Colour picks the note")
+    XCTAssertEqual(says.label, "Color picks the note")
     keep("20-legend")
     app.buttons["legend-close"].tap()
     XCTAssertTrue(app.buttons["legend-open"].waitForExistence(timeout: 10))
@@ -136,7 +162,7 @@ final class PlayTests: XCTestCase {
     XCTAssertTrue(app.buttons["Patch: Crystal Lattice"].waitForExistence(timeout: 5))
     app.buttons["picture"].tap()
     let city = app.buttons["Night City"] // far up in a phone's menu, which grows from the bar and makes a row only when it is near
-    XCTAssertTrue(app.buttons["Colours and Filters"].waitForExistence(timeout: 60), "the menu did not open")
+    XCTAssertTrue(app.buttons["Colors and Filters"].waitForExistence(timeout: 60), "the menu did not open")
     for _ in 0..<4 where !city.exists { app.swipeDown() }
     city.tap()
     sleep(2)
@@ -213,7 +239,7 @@ final class PlayTests: XCTestCase {
     let without = try blue()
     XCTAssertLessThan(without, 0.15, "the pond is blue before the filter, so this measures nothing")
     app.buttons["picture"].tap()
-    let look = app.buttons["Colours and Filters"]
+    let look = app.buttons["Colors and Filters"]
     XCTAssertTrue(look.waitForExistence(timeout: 60), "the menu did not open")
     look.tap()
     let filter = app.buttons["filter-trippy"], list = app.collectionViews.firstMatch
@@ -222,7 +248,7 @@ final class PlayTests: XCTestCase {
     filter.tap()
     wait(for: [expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: filter)], timeout: 60)
     if app.frame.width < 500 { // on a phone the look covers the video
-      app.staticTexts["Colours and filters"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+      app.staticTexts["Colors and filters"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
     }
     sleep(3)
     keep("22-filtered-video")
@@ -291,6 +317,23 @@ final class PlayTests: XCTestCase {
     }
   }
 
+  func testPlaysALandscape() {
+    app.buttons["play"].tap()
+    if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
+    XCTAssertTrue(app.sliders["volume"].waitForExistence(timeout: 60), "the controls did not open")
+    let mode = app.descendants(matching: .any)["soundMode"].firstMatch, reach = app.sliders["landscapeReach"]
+    XCTAssertTrue(mode.waitForExistence(timeout: 60), "no menu of the sound modes")
+    XCTAssertFalse(reach.exists, "Reach is there before its mode is chosen")
+    mode.tap()
+    let landscape = app.buttons["Landscape"]
+    XCTAssertTrue(landscape.waitForExistence(timeout: 60), "the menu did not open")
+    landscape.tap()
+    XCTAssertTrue(reach.waitForExistence(timeout: 60), "Landscape has no controls")
+    XCTAssertEqual(reach.value as? String, "35 %")
+    drag(reach, from: 0.35)
+    keep("23-landscape")
+  }
+
   func testChangesAnEffectAndTheReverb() {
     app.buttons["play"].tap()
     if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
@@ -320,6 +363,47 @@ final class PlayTests: XCTestCase {
     XCTAssertEqual(reverb.value as? String, "0 %")
     drag(reverb, from: 0)
     keep("12-output")
+  }
+
+  func testHearsEdgesAndTexture() {
+    app.buttons["play"].tap()
+    if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
+    XCTAssertTrue(app.sliders["volume"].waitForExistence(timeout: 60), "the controls did not open")
+    let list = app.collectionViews.firstMatch, isOn = app.switches["Hear edges and texture"].firstMatch, filter = app.descendants(matching: .any)["voiceMappings.cutoff"].firstMatch
+    XCTAssertTrue(reach(isOn, in: list) { list.swipeUp(velocity: .slow) }, "the switch is out of reach")
+    XCTAssertEqual(isOn.value as? String, "0")
+    isOn.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() // the switch's own end of the row
+    wait(for: [expectation(for: NSPredicate(format: "value == '1'"), evaluatedWith: isOn)], timeout: 60)
+    XCTAssertTrue(reach(filter, in: list) { list.swipeUp(velocity: .slow) }, "the filter's menu is out of reach")
+    XCTAssertTrue("\(filter.label) \(filter.value ?? "")".contains("Edges"), "the filter follows something else: \(filter.label) \(filter.value ?? "")")
+    keep("17-edges-and-texture")
+    let onMotion = app.switches["Play on motion"].firstMatch, needed = app.sliders["motionAmount"]
+    XCTAssertTrue(reach(onMotion, in: list) { list.swipeUp(velocity: .slow) }, "the switch for motion is out of reach")
+    onMotion.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+    XCTAssertTrue(reach(needed, in: list) { list.swipeUp(velocity: .slow) }, "no slider for how much must move")
+    XCTAssertEqual(needed.value as? String, "5 %")
+    keep("24-motion")
+  }
+
+  func testPlaysThePicturesColors() {
+    app.buttons["play"].tap()
+    if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
+    let mode = app.descendants(matching: .any)["soundMode"].firstMatch
+    XCTAssertTrue(mode.waitForExistence(timeout: 60), "no menu of the sound modes")
+    XCTAssertFalse(app.buttons["colourOn.0"].exists, "the colors are there in Points")
+    mode.tap()
+    let color = app.buttons["Color"]
+    XCTAssertTrue(color.waitForExistence(timeout: 60), "the menu did not open")
+    color.tap()
+    // High to low, so the lowest of the four is the last row.
+    let highest = app.buttons["colourOn.3"], lowest = app.buttons["colourOn.0"], list = app.collectionViews.firstMatch
+    XCTAssertTrue(highest.waitForExistence(timeout: 60), "the picture's colors are not there")
+    keep("22-colors")
+    XCTAssertTrue(reach(lowest, in: list) { list.swipeUp(velocity: .slow) }, "the lowest color is out of reach")
+    XCTAssertEqual(lowest.value as? String, "On")
+    lowest.tap()
+    wait(for: [expectation(for: NSPredicate(format: "value == 'Off'"), evaluatedWith: lowest)], timeout: 60)
+    keep("23-one-color-silent")
   }
 
   func testPlaysADrone() {
@@ -354,6 +438,26 @@ final class PlayTests: XCTestCase {
     wait(for: [expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: isOn)], timeout: 60)
   }
 
+  func testReadsThePictureAsAScore() {
+    app.buttons["play"].tap()
+    if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
+    let mode = app.descendants(matching: .any)["soundMode"].firstMatch
+    XCTAssertTrue(mode.waitForExistence(timeout: 60), "no menu of the sound modes")
+    mode.tap()
+    let score = app.buttons["Score"]
+    XCTAssertTrue(score.waitForExistence(timeout: 60), "the menu did not open")
+    score.tap()
+    let sweep = app.sliders["scoreTime"], list = app.collectionViews.firstMatch
+    XCTAssertTrue(reach(sweep, in: list) { list.swipeUp(velocity: .slow) }, "the sweep is out of reach")
+    XCTAssertEqual(sweep.value as? String, "8.0 s")
+    XCTAssertFalse(app.sliders["cutoffMod"].exists, "the points' controls are still there")
+    waitForSound()
+    sleep(2)
+    keep("24-score")
+    drag(sweep, from: 0.58) // 8 s, by octaves from 0.5 to 60
+    keep("25-score-sweep")
+  }
+
   /// The colours, a filter and a picture that the app makes itself.
   func testChangesTheLook() {
     app.buttons["picture"].tap()
@@ -364,7 +468,7 @@ final class PlayTests: XCTestCase {
     wait(for: [made], timeout: 60) // unoptimized, on a busy Mac
     app.buttons["play"].tap()
     app.buttons["picture"].tap()
-    let look = app.buttons["Colours and Filters"]
+    let look = app.buttons["Colors and Filters"]
     XCTAssertTrue(look.waitForExistence(timeout: 60), "the menu did not open again")
     look.tap()
     let sunset = app.buttons["palette-Sunset"], filter = app.buttons["filter-trippy"]

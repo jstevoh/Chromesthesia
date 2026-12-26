@@ -17,12 +17,14 @@ public struct Parameter: Identifiable, Hashable, Sendable {
   public let usual: Double
   /// The names of its choices, in the order of their numbers; empty for a plain number or switch.
   public let choices: [String]
+  /// Whole numbers only: a switch or a choice.
+  public let isStepped: Bool
 
   public static let all: [Parameter] = (0..<Int(chroma_param_count())).map { nth in
     let info = chroma_param_info(Int32(nth))
     var choices: [String] = []
     while let name = chroma_param_choice(info.id, Int32(choices.count)) { choices.append(String(cString: name)) }
-    return Parameter(id: Int(info.id), key: String(cString: info.key), count: Int(info.count), range: info.min...info.max, usual: info.usual, choices: choices)
+    return Parameter(id: Int(info.id), key: String(cString: info.key), count: Int(info.count), range: info.min...info.max, usual: info.usual, choices: choices, isStepped: info.stepped)
   }
   private static let byKey = Dictionary(uniqueKeysWithValues: all.map { ($0.key, $0) })
   /// The parameter with this key. Asking for one that isn't there is a mistake in the code.
@@ -54,14 +56,39 @@ public struct ScanPoint: Identifiable, Hashable, Sendable {
   public let hertz: Double?
   /// The picture's own colour there, whatever filter it is shown with.
   public let under: RGB?
+  /// In landscape mode, the loop over the picture that is its wave: places like its own. Empty in the others.
+  public let loop: [SIMD2<Double>]
 
-  public init(id: Int, x: Double, y: Double, hertz: Double?, under: RGB? = nil) {
+  public init(id: Int, x: Double, y: Double, hertz: Double?, under: RGB? = nil, loop: [SIMD2<Double>] = []) {
     self.id = id
     self.x = x
     self.y = y
     self.hertz = hertz
     self.under = under
+    self.loop = loop
   }
+}
+
+/// What the engine shows of itself on the picture.
+public struct Scan: Sendable, ExpressibleByArrayLiteral {
+  public let points: [ScanPoint]
+  /// Where a score is read, 0 to 1 across the picture. nil when none is.
+  public let playhead: Double?
+
+  public init(_ points: [ScanPoint], playhead: Double? = nil) {
+    self.points = points
+    self.playhead = playhead
+  }
+  public init(arrayLiteral points: ScanPoint...) { self.init(points) }
+}
+
+/// One of a picture's main colors, and the instrument it plays in the sound mode Color.
+public struct PictureColor: Hashable, Sendable {
+  /// 0 to 1.
+  public let red, green, blue: Double
+  /// How much of the picture it is, 0 to 1.
+  public let share: Double
+  public let instrument: String
 }
 
 /// The sound engine. `render` belongs to the audio thread; everything else to the main one.
@@ -111,6 +138,13 @@ public final class Engine: @unchecked Sendable {
     pixels.rgba.withUnsafeBufferPointer { chroma_set_picture(core, $0.baseAddress, Int32(pixels.width), Int32(pixels.height)) }
   }
 
+  /// The next frame of a video or a camera, so that the engine can tell what moves in it (`playOnMotion`).
+  /// `time` is in seconds, by a clock that runs on. From any thread, as `setPicture`.
+  public func setFrame(_ pixels: Pixels, at time: Double = ProcessInfo.processInfo.systemUptime) {
+    picture.withLock { $0 = pixels }
+    pixels.rgba.withUnsafeBufferPointer { chroma_set_frame(core, $0.baseAddress, Int32(pixels.width), Int32(pixels.height), time) }
+  }
+
   /// A place for a sound from outside, such as a video's own, in its own rate. From any thread.
   func input(sampleRate: Double) -> EngineInput { EngineInput(chroma_input_create(core, sampleRate)) }
   /// The sound from outside to play beside the engine's own, or none. From any thread, one at a time.
@@ -143,8 +177,35 @@ public final class Engine: @unchecked Sendable {
     var raw = [ChromaPoint](repeating: ChromaPoint(), count: Int(CHROMA_POINTS))
     _ = chroma_read(core, &raw)
     let picture = picture.withLock { $0 }
-    return raw.enumerated().compactMap { i, p in
-      p.shown ? ScanPoint(id: i, x: Double(p.x), y: Double(p.y), hertz: p.hz > 0 ? Double(p.hz) : nil, under: picture?.colour(x: Double(p.x), y: Double(p.y))) : nil
+    return raw.enumerated().compactMap { i, p -> ScanPoint? in
+      guard p.shown else { return nil }
+      return ScanPoint(id: i, x: Double(p.x), y: Double(p.y), hertz: p.hz > 0 ? Double(p.hz) : nil, under: picture?.colour(x: Double(p.x), y: Double(p.y)), loop: p.hz > 0 ? loop(of: i) : [])
+    }
+  }
+  private func loop(of point: Int) -> [SIMD2<Double>] {
+    guard mode == "landscape" else { return [] }
+    let places = 128
+    var xy = [Float](repeating: 0, count: 2 * places)
+    let count = Int(chroma_loop(core, Int32(point), &xy, Int32(places)))
+    return (0..<count).map { SIMD2(Double(xy[2 * $0]), Double(xy[2 * $0 + 1])) }
+  }
+  /// What makes the scanner's sound, by its name in a patch: "points" for the scan points' own waves.
+  public var mode: String {
+    let p = Parameter.named("soundMode")
+    return p.choices[Int(self[p])]
+  }
+
+  public func scan() -> Scan {
+    let playhead = chroma_playhead(core)
+    return Scan(points(), playhead: playhead < 0 ? nil : playhead)
+  }
+
+  /// The picture's main colors, from low to high: as many as `colourCount` asks for, or fewer.
+  public func colors() -> [PictureColor] {
+    var raw = [ChromaColour](repeating: ChromaColour(), count: Int(CHROMA_COLOURS))
+    let count = Int(chroma_read_colours(core, &raw))
+    return raw.prefix(count).map {
+      PictureColor(red: Double($0.red) / 255, green: Double($0.green) / 255, blue: Double($0.blue) / 255, share: Double($0.share), instrument: String(cString: $0.instrument))
     }
   }
 

@@ -68,6 +68,31 @@ private func apart(_ a: Pixels, _ b: Pixels) -> Int {
 private func topLeft(_ p: Pixels) -> RGB { let at = (40 * p.width + 40) * 4; return (p.rgba[at], p.rgba[at + 1], p.rgba[at + 2]) }
 private func isLike(_ a: RGB, _ b: RGB) -> Bool { abs(Int(a.r) - Int(b.r)) < 40 && abs(Int(a.g) - Int(b.g)) < 40 && abs(Int(a.b) - Int(b.b)) < 40 }
 
+/// After the system's media service restarted, a player gives nothing any more. A new one goes on at the same
+/// place, turns the loop, and hands its frames to the same listener.
+@MainActor @Test func goesOnWithANewPlayer() async throws {
+  let url = try await video([red, red, red, red], [green, green, green, green])
+  defer { try? FileManager.default.removeItem(at: url) }
+  let movie = try await Movie([url]), heard = Heard()
+  heard.listen(to: movie, filling: 16.0 / 9)
+  defer { movie.end() }
+  movie.follow(playing: true, seen: true)
+  try await heard.wait { _ in movie.seconds >= 0.4 }
+  let old = movie.player, place = movie.seconds
+  old.replaceCurrentItem(with: nil) // as dead as the test can make it
+  try await Task.sleep(for: .milliseconds(200))
+  let came = heard.pixels.count
+  movie.makeAgain()
+  #expect(movie.player !== old)
+  #expect(abs(movie.seconds - place) < 0.15, "it was at \(place) and is at \(movie.seconds)")
+  try await heard.wait { $0.pixels.count > came } // the frame it stands at
+  #expect(isLike(topLeft(heard.pixels.last!.0), red))
+  #expect(movie.player.rate == 0, "it plays before anybody asked")
+  movie.follow(playing: true, seen: true)
+  try await heard.wait { isLike(topLeft($0.pixels.last!.0), green) }
+  try await heard.wait { isLike(topLeft($0.pixels.last!.0), red) } // round again
+}
+
 @Test func readsAFrameAsItReadsAPicture() throws {
   let buffer = try frame([red, green, blue, white])
   CVBufferSetAttachment(buffer, kCVImageBufferCGColorSpaceKey, CGColorSpace(name: CGColorSpace.sRGB)!, .shouldPropagate)

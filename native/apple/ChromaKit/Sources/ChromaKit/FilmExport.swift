@@ -4,7 +4,7 @@ import Synchronization
 /// What a film shows and what its points read. Both are asked for picture by picture, in step.
 public protocol FilmScene: Sendable {
   /// Just before the sound of one picture's time is made, once for each and always in order. The picture the points
-  /// read from now on, or nil for the one before; and the moment to give the engine a sound of the scene's own.
+  /// read from now on, a video's next frame, or nil for the one before; and the moment to give the engine a sound of the scene's own.
   func hear(from seconds: Double, frames: Int) async throws -> Pixels?
   /// What is drawn under the points. A part that was broken off is drawn again, so this may go back up to ten seconds.
   func art(at seconds: Double) async throws -> FilmArt
@@ -141,13 +141,13 @@ private struct FilmMaker<Scene: FilmScene> {
 
   mutating func make(_ part: Int, isLast: Bool) async throws {
     let url = folder.appending(path: "\(part).mp4"), before = trails, count = plan.frames(in: part)
-    var points: [[ScanPoint]] = [] // at each picture whose sound is made: the engine can't go back
+    var scans: [Scan] = [] // at each picture whose sound is made: the engine can't go back
     var strange = 0
     while true {
       try await inSight()
       let shut = gate.timesShut, began = Recording.now
       do {
-        try await write(url, count, &points, isLast: isLast)
+        try await write(url, count, &scans, isLast: isLast)
         if gate.timesShut == shut { pace.took(Recording.now - began, for: Double(count) / Double(FilmPlan.framesPerSecond)) }
         break
       } catch {
@@ -168,7 +168,7 @@ private struct FilmMaker<Scene: FilmScene> {
   }
 
   /// One part's pictures into a file of their own, and the sound of those that have none yet.
-  private mutating func write(_ url: URL, _ count: Int, _ points: inout [[ScanPoint]], isLast: Bool) async throws {
+  private mutating func write(_ url: URL, _ count: Int, _ scans: inout [Scan], isLast: Bool) async throws {
     try? FileManager.default.removeItem(at: url)
     let writer = try AVAssetWriter(url: url, fileType: .mp4)
     let (input, adaptor) = TakeFile.pictures(plan.width, plan.height, rate: plan.pictureRate, live: false)
@@ -180,7 +180,7 @@ private struct FilmMaker<Scene: FilmScene> {
       for nth in 0..<count {
         let at = Double(frames + nth) / Double(FilmPlan.framesPerSecond)
         guard gate.isOpen else { throw RecordingProblem("The app is out of sight.") } // then make() draws the part again
-        if nth == points.count { points.append(try await play(from: at, fading: isLast && nth == count - 1)) }
+        if nth == scans.count { scans.append(try await play(from: at, fading: isLast && nth == count - 1)) }
         let art = try await scene.art(at: at)
         let asked = Recording.now
         while !input.isReadyForMoreMediaData {
@@ -196,7 +196,7 @@ private struct FilmMaker<Scene: FilmScene> {
           throw writer.error ?? RecordingProblem("There is not enough memory.")
         }
         // An hour has 108,000 pictures, and what drawing one leaves behind would only go at the end.
-        autoreleasepool { art.draw(points[nth], at: at, trails: &trails, into: made) }
+        autoreleasepool { art.draw(scans[nth].points, playhead: scans[nth].playhead, at: at, trails: &trails, into: made) }
         guard adaptor.append(made, withPresentationTime: CMTime(value: CMTimeValue(nth), timescale: CMTimeScale(FilmPlan.framesPerSecond))) else { throw writer.error ?? RecordingProblem("The video could not be written.") }
         if nth % 10 == 0 { tell(nth) }
       }
@@ -211,15 +211,15 @@ private struct FilmMaker<Scene: FilmScene> {
   }
 
   /// The sound of one picture's time, and where the points are at its beginning.
-  private func play(from seconds: Double, fading: Bool) async throws -> [ScanPoint] {
-    if let pixels = try await scene.hear(from: seconds, frames: block) { engine.setPicture(pixels) }
+  private func play(from seconds: Double, fading: Bool) async throws -> Scan {
+    if let pixels = try await scene.hear(from: seconds, frames: block) { engine.setFrame(pixels, at: seconds) }
     guard let buffer = AVAudioPCMBuffer(pcmFormat: sound.processingFormat, frameCapacity: AVAudioFrameCount(block)), let sides = buffer.floatChannelData else { throw RecordingProblem("There is not enough memory.") }
     buffer.frameLength = AVAudioFrameCount(block)
-    let points = engine.points()
+    let scan = engine.scan()
     engine.render(left: sides[0], right: sides[1], frames: block)
     if fading { Engine.fade(sides, block, over: Int(engine.sampleRate * 0.03)) }
     try sound.write(from: buffer)
-    return points
+    return scan
   }
 
   /// All parts and the sound into one file, as they are: nothing is encoded again.

@@ -3,8 +3,8 @@
 
 export const TARGETS = {
   scanSpeed: { label: 'Scan speed', min: 0.1, max: 5, step: 0.01, log: true },
-  scanCenterX: { label: 'Centre across', min: 0, max: 1, step: 0.001 },
-  scanCenterY: { label: 'Centre down', min: 0, max: 1, step: 0.001 },
+  scanCenterX: { label: 'Center across', min: 0, max: 1, step: 0.001 },
+  scanCenterY: { label: 'Center down', min: 0, max: 1, step: 0.001 },
   scanScale: { label: 'Scan scale', min: 0.1, max: 3, step: 0.01, log: true },
   triggerThreshold: { label: 'Trigger threshold', min: 0, max: 0.5, step: 0.005 },
   bpm: { label: 'Tempo', min: 40, max: 240, step: 1 },

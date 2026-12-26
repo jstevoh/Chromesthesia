@@ -3030,7 +3030,7 @@ export default function App() {
                     </div>
                     <h3 className="text-lg font-black uppercase tracking-tighter text-white">Core Modules</h3>
                     <p className="text-xs text-white/70 leading-relaxed font-medium">
-                      **Optical Synth**: Translates pixels into 1 to 16 voices (Picture to Sound in the Optical panel picks how: by colour or by height). **Drone Unit**: Generates evolving atmospheric textures. **Poly Sequencer**: Creates rhythmic patterns and melodies synced to the global BPM.
+                      **Optical Synth**: Translates pixels into 1 to 16 voices (Picture to Sound in the Optical panel picks how: by color or by height). **Drone Unit**: Generates evolving atmospheric textures. **Poly Sequencer**: Creates rhythmic patterns and melodies synced to the global BPM.
                     </p>
                   </div>
 

@@ -100,3 +100,22 @@ private func light(_ url: URL, at seconds: Double) async throws -> Double {
   try await on.export(to: wav, seconds: 2, await movie.scene(like: art, for: on))
   #expect(tone(try await sound(wav), at: 1.5) > 0.2)
 }
+
+/// What moves in a video plays in its film as on the screen: where nothing does, that switch leaves nothing to hear.
+@Test(.timeLimit(.minutes(1))) func aFilmHearsWhatMoves() async throws {
+  let url = try await videoWithATone(), movie = try await Movie([url]), art = FilmArt(blackWidth: 640, height: 320)
+  defer { try? FileManager.default.removeItem(at: url) }
+  // Its colours stand still after the first second.
+  await MainActor.run { movie.isMuted = true; movie.go(to: 1.2); movie.loopStartsHere() }
+  func loudest(onMotion: Bool) async throws -> Float {
+    let wav = place("moves.wav"), engine = Engine(sampleRate: 48000)
+    defer { try? FileManager.default.removeItem(at: wav) }
+    engine.load(try #require(Patch.shipped.first))
+    engine[.named("playOnMotion")] = onMotion ? 1 : 0
+    try await engine.export(to: wav, seconds: 3, await movie.scene(like: art, for: engine))
+    return try await sound(wav).map(abs).max() ?? 9
+  }
+  let with = try await loudest(onMotion: true), without = try await loudest(onMotion: false)
+  print("a film of a video where nothing moves: \(with) at most on motion, \(without) without")
+  #expect(with < 0.001 && without > 0.01)
+}
