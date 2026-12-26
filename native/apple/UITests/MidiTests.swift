@@ -65,7 +65,7 @@ final class MidiTests: XCTestCase {
 
   override func setUp() async throws {
     continueAfterFailure = false
-    app.launchArguments = ["--first-visit", "-midi", ""] // the sound and the MIDI settings as on the first day
+    app.launchArguments = ["--first-visit", "-hasPlayed", "YES", "-midi", ""] // the sound and the MIDI settings as on the first day
     app.launch()
     XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 180), "the app did not open")
   }

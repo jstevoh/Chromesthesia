@@ -52,6 +52,16 @@ public struct ScanPoint: Identifiable, Hashable, Sendable {
   public let x, y: Double
   /// nil while its voice is quiet.
   public let hertz: Double?
+  /// The picture's own colour there, whatever filter it is shown with.
+  public let under: RGB?
+
+  public init(id: Int, x: Double, y: Double, hertz: Double?, under: RGB? = nil) {
+    self.id = id
+    self.x = x
+    self.y = y
+    self.hertz = hertz
+    self.under = under
+  }
 }
 
 /// The sound engine. `render` belongs to the audio thread; everything else to the main one.
@@ -59,7 +69,7 @@ public final class Engine: @unchecked Sendable {
   public enum Axis: Int32, Sendable { case x = 0, y = 1 }
   public struct FormulaError: Error, Equatable { public let why: String }
 
-  /// What the core was given and doesn't give back, for `restart`.
+  /// What the core was given and doesn't give back: for `restart`, and the picture also to tell the points' colours by.
   private struct Given {
     var formulas: [Axis: String] = [:], picture: Pixels?, isPlaying = false, host: (plays: Plays, keysPick: Bool, followsTempo: Bool)?
     /// The core before this one: a screen may have been reading it.
@@ -176,6 +186,15 @@ public final class Engine: @unchecked Sendable {
   /// The samples by which all that sounds is late.
   public var delay: Int { Int(chroma_delay(core)) }
 
+  // MARK: A sound from outside
+
+  /// A place for a sound from outside, such as a video's own, in its own rate. From any thread.
+  func input(sampleRate: Double) -> EngineInput { EngineInput(chroma_input_create(core, sampleRate)) }
+  /// The sound from outside to play beside the engine's own, or none. From any thread, one at a time.
+  func plug(_ input: EngineInput?) { chroma_set_input(core, input?.core) }
+  /// How loud it is, 0 to 1, and whether it goes through the scanner's effects.
+  public func setInput(level: Double, throughEffects: Bool) { chroma_set_input_level(core, level, throughEffects) }
+
   /// The audio thread's: fills both sides. `heardAt` is the second the first of the samples is
   /// heard at, on the clock that the MIDI messages are to be dated by.
   public func render(left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, frames: Int, heardAt second: Double? = nil) {
@@ -196,8 +215,9 @@ public final class Engine: @unchecked Sendable {
   public func points() -> [ScanPoint] {
     var raw = [ChromaPoint](repeating: ChromaPoint(), count: Int(CHROMA_POINTS))
     _ = chroma_read(core, &raw)
+    let picture = given.withLock { $0.picture }
     return raw.enumerated().compactMap { i, p in
-      p.shown ? ScanPoint(id: i, x: Double(p.x), y: Double(p.y), hertz: p.hz > 0 ? Double(p.hz) : nil) : nil
+      p.shown ? ScanPoint(id: i, x: Double(p.x), y: Double(p.y), hertz: p.hz > 0 ? Double(p.hz) : nil, under: picture?.colour(x: Double(p.x), y: Double(p.y))) : nil
     }
   }
 
@@ -214,6 +234,18 @@ public final class Engine: @unchecked Sendable {
     var peak: Float = 0
     chroma_meter(core, &peak, nil)
     return Double(peak)
+  }
+}
+
+/// Where a sound from outside is handed over, piece by piece, from one thread.
+final class EngineInput: @unchecked Sendable {
+  fileprivate let core: OpaquePointer
+  fileprivate init(_ core: OpaquePointer) { self.core = core }
+  deinit { chroma_input_release(core) }
+
+  /// The next piece, whose last sample is due in `ahead` seconds. `isFresh`: it doesn't follow the one before. Never waits.
+  func write(left: UnsafePointer<Float>, right: UnsafePointer<Float>, frames: Int, ahead: Double, isFresh: Bool) {
+    chroma_input_write(core, left, right, Int32(frames), ahead, isFresh)
   }
 }
 
