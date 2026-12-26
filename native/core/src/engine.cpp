@@ -21,7 +21,14 @@
 namespace chroma {
 namespace {
 
-struct Picture { std::vector<uint8_t> rgba; int w = 0, h = 0; std::vector<float> heights; Palettes palettes; };
+struct Picture {
+  std::vector<uint8_t> rgba;
+  int w = 0, h = 0;
+  std::vector<float> heights{};
+  Palettes palettes{};
+  Motion motion{};
+  uint32_t nth = 0; // of a video's or a camera's frames; 0 stands still
+};
 
 constexpr const char *START_X = "(t * 500) % w", *START_Y = "(i / n) * h";
 double undb(double db) { return std::pow(10, db / 20); }
@@ -51,6 +58,7 @@ struct ChromaEngine {
   std::atomic<bool> playing{false};
   Handoff<Formula> formulas[2];
   Handoff<Picture> pictures;
+  std::atomic<uint32_t> frameSeen{0};
   Handoff<std::shared_ptr<const Loops>> loops;
   struct Shown { std::atomic<float> x{0.5f}, y{0.5f}, hz{0}; std::atomic<bool> shown{false}; } shown[CHROMA_POINTS];
   std::atomic<int> sounding{0};
@@ -59,6 +67,11 @@ struct ChromaEngine {
   NoteOut midi;
   std::atomic<int> step{-1};        // the drone sequencer's
   std::atomic<uint64_t> taps{0};    // its steps to play by hand, a bit for each
+
+  // ---------- The thread that brings the pictures ----------
+  MotionSense sense;
+  uint32_t frames = 0;
+  Motion lastMotion; // the last frame's, in case the audio thread never gets to it
 
   // ---------- Every thread but the audio one ----------
   std::mutex drawing; // of what follows
@@ -74,6 +87,17 @@ struct ChromaEngine {
     stale = false;
     drawn = std::make_shared<const Loops>(path[0], path[1], pictureW, pictureH);
     loops.give(drawn);
+  }
+  /// The picture from now on; `nth` as in Picture.
+  void show(const uint8_t *rgba, int w, int h, Motion motion, uint32_t nth) {
+    Picture p{std::vector<uint8_t>(rgba, rgba + static_cast<size_t>(w) * static_cast<size_t>(h) * 4), w, h, {}, {}, std::move(motion), nth};
+    p.heights = heightsOf(p.rgba, w, h);
+    const std::lock_guard lock(drawing);
+    p.palettes = palettes.read(rgba, w, h);
+    pictures.give(std::move(p));
+    if (w == pictureW && h == pictureH) return;
+    pictureW = w; pictureH = h;
+    redraw();
   }
 
   // ---------- The audio thread ----------
@@ -98,6 +122,8 @@ struct ChromaEngine {
   bool heardPlay = false;
   MasterEffects heardEffects{0, 0, 0, 1};
   double scanTime = 0;
+  Sample movedAt = 0; // when the last frame came
+  bool motionRead = true; // a scan has heard what moved in it
   float raw[2][CHROMA_POINTS]{};
   std::shared_ptr<const Loops> rounds;
   Loops::Place places[MAX_VOICES]{}; // where the points are, in pixels
@@ -113,7 +139,13 @@ struct ChromaEngine {
     if (edition.load(std::memory_order_relaxed) != before) return;
     now = next;
     for (int axis = 0; axis < 2; axis++) formulas[axis].take([&](Formula &f) { paths[axis].set(f); });
-    pictures.take([&](Picture &p) { std::swap(p, picture); });
+    pictures.take([&](Picture &p) {
+      std::swap(p, picture);
+      if (picture.nth && !motionRead) picture.motion.add(p.motion);
+      motionRead = false;
+      movedAt = clock;
+      frameSeen.store(picture.nth, std::memory_order_release);
+    });
     loops.take([&](std::shared_ptr<const Loops> &l) { std::swap(l, rounds); });
     if (const uint32_t r = renewals.load(std::memory_order_acquire); r != renewed) {
       renewed = r;
@@ -194,8 +226,13 @@ struct ChromaEngine {
       readings[i] = read(x, y);
       if (around) readings[i]->around = surfaceAt(picture.rgba.data(), w, h, static_cast<int>(x), static_cast<int>(y));
     }
+    // Without a new frame nothing moves: a paused video, or a camera that was covered by another app.
+    const bool onMotion = now.on(CHROMA_PLAY_ON_MOTION) && picture.nth;
+    if (onMotion && (step ? !motionRead : static_cast<double>(clock - movedAt) < 0.12 * rate))
+      for (auto &r : readings) if (r) r->moved = picture.motion.at(r->x, r->y);
+    motionRead = true;
     std::optional<GateMove> gates[MAX_VOICES];
-    scanner.scan(readings, now, when, step, notes, gates, picture.palettes);
+    scanner.scan(readings, now, when, step, onMotion, notes, gates, picture.palettes);
     for (int i = 0; i < MAX_VOICES; i++) if (const auto &g = gates[i]) midi.voice(i, heardAt(g->at), g->on, g->hz, g->level, g->strike);
 
     const double keep = std::pow(0.95, seconds * 60);
@@ -388,14 +425,18 @@ bool chroma_set_formula(ChromaEngine *e, int axis, const char *text, char *why, 
 
 void chroma_set_picture(ChromaEngine *e, const uint8_t *rgba, int w, int h) {
   if (!rgba || w < 1 || h < 1) return;
-  Picture p{std::vector<uint8_t>(rgba, rgba + static_cast<size_t>(w) * static_cast<size_t>(h) * 4), w, h, {}, {}};
-  p.heights = heightsOf(p.rgba, w, h);
-  const std::lock_guard lock(e->drawing);
-  p.palettes = e->palettes.read(rgba, w, h);
-  e->pictures.give(std::move(p));
-  if (w == e->pictureW && h == e->pictureH) return;
-  e->pictureW = w; e->pictureH = h;
-  e->redraw();
+  e->sense.forget();
+  e->lastMotion = {};
+  e->show(rgba, w, h, {}, 0);
+}
+void chroma_set_frame(ChromaEngine *e, const uint8_t *rgba, int w, int h, double seconds) {
+  if (!rgba || w < 1 || h < 1) return;
+  Motion motion;
+  if (chroma_get(e, CHROMA_PLAY_ON_MOTION, 0) >= 0.5) motion = e->sense.see(rgba, w, h, seconds); else e->sense.forget();
+  if (e->frameSeen.load(std::memory_order_acquire) != e->frames) motion.add(e->lastMotion);
+  e->lastMotion = motion;
+  if (++e->frames == 0) e->frames = 1;
+  e->show(rgba, w, h, std::move(motion), e->frames);
 }
 int chroma_read_colours(ChromaEngine *e, ChromaColour out[CHROMA_COLOURS]) {
   const std::lock_guard lock(e->drawing);

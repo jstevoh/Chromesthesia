@@ -1593,6 +1593,7 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   for video and the webcam: motion under a point triggers its note, flow bends pitch or
   pan, motion energy sets density. *Check:* one square crossing a synthetic video gives
   onsets only as it passes each point, within a frame; a still frame gives none.
+  **Built for the Apple app 2026-12-25: `plan/2.10.md`.**
 - **14l. Texture and edges (S9).** Three new traits: local contrast (Sobel), texture
   (patch variance), region size. *Check:* checkerboard vs flat grey at equal mean: edge
   trait 0 vs about 1, and the filter follows. **Built for the Apple app 2026-12-25: `plan/2.10.md`.**

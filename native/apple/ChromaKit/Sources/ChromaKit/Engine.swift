@@ -132,6 +132,12 @@ public final class Engine: @unchecked Sendable {
     pixels.rgba.withUnsafeBufferPointer { chroma_set_picture(core, $0.baseAddress, Int32(pixels.width), Int32(pixels.height)) }
   }
 
+  /// The next frame of a video or a camera, so that the engine can tell what moves in it (`playOnMotion`).
+  /// `time` is in seconds, by a clock that runs on. From any thread, as `setPicture`.
+  public func setFrame(_ pixels: Pixels, at time: Double = ProcessInfo.processInfo.systemUptime) {
+    pixels.rgba.withUnsafeBufferPointer { chroma_set_frame(core, $0.baseAddress, Int32(pixels.width), Int32(pixels.height), time) }
+  }
+
   public func setPlaying(_ playing: Bool) { chroma_set_playing(core, playing) }
 
   /// The audio thread's: fills both sides. `heardAt` is the second the first of the samples is

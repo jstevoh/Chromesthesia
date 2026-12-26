@@ -84,6 +84,9 @@ bool chroma_is_formula(const char *text);
 
 // The picture under the points: RGBA, 8 bits each, rows from the top, no padding. Copied.
 void chroma_set_picture(ChromaEngine *engine, const uint8_t *rgba, int width, int height);
+// The same for the next frame of a video or a camera, `seconds` into it or by any clock that runs
+// on, for CHROMA_PLAY_ON_MOTION. From the thread that sets the pictures; a millisecond or two when it is on.
+void chroma_set_frame(ChromaEngine *engine, const uint8_t *rgba, int width, int height, double seconds);
 
 void chroma_set_playing(ChromaEngine *engine, bool playing);
 

@@ -261,6 +261,12 @@ final class PlayTests: XCTestCase {
     XCTAssertTrue(reach(filter, in: list) { list.swipeUp(velocity: .slow) }, "the filter's menu is out of reach")
     XCTAssertTrue("\(filter.label) \(filter.value ?? "")".contains("Edges"), "the filter follows something else: \(filter.label) \(filter.value ?? "")")
     keep("17-edges-and-texture")
+    let onMotion = app.switches["Play on motion"].firstMatch, needed = app.sliders["motionAmount"]
+    XCTAssertTrue(reach(onMotion, in: list) { list.swipeUp(velocity: .slow) }, "the switch for motion is out of reach")
+    onMotion.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+    XCTAssertTrue(reach(needed, in: list) { list.swipeUp(velocity: .slow) }, "no slider for how much must move")
+    XCTAssertEqual(needed.value as? String, "5 %")
+    keep("24-motion")
   }
 
   func testPlaysThePicturesColors() {

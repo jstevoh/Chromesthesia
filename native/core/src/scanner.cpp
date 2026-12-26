@@ -50,13 +50,14 @@ void Scanner::stop(Sample now) {
   rack.stop(now);
 }
 
-void Scanner::scan(const std::optional<Reading> readings[], const Settings &s, double now, bool step, std::optional<Note> notes[], std::optional<GateMove> gates[], const Palettes &palettes) {
+void Scanner::scan(const std::optional<Reading> readings[], const Settings &s, double now, bool step, bool onMotion, std::optional<Note> notes[], std::optional<GateMove> gates[], const Palettes &palettes) {
   const bool byColour = s.mode() == SoundMode::colour;
   const Palette &palette = palettes.with(s.choice(CHROMA_COLOUR_COUNT));
   const int voiceCount = VOICE_COUNTS[s.choice(CHROMA_VOICE_COUNT)];
-  const bool onChange = s.on(CHROMA_PLAY_ON_CHANGE);
+  const bool onChange = s.on(CHROMA_PLAY_ON_CHANGE) && !onMotion;
   if (!onChange) changes.forget();
-  if (count != voiceCount) { count = voiceCount; renew(); changes.forget(); } // other registers, other places on the path
+  if (!onMotion) for (MotionGate &m : motions) m.forget();
+  if (count != voiceCount) { count = voiceCount; renew(); changes.forget(); for (MotionGate &m : motions) m.forget(); } // other registers, other places on the path
   const double t = step ? now : now + 0.01 * rate, seconds = t / rate;
   const PitchMode mode = s.choice<PitchMode>(CHROMA_PITCH_MODE);
   const ColourMode colours = s.choice<ColourMode>(CHROMA_COLOUR_MODE);
@@ -75,6 +76,7 @@ void Scanner::scan(const std::optional<Reading> readings[], const Settings &s, d
     Voice &v = voices[static_cast<size_t>(i)];
     if (i >= voiceCount || !s.on(voiceCount == MAX_VOICES ? CHROMA_VOICE_ON : CHROMA_FEW_VOICE_ON, i)) {
       changes.forget(i);
+      motions[i].forget();
       v.gate.fade(t, 0.05);
       rack.voice(rackVoiceOf(i, voiceCount), now, {});
       v.on = false;
@@ -113,16 +115,30 @@ void Scanner::scan(const std::optional<Reading> readings[], const Settings &s, d
     if (s.on(CHROMA_SCALE_LOCKED) || s.on(CHROMA_SEQUENCER_ENABLED))
       hz += (quantize(hz, SCALES[s.choice(CHROMA_SCALE)], s.choice(CHROMA_ROOT_NOTE)) - hz) * s.get(CHROMA_QUANTIZE_AMOUNT);
 
+    const Adsr times = envelopeTimes({s.get(CHROMA_ATTACK, i), s.get(CHROMA_DECAY, i), s.get(CHROMA_SUSTAIN, i), s.get(CHROMA_RELEASE, i)},
+      {mapped(CHROMA_MAP_ATTACK), mapped(CHROMA_MAP_DECAY), mapped(CHROMA_MAP_SUSTAIN), mapped(CHROMA_MAP_RELEASE)});
+    const MotionGate::Heard moves = onMotion ? motions[i].hear(seconds, c.moved, s.get(CHROMA_MOTION_AMOUNT), times.attack + times.decay) : MotionGate::Heard{};
+    if (onMotion) {
+      // A sounding note keeps its instrument, as it does its pitch; one that is switched off stays quiet.
+      if (!moves.strikes && v.isTone() && place >= 0 && v.colour < palette.count) place = v.colour;
+      amp = byColour && !(place >= 0 && s.on(CHROMA_COLOUR_ON, place)) ? 0 : moves.strength;
+    }
     const double weight = loudnessWeight(hz, s.get(CHROMA_LOUDNESS_CONTOUR));
     weights += weight * weight; weighed++;
     // It takes more light to open a gate than to keep it open, or it chatters at an edge.
     const bool bright = amp > (v.on ? std::max(0.02, threshold * 0.6) : threshold);
-    const Adsr times = envelopeTimes({s.get(CHROMA_ATTACK, i), s.get(CHROMA_DECAY, i), s.get(CHROMA_SUSTAIN, i), s.get(CHROMA_RELEASE, i)},
-      {mapped(CHROMA_MAP_ATTACK), mapped(CHROMA_MAP_DECAY), mapped(CHROMA_MAP_SUSTAIN), mapped(CHROMA_MAP_RELEASE)});
-    const bool strikes = onChange && bright && changes.strikes(i, seconds, c, s.get(CHROMA_CHANGE_AMOUNT));
-    if (strikes) changes.strike(i, seconds, c, hz, times.attack + times.decay);
+    const bool strikes = onMotion ? moves.strikes : onChange && bright && changes.strikes(i, seconds, c, s.get(CHROMA_CHANGE_AMOUNT));
+    if (strikes && onChange) changes.strike(i, seconds, c, hz, times.attack + times.decay);
     if (onChange) hz = changes.pitch(i).value_or(hz);
-    const bool on = bright && (!onChange || changes.holds(i, seconds));
+    // The note keeps the colour it was struck on. What goes up bends it up, and what goes right leans that way.
+    double lean = 0;
+    if (onMotion) {
+      if (strikes) motions[i].hz = hz;
+      if (motions[i].hz > 0) hz = motions[i].hz * std::pow(2, s.get(CHROMA_MOTION_BEND) * std::tanh(-2 * moves.down) / 12);
+      lean = s.get(CHROMA_MOTION_PAN) * std::tanh(2 * moves.across);
+    }
+    const double pan = std::clamp(mapped(CHROMA_MAP_PAN) * 2 - 1 + lean, -1.0, 1.0);
+    const bool on = onMotion ? moves.on && amp > 0 : bright && (!onChange || changes.holds(i, seconds));
     // With Play on change a sounding note keeps its instrument, as it does its pitch.
     if (onChange && !strikes && v.isTone() && place >= 0 && v.colour < palette.count) place = v.colour;
 
@@ -140,19 +156,19 @@ void Scanner::scan(const std::optional<Reading> readings[], const Settings &s, d
     if (!changed) move(v.hz, tuned, std::max(0.005, s.get(CHROMA_GLIDE)));
     move(v.cutoff, (800 + mapped(CHROMA_MAP_CUTOFF) * s.get(CHROMA_CUTOFF_MOD)) * std::pow(2, filterOctaves(i, voiceCount)), 0.05);
     move(v.q, std::min(12.0, mapped(CHROMA_MAP_Q) * s.get(CHROMA_Q_MOD)), 0.05);
-    move(v.pan, mapped(CHROMA_MAP_PAN) * 2 - 1, 0.05);
+    move(v.pan, pan, 0.05);
     v.heard = true;
 
     if (on) {
-      const bool opening = strikes || !v.on || (changed && !onChange); // another instrument strikes its note
+      const bool opening = strikes || !v.on || (changed && !onChange && !onMotion); // another instrument strikes its note
       levels[i] = Level{amp * weight * ampMod, opening, v.gate.levelAt(t) < 0.001};
       if (opening) v.gate.open(t, times); else v.gate.track(t, times.sustain);
       notes[i] = Note{hz, colour.hue, colour.brightness};
     } else if (v.on) v.gate.close(t, times.release);
     v.on = on;
     const auto struck = rack.voice(rackVoiceOf(i, voiceCount), now, {hz, std::min(1.0, amp * weight * ampMod * Rack::VOICE_LEVEL),
-      std::clamp(mapped(CHROMA_MAP_CUTOFF) + filterOctaves(i, voiceCount) / 5, 0.0, 1.0), mapped(CHROMA_MAP_PAN) * 2 - 1, on, onChange ? std::optional(strikes) : std::nullopt});
-    gates[i] = GateMove{struck ? struck->at * rate : t, on, struck ? struck->hz : hz, amp, rack.playing() ? std::optional(struck && struck->strike) : onChange ? std::optional(strikes) : changed && place >= 0 ? std::optional(true) : std::nullopt};
+      std::clamp(mapped(CHROMA_MAP_CUTOFF) + filterOctaves(i, voiceCount) / 5, 0.0, 1.0), pan, on, onChange || onMotion ? std::optional(strikes) : std::nullopt});
+    gates[i] = GateMove{struck ? struck->at * rate : t, on, struck ? struck->hz : hz, amp, rack.playing() ? std::optional(struck && struck->strike) : onChange || onMotion ? std::optional(strikes) : changed && place >= 0 ? std::optional(true) : std::nullopt};
     v.osc.set(waves->pick(s.choice(CHROMA_VOICE_WAVE, i), i, voiceCount, hslHue(c.r, c.g, c.b)));
   }
 

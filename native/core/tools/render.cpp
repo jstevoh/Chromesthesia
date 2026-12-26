@@ -7,6 +7,8 @@
 //   watch                                 from here on, tells when its steps and the scans fall: the end of the buffer
 //   tell <key>                            tells the setting's values as they are now
 //   run <samples>                         block <samples>, the size of the buffers asked for
+//   film <frames.rgba> <frames a second>  a video of pictures of that size, from now on, and once
+//   follow <file>                         from now on: each block's pitches, or 0 when quiet, and places: 48 floats
 //   points                                what the screen shows now, as a line of JSON
 //   picture <file.rgba> <width> <height>  another one          colours   prints the picture's, as JSON
 //   chroma-render rack <score> <out.f32>
@@ -367,6 +369,12 @@ int main(int argc, char **argv) {
   std::vector<float> left(48000), right(48000), both(96000);
   int block = 512;
   Cost cost;
+  std::string film;
+  std::ofstream follow;
+  double fps = 0, seeing = 0, slowest = 0;
+  long done = 0, filmFrom = 0;
+  size_t shown = 0;
+  const size_t frame = rgba.size();
   std::string midi;
   bool watching = false;
   long clock = 0;
@@ -419,11 +427,25 @@ int main(int argc, char **argv) {
     }
     else if (what == "wait") { int ms; in >> ms; std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
     else if (what == "block") in >> block;
+    else if (what == "film") { in >> key >> fps; std::ifstream file(key, std::ios::binary); film.assign(std::istreambuf_iterator<char>(file), {}); shown = 0; filmFrom = done; }
+    else if (what == "follow") { in >> key; follow.open(key, std::ios::binary); }
     else if (what == "run") {
       long n; in >> n;
       for (long k = 0; k < n; k += block) {
         const int m = static_cast<int>(std::min<long>(block, n - k));
+        for (; (shown + 1) * frame <= film.size() && static_cast<double>(shown) * 48000 / fps <= static_cast<double>(done - filmFrom); shown++) {
+          const auto t = std::chrono::steady_clock::now();
+          chroma_set_frame(engine, reinterpret_cast<const uint8_t *>(film.data()) + shown * frame, w, h, static_cast<double>(shown) / fps);
+          const double took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
+          seeing += took; slowest = std::max(slowest, took);
+        }
+        done += m;
         cost.time(m, [&] { chroma_render(engine, left.data(), right.data(), m); });
+        if (follow.is_open()) {
+          ChromaPoint at[CHROMA_POINTS];
+          chroma_read(engine, at);
+          for (const ChromaPoint &p : at) { const float x[3] = {p.hz, p.x, p.y}; follow.write(reinterpret_cast<const char *>(x), sizeof x); }
+        }
         takeMidi(midi, [&](ChromaMidi *to, int most) { return chroma_take_midi(engine, to, most); });
         clock += m;
         if (watching) {
@@ -437,6 +459,7 @@ int main(int argc, char **argv) {
       }
     } else if (!what.empty()) { std::cerr << "no command " << what << "\n"; return 2; }
   }
+  if (shown) std::fprintf(stderr, "{\"frames\": %zu, \"ms\": %.3f, \"slowest\": %.3f}\n", shown, seeing / static_cast<double>(shown), slowest);
   const auto listed = [](const std::ostringstream &list) { return "[" + (list.str().empty() ? "" : list.str().substr(1)) + "]"; };
   cost.tell(", \"steps\": " + listed(steps) + ", \"scans\": " + listed(scans) + ", \"told\": " + listed(told) + ", \"midi\": [" + midi + "]");
   chroma_destroy(engine);

@@ -6,6 +6,7 @@ extension Patch {
   private static let landscape = "Landscape patches, only in the app"
   private static let score = "Score patches, only in the app"
   private static let color = "Color patches, only in the app"
+  private static let motion = "Motion and texture patches, only in the app"
   private static let free = "Classic patches, free-flowing", steps = "Classic patches, in steps"
 
   /// The heading it stands under.
@@ -13,6 +14,7 @@ extension Patch {
     if fields["soundMode"] as? String == "landscape" { return Self.landscape }
     if fields["soundMode"] as? String == "score" { return Self.score }
     if fields["soundMode"] as? String == "colour" { return Self.color }
+    if fields["playOnMotion"] as? Bool == true || followsSurface { return Self.motion }
     if let model = (fields["rack"] as? [String: Any])?["model"] as? String, let name = Self.instruments.first(where: { $0.0 == model })?.1 { return "Rack patches, \(name)" }
     return fields["isSequencerEnabled"] as? Bool == true ? Self.steps : Self.free
   }
@@ -32,7 +34,7 @@ extension Patch {
 
   /// Patches under their headings: the app's own, then the web's in its order.
   public static func grouped(_ patches: [Patch]) -> [(group: String, patches: [Patch])] {
-    let order = [landscape, score, color] + instruments.map { "Rack patches, \($0.1)" } + [free, steps], all = Dictionary(grouping: patches, by: \.group)
+    let order = [landscape, score, color, motion] + instruments.map { "Rack patches, \($0.1)" } + [free, steps], all = Dictionary(grouping: patches, by: \.group)
     return order.compactMap { name in all[name].map { (name, $0) } }
   }
 }
