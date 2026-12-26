@@ -33,11 +33,16 @@ public struct Patch: Identifiable, @unchecked Sendable { // `fields` is JSON, ma
     return shipped.first { $0.name == from as? String }?.trim ?? PatchFormat.web.plainTrim
   }
 
-  /// The patches the app ships with, First Light in front.
-  public static let shipped: [Patch] = contents(of: "patches").compactMap { one in
+  /// The patches the app ships with, First Light in front: the web's, and the app's own.
+  public static let shipped = web + own
+  /// Those that the web has too.
+  static let web = patches(in: "patches")
+  /// Those that play what only the app can. A setting that one of them doesn't give is where it starts.
+  static let own = patches(in: "app-patches")
+  private static func patches(in file: String) -> [Patch] { contents(of: file).compactMap { one in
     guard let name = one["name"] as? String, let fields = one["data"] as? [String: Any] else { return nil }
     return Patch(name: name, about: one["description"] as? String ?? "", trim: (one["trim"] as? NSNumber)?.doubleValue ?? 0, fields: fields)
-  }
+  } }
 }
 
 /// The list in one of the kit's files.
@@ -51,6 +56,9 @@ extension Engine {
   public static let deviceKeys: Set<String> = ["volume", "limiterCeiling"]
   /// What a saved patch has no place for.
   static let unsavedKeys = deviceKeys.union(["scannerTrim", "droneTrim"])
+  /// The settings of a patch that the web's format doesn't have, such as "soundMode". They are saved under their
+  /// own names like the others; the web leaves them out, and plays the rest.
+  static let ownKeys = Set(settings.keys).subtracting(PatchFormat.web.order)
 
   /// Plays a patch. What it doesn't say goes back to where it starts; what makes no sense is
   /// left out and the rest still loads, as on the web.
@@ -70,7 +78,8 @@ extension Engine {
   /// know is kept as it came, and so is a number nobody moved.
   public func sound(of patch: Patch) -> Patch {
     var fields = patch.fields
-    for (key, parts) in Self.settings where fields[key] == nil || isMoved(parts, from: patch) {
+    // What only the app has is written once it is used: the web tells people of settings that it leaves out.
+    for (key, parts) in Self.settings where (fields[key] == nil && !Self.ownKeys.contains(key)) || isMoved(parts, from: patch) {
       // Another effect has other sliders: the last one's go.
       fields[key] = written(key, parts, over: hasOtherEffect(parts, than: patch) ? nil : fields[key])
     }
@@ -101,10 +110,9 @@ extension Engine {
       for nth in 0..<p.count { if let slider = p.slider(nth, of: Int(self[chooser])) { sliders[slider.key] = self[p, nth] } }
       return sliders
     }
-    let switches = PatchFormat.web.switches
     func word(_ p: Parameter, _ voice: Int) -> Any {
       let v = self[p, voice]
-      if switches.contains(p.key) { return v >= 0.5 }
+      if p.isSwitch { return v >= 0.5 }
       guard !p.choices.isEmpty else { return v }
       let name = p.choices[Int(v)]
       if let number = Int(name) { return number } // 4, 8 or 16 voices
@@ -151,7 +159,7 @@ extension Engine {
       if p.hasSteps, let voices = value as? [[String: Any]], let part = p.key.split(separator: ".").last {
         guard voices.allSatisfy({ ($0[String(part)] as? [Any])?.count == Parameter.steps }) else { return false }
       }
-      let isSwitch = PatchFormat.web.switches.contains(p.key)
+      let isSwitch = p.isSwitch
       for voice in 0..<p.count {
         guard let found = found(p, voice: voice, in: [key: value]) else { return false }
         if p.choices.isEmpty { guard let number = found as? NSNumber, number.isSwitch == isSwitch else { return false } }
@@ -161,6 +169,11 @@ extension Engine {
     }
     guard key == sequence else { return true }
     return (value as? [[String: Any]])?.allSatisfy { ($0["name"] as? String).map { $0.utf16.count <= 80 } ?? false } ?? false
+  }
+
+  /// Whether a setting is as in a patch that doesn't say.
+  static func isUsual(_ key: String, _ value: Any) -> Bool {
+    (settings[key] ?? []).allSatisfy { p in (0..<p.count).allSatisfy { given(p, $0, by: [key: value]) == given(p, $0, by: [:]) } }
   }
 
   private static func found(_ p: Parameter, voice: Int, in fields: [String: Any]) -> Any? {
@@ -195,4 +208,9 @@ extension Engine {
     }
     return (found as? NSNumber)?.doubleValue // true and false are 1 and 0
   }
+}
+
+extension Parameter {
+  /// true or false in a saved patch, not a number.
+  var isSwitch: Bool { PatchFormat.web.switches.contains(key) || (Engine.ownKeys.contains(key) && isStepped && choices.isEmpty && range == 0...1) }
 }

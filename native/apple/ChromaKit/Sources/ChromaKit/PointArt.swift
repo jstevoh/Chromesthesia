@@ -69,7 +69,7 @@ public struct PointArt: Sendable {
     let palette = style.palette.isEmpty ? [.white] : style.palette
     let colours = points.enumerated().map { style.isAuto ? ($1.under?.opposite ?? .white) : palette[$0 % palette.count] }
     let grown = Self.grown(style), beats = !style.calm
-    var marks: [Mark] = []
+    var marks = points.flatMap { Self.loop($0.loop, in: space) }
 
     if beats {
       past.removeAll { time - $0.at > Self.kept || time < $0.at }
@@ -110,5 +110,21 @@ public struct PointArt: Sendable {
       marks.append(Mark(shape: .ring(at[i], radius: 6 * grown, width: 1), colour: .black, alpha: 0.35))
     }
     return marks
+  }
+
+  /// The loop of a point in landscape mode: a light line on a dark one, to be seen on any picture.
+  /// Where a path jumps, as a line that starts again at the left does, the loop has a gap.
+  private static func loop(_ loop: [SIMD2<Double>], in space: CGSize) -> [Mark] {
+    guard var before = loop.last else { return [] }
+    func place(_ p: SIMD2<Double>) -> CGPoint { CGPoint(x: p.x * space.width, y: p.y * space.height) }
+    var lines = [[place(before)]]
+    for next in loop {
+      if max(abs(next.x - before.x), abs(next.y - before.y)) > 0.2 { lines.append([]) }
+      lines[lines.count - 1].append(place(next))
+      before = next
+    }
+    return [(RGB.black, 0.28, 3.5), (.white, 0.75, 1.25)].flatMap { colour, alpha, width in
+      lines.filter { $0.count > 1 }.map { Mark(shape: .line($0, width: width), colour: colour, alpha: alpha) }
+    }
   }
 }

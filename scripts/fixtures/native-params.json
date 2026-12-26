@@ -171,5 +171,8 @@
  "seqCharacterParams": 169,
  "seqMovementParams": 170,
  "seqDiffusionParams": 171,
- "seqTextureParams": 172
+ "seqTextureParams": 172,
+  "soundMode": 173,
+  "landscapeReach": 174,
+  "landscapeSmooth": 175
 }

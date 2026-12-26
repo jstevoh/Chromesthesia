@@ -291,6 +291,23 @@ final class PlayTests: XCTestCase {
     }
   }
 
+  func testPlaysALandscape() {
+    app.buttons["play"].tap()
+    if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
+    XCTAssertTrue(app.sliders["volume"].waitForExistence(timeout: 60), "the controls did not open")
+    let mode = app.descendants(matching: .any)["soundMode"].firstMatch, reach = app.sliders["landscapeReach"]
+    XCTAssertTrue(mode.waitForExistence(timeout: 60), "no menu of the sound modes")
+    XCTAssertFalse(reach.exists, "Reach is there before its mode is chosen")
+    mode.tap()
+    let landscape = app.buttons["Landscape"]
+    XCTAssertTrue(landscape.waitForExistence(timeout: 60), "the menu did not open")
+    landscape.tap()
+    XCTAssertTrue(reach.waitForExistence(timeout: 60), "Landscape has no controls")
+    XCTAssertEqual(reach.value as? String, "35 %")
+    drag(reach, from: 0.35)
+    keep("23-landscape")
+  }
+
   func testChangesAnEffectAndTheReverb() {
     app.buttons["play"].tap()
     if !app.sliders["volume"].exists { app.buttons["sound"].tap() }

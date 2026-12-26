@@ -17,12 +17,14 @@ public struct Parameter: Identifiable, Hashable, Sendable {
   public let usual: Double
   /// The names of its choices, in the order of their numbers; empty for a plain number or switch.
   public let choices: [String]
+  /// Whole numbers only: a switch or a choice.
+  public let isStepped: Bool
 
   public static let all: [Parameter] = (0..<Int(chroma_param_count())).map { nth in
     let info = chroma_param_info(Int32(nth))
     var choices: [String] = []
     while let name = chroma_param_choice(info.id, Int32(choices.count)) { choices.append(String(cString: name)) }
-    return Parameter(id: Int(info.id), key: String(cString: info.key), count: Int(info.count), range: info.min...info.max, usual: info.usual, choices: choices)
+    return Parameter(id: Int(info.id), key: String(cString: info.key), count: Int(info.count), range: info.min...info.max, usual: info.usual, choices: choices, isStepped: info.stepped)
   }
   private static let byKey = Dictionary(uniqueKeysWithValues: all.map { ($0.key, $0) })
   /// The parameter with this key. Asking for one that isn't there is a mistake in the code.
@@ -54,13 +56,16 @@ public struct ScanPoint: Identifiable, Hashable, Sendable {
   public let hertz: Double?
   /// The picture's own colour there, whatever filter it is shown with.
   public let under: RGB?
+  /// In landscape mode, the loop over the picture that is its wave: places like its own. Empty in the others.
+  public let loop: [SIMD2<Double>]
 
-  public init(id: Int, x: Double, y: Double, hertz: Double?, under: RGB? = nil) {
+  public init(id: Int, x: Double, y: Double, hertz: Double?, under: RGB? = nil, loop: [SIMD2<Double>] = []) {
     self.id = id
     self.x = x
     self.y = y
     self.hertz = hertz
     self.under = under
+    self.loop = loop
   }
 }
 
@@ -141,9 +146,22 @@ public final class Engine: @unchecked Sendable {
     var raw = [ChromaPoint](repeating: ChromaPoint(), count: Int(CHROMA_POINTS))
     _ = chroma_read(core, &raw)
     let picture = picture.withLock { $0 }
-    return raw.enumerated().compactMap { i, p in
-      p.shown ? ScanPoint(id: i, x: Double(p.x), y: Double(p.y), hertz: p.hz > 0 ? Double(p.hz) : nil, under: picture?.colour(x: Double(p.x), y: Double(p.y))) : nil
+    return raw.enumerated().compactMap { i, p -> ScanPoint? in
+      guard p.shown else { return nil }
+      return ScanPoint(id: i, x: Double(p.x), y: Double(p.y), hertz: p.hz > 0 ? Double(p.hz) : nil, under: picture?.colour(x: Double(p.x), y: Double(p.y)), loop: p.hz > 0 ? loop(of: i) : [])
     }
+  }
+  private func loop(of point: Int) -> [SIMD2<Double>] {
+    guard mode == "landscape" else { return [] }
+    let places = 128
+    var xy = [Float](repeating: 0, count: 2 * places)
+    let count = Int(chroma_loop(core, Int32(point), &xy, Int32(places)))
+    return (0..<count).map { SIMD2(Double(xy[2 * $0]), Double(xy[2 * $0 + 1])) }
+  }
+  /// What makes the scanner's sound, by its name in a patch: "points" for the scan points' own waves.
+  public var mode: String {
+    let p = Parameter.named("soundMode")
+    return p.choices[Int(self[p])]
   }
 
   /// The step the drone sequencer played last, 0 to 15, or nil before its first.

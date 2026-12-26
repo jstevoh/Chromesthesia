@@ -116,6 +116,9 @@ int chroma_take_midi(ChromaEngine *engine, ChromaMidi *messages, int most);
 
 // The points as last scanned. Returns how many voices sound.
 int chroma_read(const ChromaEngine *engine, ChromaPoint points[CHROMA_POINTS]);
+// In landscape mode, the loop over the picture that is a point's wave: `count` places on it, x and y in
+// turn, 0 to 1. Returns 0 in another mode, or for a point that isn't shown. Not for the audio thread.
+int chroma_loop(ChromaEngine *engine, int point, float *xy, int count);
 // The step the drone sequencer played last, 0 to 15, or -1 before its first. In Generative mode it
 // changes its own steps as it plays: chroma_get has them as they are now.
 int chroma_step(const ChromaEngine *engine);

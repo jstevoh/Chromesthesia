@@ -31,6 +31,8 @@ struct SoundControls: View {
   }
 
   @ViewBuilder private var scanner: some View {
+    let mode = synth.mode
+    ModeControls()
     Section("Sound") {
       Dial("Volume", "volume", 0...1, .percent)
       Dial("Glide", "glide", 0.005...1, .seconds)
@@ -51,7 +53,7 @@ struct SoundControls: View {
         Picker("Points", selection: synth.choice("voiceCount")) { Text("4").tag(0); Text("8").tag(1); Text("16").tag(2) }
           .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 170)
       }
-      Choice("Wave", "voiceWaveShapes")
+      if mode == "points" { Choice("Wave", "voiceWaveShapes") }
       Toggle("Play on change", isOn: synth.toggle("playOnChange"))
       Dial("Attack", "adsr.attack", 0...1, .seconds)
       Dial("Release", "adsr.release", 0...4, .seconds)

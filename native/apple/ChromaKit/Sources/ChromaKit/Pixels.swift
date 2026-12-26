@@ -12,6 +12,12 @@ public struct Pixels: Sendable {
   public let width, height: Int
   public let rgba: [UInt8]
 
+  init(width: Int, height: Int, rgba: [UInt8]) {
+    self.width = width
+    self.height = height
+    self.rgba = rgba
+  }
+
   /// The colour at a place, 0 to 1 across and down.
   public func colour(x: Double, y: Double) -> RGB {
     let column = Int(max(0, min(Double(width - 1), x * Double(width)))), row = Int(max(0, min(Double(height - 1), y * Double(height)))), at = (row * width + column) * 4
