@@ -1595,7 +1595,7 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   onsets only as it passes each point, within a frame; a still frame gives none.
 - **14l. Texture and edges (S9).** Three new traits: local contrast (Sobel), texture
   (patch variance), region size. *Check:* checkerboard vs flat grey at equal mean: edge
-  trait 0 vs about 1, and the filter follows.
+  trait 0 vs about 1, and the filter follows. **Built for the Apple app 2026-12-25: `plan/2.10.md`.**
 - **14m. Fewer, clearer voices (S10).** 4, 8 or 16 voices, a register band and a timbre
   offset each, and "play on change". *Check:* distinct spectral peaks on a busy photo,
   before and after.

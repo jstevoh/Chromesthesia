@@ -339,6 +339,20 @@ final class PlayTests: XCTestCase {
     keep("12-output")
   }
 
+  func testHearsEdgesAndTexture() {
+    app.buttons["play"].tap()
+    if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
+    XCTAssertTrue(app.sliders["volume"].waitForExistence(timeout: 60), "the controls did not open")
+    let list = app.collectionViews.firstMatch, isOn = app.switches["Hear edges and texture"].firstMatch, filter = app.descendants(matching: .any)["voiceMappings.cutoff"].firstMatch
+    XCTAssertTrue(reach(isOn, in: list) { list.swipeUp(velocity: .slow) }, "the switch is out of reach")
+    XCTAssertEqual(isOn.value as? String, "0")
+    isOn.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() // the switch's own end of the row
+    wait(for: [expectation(for: NSPredicate(format: "value == '1'"), evaluatedWith: isOn)], timeout: 60)
+    XCTAssertTrue(reach(filter, in: list) { list.swipeUp(velocity: .slow) }, "the filter's menu is out of reach")
+    XCTAssertTrue("\(filter.label) \(filter.value ?? "")".contains("Edges"), "the filter follows something else: \(filter.label) \(filter.value ?? "")")
+    keep("17-edges-and-texture")
+  }
+
   func testPlaysADrone() {
     app.buttons["play"].tap()
     if !app.sliders["volume"].exists { app.buttons["sound"].tap() }

@@ -128,3 +128,28 @@ private func render(_ engine: Engine, seconds: Double) -> (peak: Float, last: Fl
   #expect(Note.name(hertz: 261.63) == "C4")
   #expect(Note.name(hertz: 30.87) == "B0")
 }
+
+/// On and off again leaves a patch as it was, whatever it follows itself; and the app's own traits are saved.
+@Test func hearsEdgesAndTexture() throws {
+  let engine = Engine(sampleRate: 48000), cutoff = Parameter.named("voiceMappings.cutoff"), pitch = Parameter.named("voiceMappings.frequency")
+  func trait(_ p: Parameter, _ voice: Int) -> String { p.choices[Int(engine[p, voice])] }
+  for patch in Patch.shipped {
+    engine.load(patch)
+    #expect(!engine.hearsSurface)
+    engine.hearSurface(true, else: patch)
+    #expect(engine.hearsSurface && trait(cutoff, 15) == "edges" && engine[pitch, 3] == Engine.given(pitch, 3, by: patch.fields), "\(patch.name)")
+    engine.hearSurface(false, else: patch)
+    #expect(!engine.isMoved(from: patch), "\(patch.name) is not as it was")
+  }
+  let first = try #require(Patch.shipped.first)
+  engine.load(first)
+  engine.hearSurface(true, else: first)
+  let sent = PatchFile(engine.sound(of: first))
+  for file in [try PatchFile(data: sent.data()), try PatchFile(link: #require(sent.link()).absoluteString)] {
+    engine.load(first)
+    engine.load(file.patch)
+    #expect(file.leftOut == 0 && engine.hearsSurface)
+    engine.hearSurface(false, else: file.patch)
+    #expect(!engine.hearsSurface && trait(cutoff, 0) == "lightness", "a patch saved with them can go back")
+  }
+}
