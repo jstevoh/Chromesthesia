@@ -155,12 +155,13 @@ private struct FilmMaker<Scene: FilmScene> {
     do {
       for nth in 0..<count {
         let at = Double(frames + nth) / Double(FilmPlan.framesPerSecond)
+        guard gate.isOpen else { throw RecordingProblem("The app is out of sight.") } // then make() draws the part again
         if nth == points.count { points.append(try await play(from: at, fading: isLast && nth == count - 1)) }
         let art = try await scene.art(at: at)
         let asked = Recording.now
         while !input.isReadyForMoreMediaData {
           try Task.checkCancellation()
-          guard writer.status == .writing, gate.isOpen else { throw writer.error ?? RecordingProblem("The video encoder stopped.") }
+          guard writer.status == .writing else { throw writer.error ?? RecordingProblem("The video encoder stopped.") }
           // Not for ever: an encoder that gave up is never ready again.
           if Recording.now - asked > 20 { throw RecordingProblem("The video could not be made: its encoder stopped answering.") }
           try await Task.sleep(for: .milliseconds(2))
@@ -200,31 +201,11 @@ private struct FilmMaker<Scene: FilmScene> {
   /// All parts and the sound into one file, as they are: nothing is encoded again.
   mutating func join(into url: URL) async throws {
     sound.close()
-    let whole = AVMutableComposition()
-    guard let pictures = whole.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid), let heard = whole.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
-    else { throw RecordingProblem("The video could not be put together.") }
-    var end = CMTime.zero
-    for part in parts {
-      let asset = AVURLAsset(url: part, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
-      guard let track = try await asset.loadTracks(withMediaType: .video).first else { throw RecordingProblem("A part of the video is missing.") }
-      let range = try await track.load(.timeRange)
-      try pictures.insertTimeRange(range, of: track, at: end)
-      end = end + range.duration
-    }
-    let asset = AVURLAsset(url: soundURL, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
-    guard let track = try await asset.loadTracks(withMediaType: .audio).first else { throw RecordingProblem("The sound of the video is missing.") }
-    try heard.insertTimeRange(CMTimeRange(start: .zero, duration: end), of: track, at: .zero)
     var strange = 0
     while true {
       try await inSight()
       let shut = gate.timesShut
-      try? FileManager.default.removeItem(at: url)
-      guard let session = AVAssetExportSession(asset: whole, presetName: AVAssetExportPresetPassthrough) else { throw RecordingProblem("The video could not be put together.") }
-      session.shouldOptimizeForNetworkUse = plan.playsWhileSent
-      do {
-        try await session.export(to: url, as: .mp4)
-        return
-      } catch {
+      do { return try await weave(into: url) } catch {
         try Task.checkCancellation()
         if gate.timesShut == shut {
           guard Self.wasInterrupted(error), strange < 5 else { throw error }
@@ -232,6 +213,51 @@ private struct FilmMaker<Scene: FilmScene> {
           try await Task.sleep(for: .seconds(1))
         }
       }
+    }
+  }
+
+  /// One track of each, without a seam. A composition of the parts would be less to write, but its film is a list of
+  /// cuts, one for each part, and YouTube asks for a file without such a list.
+  private func weave(into url: URL) async throws {
+    try? FileManager.default.removeItem(at: url)
+    let end = CMTime(value: CMTimeValue(frames), timescale: CMTimeScale(FilmPlan.framesPerSecond))
+    var pictures = try await Packets(parts, .video), heard = try await Packets([soundURL], .audio)
+    let writer = try AVAssetWriter(url: url, fileType: .mp4)
+    let inputs = [AVAssetWriterInput(mediaType: .video, outputSettings: nil, sourceFormatHint: pictures.format), AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: heard.format)]
+    for input in inputs {
+      input.expectsMediaDataInRealTime = false
+      guard writer.canAdd(input) else { throw RecordingProblem("The video could not be put together.") }
+      writer.add(input)
+    }
+    writer.shouldOptimizeForNetworkUse = plan.playsWhileSent
+    guard writer.startWriting() else { throw writer.error ?? RecordingProblem("The video could not be put together.") }
+    writer.startSession(atSourceTime: .zero)
+    do {
+      // The writer weaves both sides and may refuse one until it has more of the other, or is told that no more comes.
+      var isOver = [false, false], asked = Recording.now
+      while isOver.contains(false) {
+        try Task.checkCancellation()
+        guard let side = (0..<2).first(where: { !isOver[$0] && inputs[$0].isReadyForMoreMediaData }) else {
+          guard writer.status == .writing else { throw writer.error ?? RecordingProblem("The video could not be put together.") }
+          if Recording.now - asked > 20 { throw RecordingProblem("The video could not be put together: the system stopped answering.") }
+          try await Task.sleep(for: .milliseconds(2))
+          continue
+        }
+        asked = Recording.now
+        // A film that ended early may have more sound than pictures.
+        if let next = side == 0 ? try await pictures.next() : try await heard.next(), CMSampleBufferGetPresentationTimeStamp(next) < end {
+          guard inputs[side].append(next) else { throw writer.error ?? RecordingProblem("The video could not be put together.") }
+        } else {
+          inputs[side].markAsFinished()
+          isOver[side] = true
+        }
+      }
+      writer.endSession(atSourceTime: end)
+      await writer.finishWriting()
+      if writer.status != .completed { throw writer.error ?? RecordingProblem("The video could not be put together.") }
+    } catch {
+      if writer.status == .writing { writer.cancelWriting() }
+      throw error
     }
   }
 
@@ -258,4 +284,58 @@ private struct FilmMaker<Scene: FilmScene> {
     (error as? AVError).map { [-11847, -11819].contains($0.code.rawValue) } ?? false
   }
   private static func size(_ url: URL) -> Int64 { Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
+}
+
+/// What the encoder made, read out of files as if they were one.
+private struct Packets {
+  let format: CMFormatDescription
+  private var files: ArraySlice<URL>, output: AVAssetReaderTrackOutput?, reader: AVAssetReader?
+  private let kind: AVMediaType
+  /// Where the file that is read begins, and where the next one will.
+  private var start = CMTime.zero, end = CMTime.zero
+
+  init(_ files: [URL], _ kind: AVMediaType) async throws {
+    guard let first = files.first, let track = try await AVURLAsset(url: first).loadTracks(withMediaType: kind).first, let format = try await track.load(.formatDescriptions).first
+    else { throw RecordingProblem("A part of the video is missing.") }
+    self.format = format
+    self.files = files[...]
+    self.kind = kind
+  }
+
+  mutating func next() async throws -> CMSampleBuffer? {
+    while true {
+      if let next = output?.copyNextSampleBuffer() {
+        if CMSampleBufferGetNumSamples(next) > 0 { return try later(next) }
+      } else {
+        if let reader, reader.status != .completed { throw reader.error ?? RecordingProblem("A part of the video can’t be read.") }
+        guard let url = files.popFirst() else { return nil }
+        let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        guard let track = try await asset.loadTracks(withMediaType: kind).first else { throw RecordingProblem("A part of the video is missing.") }
+        start = end
+        end = start + (try await track.load(.timeRange)).duration
+        let reader = try AVAssetReader(asset: asset), output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+        output.alwaysCopiesSampleData = false
+        reader.add(output)
+        guard reader.startReading() else { throw reader.error ?? RecordingProblem("A part of the video can’t be read.") }
+        self.reader = reader
+        self.output = output
+      }
+    }
+  }
+
+  /// The same, at its place in the whole.
+  private func later(_ buffer: CMSampleBuffer) throws -> CMSampleBuffer {
+    if start == .zero { return buffer }
+    var count = 0
+    CMSampleBufferGetSampleTimingInfoArray(buffer, entryCount: 0, arrayToFill: nil, entriesNeededOut: &count)
+    var times = [CMSampleTimingInfo](repeating: CMSampleTimingInfo(), count: count)
+    CMSampleBufferGetSampleTimingInfoArray(buffer, entryCount: count, arrayToFill: &times, entriesNeededOut: &count)
+    for i in times.indices {
+      times[i].presentationTimeStamp = times[i].presentationTimeStamp + start
+      if times[i].decodeTimeStamp.isValid { times[i].decodeTimeStamp = times[i].decodeTimeStamp + start }
+    }
+    var made: CMSampleBuffer?
+    guard CMSampleBufferCreateCopyWithNewTiming(allocator: nil, sampleBuffer: buffer, sampleTimingEntryCount: count, sampleTimingArray: times, sampleBufferOut: &made) == noErr, let made else { throw RecordingProblem("There is not enough memory.") }
+    return made
+  }
 }

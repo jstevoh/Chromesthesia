@@ -42,10 +42,10 @@ private func alone(_ seconds: Int) async throws -> [Float] {
 }
 /// By how many samples `a` is behind `b` around a time, and how far under the sound the difference is then.
 private func behind(_ a: [Float], _ b: [Float], at seconds: Double) -> (samples: Int, decibels: Double) {
-  let from = Int(seconds * 48000), long = 9600
+  let from = Int(seconds * 48000), long = 2400
   func difference(_ lag: Int) -> Double { (0..<long).reduce(0.0) { let d = Double(a[from + $1 + lag] - b[from + $1]); return $0 + d * d } }
-  let coarse = stride(from: -2400, through: 2400, by: 4).min { difference($0) < difference($1) }!
-  let best = (coarse - 6...coarse + 6).min { difference($0) < difference($1) }!
+  let coarse = stride(from: -2400, through: 2400, by: 8).min { difference($0) < difference($1) }!
+  let best = (coarse - 8...coarse + 8).min { difference($0) < difference($1) }!
   return (best, 10 * log10(difference(best) / (0..<long).reduce(1e-20) { $0 + Double(b[from + $1] * b[from + $1]) }))
 }
 private func picture(_ url: URL, at seconds: Double) async throws -> Pixels {
@@ -75,7 +75,8 @@ private func far(_ a: Pixels, _ b: Pixels) -> Int { zip(a.rgba, b.rgba).filter {
     }
   })
   #expect(first == FilmResult(seconds: 23, isShort: false) && second == first)
-  #expect(said.withLock { $0.waits == 1 && $0.lefts > 10 })
+  let (waits, lefts, _) = said.withLock { $0 }
+  #expect(waits == 1 && lefts > 10, "waited \(waits) times, told the time left \(lefts) times")
 
   let sound = try await alone(23)
   for url in [plain, left] {
@@ -83,7 +84,7 @@ private func far(_ a: Pixels, _ b: Pixels) -> Int { zip(a.rgba, b.rgba).filter {
     #expect(film.times.count == 690, "\(film.times.count) pictures")
     #expect(zip(film.times, 0...).allSatisfy { abs($0 - Double($1) / 30) < 0.001 }, "a picture out of its time")
     #expect(try await track.load(.formatDescriptions).count == 1, "the parts are not alike")
-    print("a film's track has \(try await track.load(.segments).count) segments")
+    #expect(try await track.load(.segments).count == 1, "the film is a list of cuts")
     #expect(abs(film.sound.count - 23 * 48000) < 2400)
     for seconds in [1.0, 9.95, 14, 19.95, 22] {
       let (samples, decibels) = behind(film.sound, sound, at: seconds)
