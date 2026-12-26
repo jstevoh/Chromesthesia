@@ -110,6 +110,7 @@ private func isThere(_ p: Parameter, _ nth: Int, in engine: Engine) -> Bool {
   #expect(try trim(PatchFile(data: sent.data()).patch) == 9)
   #expect(try trim(PatchFile(link: link).patch) == 9)
   #expect(trim(Patch(name: "Mine", fields: ["patchName": NSNull()])) == 12.5)
+  for name in ["Color Wheel", "Colour Wheel"] { #expect(trim(Patch(name: "Mine", fields: ["patchName": name])) == -2, "\(name), as it was called before") }
 
   func droneTrim(_ fields: [String: Any]) -> Double {
     engine.load(Patch(name: "Mine", fields: fields))

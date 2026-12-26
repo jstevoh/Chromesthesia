@@ -63,7 +63,7 @@ public final class ChromaUnit: AUAudioUnit, @unchecked Sendable { // what change
     get { tree }
     set {}
   }
-  public override var latency: TimeInterval { Double(engine.delay) / engine.sampleRate }
+  public override var latency: TimeInterval { engine.busDelay }
   /// The longest room rings for 4 s, and a drone lets go before that.
   public override var tailTime: TimeInterval { 10 }
   public override var supportsUserPresets: Bool { true }

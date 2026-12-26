@@ -512,6 +512,7 @@ ChromaInput *chroma_input_create(const ChromaEngine *e, double sample_rate) { re
 void chroma_input_release(ChromaInput *input) { delete input; }
 void chroma_input_write(ChromaInput *input, const float *left, const float *right, int frames, double ahead, bool fresh) { input->held->write(left, right, frames, ahead, fresh); }
 void chroma_set_input(ChromaEngine *e, const ChromaInput *input) { e->input.plug(input ? input->held : nullptr); }
+double chroma_bus_delay(const ChromaEngine *e) { return e->master.delay(); }
 void chroma_set_input_level(ChromaEngine *e, double level, bool through_effects) {
   if (!std::isnan(level)) e->inputLevel.store(std::clamp(level, 0.0, 4.0), std::memory_order_relaxed);
   e->inputThrough.store(through_effects, std::memory_order_relaxed);
@@ -528,7 +529,6 @@ void chroma_set_playing(ChromaEngine *e, bool playing) {
 void chroma_host(ChromaEngine *e, ChromaPlays plays, bool keys_pick, bool follows_tempo) { e->host.ask(plays, keys_pick, follows_tempo); }
 void chroma_midi(ChromaEngine *e, uint8_t status, uint8_t a, uint8_t b) { e->host.midi(status, a, b, e->base); }
 void chroma_song(ChromaEngine *e, double tempo, double beat, bool moving) { e->host.song(tempo, beat, moving, e->clock, e->rate); }
-int chroma_delay(const ChromaEngine *e) { return e->master.delay(); }
 
 void chroma_render(ChromaEngine *e, float *left, float *right, int frames) { e->render(left, right, frames); }
 void chroma_render_at(ChromaEngine *e, float *left, float *right, int frames, double seconds) {

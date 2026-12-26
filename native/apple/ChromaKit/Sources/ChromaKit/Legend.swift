@@ -152,7 +152,7 @@ extension Engine {
     if mode == "colour" {
       return Legend(
         frequency: voices.map { chosen("voiceMappings.frequency", $0) }.map { $0 == "hue" ? "height" : $0 }, amplitude: voices.map { chosen("voiceMappings.amplitude", $0) },
-        enabled: voices.map { isOn(count < 16 ? "fewVoicesOn" : "enabledVoices", $0) }, pitchMode: "linear", semis: 0, freqMod: 1, freqRange: 0, wheel: "", first: "Colour picks the instrument. ")
+        enabled: voices.map { isOn(count < 16 ? "fewVoicesOn" : "enabledVoices", $0) }, pitchMode: "linear", semis: 0, freqMod: 1, freqRange: 0, wheel: "", first: "Color picks the instrument. ")
     }
     return Legend(
       frequency: voices.map { chosen("voiceMappings.frequency", $0) }, amplitude: voices.map { chosen("voiceMappings.amplitude", $0) },

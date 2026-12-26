@@ -19,6 +19,8 @@ struct PatchFormat: Decodable, Sendable {
   let start: [String: String]
   /// The dB for a patch made from none of the shipped ones.
   let plainTrim: Double
+  /// Shipped patches that have another name now, by the one that patches and links were saved under.
+  let renamed: [String: String]
 
   static let web: PatchFormat = {
     guard let url = Bundle.module.url(forResource: "patch-format", withExtension: "json"), let data = try? Data(contentsOf: url),

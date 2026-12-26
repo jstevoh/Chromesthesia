@@ -1,8 +1,8 @@
 {
  "scales": {"Chromatic":[0,1,2,3,4,5,6,7,8,9,10,11],"Major":[0,2,4,5,7,9,11],"Minor":[0,2,3,5,7,8,10],"Pentatonic Major":[0,2,4,7,9],"Pentatonic Minor":[0,3,5,7,10],"Blues":[0,3,5,6,7,10],"Dorian":[0,2,3,5,7,9,10],"Phrygian":[0,1,3,5,7,8,10],"Lydian":[0,2,4,6,7,9,11],"Mixolydian":[0,2,4,5,7,9,10],"Aeolian":[0,2,3,5,7,8,10],"Locrian":[0,1,3,5,6,8,10],"Diminished":[0,2,3,5,6,8,9,11]},
- "higher": {"hue":"Colour bends the pitch","brightness":"Brighter is higher","lightness":"Lighter is higher","saturation":"More vivid is higher","x":"Further right is higher","y":"Lower down is higher","height":"Higher up is higher"},
- "louder": {"hue":"Colour sets how loud","brightness":"Brighter is louder","lightness":"Lighter is louder","saturation":"More vivid is louder","x":"Further right is louder","y":"Lower down is louder","height":"Higher up is louder"},
- "wheels": {"even":"Colour picks the note","newton":"Newton’s colours pick the note","scriabin":"Scriabin’s colours pick the note","harbisson":"Harbisson’s colours pick the note"},
+ "higher": {"hue":"Color bends the pitch","brightness":"Brighter is higher","lightness":"Lighter is higher","saturation":"More vivid is higher","x":"Further right is higher","y":"Lower down is higher","height":"Higher up is higher"},
+ "louder": {"hue":"Color sets how loud","brightness":"Brighter is louder","lightness":"Lighter is louder","saturation":"More vivid is louder","x":"Further right is louder","y":"Lower down is louder","height":"Higher up is louder"},
+ "wheels": {"even":"Color picks the note","newton":"Newton’s colors pick the note","scriabin":"Scriabin’s colors pick the note","harbisson":"Harbisson’s colors pick the note"},
  "still": "Each point holds one note",
  "newton": [[0,2],[30,4],[60,5],[120,7],[210,9],[240,11],[275,0]],
  "scriabin": [[0,0],[30,7],[60,2],[120,9],[190,4],[215,11],[240,6],[270,1],[300,8],[335,5]],

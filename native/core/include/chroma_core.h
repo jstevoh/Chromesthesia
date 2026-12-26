@@ -101,6 +101,8 @@ void chroma_input_write(ChromaInput *input, const float *left, const float *righ
 // The one to play, in place of the one before; NULL for none. From any thread but the audio one, one at a time.
 void chroma_set_input(ChromaEngine *engine, const ChromaInput *input);
 void chroma_set_input_level(ChromaEngine *engine, double level, bool through_effects);
+// Seconds by which the master bus holds back every sound, this one too. It never changes. From any thread.
+double chroma_bus_delay(const ChromaEngine *engine);
 
 void chroma_set_playing(ChromaEngine *engine, bool playing);
 
@@ -115,8 +117,6 @@ void chroma_host(ChromaEngine *engine, ChromaPlays plays, bool keys_pick, bool f
 // that sample, in quarter notes. NAN for a beat and 0 for a tempo that the host doesn't know.
 void chroma_midi(ChromaEngine *engine, uint8_t status, uint8_t a, uint8_t b);
 void chroma_song(ChromaEngine *engine, double tempo, double beat, bool moving);
-// Samples by which all that sounds comes late, for the host to make up for.
-int chroma_delay(const ChromaEngine *engine);
 
 // Adds nothing and keeps nothing: writes `frames` samples to each side.
 void chroma_render(ChromaEngine *engine, float *left, float *right, int frames);

@@ -202,8 +202,6 @@ public final class Engine: @unchecked Sendable {
   public func midi(_ status: UInt8, _ a: UInt8, _ b: UInt8) { chroma_midi(core, status, a, b) }
   /// The audio thread's too: where the song is now, in quarter notes. 0 and NaN for what isn't known.
   public func song(tempo: Double, beat: Double, isMoving: Bool) { chroma_song(core, tempo, beat, isMoving) }
-  /// The samples by which all that sounds is late.
-  public var delay: Int { Int(chroma_delay(core)) }
 
   // MARK: A sound from outside
 
@@ -211,6 +209,8 @@ public final class Engine: @unchecked Sendable {
   func input(sampleRate: Double) -> EngineInput { EngineInput(chroma_input_create(core, sampleRate)) }
   /// The sound from outside to play beside the engine's own, or none. From any thread, one at a time.
   func plug(_ input: EngineInput?) { chroma_set_input(core, input?.core) }
+  /// Seconds by which the master bus holds back every sound.
+  public var busDelay: Double { chroma_bus_delay(core) }
   /// How loud it is, 0 to 1, and whether it goes through the scanner's effects.
   public func setInput(level: Double, throughEffects: Bool) { chroma_set_input_level(core, level, throughEffects) }
 

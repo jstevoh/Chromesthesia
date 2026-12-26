@@ -1,6 +1,6 @@
 WebKit and Blink's DynamicsCompressorKernel, Reverb, UpSampler and DownSampler
 
-native/core/src/compressor.cpp follows the first's method and uses its release curve's numbers. native/core/src/convolver.cpp levels an impulse as the second does (Copyright (C) 2010 Google Inc., the same licence), and native/core/src/oversampler.hpp makes its filters as the last two do.
+native/core/src/compressor.cpp follows the first's method and uses its release curve's numbers. native/core/src/convolver.cpp levels an impulse as the second does (Copyright (C) 2010 Google Inc., the same license), and native/core/src/oversampler.hpp makes its filters as the last two do.
 
 Copyright (C) 2011 Google Inc. All rights reserved.
 

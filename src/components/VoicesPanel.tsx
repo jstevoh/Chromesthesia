@@ -75,9 +75,9 @@ export default function VoicesPanel(p: Props) {
         </button>
         {p.playOnChange && (
           <div className="space-y-3">
-            <p className="text-xs text-white/80 leading-relaxed">A voice plays one note when the colour under its point changes by this much, and rests over even colour.</p>
+            <p className="text-xs text-white/80 leading-relaxed">A voice plays one note when the color under its point changes by this much, and rests over even color.</p>
             <div className="flex items-center gap-3">
-              <input type="range" aria-label="How much the colour must change" min={CHANGE_RANGE.min} max={CHANGE_RANGE.max} step={0.01}
+              <input type="range" aria-label="How much the color must change" min={CHANGE_RANGE.min} max={CHANGE_RANGE.max} step={0.01}
                 value={p.changeAmount} onChange={e => p.setChangeAmount(parseFloat(e.target.value))}
                 className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer" />
               <span className="font-mono text-xs text-emerald-400 w-10 text-right">{Math.round(p.changeAmount * 100)}%</span>

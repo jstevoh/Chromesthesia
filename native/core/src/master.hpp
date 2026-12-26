@@ -32,10 +32,10 @@ public:
   void setCeiling(double db) { stage.setCeiling(db); }
   /// In place, at most BLOCK samples.
   void render(float *left, float *right, Sample from, int n);
-  /// Samples it holds the sound back.
-  int delay() const { return saturation[0].delay() + glue.lookAhead() + stage.delay(); }
   /// dB the limiter takes away now, 0 or more.
   double reduction() const { return stage.reduction(); }
+  /// Seconds from a sound's going in to its coming out: 0.016 at 48 kHz.
+  double delay() const { return static_cast<double>(static_cast<size_t>(saturation[0].delay()) + glue.delaySamples() + stage.delaySamples()) / rate; }
 
 private:
   double rate;

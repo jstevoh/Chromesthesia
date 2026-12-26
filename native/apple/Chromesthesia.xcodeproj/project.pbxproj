@@ -80,6 +80,7 @@
 				"Pictures/night-city-wide.jpg",
 				"Pictures/rose-window-tall.jpg",
 				"Pictures/rose-window-wide.jpg",
+				PointsView.swift,
 				PrivacyInfo.xcprivacy,
 				RackVoices.swift,
 				ScoreControls.swift,

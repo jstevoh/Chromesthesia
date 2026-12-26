@@ -8,6 +8,7 @@ import SwiftUI
 @MainActor
 final class AudioOutput {
   var onStop: (String?) -> Void = { _ in }
+  var onRestart: () -> Void = {}
   var missed: Double { 0 }
   var played: @Sendable () -> Double { { 0 } }
   init(engine: Engine) {}
@@ -20,6 +21,14 @@ enum Speakers { typealias Ear = @Sendable (AVAudioPCMBuffer, AVAudioTime) -> Voi
 
 /// The page for the app's own MIDI, which a plug-in never shows.
 struct MidiControls: View { var body: some View { EmptyView() } }
+
+/// The picture on a projector, which the app alone offers.
+@MainActor
+final class Show {
+  var shape: Double? { nil }
+  func draws() -> Bool { false }
+  func style(from device: PointStyle) -> PointStyle { device }
+}
 
 struct LiveStage: View {
   let live: any LivePicture

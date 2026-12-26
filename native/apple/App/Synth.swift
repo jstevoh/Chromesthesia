@@ -34,6 +34,8 @@ final class Synth {
       onLook(false)
     }
   }
+  /// The picture on a projector or in a window of its own.
+  let showing = Show()
   /// What lies on the picture, in the window: no note's name is written there. Read as the points are drawn, so nothing watches it.
   @ObservationIgnored var clear: [String: CGRect] = [:]
   private(set) var formulas = ["", ""]
@@ -45,6 +47,8 @@ final class Synth {
   @ObservationIgnored private(set) var drawings = 0
   /// Seconds of sound a busy device has dropped, for the UI test.
   var missed: Double { output.missed }
+  /// Seconds of sound the speakers have taken, for the UI test.
+  var played: Double { output.played() }
   @ObservationIgnored private var drawnAt = 0.0
   func draws(at time: Double) -> Bool {
     if time != drawnAt { drawings += 1 }
@@ -96,6 +100,7 @@ final class Synth {
       stop()
       trouble = why
     }
+    output.onRestart = { [weak self] in (self?.picture.live as? Movie)?.makeAgain() }
   }
 
   // MARK: Playing

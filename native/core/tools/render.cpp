@@ -5,7 +5,7 @@
 //   midi <mode> <channel>                 the scanner's notes, told as "midi": [[ms, 3 bytes]...]
 //   tap <voice> <step>, of the drone sequencer
 //   host <when it plays> <keys pick> <follows>   key <3 bytes>   song <tempo> <beat> <moves>, as a host tells them
-//   points   delay                        tells the pitches the points play now, and the samples the sound is late by
+//   pitches  playhead                     tells the pitches the points play now, 0 for a quiet one, and where a score is read
 //   watch                                 from here on, tells when its steps and the scans fall: the end of the buffer
 //   tell <key>                            tells the setting's values as they are now
 //   run <samples>                         block <samples>, the size of the buffers asked for
@@ -437,7 +437,6 @@ int main(int argc, char **argv) {
       told << "]";
     }
     else if (what == "playhead") told << "," << chroma_playhead(engine);
-    else if (what == "delay") told << "," << chroma_delay(engine);
     else if (what == "song") in >> tempo >> beat >> moves;
     else if (what == "tap") { int voice, nth; in >> voice >> nth; chroma_play_step(engine, voice, nth); }
     else if (what == "watch") { ChromaPoint points[CHROMA_POINTS]; chroma_read(engine, points); place = points[0].x; watching = true; }
@@ -500,6 +499,6 @@ int main(int argc, char **argv) {
   if (shown) std::fprintf(stderr, "{\"frames\": %zu, \"ms\": %.3f, \"slowest\": %.3f}\n", shown, seeing / static_cast<double>(shown), slowest);
   chroma_input_release(input);
   const auto listed = [](const std::ostringstream &list) { return "[" + (list.str().empty() ? "" : list.str().substr(1)) + "]"; };
-  cost.tell(", \"steps\": " + listed(steps) + ", \"scans\": " + listed(scans) + ", \"told\": " + listed(told) + ", \"midi\": [" + midi + "]");
+  cost.tell(", \"steps\": " + listed(steps) + ", \"scans\": " + listed(scans) + ", \"told\": " + listed(told) + ", \"midi\": [" + midi + "], \"delay\": " + std::to_string(chroma_bus_delay(engine)));
   chroma_destroy(engine);
 }

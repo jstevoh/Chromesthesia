@@ -63,12 +63,12 @@ const near = (a, b, by) => Math.abs(a - b) <= by;
 
 // ---------- waits, prompt ----------
 {
-  const a = play([`host ${KEYS} 1 1`, ...PLAIN, 'delay', run(0.5), ...on(57), run(1), ...off(57), run(6)]);
+  const a = play([`host ${KEYS} 1 1`, ...PLAIN, run(0.5), ...on(57), run(1), ...off(57), run(6)]);
   const before = most(cut(a, 0, 0.5)), during = db(rms(cut(a, 0.8, 1.5))), after = most(cut(a, 7, 7.5));
   need(before === 0, `it sounds before a key: ${before}`);
   need(during > -40, `a key is not heard: ${during.toFixed(1)} dB`);
   need(after === 0 || db(after) < -100, `something is left after the key: ${db(after).toFixed(1)} dB`);
-  const first = a.x.findIndex(v => Math.abs(v) > 1e-7) / 2 - 0.5 * SR, delay = a.told[0];
+  const first = a.x.findIndex(v => Math.abs(v) > 1e-7) / 2 - 0.5 * SR, delay = a.delay * SR;
   need(first <= delay + 0.02 * SR && first > delay - 256, `the sound begins ${first} samples after its key, with a delay of ${delay}`);
   const s = play([`host ${SONG} 1 1`, ...PLAIN, ...on(57), 'song 120 0 0', run(0.5), 'song 120 0 1', run(1), 'song 120 2 0', run(6)]);
   need(most(cut(s, 0, 0.5)) === 0, 'it sounds before the song moves');
