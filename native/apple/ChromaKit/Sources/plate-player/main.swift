@@ -20,8 +20,14 @@ struct Wish {
   init(_ words: [String]) {
     var words = words[...]
     func fail() -> Never { print("see the top of plate-player/main.swift"); exit(2) }
-    func next() -> String { words.popFirst() ?? fail() }
-    func number() -> Double { Double(next()) ?? fail() }
+    func next() -> String {
+      guard let word = words.popFirst() else { fail() }
+      return word
+    }
+    func number() -> Double {
+      guard let number = Double(next()) else { fail() }
+      return number
+    }
     while let word = words.popFirst() {
       switch word {
       case "--patch": patch = next()
@@ -87,7 +93,10 @@ final class Plate: @unchecked Sendable {
     let now = CACurrentMediaTime()
     if synth.plate.wants(at: now) {
       surfaces[i].isLent = true
-      if synth.plate.push(surfaces[i].memory, isP3: wish.isP3, at: now, release: { [weak self] in frames.async { self?.surfaces[i].isLent = false } }) { taken += 1 } else { surfaces[i].isLent = false }
+      if synth.plate.push(surfaces[i].memory, isP3: wish.isP3, at: now, release: { [weak self] in
+        guard let self else { return }
+        frames.async { self.surfaces[i].isLent = false }
+      }) { taken += 1 } else { surfaces[i].isLent = false }
     }
     mostAsking = max(mostAsking, (CACurrentMediaTime() - now) * 1000)
     return true
@@ -129,71 +138,79 @@ final class Tap: @unchecked Sendable {
   }
 }
 
-let wish = Wish(Array(CommandLine.arguments.dropFirst()))
-let synth = Chromesthesia()
-if let name = wish.patch, let trouble = synth.take(["do": "patch", "id": name]) { print(trouble); exit(2) }
-if let tempo = wish.tempo { synth.beat.set(tempo: tempo, beat: 0, at: CACurrentMediaTime()) }
-let plate = try await Plate(wish), frames = DispatchQueue(label: "plate.frames", qos: .userInteractive)
-
-let format = AVAudioFormat(standardFormatWithSampleRate: synth.sampleRate, channels: 2)!
-let file = try wish.record.map { try AVAudioFile(forWriting: URL(filePath: $0), settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: synth.sampleRate, AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 16]) }
-nonisolated(unsafe) let writes = file
-let loudest = Mutex<Float>(0)
-@Sendable func keep(_ sound: AVAudioPCMBuffer) {
-  try? writes?.write(from: sound)
-  guard let sides = sound.floatChannelData else { return }
-  var peak: Float = 0
-  for side in 0..<2 { for k in 0..<Int(sound.frameLength) { peak = max(peak, abs(sides[side][k])) } }
-  loudest.withLock { $0 = max($0, peak) }
+final class Loudest: Sendable {
+  private let most = Mutex<Float>(0)
+  var peak: Float { most.withLock { $0 } }
+  func hear(_ peak: Float) { most.withLock { $0 = max($0, peak) } }
 }
 
-synth.play()
-let speakers = Speakers(synth), began = CACurrentMediaTime()
-var slowSound: (any DispatchSourceTimer)?
-if wish.isSilent {
-  let clock = DispatchSource.makeTimerSource(flags: .strict, queue: DispatchQueue(label: "plate.sound", qos: .userInteractive)), sound = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 480)!
-  nonisolated(unsafe) let buffer = sound
-  clock.schedule(deadline: .now(), repeating: .milliseconds(10))
-  clock.setEventHandler {
-    buffer.frameLength = 480
-    synth.render(left: buffer.floatChannelData![0], right: buffer.floatChannelData![1], frames: 480, at: CACurrentMediaTime())
-    keep(buffer)
+/// Not at the top of the file: what is there belongs to the main thread, and so would the timers and the sound.
+nonisolated func run(_ wish: Wish) async throws {
+  let synth = Chromesthesia()
+  if let name = wish.patch, let trouble = synth.take(["do": "patch", "id": name]) { print(trouble); exit(2) }
+  if let tempo = wish.tempo { synth.beat.set(tempo: tempo, beat: 0, at: CACurrentMediaTime()) }
+  let plate = try await Plate(wish), frames = DispatchQueue(label: "plate.frames", qos: .userInteractive)
+
+  let format = AVAudioFormat(standardFormatWithSampleRate: synth.sampleRate, channels: 2)!
+  let file = try wish.record.map { try AVAudioFile(forWriting: URL(filePath: $0), settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: synth.sampleRate, AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 16]) }
+  let loudest = Loudest()
+  @Sendable func keep(_ sound: AVAudioPCMBuffer) {
+    try? file?.write(from: sound)
+    guard let sides = sound.floatChannelData else { return }
+    var peak: Float = 0
+    for side in 0..<2 { for k in 0..<Int(sound.frameLength) { peak = max(peak, abs(sides[side][k])) } }
+    loudest.hear(peak)
   }
-  clock.resume()
-  slowSound = clock
-} else {
-  speakers.listen { sound, _ in keep(sound) }
-  let isOn = await withCheckedContinuation { go in speakers.start(trouble: { print($0) }, done: { go.resume(returning: $0) }) }
-  guard isOn else { exit(1) }
-}
 
-var taps: (all: Tap, others: Tap)?
-if wish.leavesOut {
-  guard let us = OurSound.process else { print("Core Audio doesn't know this program"); exit(1) }
-  guard let all = Tap(without: []), let others = Tap(without: [us]) else { print("the Mac gave no tap"); exit(1) }
-  taps = (all, others)
-}
+  synth.play()
+  let speakers = Speakers(synth), began = CACurrentMediaTime()
+  var slowSound: (any DispatchSourceTimer)?
+  if wish.isSilent {
+    let clock = DispatchSource.makeTimerSource(flags: .strict, queue: DispatchQueue(label: "plate.sound", qos: .userInteractive)), sound = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 480)!
+    nonisolated(unsafe) let buffer = sound
+    clock.schedule(deadline: .now(), repeating: .milliseconds(10))
+    clock.setEventHandler {
+      buffer.frameLength = 480
+      synth.render(left: buffer.floatChannelData![0], right: buffer.floatChannelData![1], frames: 480, at: CACurrentMediaTime())
+      keep(buffer)
+    }
+    clock.resume()
+    slowSound = clock
+  } else {
+    speakers.listen { sound, _ in keep(sound) }
+    let isOn = await withCheckedContinuation { go in speakers.start(trouble: { print($0) }, done: { go.resume(returning: $0) }) }
+    guard isOn else { exit(1) }
+  }
 
-let isOver = DispatchSemaphore(value: 0)
-let screen = DispatchSource.makeTimerSource(flags: .strict, queue: frames)
-screen.schedule(deadline: .now(), repeating: 1 / wish.fps)
-screen.setEventHandler { if CACurrentMediaTime() - began > wish.seconds || !plate.show(to: synth, on: frames) { screen.cancel(); isOver.signal() } }
-screen.resume()
-await withCheckedContinuation { go in DispatchQueue.global().async { isOver.wait(); go.resume() } }
+  var taps: (all: Tap, others: Tap)?
+  if wish.leavesOut {
+    guard let us = OurSound.process else { print("Core Audio doesn't know this program"); exit(1) }
+    guard let all = Tap(without: []), let others = Tap(without: [us]) else { print("the Mac gave no tap"); exit(1) }
+    taps = (all, others)
+  }
 
-let count = synth.plate.count, spent = CACurrentMediaTime() - began
-print(String(format: "plate     %d frames shown in %.1f s, %d taken, %d read, %d refused, the ring full %d times", plate.shown, spent, plate.taken, count.read, count.refused, plate.lateForRing))
-print(String(format: "cost      %.2f ms to read one, at most %.2f, off the plate's thread; at most %.3f ms on it", count.total / Double(max(1, count.read)), count.slowest, plate.mostAsking))
-print(String(format: "sound     loudest %.3f", loudest.withLock { $0 }))
-synth.stop()
-if let taps {
-  let all = taps.all.heard, others = taps.others.heard
-  print(String(format: "heard     by a tap on everything %.3f (%d calls), by one without us %.3f (%d calls)", all.peak, all.calls, others.peak, others.calls))
-  taps.all.end()
-  taps.others.end()
+  let isOver = DispatchSemaphore(value: 0)
+  let screen = DispatchSource.makeTimerSource(flags: .strict, queue: frames)
+  screen.schedule(deadline: .now(), repeating: 1 / wish.fps)
+  screen.setEventHandler { if CACurrentMediaTime() - began > wish.seconds || !plate.show(to: synth, on: frames) { screen.cancel(); isOver.signal() } }
+  screen.resume()
+  await withCheckedContinuation { go in DispatchQueue.global().async { isOver.wait(); go.resume() } }
+
+  let count = synth.plate.count, spent = CACurrentMediaTime() - began
+  print(String(format: "plate     %d frames shown in %.1f s, %d taken, %d read, %d refused, the ring full %d times", plate.shown, spent, plate.taken, count.read, count.refused, plate.lateForRing))
+  print(String(format: "cost      %.2f ms to read one, at most %.2f, off the plate's thread; at most %.3f ms on it", count.total / Double(max(1, count.read)), count.slowest, plate.mostAsking))
+  print(String(format: "sound     loudest %.3f", loudest.peak))
+  synth.stop()
+  if let taps {
+    let all = taps.all.heard, others = taps.others.heard
+    print(String(format: "heard     by a tap on everything %.3f (%d calls), by one without us %.3f (%d calls)", all.peak, all.calls, others.peak, others.calls))
+    taps.all.end()
+    taps.others.end()
+  }
+  slowSound?.cancel()
+  speakers.stop()
 }
-slowSound?.cancel()
-speakers.stop()
+try await run(Wish(Array(CommandLine.arguments.dropFirst())))
 #else
 print("plate-player needs a Mac")
 #endif
