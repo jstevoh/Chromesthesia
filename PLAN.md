@@ -3116,6 +3116,11 @@ The app has to do the same or every picture after it is another.
 
 *Seen on the way:* `App.tsx` is 260 lines shorter: the pictures are in `src/art/generated.ts`, the palettes in `src/lib/palettes.ts`.
 
+**The spelling (2026-12-26):** the app is in U.S. English, as its App Store page is. It said "color" on the new screens and
+"colour" on the older ones, 27 times. The web's own words are turned as they are taken over (`american` in
+`resources.mjs`), and `check:native-files` finds a "colour" that a person would read. The patch "Colour Wheel" keeps its name, because
+files and links find it by that.
+
 ## 43. First visit, legend and About in the Apple app (2026-12-25)
 
 The second half of roadmap 2.56, and the app's half of 2.64.

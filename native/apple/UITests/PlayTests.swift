@@ -113,7 +113,7 @@ final class PlayTests: XCTestCase {
     XCTAssertTrue(close.waitForNonExistence(timeout: 10))
     let says = app.staticTexts["legend-pitch"]
     XCTAssertTrue(says.waitForExistence(timeout: 10), "no legend")
-    XCTAssertEqual(says.label, "Colour picks the note")
+    XCTAssertEqual(says.label, "Color picks the note")
     keep("20-legend")
     app.buttons["legend-close"].tap()
     XCTAssertTrue(app.buttons["legend-open"].waitForExistence(timeout: 10))
@@ -162,7 +162,7 @@ final class PlayTests: XCTestCase {
     XCTAssertTrue(app.buttons["Patch: Crystal Lattice"].waitForExistence(timeout: 5))
     app.buttons["picture"].tap()
     let city = app.buttons["Night City"] // far up in a phone's menu, which grows from the bar and makes a row only when it is near
-    XCTAssertTrue(app.buttons["Colours and Filters"].waitForExistence(timeout: 60), "the menu did not open")
+    XCTAssertTrue(app.buttons["Colors and Filters"].waitForExistence(timeout: 60), "the menu did not open")
     for _ in 0..<4 where !city.exists { app.swipeDown() }
     city.tap()
     sleep(2)
@@ -239,7 +239,7 @@ final class PlayTests: XCTestCase {
     let without = try blue()
     XCTAssertLessThan(without, 0.15, "the pond is blue before the filter, so this measures nothing")
     app.buttons["picture"].tap()
-    let look = app.buttons["Colours and Filters"]
+    let look = app.buttons["Colors and Filters"]
     XCTAssertTrue(look.waitForExistence(timeout: 60), "the menu did not open")
     look.tap()
     let filter = app.buttons["filter-trippy"], list = app.collectionViews.firstMatch
@@ -248,7 +248,7 @@ final class PlayTests: XCTestCase {
     filter.tap()
     wait(for: [expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: filter)], timeout: 60)
     if app.frame.width < 500 { // on a phone the look covers the video
-      app.staticTexts["Colours and filters"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+      app.staticTexts["Colors and filters"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
     }
     sleep(3)
     keep("22-filtered-video")
@@ -468,7 +468,7 @@ final class PlayTests: XCTestCase {
     wait(for: [made], timeout: 60) // unoptimized, on a busy Mac
     app.buttons["play"].tap()
     app.buttons["picture"].tap()
-    let look = app.buttons["Colours and Filters"]
+    let look = app.buttons["Colors and Filters"]
     XCTAssertTrue(look.waitForExistence(timeout: 60), "the menu did not open again")
     look.tap()
     let sunset = app.buttons["palette-Sunset"], filter = app.buttons["filter-trippy"]
