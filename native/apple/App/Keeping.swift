@@ -61,7 +61,7 @@ struct SentPatch: Transferable, @unchecked Sendable { // neither is changed once
   }
 
   /// Small enough to send: the web app's size.
-  private static func jpeg(_ image: CGImage) -> Data? {
+  static func jpeg(_ image: CGImage) -> Data? {
     let scale = min(1, 1280 / Double(max(image.width, image.height))), width = max(1, Int(Double(image.width) * scale)), height = max(1, Int(Double(image.height) * scale))
     guard let space = CGColorSpace(name: CGColorSpace.sRGB),
       let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)

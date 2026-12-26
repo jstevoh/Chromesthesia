@@ -8,10 +8,13 @@ The order of work is `PLAN.md`, roadmap 2A, and `plan/`; what is built and measu
 | `core/` | The sound engine, C++20 behind the C interface `include/chroma_core.h`. No Apple code: Android will use it too. `Package.swift` for Xcode, `CMakeLists.txt` for the checks |
 | `core/include/chroma_params.h` | Every number the engine plays by, once: id, name in a saved patch, range, usual value |
 | `core/tools/render.cpp` | The engine from the command line, for the checks |
-| `apple/ChromaKit/` | The engine in Swift's terms, patches, reading a picture, a video's frames. The AUv3 plug-in will share it, so nothing here draws or opens the speakers for the engine |
+| `apple/ChromaKit/` | The engine in Swift's terms, patches, reading a picture, a video's frames. The plug-in shares it, so nothing here draws or opens the speakers for the engine |
+| `apple/ChromaKit/…/ChromaUnit/` | The plug-in (AUv3) without its window: what a host plays, moves and saves. `Controls.swift` lists every control a host sees |
+| `apple/PlugIn/` | The plug-in's window. It shows the app's own screens: the project file names each file of `App/` that it takes, so a new one that they need is added there |
 | `apple/App/` | The app. `Synth.swift` is the one place the screens change anything |
 | `apple/ChromaKit/…/Recording.swift` | WAV files and films, live and exported. `FilmArt.swift` draws the points on a film as `StageView.swift` does on the screen: change both |
 | `apple/use-app.sh` | Runs the UI tests on an iPhone or iPad simulator |
+| `apple/plug-in.sh` | Puts the plug-in in this Mac's list, runs Apple's test of it and opens its window |
 | `apple/UITests/` | Opens the app in a simulator, uses it and keeps pictures |
 
 To run it, open `apple/Chromesthesia.xcodeproj` in Xcode 26 or later. A new Swift file in
@@ -42,6 +45,8 @@ What matters to one part only stands at the top of that part's file, not here.
   `scripts/fixtures/native-params.json`. Once the plug-in has shipped,
   an id is never moved or reused: songs hold them. Until then, a branch that finds its ids
   taken on main renumbers its own.
+- **A new control on a page of the app** goes into `Controls.swift` too, for the plug-in's host. What a host sees is for good
+  once the plug-in has shipped: its address (the id, and which one), its range and the order of its choices.
 - **What takes time or memory** (a formula, a picture, a reverb) is made on another thread and
   handed over with `handoff.hpp`.
 - **A part that starts to read more of a patch** checks it as the web's `patchFormat.ts` does
