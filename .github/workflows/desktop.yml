@@ -38,6 +38,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: ./mac-trial.sh "$RUNNER_TEMP/out" shots
+      # To play it by hand in a Mac's own Live or Logic, where a build would be in the way of other work. A tar keeps
+      # the bundles and their signatures whole.
+      - run: tar -czf "$RUNNER_TEMP/desktop-plug-in.tar.gz" -C "$RUNNER_TEMP/out" "Chromesthesia Desktop.vst3" "Chromesthesia Desktop.component"
+      - uses: actions/upload-artifact@v7
+        with: { name: desktop-plug-in, path: "${{ runner.temp }}/desktop-plug-in.tar.gz", retention-days: 3 }
       # Artifacts can't be read from a cloud session: scripts/native/pictures.mjs takes them from the log.
       - name: Print the pictures
         if: ${{ !cancelled() }}
