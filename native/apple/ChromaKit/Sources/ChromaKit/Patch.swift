@@ -30,7 +30,8 @@ public struct Patch: Identifiable, @unchecked Sendable { // `fields` is JSON, ma
   /// the trim of the plain settings.
   private static func trim(in fields: [String: Any]) -> Double {
     guard let from = fields["patchName"] else { return 0 }
-    return shipped.first { $0.name == from as? String }?.trim ?? PatchFormat.web.plainTrim
+    let name = (from as? String).map { PatchFormat.web.renamed[$0] ?? $0 }
+    return shipped.first { $0.name == name }?.trim ?? PatchFormat.web.plainTrim
   }
 
   /// The patches the app ships with, First Light in front: the web's, and the app's own.

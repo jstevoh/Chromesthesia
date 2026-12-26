@@ -43,7 +43,7 @@ const TINTS = 48;
 /** The colour circle as the scanner reads it, each note on the colours that play it. */
 function NoteWheel({ arcs, mode }: { arcs: HueArc[]; mode: ColourMode }) {
   return (
-    <svg viewBox="0 0 100 100" role="img" aria-label={`Colour wheel of notes: ${arcs.map(a => a.note).join(', ')}`} className="w-24 h-24 shrink-0">
+    <svg viewBox="0 0 100 100" role="img" aria-label={`Color wheel of notes: ${arcs.map(a => a.note).join(', ')}`} className="w-24 h-24 shrink-0">
       {Array.from({ length: TINTS }, (_, k) => (
         <path key={k} d={slice(k / TINTS, (k + 1.15) / TINTS)} fill={hueCss((k + 0.5) / TINTS, mode)} />
       ))}
