@@ -120,7 +120,7 @@ public struct Legend: Equatable, Sendable {
   }
   /// scripts/native/resources.mjs writes it.
   static let web: Web = {
-    guard let url = Bundle.module.url(forResource: "legend", withExtension: "json"), let data = try? Data(contentsOf: url), let web = try? JSONDecoder().decode(Web.self, from: data)
+    guard let url = kitFiles.url(forResource: "legend", withExtension: "json"), let data = try? Data(contentsOf: url), let web = try? JSONDecoder().decode(Web.self, from: data)
     else { return Web(scales: [:], higher: [:], louder: [:], wheels: [:], still: "", newton: [], scriabin: [], harbissonRed: 0) }
     return web
   }()
@@ -152,7 +152,7 @@ extension Engine {
 /// The notices of other people's work in the apps, which each app must show: native/THIRD-PARTY.md without
 /// its first lines, which are for us.
 public enum OtherWork {
-  public static let text = Bundle.module.url(forResource: "third-party", withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+  public static let text = kitFiles.url(forResource: "third-party", withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
 }
 
 /// Where the notes' names go: beside their points, none over another, off the picture or on something

@@ -8,12 +8,13 @@
 //             followed quickly and the dark after it slowly
 //   sound     First Light on a dark plate is as loud as on the same one lit, and next to nothing without the exposure
 //   costs     milliseconds for one frame. ChromaGlass gives 30 a second, on a thread that nothing waits for
+//   files     only Resources.swift says Bundle.module, which stops an app packed by hand, as ChromaGlass is
 //   notices   mistakes made on purpose
 //   node scripts/native-plate-check.mjs
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { chromium } from './patch-app.mjs';
+import { chromium, root } from './patch-app.mjs';
 import { PATCHES, buildEngine, savedPatch, scoreOf, trimOf, work } from './native/engine.mjs';
 import { db, rms } from './native/compare.mjs';
 
@@ -177,6 +178,15 @@ const lit = wall.small, dark = times(lit, 0.3), black = Buffer.from(lit.map((_, 
   const eight = shrink(frame(wall.large, wall.w, wall.h, BGRA8), { times: 41 }).ms, halves = frame(wall.large, wall.w, wall.h, HALF), plain = shrink(halves, { times: 41 }).ms, p3 = shrink(halves, { times: 41, p3: 1 }).ms;
   need(Math.max(eight, plain, p3) < 20, `a 3840 x 2160 frame takes ${Math.max(eight, plain, p3)} ms to read`); // takes 1 to 5
   console.log(`costs     ${eight.toFixed(1)} ms for 3840 x 2160 in 8 bits, ${plain.toFixed(1)} in halves, ${p3.toFixed(1)} in Display P3`);
+}
+
+// ---------- files ----------
+{
+  const kit = path.join(root, 'native/apple/ChromaKit/Sources'), sources = fs.readdirSync(kit, { recursive: true }).filter(f => f.endsWith('.swift'));
+  const wrong = sources.filter(f => path.basename(f) !== 'Resources.swift' && /\bBundle\.module\b/.test(fs.readFileSync(path.join(kit, f), 'utf8')));
+  need(sources.length > 10, 'no Swift files were found to look at');
+  need(!wrong.length, `${wrong.join(', ')}: kitFiles in place of Bundle.module, or ChromaGlass stops there`);
+  console.log(`files     ${sources.length} Swift files, all by way of kitFiles`);
 }
 
 // ---------- notices ----------
