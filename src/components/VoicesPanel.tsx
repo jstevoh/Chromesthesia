@@ -1,11 +1,21 @@
 import { CHANGE_RANGE } from '../voices/onChange';
-import { VOICE_COUNTS, type VoiceCount } from '../voices/voices';
+import { MAX_VOICES, bassVoices, type VoiceCount } from '../voices/voices';
 
-const SAYS: Record<VoiceCount, string> = {
-  4: 'Four clear lines, an octave apart, each with its own tone.',
-  8: 'Eight parts in their own registers and tones: fuller, and still apart.',
-  16: 'All sixteen, close together: one rich wash.',
-};
+const WORDS = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen'];
+
+/** What this many voices sound like. */
+function says(count: VoiceCount, byPicture: boolean, byRack: boolean): string {
+  const n = WORDS[count], bass = bassVoices(count);
+  if (count === MAX_VOICES) return 'All sixteen, close together: one rich wash.';
+  if (count === 1) return byPicture ? 'One point. The picture sets how high it plays.' : 'One point: a single line, on its own.';
+  if (byPicture) return `${n} points, each with its own tone. The picture sets how high each one plays.`;
+  if (byRack) return `${n} parts in registers of their own, the lowest ${bass > 1 ? WORDS[bass].toLowerCase() : 'one'} the bass.`;
+  if (count <= 4) return `${n} clear lines, at least an octave apart, each with its own tone.`;
+  if (count <= 8) return `${n} parts in their own registers and tones: fuller, and still apart.`;
+  return `${n} parts, each with its own tone, close enough to blend.`;
+}
+
+const STEP = 'w-11 h-11 shrink-0 rounded-xl border border-white/10 bg-white/5 text-lg font-semibold text-white/90 hover:text-white disabled:opacity-40 transition-colors';
 
 type Props = {
   count: VoiceCount; setCount: (n: VoiceCount) => void;
@@ -22,22 +32,24 @@ type Props = {
 
 /** How many voices play, which of them are on, and whether they wait for a change. */
 export default function VoicesPanel(p: Props) {
-  const says = p.count === 16 ? SAYS[16]
-    : p.byPicture ? `${p.count === 4 ? 'Four' : 'Eight'} points, each with its own tone. The picture sets how high each one plays.`
-    : p.byRack ? `${p.count === 4 ? 'Four' : 'Eight'} parts in registers of their own, the lowest one the bass.` : SAYS[p.count];
   return (
     <section data-testid="voices" className="border-t border-white/10 pt-10">
       <h3 className="text-[11px] text-white/40 uppercase tracking-[0.3em] font-black mb-6">Voices</h3>
       <div className="bg-white/5 rounded-3xl border border-white/10 p-3 @sm:p-5 space-y-4">
-        <div role="radiogroup" aria-label="Number of voices" className="grid grid-cols-3 gap-2">
-          {VOICE_COUNTS.map(n => (
-            <button key={n} type="button" role="radio" aria-checked={n === p.count} aria-label={`${n} voices`} onClick={() => p.setCount(n)}
-              className={`min-h-11 py-2.5 rounded-xl border text-sm font-semibold transition-colors ${n === p.count ? 'bg-emerald-500 border-emerald-500 text-white' : 'bg-white/5 border-white/10 text-white/80 hover:text-white'}`}>
-              {n}
-            </button>
-          ))}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-white/80">Points</span>
+            <span className="flex items-center gap-2">
+              <button type="button" aria-label="One point fewer" disabled={p.count <= 1} onClick={() => p.setCount(p.count - 1)} className={STEP}>−</button>
+              <span aria-hidden="true" className="w-7 text-center font-mono text-lg font-semibold text-emerald-400">{p.count}</span>
+              <button type="button" aria-label="One point more" disabled={p.count >= MAX_VOICES} onClick={() => p.setCount(p.count + 1)} className={STEP}>+</button>
+            </span>
+          </div>
+          <input type="range" aria-label="Number of points" min={1} max={MAX_VOICES} step={1}
+            value={p.count} onChange={e => p.setCount(parseInt(e.target.value, 10))}
+            className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer" />
         </div>
-        <p className="text-xs text-white/80 leading-relaxed" aria-live="polite">{says}</p>
+        <p className="text-xs text-white/80 leading-relaxed" aria-live="polite">{says(p.count, p.byPicture, p.byRack)}</p>
         <div className="flex items-center justify-between gap-3">
           <span className="text-xs text-white/80">Switch voices on and off</span>
           <span className="flex gap-1 -my-2">

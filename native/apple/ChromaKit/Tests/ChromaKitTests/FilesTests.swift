@@ -245,3 +245,15 @@ private func moveEveryControl(of engine: Engine, rack: Bool) -> Int {
   let some = try #require(LastSound(data: odd))
   #expect(some.sound.fields.count == 1 && some.patch.fields["bpm"] as? Int == 90 && some.device.isEmpty, "what makes sense is kept")
 }
+
+/// The look is part of the sound the app was left on, though a shipped patch has none.
+@Test func opensInTheLookItWasLeftIn() throws {
+  let patch = try #require(Patch.shipped.first), engine = Engine(sampleRate: 48000)
+  engine.load(patch)
+  var look = Look()
+  look.choose(Look.offered.palettes[2])
+  look.filter = try #require(PictureFilter.all.last)
+  let sound = Patch(id: patch.id, name: patch.name, trim: patch.trim, fields: engine.sound(of: patch).fields.merging(look.fields) { $1 })
+  let last = try #require(LastSound(data: LastSound(patch: patch, sound: sound, device: [:]).data()))
+  #expect(Look(fields: last.sound.fields) == look && Look(fields: last.patch.fields) == nil)
+}

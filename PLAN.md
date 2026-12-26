@@ -1,6 +1,6 @@
 # Plan: Chromesthesia
 
-Chromesthesia is an optical synth in the browser. Sixteen scan points move along
+Chromesthesia is an optical synth in the browser. One to sixteen scan points move along
 editable formulas over an image, a video, the webcam or generated art. Each point's
 pixel (brightness, hue, saturation, lightness, position) plays a Web Audio voice: its
 pitch, amplitude, filter, pan and envelope. Around the scanner sit a four-voice drone
@@ -77,6 +77,8 @@ The numbers stay as they are.
 | 1.67 | The checks run in Safari's engine too: the phone's menus, and sound after one tap (shipped 2026-12-23) | 35 |
 | 1.68 | The drone's LFO: no burst when its target changes, no thump when it shuts the filter (shipped 2026-12-23) | 6, 37 |
 | 1.69 | No click when a drone or sequencer voice changes to, from or between the Rack's instruments (shipped 2026-12-23) | 27, 37 |
+| 1.70 | Any number of points from 1 to 16, not only 4, 8 or 16 (shipped 2026-12-25) | 14m |
+| 1.71 | Four Rack drones no longer get too loud after a while, on the web and in the app (shipped 2026-12-25) | 27 |
 
 **1B. Foundations.** These make every later fix safer, and phase 2 needs them: the
 native core needs one audio boundary to stand behind, and it cannot run `new Function`.
@@ -1611,6 +1613,22 @@ controls and a preset that shows it off, one PR each, in the order of item 18.
   Quartet, Skipping Stones. `npm run check:voices`: voices with a spectral peak to themselves
   (nothing within 3 semitones), 11 % of 16, 65 % of 8, 96 % of 4; loudness with 8 and 4
   within 2 LU of 16 on six patches. Code: `src/voices/`.
+  **Any number from 1 to 16 (roadmap 1.70, shipped 2026-12-25).** The owner asked why 16 was
+  fixed. A slider, with buttons for one more and one fewer, replaces the three choices. 4, 8 and 16 play as
+  they did (a fixture holds what 4 and 8 played), so old patches, files and links sound the
+  same. The others follow the same rules: up to 4 voices at least an octave apart, 8 a fifth,
+  9 to 15 in the room 8 have. Each takes the middle of its share of the path, because the
+  path's first place is held at the picture's edge on ten of the forty shipped paths. On the
+  Rack one voice plays the instrument, 2 to 13 have one bass, and 14, 15 and 16 have 2, 3 and
+  4. All counts under 16 share one list of switches: 8 of them in older patches, up to 15 now.
+  Voices with a spectral peak to themselves: all of 1, 2 and 3, 96 % of 4, 85 % of 5, 77 % of
+  6, 70 % of 7, 65 % of 8, 49 % of 10, 36 % of 12, 28 % of 15, 11 % of 16. Loudness on six
+  patches stays within 4 LU of 16; one lone plucked string is 5 LU under.
+  *Why the web stops at 16:* sixteen, 24 and 32 sines with the patches' own law leave 1.9, 1.7
+  and 1.8 notes that stand out, though 9.2, 11.2 and 12.1 different ones sound (12, 16 and 19
+  off a scale): a fuller wash, not a clearer one, at twice the work (2 % of a core against
+  4 %, the oscillators alone). The owner decided the same day that more than 16 is for the
+  Apple app only (2.74). A patch from there with more opens on the web with 16.
   *Fixed on the way:* switching to Perf mode left every other voice sounding for good if it
   was on; picking Auto and then the same wave table again kept the Auto wave.
 - **14n. Show what the sound means (S11).** A legend on the canvas (up is higher, the
@@ -2264,12 +2282,29 @@ last part of `check:rack`.
 | | measured | limit |
 |---|---|---|
 | Rack drones against the mean of four plain ones | from 0.7 dB louder to 1.0 quieter | 4 dB |
-| Peak of a Rack drone on its bus, Drone Gain at 100% | 0.55 at most | 0.75 |
+| Peak of a Rack drone on its bus, Drone Gain at 100% | 0.735 in 30 minutes (1.71) | 0.75 |
 | Rack sequences against the mean of five plain ones | within 0.7 dB | 4 dB |
 | The section with the Rack unplugged (are its oscillators silent?) | silent | -60 LUFS |
 | Held notes bent by the LFO or moved to another pitch | 3 cents off at most | 6 |
 | A Rack drone and a Rack sequence exported, against the same recorded live | 0.0 dB, no octave over 0.1 dB off | 3 and 6 dB |
 | Four held voices | 1.5 to 2.1% of a core | 25% |
+
+**Too loud after a while (roadmap 1.71, shipped 2026-12-25).** The Rack drones change by themselves,
+and the check heard 3 s of each, so it failed by chance and mostly missed the peaks.
+`npm run check:rack-drones-peak` (a minute) plays each for 5 minutes through the app's own modules,
+faster than they sound; `node scripts/rack-drones-peak-check.mjs 30` was used to choose the trims.
+`check:rack-sections-app` now hears 16 s of each, live.
+
+| Drone | Peak in 30 min, before | After | Trim, dB | LUFS |
+|---|---|---|---|---|
+| Bowed Cathedral | 1.06 | 0.71 | 7 → 3.5 | -25.5 → -29.0 |
+| Wandering Voltage | 0.94 | 0.71 | 7 → 4.5 | -25.2 → -27.7 |
+| Whole System | 0.87 | 0.73 | 7 → 5.5 | -26.1 → -27.6 |
+| Singing Bowls | 0.81 | 0.72 | 7 → 6 | -25.6 → -26.6 |
+| Slow Tide | 0.74 | 0.74 | 7 | -25.9 |
+| Warm Voltage | 0.72 | 0.72 | 7 | -26.9 |
+
+The middle one of the plain drones is at -27.4 LUFS, so the four are still among them.
 
 In an export (1.42) the bank runs between the render's frames, and the echo and reverb is the
 same worklet with its settings given up front. A saved patch (1.27) keeps the two
@@ -2763,11 +2798,21 @@ and changes between the device's cameras.
   the screen had hung at its end, and fell behind the sound: by 0.55 s on a busy Mac at GitHub (2026-12-25).
   The kit's tests hang the screen there for 0.3 and 0.5 s: it lost 0.22 and 0.39 s, and loses 0.03 and 0.04 s
   now (0.1 s allowed).
+  It lost 0.12 s once more on a GitHub Mac later that day: the jump back takes time itself, which was not allowed
+  for. It now goes that much further, learns how long jumps take, and makes up once for one that took over 0.06 s longer.
+  On a GitHub Mac a jump took 0.03 s, and at most 0.004 s was lost where it was 0.02 to 0.05 s before.
 - Not as on the web, on purpose: the camera that faces the person is mirrored, as in every
   other app on the device, and an app in the background keeps the last frame, because an iPhone
   lets nothing be drawn there. The sound goes on.
-- Not there yet: a video's own sound goes straight to the speakers at the app's volume, not
-  through the effects, the master bus or the limiter. The engine needs a way in for it: 2.62.
+- A video's own sound (2.62) goes through the engine: the master bus and the limiter, and the scanner's effects
+  first when the switch in the video's bar is on, with the patch's trim undone as on the web. The system's player
+  hands it over a little ahead of time and stays silent itself, as Safari does it (`VideoSound.swift`). The
+  engine (`input.hpp`) keeps it at its place by the video's clock, changes its rate when it isn't 48 kHz, and starts,
+  stops and jumps without a click. `check:native-video`: 41 to 49 dB under the web's own routing, 0.00 ms off
+  its place, also after the speakers started 0.7 s late, after 0.5 s without a piece and as the video goes
+  round; 44.1 and 96 kHz within -97 dB of 48. A full-scale video over a loud patch peaks at -2.6 dB with
+  the ceiling at -1. On a GitHub Mac
+  the player hands it over 0.40 to 0.42 s ahead, and it was heard 0 and 5 ms behind the picture in two rounds. The two switches for it are not shown for a video without sound, such as our three.
 - Not tried yet: a real camera. Simulators and GitHub's Macs have none.
 
 **On a Mac the picture has the keyboard as the app opens** (2.59). Nothing in the app asked for it, so
@@ -2908,12 +2953,18 @@ pictures and then none, for ever. So each side is ended as soon as its last piec
 *Trap:* the system puts off an ordinary `DispatchSource` timer by up to 0.1 s. Six films then had 19.9 to 22.1
 pictures a second instead of 30, though the encoder refused none. A timer that keeps a beat needs `.strict`.
 
+*Trap:* a film shows nothing before its first picture, nor after its last one's own 1/30 s, and such a moment can't
+be opened at all ("Cannot Open", -12431), not even for a thumbnail. The first picture is drawn with the first sound
+(2.56); if the encoder refuses it, the first it takes is shown from 0, and the last it took stays until the sound ends.
+
 **A video or the camera as the picture** (2.52) is recorded while it plays: the recording takes the whole
 frames that the engine reads the points' colours from, turned and mirrored the same way. Export is
 not offered then, and the screen says so.
 
-*Left:* a film of a video made without playing it, a video's own sound in a recording (it goes
-past the engine until 2.62), and turning the phone during a video recording: the film keeps its shape while the points follow the screen's.
+A video's own sound is in a recording since it goes through the engine (2.62): both are taken from what goes to the
+speakers.
+
+*Left:* a film of a video made without playing it, and turning the phone during a video recording: the film keeps its shape while the points follow the screen's.
 
 ## 40. The way to TestFlight (2026-12-24)
 
@@ -2950,8 +3001,35 @@ Xcode 26 is taken, so the first builds go from today's job. The plan, after the 
 An app built with the iOS 27 SDK is said to get no scene for a second screen unless it registers one: try it
 with the projector (2.70 to 2.72).
 
-**Not done:** the Mac app to TestFlight; the store page (2.06). If the repository goes private,
+**Not done:** the Mac app to TestFlight; the store page (2.06, section 41). If the repository goes private,
 GitHub's free plan ignores environments and their secrets: move the key first.
+
+## 41. The App Store page (drafted 2026-12-25)
+
+Roadmap 2.06. The draft, with every field, is a Claude Doc: https://claude.ai/artifact/8BKu8pnsrLioCFE9sjaP8Q.
+Change the words there, not here. Nothing has gone to Apple.
+
+- **The name** is "Chromesthesia: Image Synth" (26 of 30 characters): "Chromesthesia" alone belongs to an app
+  of 2016 for Philips Hue lights.
+- **The words** say only what the app on `main` does. MIDI, generated art, opening as it was left,
+  iCloud, sound in the background and one purchase for all three devices each have a line in the draft, to go in
+  when that part is in and has been tried on a real device. Paid packs and the plug-in are not mentioned.
+- **The privacy label** is "Data Not Collected", read from the code on `main` at `ad5c6c8`: no network request anywhere in
+  `native/`, no microphone, patches in the person's own iCloud. **A pull request that adds a network request,
+  analytics or crash reports to the app changes this answer.**
+- **The age rating** is 4+: every answer is no or none, also to the two questions Apple added in November 2026,
+  which every app must have answered by 12 January 2027.
+- **Decided by the owner, 2026-12-25:** the copyright line is Plum Tree Art LLC's, and the app is sold in the
+  European Union too. The contact details Apple shows there are typed in at Apple, never kept here.
+- **Pictures:** eight a device, at 1320 × 2868 and 1206 × 2622 (iPhone), 2752 × 2064 (iPad) and 2880 × 1800 (Mac). From April 2027 an app
+  built with the iOS 27.1 SDK or later needs iPhone Duo's too. The video is 25 seconds of the app's own screen, because Apple allows
+  no hands in it. The camera's scene needs a real iPhone.
+
+Found while checking the app against Apple's rules: no privacy manifest (2.63, since done), no privacy link in the app, no
+support page, and a privacy page that spoke only of the website (2.64). The two pages are done:
+`public/privacy.html` has a part of its own for the app, and `public/support.html` has the same contact address and
+answers for no sound, the camera, recordings and links. `check:consent` holds both to it, on a phone and a desktop.
+A change to what the app keeps or sends goes on the privacy page too.
 
 ## Beside ChromaGlass
 
@@ -2967,3 +3045,55 @@ plate. A fuller module map, both ways, is in the project files at
 ideas, write new code here. Since the same day this repo is under the same licence
 (item 22), so sharing ChromaGlass code here could now be allowed; that is the owner's
 call, and until they make it the rewrite rule stands.
+
+## 42. The look of the Apple app (2026-12-25)
+
+Roadmap 2.56, its first half. The app drew every point white, showed a picture one way only and
+had nothing but our eight demos and the person's own. In the picture's menu now:
+
+- **Colours and Filters** opens beside the picture, or over the lower half of a phone's screen. The web's six
+  palettes, each demo's own colours, or for each point the opposite of the colour under it; the
+  web's six filters, shown on the picture in small; the points' size, the lines between them and the
+  note names; and a slow drift. A patch keeps all of it but which parts are drawn, in the web's own
+  settings, so it travels in files and links both ways. The shipped patches say nothing of a look, so
+  choosing one leaves it alone.
+- **Make a New Picture** draws one as the web's "I'm Feeling Lucky" does, **New Picture and Sound** picks a patch with it.
+
+`PointArt.swift` says what is drawn as plain shapes, and the screen and a film both draw those: each had
+code of its own. Trails are kept for 0.42 s and so can't add up, as the web's once did. With Reduce Motion
+on there are no trails, and nothing beats or turns.
+
+*Not as on the web, on purpose:* Clean shows a picture at its full light, where the web dims it to 0.7,
+because the owner liked the app as it was; the other filters are counted from there. The colours lie over the picture, where the web's
+are added to it: on a bright one they show better.
+
+Checks: `check:native-art` holds twelve pictures, two of each figure, to what the web draws, and ChromaKit's
+tests hold the app to the same twelve, the filters to Chromium's CSS (2 of 255), and a film's to the screen's. `check:native-patches` holds
+the palettes and filters to today's web, `check:native-files` a look in files and links, good and damaged.
+
+*Trap:* the web's pictures ask for a chance in a loop's condition, so it is asked again each time round.
+The app has to do the same or every picture after it is another.
+
+*Seen on the way:* `App.tsx` is 260 lines shorter: the pictures are in `src/art/generated.ts`, the palettes in `src/lib/palettes.ts`.
+
+## 43. First visit, legend and About in the Apple app (2026-12-25)
+
+The second half of roadmap 2.56, and the app's half of 2.64.
+
+- **First visit:** the picture under one "Tap to play", then three things to try. Over once something has played on the device (`hasPlayed`) and the hints are closed.
+- **Legend**, on the picture while it plays: which note each colour is, or what is higher, and what is louder. It closes to a
+  button. Its words, scales and wheels come out of the web's code (`legend.json`), and the wheel is painted as Chromium paints the web's.
+- **Note names** go where the web's do: a side that is free, kept while it fits, never on the legend, the bars or another name.
+  Before, they stood above their points and over each other. A film has them the same way.
+- **About**, in the picture's menu above the lists of videos and pictures, where an iPhone shows it without a scroll, and in the Mac's own menu: the version, `/privacy.html`, `/support.html`, and `native/THIRD-PARTY.md` in full.
+
+Checks: `check:native-legend` holds 112 colour circles, 60 mappings and 310 placed names to today's web, and ChromaKit's
+`LegendTests.swift` holds the app to the same, on Linux too. `check:native-patches` fails when the notices in the app are not the repository's.
+In the UI tests a first visit is `-hasPlayed NO`; every other test starts with `YES`.
+
+**All filters answer.** On an iPad three of the six stopped answering to the accessibility system, which VoiceOver uses, once a palette was chosen: SwiftUI had made
+their samples, marked as decoration, elements of their own. A finger still worked. The samples are hidden from it now, and all six answer; not tried with VoiceOver itself. Check: `testChangesTheLook`.
+
+**A film begins with a picture.** On a busy device a recorded film showed nothing at first: its first picture waited for the
+clock, 0.63 s after the first sound on GitHub's Mac. It is now drawn with the first sound, at 0 s. This was
+the failure of `recordsTheFramesOfAVideo` ("Cannot Open", -12431) in PR 121; PR 126 saw the same error without the readings. Check: `aFilmBeginsWithAPicture`.

@@ -28,6 +28,9 @@ jobs:
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@v7
+      # Spotlight reads through the simulator's files as they appear. On 2026-12-25 it took up to 1.5 of the Mac's
+      # 4 processors for minutes while use-app.sh waited for the Mac to come to rest.
+      - run: sudo mdutil -a -i off
       - name: Build for the simulator
         timeout-minutes: 12
         run: set -o pipefail; xcodebuild build-for-testing -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) -quiet

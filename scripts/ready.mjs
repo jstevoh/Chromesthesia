@@ -10,6 +10,8 @@
 // each from its own branch with --tested <the last>. Before each merge this checks that nothing on main
 // is missing from the branch, and after it that main is, file for file, what that branch was. So
 // after the last one main is exactly what was tested.
+// One thing may come in between without a new run: files that surely never reach the Apple app or its
+// checks (`besideTheApp`). They are merged in, named, and tested with the rest on main before it goes live.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -32,14 +34,40 @@ export function missing(files, jobs) {
   return found;
 }
 
-/** The commit to merge for one branch of a stack: the branch's own files, on top of main as it is now. */
+// What surely never reaches the Apple app, its tests or the checks that compare it with the web. Only files
+// listed here count: all of src/ does reach it (its modules, patches, demo pictures and typed formulas are
+// read by the native checks), and so do index.html, public/icon.svg, the packages, the workflows and shared scripts.
+export const besideTheApp = file => /^(plan\/[\w.-]+\.md|[A-Z]+\.md|public\/[\w-]+\.(html|css)|scripts\/(?!native-|testflight-|deploy-|ready-|shards-|plan-)[\w-]+-check\.mjs)$/.test(file);
+
+/** The commit to merge for one branch of a stack: the branch's own files, on top of main as it is now.
+ *  `since`: what main got that was not tested with it, all of it beside the app. Throws when not sure. */
 export function onTopOfMain(cwd, head, main, tested) {
-  try { git(cwd, 'merge-base', '--is-ancestor', head, tested); } catch { throw new Error('the tested branch does not have this one in it'); }
+  const isIn = (a, b) => { try { git(cwd, 'merge-base', '--is-ancestor', a, b); return true; } catch { return false; } };
+  const lines = (...args) => git(cwd, ...args).split('\n').filter(Boolean);
+  if (!isIn(head, tested)) throw new Error('the tested branch does not have this one in it');
   const tree = c => git(cwd, 'rev-parse', `${c}^{tree}`);
+  const join = t => git(cwd, 'commit-tree', t, '-p', head, '-p', main, '-m', 'Merge main, which has the branches under this one');
   // Main as it is now must be a state this branch went through, or merging it would undo something.
-  if (!git(cwd, 'log', '--format=%T', head).split('\n').includes(tree(main))) throw new Error('main has something that this branch lacks: merge the ones before it first, or stack and test again');
-  try { git(cwd, 'merge-base', '--is-ancestor', main, head); return head; } catch { /* main has a squashed commit that says the same in other words */ }
-  return git(cwd, 'commit-tree', tree(head), '-p', head, '-p', main, '-m', 'Merge main, which has the branches under this one');
+  if (lines('log', '--format=%T', head).includes(tree(main))) {
+    if (isIn(main, head)) return { commit: head, since: [] };
+    return { commit: join(tree(head)), since: [] }; // main has a squashed commit that says the same in other words
+  }
+  // Or such a state and, on top of it, only files beside the app.
+  const refuse = why => { throw new Error(`main has something that this branch lacks: ${why}. Merge the ones before it first, or stack and test again`); };
+  const changed = c => lines('-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', c, main);
+  const fits = c => changed(c).every(besideTheApp), bases = lines('merge-base', '--all', main, head);
+  if (bases.length !== 1) refuse('they share no single commit to compare them by');
+  let state = bases[0];
+  if (!fits(state)) {
+    // The first of the states that fit: a later one may have words of this branch in it, which main would seem to take away.
+    const states = lines('rev-list', '--topo-order', '--reverse', head, `^${main}`).filter(fits);
+    if (!states.length) refuse(changed(bases[0]).filter(f => !besideTheApp(f)).join(', '));
+    state = states[0];
+    if (!states.every(s => isIn(state, s))) refuse('more than one state fits it');
+  }
+  let merged;
+  try { merged = git(cwd, 'merge-tree', '--write-tree', `--merge-base=${state}`, head, main).split('\n')[0]; } catch (e) { if (e.status !== 1) throw e; refuse('both changed the same lines'); }
+  return { commit: join(merged), since: changed(state) };
 }
 
 /** Merges `heads` one into another as a trial, and says for each which files clash. Touches no branch. */
@@ -89,11 +117,12 @@ async function main(args) {
 
   const own = tested ? gh(`${REPO}/pulls/${number}`) : pr;
   if (own.state !== 'open' || own.base.ref !== 'main') throw new Error(`${number} is ${own.state}, into ${own.base.ref}`);
-  let sha = own.head.sha;
+  let sha = own.head.sha, pushed = false;
   if (tested) {
     git(cwd, 'fetch', '-q', 'origin', '+refs/heads/main:refs/ready/main', ...[number, tested].map(n => `+refs/pull/${n}/head:refs/ready/${n}`));
-    const commit = onTopOfMain(cwd, `refs/ready/${number}`, 'refs/ready/main', `refs/ready/${tested}`);
-    if (git(cwd, 'rev-parse', commit) !== sha) { sha = commit; git(cwd, 'push', '-q', 'origin', `${sha}:refs/heads/${own.head.ref}`); }
+    const { commit, since } = onTopOfMain(cwd, `refs/ready/${number}`, 'refs/ready/main', `refs/ready/${tested}`);
+    if (since.length) console.log(`main has these besides, which cannot reach the app: ${since.join(', ')}`);
+    if (git(cwd, 'rev-parse', commit) !== sha) { sha = commit; pushed = true; git(cwd, 'push', '-q', 'origin', `${sha}:refs/heads/${own.head.ref}`); }
   }
   if (own.draft) gh(`${REPO}/pulls/${number}/ccr/ready_for_review`, '-X', 'POST');
   const message = option('--message'), body = message ? ['-f', `commit_message=${fs.readFileSync(message, 'utf8')}`] : [];
@@ -105,7 +134,11 @@ async function main(args) {
   if (tested) {
     git(cwd, 'fetch', '-q', 'origin', '+refs/heads/main:refs/ready/main');
     if (git(cwd, 'rev-parse', `${merged.sha}^{tree}`) !== git(cwd, 'rev-parse', `${sha}^{tree}`)) { console.error('main is NOT what was tested: stop, and say so'); return 1; }
-    console.log('main is, file for file, what this branch was');
+    console.log('main is, file for file, what was merged');
+  }
+  // The commit made above started its own runs, which hold a Mac for what is tested and merged already.
+  if (pushed) for (const run of pages(`${REPO}/actions/runs?event=pull_request&head_sha=${sha}`, 'workflow_runs').filter(r => r.status !== 'completed')) {
+    try { gh(`${REPO}/actions/runs/${run.id}/cancel`, '-X', 'POST'); console.log(`stopped ${run.name} on the merged commit`); } catch { /* it ended by itself */ }
   }
   return 0;
 }

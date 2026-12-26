@@ -1,0 +1,29 @@
+{
+ "start": ["#ff3b30","#ffffff","#007aff"],
+ "palettes": [
+  {"name":"Cyberpunk","colours":["#ff00ff","#00ffff","#ffff00"]},
+  {"name":"Matrix","colours":["#00ff00","#003300","#008800"]},
+  {"name":"Sunset","colours":["#ff5e62","#ff9966","#ffcc33"]},
+  {"name":"Ocean","colours":["#00c6ff","#0072ff","#00d2ff"]},
+  {"name":"Vaporwave","colours":["#ff71ce","#01cdfe","#05ffa1"]},
+  {"name":"Monochrome","colours":["#ffffff","#888888","#333333"]}
+ ],
+ "demos": [
+  {"name":"Lake at Dusk","colours":["#ffd98a","#ffffff","#6fe3e1"]},
+  {"name":"Rose Window","colours":["#ffffff","#ffe38a","#9fe8ff"]},
+  {"name":"Night City","colours":["#64e6ff","#ff6fb1","#ffffff"]},
+  {"name":"Meadow","colours":["#ffffff","#ffd86b","#ff9ac2"]},
+  {"name":"Aurora","colours":["#ffffff","#ffc3f2","#d9ff9f"]},
+  {"name":"Lanterns","colours":["#ffffff","#9fe8ff","#ffe38a"]},
+  {"name":"Koi Pond","colours":["#ffffff","#8ff5e4","#ffd86b"]},
+  {"name":"Lava Lamp","colours":["#ffffff","#8ff5e4","#ffe38a"]}
+ ],
+ "filters": [
+  {"id":"none","name":"Clean","hue":0,"contrast":1,"light":1,"saturation":1,"tint":[1,1,1],"blur":0},
+  {"id":"lens-flare","name":"Lens Flare","hue":0,"contrast":1.1,"light":1,"saturation":1.2,"tint":[1,1,1],"blur":0},
+  {"id":"trippy","name":"Psychedelic","hue":45,"contrast":1,"light":1,"saturation":2,"tint":[1,1,1],"blur":0},
+  {"id":"subtle-blur","name":"Soft Focus","hue":0,"contrast":1,"light":1,"saturation":1,"tint":[1,1,1],"blur":2},
+  {"id":"high-contrast","name":"Noir","hue":0,"contrast":1.5,"light":0.857,"saturation":0.5,"tint":[1,1,1],"blur":0},
+  {"id":"dreamy","name":"Dreamy","hue":0,"contrast":1,"light":1,"saturation":0.96,"tint":[1,0.972,0.923],"blur":1}
+ ]
+}
