@@ -4,6 +4,12 @@ import SwiftUI
 /// The controls, a page at a time. Each one's name is the web app's, and its key the saved patch's.
 struct SoundControls: View {
   enum Page: String, CaseIterable { case sound = "Sound", scan = "Scan", effects = "Effects", drone = "Drone", steps = "Steps", midi = "MIDI" }
+  /// How wide they stand beside the picture. At 320 the six pages ran out of the Mac's window, and MIDI was cut off.
+  #if os(macOS)
+  static let broad = 390.0
+  #else
+  static let broad = 360.0
+  #endif
   @Environment(Synth.self) private var synth
   @Binding var page: Page
   /// The plug-in has no MIDI page: its host sees to that.

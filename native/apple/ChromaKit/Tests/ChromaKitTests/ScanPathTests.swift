@@ -98,7 +98,10 @@ import Testing
       for (what, change) in changes {
         var maker = start
         change(&maker)
-        let gap = zip(before, ScanPath.trail(maker.formulas)).flatMap { zip($0, $1).map { hypot($0.x - $1.x, $0.y - $1.y) } }.max() ?? 0
+        var gap = 0.0 // in small steps: as one expression, Xcode's compiler gave it up
+        for (was, now) in zip(before, ScanPath.trail(maker.formulas)) {
+          for (a, b) in zip(was, now) { gap = max(gap, hypot(Double(a.x - b.x), Double(a.y - b.y))) }
+        }
         #expect(gap > 0.02, "\(shape) \(what)")
       }
     }

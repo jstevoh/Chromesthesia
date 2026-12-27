@@ -65,7 +65,7 @@ struct MainView: View {
             }
           } else { SoundControls(page: $page) }
         }
-        .frame(width: 320).transition(.move(edge: .trailing))
+        .frame(width: SoundControls.broad).transition(.move(edge: .trailing))
       }
     }
     .background(Color.panel)
