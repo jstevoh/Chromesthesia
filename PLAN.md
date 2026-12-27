@@ -3114,7 +3114,7 @@ Change the words there, not here. Nothing has gone to Apple.
   screens of an iPhone 17 Pro Max, an iPhone 17 Pro, an iPad Pro 13-inch and the Mac, and
   `scripts/native/store-pictures.mjs` puts each under its caption at Apple's size, and fails if one doesn't fit. GitHub's Mac has no Retina
   screen, so the final Mac pictures come from running the script on one that has.
-  Each device is a job of its own, about half an hour of a Mac. The label `store captions` makes the captions again on the
+  Each device is a job of its own, about half an hour of a Mac, and `store iPhone-large`, `store iPhone-medium`, `store iPad` or `store Mac` takes one alone. The label `store captions` makes the captions again on the
   screens taken last, in two minutes and without a Mac: for a changed word or size. Take the label off before setting it again.
 
 Found while checking the app against Apple's rules: no privacy manifest (2.63) and no privacy link in the app (2.56), both since done, no
