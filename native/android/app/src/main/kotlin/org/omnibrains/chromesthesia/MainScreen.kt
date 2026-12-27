@@ -102,7 +102,7 @@ internal fun MainScreen(synth: Synth) = Dressed {
             if (synth.isPlaying && synth.playsPoints) LegendView(legend ?: !isLow, Modifier.keptClear("legend")) { legend = it }
           }
           Column(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(horizontal = 12.dp, vertical = 8.dp).keptClear("bar"), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
-            if (synth.visit.stage == FirstVisit.Stage.HINTS) FirstHints(Modifier, choosePhoto, synth.visit::end)
+            if (synth.visit.stage == FirstVisit.Stage.HINTS) FirstHints(Modifier, choosePhoto, { synth.surprise(withSound = true) }, synth.visit::end)
             MovieBar()
             SoundBar { showsPatches = true }
             Transport(Modifier, choosePhoto, showAbout = { showsAbout = true }, showRecord = { showsRecord = true }) { showsControls = !showsControls }
@@ -216,6 +216,8 @@ private fun PictureMenu(modifier: Modifier, choosePhoto: () -> Unit, showAbout: 
       val camera = synth.scene as? Picture.Camera
       if (camera != null && cameras.all { it }) DropdownMenuItem({ Text("Turn the camera around") }, onClick = { isOpen = false; synth.show(Picture.Camera(!camera.facesPerson)) })
       if (camera == null && cameras.any { it }) DropdownMenuItem({ Text("Use the camera") }, onClick = { isOpen = false; leave.launch(Manifest.permission.CAMERA) })
+      DropdownMenuItem({ Text("Make a new picture") }, onClick = { isOpen = false; synth.surprise(withSound = false) })
+      DropdownMenuItem({ Text("New picture and sound") }, onClick = { isOpen = false; synth.surprise(withSound = true) })
       for ((title, scenes) in listOf("Videos to try" to Picture.films, "Pictures to try" to Picture.demos)) {
         Text(title, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Ink.quiet, style = MaterialTheme.typography.titleSmall)
         for (one in scenes) DropdownMenuItem(

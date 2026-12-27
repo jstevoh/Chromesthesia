@@ -73,9 +73,9 @@ internal fun TapToPlay() {
   }
 }
 
-/** What to try next. The second does it for you. */
+/** What to try next. Two of the three do it for you. */
 @Composable
-internal fun FirstHints(modifier: Modifier, choosePhoto: () -> Unit, close: () -> Unit) {
+internal fun FirstHints(modifier: Modifier, choosePhoto: () -> Unit, surprise: () -> Unit, close: () -> Unit) {
   val shape = RoundedCornerShape(20.dp)
   Column(modifier.testTag("hints").widthIn(max = 560.dp).fillMaxWidth().background(Ink.panel.copy(alpha = 0.92f), shape).border(1.dp, Ink.line, shape).padding(12.dp), Arrangement.spacedBy(8.dp)) {
     Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -83,7 +83,9 @@ internal fun FirstHints(modifier: Modifier, choosePhoto: () -> Unit, close: () -
       SignButton(Signs.close, "Close the hints", Modifier.testTag("hints-close"), press = close)
     }
     Hint("Drag the picture to scan there", Signs.drag)
-    Hint("Play your own photo or video", Signs.picture, Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.1f)).testTag("hint-photo").clickable(role = Role.Button) { close(); choosePhoto() })
+    fun button(tag: String, press: () -> Unit) = Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.1f)).testTag(tag).clickable(role = Role.Button) { close(); press() }
+    Hint("Play your own photo or video", Signs.picture, button("hint-photo", choosePhoto))
+    Hint("Get a new picture and sound", Signs.effects, button("hint-surprise", surprise))
   }
 }
 @Composable

@@ -126,6 +126,9 @@ class PatchFile private constructor(
       return fromJson(parsed(text) ?: throw Problem.Exception(Problem.NOT_A_PATCH))
     }
 
+    /** Any other file of the app's that may have come from outside, read as carefully as a patch, or null. */
+    internal fun json(data: ByteArray): JsonElement? = decodeUtf8(data)?.takeIf(::hasSafeDepth)?.let(::parsed)
+
     /**
      * JSON as the web and Apple read it, or null. The library's own reader takes any bare word for a value, and
      * Kotlin then takes "1f" and "0x1p3" for numbers: saved again, they made a file that the web can't open.

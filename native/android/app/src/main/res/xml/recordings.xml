@@ -1,3 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- What another app may be handed when the person shares it: the recordings, and nothing else of the app's. -->
-<paths><files-path name="recordings" path="Recordings/" /></paths>
+<!-- What another app may be handed when the person shares it: the recordings and the patches being sent, nothing else of the app's. -->
+<paths>
+  <files-path name="recordings" path="Recordings/" />
+  <cache-path name="sent" path="Sent/" />
+</paths>

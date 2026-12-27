@@ -72,6 +72,15 @@ class Picture(val image: Bitmap) {
       is Photo -> scene.image
     }?.let(::Picture)
 
+    /** One that came inside a patch, or null if it can't be read. */
+    fun sent(name: String, data: ByteArray): Photo? = BitmapFactory.decodeByteArray(data, 0, data.size, BitmapFactory.Options().apply {
+      inJustDecodeBounds = true
+      BitmapFactory.decodeByteArray(data, 0, data.size, this)
+      inJustDecodeBounds = false
+      // A small file can hold a very large picture, which would take more memory than the app has.
+      inSampleSize = generateSequence(1) { it * 2 }.first { maxOf(outWidth, outHeight) / it <= MOST }
+    })?.let { Photo(name, it) }
+
     /** A photo of the phone's, turned the way it was taken and no larger than a 4K film needs. Takes a moment, so not on the main thread. */
     fun photo(resolver: ContentResolver, at: Uri): Photo {
       val image = ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, at)) { decoder, info, _ ->

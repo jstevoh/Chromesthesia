@@ -1,5 +1,6 @@
 package org.omnibrains.chromesthesia
 
+import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasText
@@ -15,6 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -43,6 +45,32 @@ class VisitTest {
     assertEquals("not again", FirstVisit.Stage.OVER, silentSynth(isFirstVisit = true).visit.stage)
   }
 
+  /** The last hint plays another sound over a picture that was made just then, the drone off. */
+  @Test fun aSurpriseIsANewPictureAndSound() {
+    val synth = silentSynth(isFirstVisit = true)
+    screen.setContent { MainScreen(synth) }
+    screen.mainClock.autoAdvance = false
+    screen.onNodeWithTag("tap-to-play").performClick()
+    screen.mainClock.advanceTimeBy(600)
+    synth.turnDrone(true)
+    val before = synth.patch.id
+    screen.onNodeWithTag("hint-surprise").performClick()
+    screen.waitUntil(20_000) { shadowOf(Looper.getMainLooper()).idle(); !synth.isOpening }
+    val made = synth.scene as Picture.Photo
+    assertEquals("New Picture", made.name)
+    assertEquals(1280, made.image.width)
+    assertTrue(before != synth.patch.id)
+    assertTrue(synth.isPlaying && !synth.isOn("isDroneEnabled"))
+    screen.mainClock.advanceTimeBy(600)
+    screen.onNodeWithTag("hints").assertDoesNotExist()
+    screen.picture("android-19-surprise")
+    // The picture alone leaves the sound as it is.
+    val sound = synth.patch.id
+    synth.surprise(withSound = false)
+    screen.waitUntil(20_000) { shadowOf(Looper.getMainLooper()).idle(); !synth.isOpening }
+    assertTrue(made !== synth.scene && synth.patch.id == sound)
+  }
+
   @Test fun aboutHasTheVersionAndTheLicenses() {
     val synth = silentSynth()
     screen.setContent { MainScreen(synth) }
@@ -59,7 +87,7 @@ class VisitTest {
   /** The phone's own way of drawing it: a dark ground, and the disc from pink to cyan on it. */
   @Test fun theAppHasItsIcon() {
     val app = ApplicationProvider.getApplicationContext<android.app.Application>()
-    val icon = app.packageManager.getApplicationIcon(app.packageName) as android.graphics.drawable.AdaptiveIconDrawable
+    val icon = app.getDrawable(app.applicationInfo.icon) as android.graphics.drawable.AdaptiveIconDrawable
     val shown = android.graphics.Bitmap.createBitmap(432, 432, android.graphics.Bitmap.Config.ARGB_8888)
     val on = android.graphics.Canvas(shown)
     // The whole sheet, of which a phone shows the middle two thirds.

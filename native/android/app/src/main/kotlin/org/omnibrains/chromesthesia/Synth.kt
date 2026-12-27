@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -23,9 +24,12 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.omnibrains.chromesthesia.kit.Drone
 import org.omnibrains.chromesthesia.kit.EffectSlot
 import org.omnibrains.chromesthesia.kit.Engine
+import org.omnibrains.chromesthesia.kit.LastSound
+import org.omnibrains.chromesthesia.kit.Library
 import org.omnibrains.chromesthesia.kit.Look
 import org.omnibrains.chromesthesia.kit.Parameter
 import org.omnibrains.chromesthesia.kit.Patch
+import org.omnibrains.chromesthesia.kit.PatchFile
 import org.omnibrains.chromesthesia.kit.PointArt
 import org.omnibrains.chromesthesia.kit.PointStyle
 import org.omnibrains.chromesthesia.kit.RGB
@@ -33,6 +37,7 @@ import org.omnibrains.chromesthesia.kit.ScanPoint
 import org.omnibrains.chromesthesia.kit.StepSequence
 import org.omnibrains.chromesthesia.kit.choose
 import org.omnibrains.chromesthesia.kit.colourCircle
+import org.omnibrains.chromesthesia.kit.device
 import org.omnibrains.chromesthesia.kit.drone
 import org.omnibrains.chromesthesia.kit.isMoved
 import org.omnibrains.chromesthesia.kit.keepingDrone
@@ -45,6 +50,7 @@ import org.omnibrains.chromesthesia.kit.shuffleSteps
 import org.omnibrains.chromesthesia.kit.sound
 import org.omnibrains.chromesthesia.kit.voiceNames
 import java.nio.ByteBuffer
+import java.util.UUID
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
@@ -160,15 +166,63 @@ class Synth(app: Application, output: (Engine) -> Output, ports: (Context) -> Mi
 
   /** One of the shipped leaves the drone's settings as they are, and off. */
   fun load(next: Patch) = begin(next.keepingDrone(sound))
-  private fun begin(next: Patch) {
+  /** `left` is the patch with its controls as they were left. */
+  private fun begin(next: Patch, left: Patch = next) {
     patch = next
-    drone = next.drone
-    Look.of(JsonObject(next.fields))?.let { look = it }
-    sequence = next.sequence
-    voiceNames = Patch.voiceNames(next.fields)
-    engine.load(next)
-    for (axis in Engine.Axis.entries) setFormula(axis, next.formula(axis))
+    drone = left.drone
+    Look.of(JsonObject(left.fields))?.let { look = it }
+    sequence = left.sequence
+    voiceNames = Patch.voiceNames(left.fields)
+    engine.load(left)
+    for (axis in Engine.Axis.entries) setFormula(axis, left.formula(axis))
     changes++
+  }
+
+  // What is kept
+
+  private val library = ownLibrary(app)
+  /** Counts changes to the library, for whatever shows it. */
+  private var shelf by mutableIntStateOf(0)
+  /** The person's own, the newest first. */
+  val yours: List<Patch> get() = run { shelf; library.patches }
+  val stars: Set<String> get() = run { shelf; library.stars }
+  /** The name that a sound gets when it is given none. */
+  val nextName: String get() = run { shelf; library.nextName }
+  val isYours get() = yours.any { it.id == patch.id }
+  /** Changes the library. Throws, with words for the person, what it throws. */
+  private fun <T> shelve(act: Library.() -> T): T = try { library.act() } finally { shelf++ }
+
+  /** Every control as it is now, under this name. Gives the patch that had the name before, to put back. */
+  fun save(name: String): Library.Saved = shelve { save(sound, name) }.also { patch = it.saved; changes++ }
+  fun rename(old: Patch, name: String): Patch = shelve { rename(old, name) }.also { now ->
+    if (patch.id == old.id) patch = Patch(now.id, now.name, now.about, patch.trim, patch.fields)
+    changes++
+  }
+  fun delete(old: Patch) = shelve { delete(old) }
+  fun putBack(old: Patch): Patch = shelve { putBack(old) }
+  fun setStar(on: Boolean, id: String) = shelve { setStar(on, id) }
+
+  /** Plays a patch that came from outside. A sound that was changed and not saved is kept in the library first, because this takes its place. Returns what to tell the person. */
+  fun open(file: PatchFile): String {
+    var words = "Opened “${file.name}”."
+    if (isMoved) try {
+      val kept = shelve { saveBeside(sound, "Before ${file.name}") }
+      words += " Your sound before it is saved as “${kept.name}”."
+    } catch (e: Exception) { return e.message ?: "Your sound before it could not be saved." }
+    load(Patch(UUID.randomUUID().toString().uppercase(), file.name, fields = file.fields))
+    file.picture?.let { data -> Picture.sent(file.name, data)?.let(::show) }
+    if (file.leftOut > 0) words += " ${file.leftOut} of its settings made no sense here and were left out."
+    return words
+  }
+  /** The same for one that has to be read first, or the words for why it can't be. */
+  suspend fun open(read: () -> PatchFile): String = try { open(withContext(Dispatchers.IO) { read() }) } catch (e: CancellationException) { throw e } catch (e: Exception) { e.message ?: "That could not be opened." }
+
+  private var keptAt = -1
+  /** Keeps the sound on this phone, for the app to open on. It writes only if something changed. */
+  fun keep() {
+    if (changes == keptAt) return
+    keptAt = changes
+    LastSound(patch, sound, engine.device).keep(getApplication())
   }
   /** The next of the shipped, or the one before. */
   fun step(by: Int) {
@@ -271,7 +325,7 @@ class Synth(app: Application, output: (Engine) -> Output, ports: (Context) -> Mi
   var movie by mutableStateOf<Movie?>(null)
     internal set
   internal val videoSwitches = Movie.Switches()
-  /** A photo is being read. */
+  /** A photo is being read, or a picture made. */
   var isOpening by mutableStateOf(false)
     private set
   private var opening: Job? = null
@@ -294,13 +348,40 @@ class Synth(app: Application, output: (Engine) -> Output, ports: (Context) -> Mi
     }
   }
 
-  init { begin(patch) }
+  /** A picture that nobody has seen, and a sound for it when asked, as the web's "I'm Feeling Lucky". A later choice overtakes it. */
+  fun surprise(withSound: Boolean) {
+    opening?.cancel()
+    isOpening = true
+    opening = viewModelScope.launch {
+      val made = withContext(Dispatchers.Default) { GeneratedArt.draw() }
+      ensureActive()
+      if (withSound) {
+        load(Patch.shipped.filter { it.id != patch.id }.random())
+        turnDrone(false)
+        look = look.choose(Look.offered.palettes.random())
+        if (!isPlaying) play()
+      }
+      show(Picture.Photo("New Picture", made))
+    }
+  }
+
+  init {
+    val last = ownLastSound(app)
+    if (last != null) {
+      engine.device = last.device
+      begin(last.patch, last.sound)
+    } else begin(patch)
+    keptAt = changes // a first visit keeps nothing until something is changed
+    // Android may close an app that is not in front without a word.
+    viewModelScope.launch { while (true) { delay(1_000); keep() } }
+  }
 
   // Last, for they look at all of the others.
   val midi = Midi(app, this, ports(app))
   val recorder = Recorder(app, this, viewModelScope)
 
   override fun onCleared() {
+    keep()
     recorder.close()
     rest()
     midi.close()

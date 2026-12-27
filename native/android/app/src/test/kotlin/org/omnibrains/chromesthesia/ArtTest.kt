@@ -45,10 +45,13 @@ class ArtTest {
     while (!File(top, "scripts/fixtures/native-art.json").exists()) top = top.parentFile!!
     val web = Json.parseToJsonElement(File(top, "scripts/fixtures/native-art.json").readText()).jsonArray.map { it.jsonObject }
     assertEquals(6, web.map { it.getValue("figure") }.toSet().size)
+    val figures = mutableSetOf<String>()
     val far = web.map { one ->
       val figure = one.getValue("figure").jsonPrimitive.content
       val seed = one.getValue("seed").jsonPrimitive.int
-      val apart = apart(small(GeneratedArt.draw(512, chances(seed))), one.getValue("colours").jsonArray.map { it.jsonPrimitive.double })
+      val drawn = GeneratedArt.draw(512, chances(seed))
+      val apart = apart(small(drawn), one.getValue("colours").jsonArray.map { it.jsonPrimitive.double })
+      if (figures.add(figure)) java.io.File(System.getProperty("pictures")!!, "android-art-$figure.png").apply { parentFile!!.mkdirs() }.outputStream().use { drawn.compress(Bitmap.CompressFormat.PNG, 100, it) }
       println("$figure $seed: %.2f of 255 from the web's".format(apart))
       "$figure $seed" to apart
     }
