@@ -143,11 +143,13 @@ final class PlayTests: XCTestCase {
   func testChoosesAPatchAndAPicture() {
     app.buttons["play"].tap()
     app.buttons["patches"].tap()
-    let patch = app.staticTexts["Crystal Lattice"] // the eighth: far enough to scroll, and each swipe takes seconds in a simulator
+    let patch = app.staticTexts["Crystal Lattice"] // in the group after First Light's: far enough to scroll, and each swipe takes seconds in a simulator
     // The list first: asked while it still opens, the row is out of reach, and a needless swipe follows.
     XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 20), "the list did not open")
     let inReach = expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: app.buttons["Done"])
     wait(for: [inReach], timeout: 20)
+    // It opens at the sound playing now. At times it stayed at the top, some 40 rows above (2026-12-27).
+    XCTAssertTrue(opensAtTheSound(), "the list did not open at the sound playing now")
     // Three rows at a time, held at the end so that the list stops there. A swipe over the whole iPad once took
     // it from the first patches past the eighth, and every swipe after that went further away.
     for _ in 0..<12 where !patch.isHittable {
@@ -168,6 +170,33 @@ final class PlayTests: XCTestCase {
     city.tap()
     sleep(2)
     keep("4-another-picture")
+  }
+
+  /// The trial: how often the list opens at the sound playing now, asked once and as it is now.
+  func testCountsOpenings() {
+    var opened = [true: 0, false: 0], tries = 0
+    let until = Date().addingTimeInterval(1500)
+    while Date() < until {
+      tries += 1
+      for once in [true, false] {
+        app.terminate()
+        app.launchArguments = ["--first-visit", "-hasPlayed", "YES", "-asksOnce", once ? "YES" : "NO"]
+        app.launch()
+        XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 180))
+        app.buttons["play"].tap()
+        app.buttons["patches"].tap()
+        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 60))
+        let is_ = opensAtTheSound()
+        if is_ { opened[once]! += 1 } else { keep("list-\(once)-\(tries)") }
+        print("LIST \(tries) asked once \(once): opened at the sound \(is_)")
+      }
+    }
+    measured("LIST of \(tries) openings each: asked once \(opened[true]!) at the sound, asked until there \(opened[false]!)")
+  }
+
+  private func opensAtTheSound() -> Bool {
+    let row = app.collectionViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'First Light' AND selected == true")).firstMatch
+    return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: row)], timeout: 15) == .completed
   }
 
   func testPlaysAVideo() throws {
@@ -434,14 +463,13 @@ final class PlayTests: XCTestCase {
     let list = app.collectionViews.firstMatch, isOn = app.switches["Hear edges and texture"].firstMatch, filter = app.descendants(matching: .any)["voiceMappings.cutoff"].firstMatch
     XCTAssertTrue(reach(isOn, in: list) { list.swipeUp(velocity: .slow) }, "the switch is out of reach")
     XCTAssertEqual(isOn.value as? String, "0")
-    isOn.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() // the switch's own end of the row
-    wait(for: [expectation(for: NSPredicate(format: "value == '1'"), evaluatedWith: isOn)], timeout: 60)
+    turn(isOn, to: "1")
     XCTAssertTrue(reach(filter, in: list) { list.swipeUp(velocity: .slow) }, "the filter's menu is out of reach")
     XCTAssertTrue("\(filter.label) \(filter.value ?? "")".contains("Edges"), "the filter follows something else: \(filter.label) \(filter.value ?? "")")
     keep("17-edges-and-texture")
     let onMotion = app.switches["Play on motion"].firstMatch, needed = app.sliders["motionAmount"]
     XCTAssertTrue(reach(onMotion, in: list) { list.swipeUp(velocity: .slow) }, "the switch for motion is out of reach")
-    onMotion.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+    turn(onMotion, to: "1")
     XCTAssertTrue(reach(needed, in: list) { list.swipeUp(velocity: .slow) }, "no slider for how much must move")
     XCTAssertEqual(needed.value as? String, "5 %")
     keep("24-motion")
@@ -496,8 +524,7 @@ final class PlayTests: XCTestCase {
     keep("14-drone-voices")
 
     XCTAssertTrue(reach(isOn, in: list) { list.swipeDown(velocity: .slow) }, "the drone's switch is out of reach")
-    isOn.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() // the switch's own end of the row
-    wait(for: [expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: isOn)], timeout: 60)
+    turn(isOn, to: "0")
   }
 
   func testReadsThePictureAsAScore() {
@@ -618,6 +645,31 @@ final class PlayTests: XCTestCase {
     XCTAssertTrue(isOn.waitForExistence(timeout: 60), "no drone page")
     XCTAssertEqual(isOn.value as? String, "1", "the drone was forgotten")
     keep("15-as-it-was-left")
+  }
+
+  /// Turns a switch by its own end of the row, with a touch as long as a finger's. On a Mac without time to spare the
+  /// simulator loses a touch now and then, or hands the app its beginning and end at once, and the system's switch takes
+  /// one of a few ms for none (2026-12-27: of 244 touches 2 never came and 5 did nothing, 4 of these under 30 ms). Such a
+  /// one is no trial of the app, and is made again. A whole touch that turns nothing fails.
+  private func turn(_ one: XCUIElement, to value: String) {
+    let end = one.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5))
+    let file = "/tmp/chromesthesia-touch-\(ProcessInfo.processInfo.environment["SIMULATOR_UDID"] ?? "")"
+    func touch() -> (ended: Int, long: Int) {
+      let two = ((try? String(contentsOfFile: file, encoding: .utf8)) ?? "").split(separator: " ").compactMap { Int($0) }
+      return two.count == 2 ? (two[0], two[1]) : (0, 0)
+    }
+    for _ in 1...3 {
+      let before = touch()
+      end.press(forDuration: 0.1)
+      var now = touch()
+      for _ in 0..<20 where now.ended == before.ended { usleep(500_000); now = touch() }
+      let isWhole = now.ended != before.ended && now.long >= 60
+      let turned = expectation(for: NSPredicate(format: "value == %@", value), evaluatedWith: one)
+      if XCTWaiter.wait(for: [turned], timeout: isWhole ? 60 : 10) == .completed { return }
+      measured("a touch on \(one) did nothing: \(now.ended == before.ended ? "it never came" : "the app saw it for \(now.long) ms")")
+      if isWhole { return XCTFail("\(one) did not turn") }
+    }
+    XCTFail("no whole touch came to \(one)")
   }
 
   /// Swipes until all of an element is in sight and the list stands still. A row half under the

@@ -23,6 +23,9 @@ struct PatchList: View {
   @State private var isPasting = false
   @State private var choosesFile = false
   @State private var exported: SentPatch?
+  /// The row of the sound playing now is there, and a finger has moved the list since it opened.
+  @State private var seesCurrent = false
+  @State private var isTheirs = false
   /// On an iPad the sheet is a card, and half of one shows four patches.
   let isWide: Bool
 
@@ -114,8 +117,18 @@ struct PatchList: View {
         }
       }
       .scrollContentBackground(.hidden).background(Color.panel)
-      .onAppear { scroll.scrollTo(synth.patch.id, anchor: .center) }
+      .onScrollPhaseChange { _, now in if now == .tracking || now == .interacting { isTheirs = true } }
+      .onAppear { if UserDefaults.standard.bool(forKey: "asksOnce") { scroll.scrollTo(synth.patch.id, anchor: .center) } }
+      .task { if !UserDefaults.standard.bool(forKey: "asksOnce") { await showCurrent(scroll) } }
       .overlay { if yours.isEmpty && ours.isEmpty { nothing } }
+    }
+  }
+
+  /// Opens the list at the sound playing now. Asked once, before the list had its rows, it at times stayed at the top.
+  private func showCurrent(_ scroll: ScrollViewProxy) async {
+    for _ in 0..<20 where !isTheirs {
+      if !seesCurrent { scroll.scrollTo(synth.patch.id, anchor: .center) }
+      do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
     }
   }
 
@@ -154,6 +167,8 @@ struct PatchList: View {
     }
     .buttonStyle(.plain)
     .id(patch.id)
+    .onAppear { if patch.id == synth.patch.id { seesCurrent = true } }
+    .onDisappear { if patch.id == synth.patch.id { seesCurrent = false } }
     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 4))
     .listRowBackground(Color.row)
   }
