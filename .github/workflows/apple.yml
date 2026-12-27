@@ -12,7 +12,7 @@ name: Apple
 # They are free while this repository is public, and count ten times over once it is private.
 on:
   pull_request:
-    paths: ['native/**', '!native/**.md', '.github/workflows/apple*.yml']
+    paths: ['native/**', '!native/**.md', '!native/desktop/**', '.github/workflows/apple*.yml'] # desktop.yml has that
 permissions:
   contents: read
 concurrency:
