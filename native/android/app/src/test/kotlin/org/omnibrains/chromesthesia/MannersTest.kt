@@ -35,7 +35,7 @@ class MannersTest {
     // Android would start it now. It says at once, in a notification, that it plays.
     val service = Robolectric.buildService(PlayingService::class.java, asked).create().startCommand(0, 1)
     val said = shadowOf(service.get()).lastForegroundNotification
-    assertEquals("Lake at Dusk", said.extras.getString("android.title"))
+    assertEquals(synth.patch.name, said.extras.getString("android.title"))
     assertEquals("Stop", said.actions.single().title)
     synth.stop()
     assertTrue("the last notes were cut", synth.silent.isOn)

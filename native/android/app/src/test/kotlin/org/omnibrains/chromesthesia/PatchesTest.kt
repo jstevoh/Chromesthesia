@@ -105,7 +105,7 @@ class PatchesTest {
     assertFalse(synth.isOn("isDroneEnabled"))
     // What is sent has all of it: opened elsewhere it is the same sound.
     synth.turnDrone(true)
-    synth["cutoff"] = 0.4
+    synth["masterFilterCutoff"] = 0.4
     val sent = synth.sound
     val other = silentSynth()
     other.load(sent)

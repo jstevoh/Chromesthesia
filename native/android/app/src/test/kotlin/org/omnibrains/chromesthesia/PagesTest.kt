@@ -31,17 +31,21 @@ class PagesTest {
   private fun percent(name: String, key: String, nth: Int? = null) = Dial(name, key, 0.0..1.0, "0 %", "100 %", nth)
   private fun seconds(name: String, key: String, to: Double, high: String, nth: Int) = Dial(name, key, 0.01..to, "10 ms", high, nth)
   private val slots = EffectSlot.all.map { it.name }
+  /** The patch the app opens with has effects of its own. */
+  private fun withoutEffects() { for (slot in EffectSlot.all) synth[slot.chooser.key] = 0.0 }
   private val output = listOf(
     percent("Reverb", "masterReverbSend"), percent("Glue compression", "masterCompression"), percent("Saturation", "masterSaturation"),
     Dial("Filter cutoff", "masterFilterCutoff", 0.0..1.0, "200 Hz", "Open"),
   )
 
   @Test fun withoutEffectsOnlyTheirMenusAndTheOutputAreThere() {
+    withoutEffects()
     screen.showPage(synth) { EffectsPage() }
     screen.prove(synth, listOf("character", "movement", "diffusion", "texture").map { Own("${it}Effect") } + output)
   }
 
   @Test fun everyEffectBringsItsSlidersWhereTheyUsuallyAre() {
+    withoutEffects()
     screen.showPage(synth) { EffectSlots(EffectSlot.all) }
     for (slot in EffectSlot.all) {
       slot.effects.forEachIndexed { at, effect ->
@@ -60,7 +64,7 @@ class PagesTest {
     listOf(Dial("Echo time", "$rack.echoTime", 0.05..1.5, "50 ms", "1.50 s"), Dial("Repeats", "$rack.echoFeedback", 0.0..0.9, "0 %", "90 %"))
 
   private fun drone(rack: List<Line>, voice: Int, depth: Dial) = listOf(
-    Own("isDroneEnabled"), percent("Volume", "droneMasterVolume"),
+    Own("isDroneEnabled"), Own("drone-preset"), percent("Volume", "droneMasterVolume"),
     Dial("Cutoff", "droneFilterCutoff", 20.0..10_000.0, "20 Hz", "10000 Hz", byEar = true), Dial("Resonance", "droneFilterResonance", 0.1..20.0, "0.1", "20.0"),
     percent("Voice spread", "droneSpread"), percent("Saturation", "droneSaturation"), percent("Reverb", "droneReverbSend"), percent("Sub-harmonic", "droneSubAmount"),
     Own("droneLfoTarget"), Dial("Speed", "droneLfoFreq", 0.1..20.0, "0.1 Hz", "20.0 Hz"), depth, Own("drone-instrument"),
@@ -118,12 +122,12 @@ class PagesTest {
 
   private fun steps(row: Int, nth: Int, tempo: String): List<Line> {
     val place = row * 16 + nth
-    val step = "Voice ${row + 1}, step ${nth + 1}"
-    val voice = "Voice ${row + 1}"
-    return listOf(Toggle("Sequencer", "isDroneSequencerEnabled"), percent("Volume", "droneSequencerOverallVolume")) +
+    val voice = synth.voiceNames[row]
+    val step = "$voice, step ${nth + 1}"
+    return listOf(Toggle("Sequencer", "isDroneSequencerEnabled"), Own("sequence-preset"), percent("Volume", "droneSequencerOverallVolume")) +
       (0..<4).flatMap { r -> (0..<16).map { Own("step.$r.$it") } } +
       listOf(
-        Own("step-on"), Dial("$step: Note", "droneSequencerVoices.pitch", 24.0..96.0, "C1", "C7", place), percent("$step: Volume", "droneSequencerVoices.volume", place),
+        Own("shuffle"), Own("step-on"), Dial("$step: Note", "droneSequencerVoices.pitch", 24.0..96.0, "C1", "C7", place), percent("$step: Volume", "droneSequencerVoices.volume", place),
         percent("$step: Chance", "droneSequencerVoices.probability", place), percent("$step: Length", "droneSequencerVoices.duration", place), Own("hear-step"),
         Own("droneSequencerSyncToGlobal"), Dial("Tempo", tempo, 40.0..240.0, "40 BPM", "240 BPM"), Dial("Swing", "droneSequencerSwing", 0.0..0.5, "0 %", "50 %"), Toggle("Keep to the patch's scale", "droneSequencerLinkToMatrix"),
         Toggle("Generative", "isSequencerGenerative"), Dial("Evolution", "sequencerMutationRate", 0.0..0.2, "0 %", "20 %"),
