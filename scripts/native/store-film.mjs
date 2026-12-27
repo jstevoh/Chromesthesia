@@ -35,7 +35,7 @@ try {
     await tab.setContent(`<!doctype html><style>
       @font-face { font-family: Geist; font-weight: 400 700; src: url(data:font/woff2;base64,${font}) format("woff2"); }
       body { margin: 0; display: flex; justify-content: center; padding-top: 150px; }
-      p { margin: 0; max-width: 700px; padding: 22px 38px; border-radius: 34px; background: #131120f5; color: #fff; font: 600 54px/1.15 Geist; text-align: center; text-wrap: balance; }
+      p { margin: 0; max-width: 700px; padding: 22px 38px; border-radius: 34px; background: #131120d9; color: #fff; font: 600 54px/1.15 Geist; text-align: center; text-wrap: balance; }
     </style><p>${words}</p>`);
     await tab.evaluate(() => document.fonts.ready);
     await tab.screenshot({ path: path.join(work, `${i}.png`), omitBackground: true });
