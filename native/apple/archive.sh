@@ -30,6 +30,9 @@ codesign -d --entitlements - --xml "$app" > "$out/asks.plist" 2>/dev/null
 rule 'app' "$(said CFBundleIdentifier)" org.omnibrains.chromesthesia
 rule 'build number' "$(said CFBundleVersion)" "$build"
 rule 'no question about encryption' "$(said ITSAppUsesNonExemptEncryption)" false
+# The plug-in (roadmap 2.50) is built with every release, and goes into the app with version 1.1: take
+# EXCLUDED_SOURCE_FILE_NAMES out of the app's Release settings and turn this rule round.
+rule 'plug-ins inside' "$(ls "$inside/PlugIns" 2> /dev/null | tr '\n' ' ')" ''
 if [ "$system" == macOS ]; then
   # What the Mac App Store asks for beside that: the sandbox, a category, and both kinds of Mac for macOS 15.
   rule 'for every Mac' "$(lipo -archs "$inside/MacOS/Chromesthesia" | tr ' ' '\n' | sort | xargs)" 'arm64 x86_64'

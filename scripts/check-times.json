@@ -17,6 +17,7 @@
  "native-files": 3,
  "native-midi": 3,
  "native-patches": 3,
+ "native-plugin": 40,
  "native-surface": 25,
  "native-motion": 30,
  "safari-phone": 80,

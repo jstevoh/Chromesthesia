@@ -17,7 +17,8 @@ Score::Score(double r) : rate(r) {
   for (int i = 0; i < MAX_ROWS; i++) turn[i] = std::fmod(i * 0.6180339887498949, 1);
 }
 
-void Score::start() {
+void Score::start(double seconds) {
+  since = seconds;
   at = -1; // the side it starts from is known with the settings
   way = 1;
   reading = true;
@@ -98,7 +99,11 @@ void Score::plan(const Settings &s, const Sheet &sheet) {
   const bool plays = reading && sheet.w > 0 && sheet.h > 0;
   const int direction = s.choice(CHROMA_SCORE_DIRECTION);
   if (reading) {
-    if (at < 0) at = direction == LEFT ? 1 : 0;
+    if (at < 0) {
+      const double round = direction == BOTH ? 2 : 1, there = std::fmod(since / seconds(s), round);
+      at = direction == LEFT ? 1 - there : there > 1 ? 2 - there : there;
+      way = there > 1 ? -1 : 1;
+    }
     else {
       const double step = BLOCK / rate / seconds(s);
       if (direction != BOTH) way = direction == LEFT ? -1 : 1;

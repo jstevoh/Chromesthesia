@@ -25,7 +25,7 @@ Sequencer::Sequencer(std::shared_ptr<const EffectShare> share) : rate(share->rat
   for (int i = 0; i < VOICES; i++) voices.emplace_back(rate, i, &waves->sine);
 }
 
-void Sequencer::set(const Settings &s, bool playing, std::optional<double> join, Sample clock) {
+void Sequencer::set(const Settings &s, bool playing, std::optional<double> join, Sample clock, std::optional<Lead> lead) {
   const double now = static_cast<double>(clock);
   if (const double v = s.get(CHROMA_SEQ_VOLUME) * BUDGET; v != heardLevel) {
     if (heardLevel < 0) level.jump(v, now); else level.to(v, now, GLIDE * rate);
@@ -47,6 +47,7 @@ void Sequencer::set(const Settings &s, bool playing, std::optional<double> join,
   }
   if (!runs) return;
   if (!ran) nextAt = s.on(CHROMA_SEQ_SYNCED) && join ? std::max(now, *join) : now + LEAD * rate; // it goes on from the step it was at
+  if (lead) { nextAt = lead->at; last = (lead->step + STEPS - 1) % STEPS; }
   if (clock < wake()) return;
 
   due = true;

@@ -37,8 +37,8 @@ struct StageView: View {
       .position(x: place.midX, y: place.midY)
     }
     .ignoresSafeArea()
-    .task(id: synth.isPlaying && synth.look.drifts) {
-      while synth.isPlaying && synth.look.drifts, (try? await Task.sleep(for: .seconds(Look.driftSeconds))) != nil { withAnimation(.easeInOut(duration: 1.5)) { synth.driftOn() } }
+    .task(id: synth.drifts) {
+      while synth.drifts, (try? await Task.sleep(for: .seconds(Look.driftSeconds))) != nil { withAnimation(.easeInOut(duration: 1.5)) { synth.driftOn() } }
     }
   }
 
