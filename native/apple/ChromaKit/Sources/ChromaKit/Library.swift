@@ -173,7 +173,7 @@ public final class Library {
     }
   }
 
-  private static func entry(_ json: Data) -> Entry? { try? JSONSerialization.jsonObject(with: json) as? Entry }
+  private static func entry(_ json: Data) -> Entry? { (OutsideJSON.read(json) as? Entry).flatMap { OutsideJSON.canBeWritten($0) ? $0 : nil } }
   private static func changed(_ entry: Entry?) -> Double { (entry?["changed"] as? NSNumber)?.doubleValue ?? 0 }
   /// A UUID and nothing else: it is also the name of a file.
   private static func id(_ entry: Entry) -> String? { (entry["id"] as? String).flatMap { UUID(uuidString: $0)?.uuidString == $0 ? $0 : nil } }

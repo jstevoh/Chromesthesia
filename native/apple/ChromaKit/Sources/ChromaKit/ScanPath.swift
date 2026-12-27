@@ -85,9 +85,9 @@ public struct PathShelf: Equatable, Sendable {
   public init() {}
   /// What can't be read, or can't be played, is left out.
   public init(data: Data) {
-    let all = (try? JSONSerialization.jsonObject(with: data)) as? [Any] ?? []
+    let all = OutsideJSON.read(data) as? [Any] ?? []
     paths = all.compactMap { one in
-      guard let data = try? JSONSerialization.data(withJSONObject: one, options: .fragmentsAllowed), let path = try? JSONDecoder().decode(ScanPath.self, from: data) else { return nil }
+      guard OutsideJSON.canBeWritten(one), let data = try? JSONSerialization.data(withJSONObject: one, options: .fragmentsAllowed), let path = try? JSONDecoder().decode(ScanPath.self, from: data) else { return nil }
       return path.kind == ScanPath.yours && path.formulas.allSatisfy({ $0.utf16.count <= 2000 && chroma_is_formula($0) }) ? path : nil
     }
     paths = Array(paths.prefix(Self.most))

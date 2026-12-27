@@ -80,7 +80,7 @@ public struct PatchFile: @unchecked Sendable { // `fields` is JSON, made once an
 
   public init(data: Data) throws(Problem) {
     guard data.count <= Self.mostBytes else { throw .tooBig }
-    try self.init(json: try? JSONSerialization.jsonObject(with: data))
+    try self.init(json: OutsideJSON.read(data))
   }
 
   init(json: Any?) throws(Problem) {
@@ -89,7 +89,7 @@ public struct PatchFile: @unchecked Sendable { // `fields` is JSON, made once an
     guard (file["version"] as? NSNumber)?.doubleValue == Double(format.version) else { throw .otherVersion }
     let known = Engine.ownKeys.union(format.order)
     let kept = given.filter { key, value in
-      guard known.contains(key) else { return false }
+      guard known.contains(key), OutsideJSON.canBeWritten(value) else { return false }
       if value is NSNull { return format.nullable.contains(key) }
       if format.start[key] != nil { return Self.isFormula(value) }
       // What the menus show as chosen, "patchName" and the like, is a name or nothing.
@@ -145,7 +145,7 @@ public struct PatchFile: @unchecked Sendable { // `fields` is JSON, made once an
     // The z at the end shows that the link arrived whole.
     let letters = rest.dropFirst(version.count + 1).prefix { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
     guard letters.count > 1, letters.last == "z", let packed = Self.bytes(letters.dropLast()), let json = Self.unpacked(packed),
-      let all = try? JSONSerialization.jsonObject(with: json) as? [Any], !all.isEmpty
+      let all = OutsideJSON.read(json) as? [Any], !all.isEmpty
     else { throw .damagedLink }
     let format = PatchFormat.web
     var fields: [String: Any] = [:]
