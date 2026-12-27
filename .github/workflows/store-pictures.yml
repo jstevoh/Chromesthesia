@@ -2,6 +2,7 @@ name: Store pictures
 # The App Store's pictures (roadmap 2.06, PLAN 41): the app's own screens, each under its caption. Only when asked,
 # by a label on a pull request:
 #   store pictures   opens the app on each device and takes its screens, about half an hour of a Mac each, then the captions
+#   store iPhone-large, store iPhone-medium, store iPad, store Mac   the same for one device
 #   store captions   the captions alone, on the screens that were taken last
 on:
   pull_request:
@@ -13,11 +14,14 @@ jobs:
   # A job for each device, one after the other on one of this repository's two Macs, so that another job can come
   # between them. A job that is ended at its own limit leaves no log, so the steps have limits that come sooner.
   screens:
-    if: github.event.label.name == 'store pictures'
+    if: contains(fromJSON('["store pictures", "store Mac", "store iPhone-large", "store iPhone-medium", "store iPad"]'), github.event.label.name)
     strategy:
       fail-fast: false
       max-parallel: 1 # so that another job can take its turn between two devices
-      matrix: { device: [Mac, iPhone-large, iPhone-medium, iPad] }
+      matrix:
+        device: >-
+          ${{ fromJSON('{ "store pictures": ["Mac", "iPhone-large", "iPhone-medium", "iPad"], "store Mac": ["Mac"],
+          "store iPhone-large": ["iPhone-large"], "store iPhone-medium": ["iPhone-medium"], "store iPad": ["iPad"] }')[github.event.label.name] }}
     concurrency: { group: mac-1, queue: max } # apple.yml says why
     runs-on: macos-26-intel
     timeout-minutes: 75
