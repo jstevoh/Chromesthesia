@@ -32,6 +32,15 @@ class OpensAndPlaysTest {
       assertTrue("silence: $peak", peak > 0.01f)
       assertTrue("the points stand still", before.indices.any { kotlin.math.abs(before[it] - after[it]) > 0.01f })
 
+      // A video's frames reach the engine, and what moves in them plays.
+      onMain { synth.show(Picture.films.first()); synth["soundMode"] = 3.0 }
+      Thread.sleep(3_000)
+      val then = onMain { synth.colors }
+      Thread.sleep(2_000)
+      println("the video's colors: ${then.map { it.share }}, then ${onMain { synth.colors }.map { it.share }}")
+      assertEquals(null, synth.trouble)
+      assertTrue("the video stands still for the engine", then != onMain { synth.colors })
+
       onMain { synth.stop() }
       Thread.sleep(3_000)
       val still = synth.speakers.played

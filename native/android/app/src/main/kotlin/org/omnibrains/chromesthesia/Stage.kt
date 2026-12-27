@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -36,7 +37,7 @@ fun Stage(modifier: Modifier = Modifier) = BoxWithConstraints(modifier.fillMaxSi
   val isTall = shape < 1
   val scene = synth.scene
   val picture = remember(scene, isTall) { Picture.of(assets, scene, isTall) }
-  LaunchedEffect(picture, shape) { picture.giveTo(synth.engine, shape) }
+  LaunchedEffect(picture, shape) { picture?.giveTo(synth.engine, shape) }
 
   // A score is always read whole, from side to side: there is no scan to move.
   val touch = if (synth.mode == "score") Modifier else Modifier
@@ -52,12 +53,12 @@ fun Stage(modifier: Modifier = Modifier) = BoxWithConstraints(modifier.fillMaxSi
     .pointerInput(synth) {
       detectTapGestures(onDoubleTap = { synth["scanCenterX"] = 0.5; synth["scanCenterY"] = 0.5; synth["scanScale"] = 1.0 })
     }
-  Image(
-    remember(picture) { picture.image.asImageBitmap() }, contentDescription = null, contentScale = ContentScale.Crop,
-    modifier = Modifier.fillMaxSize().then(touch).testTag("stage").semantics {
-      contentDescription = "Picture: ${scene.name}. " + if (synth.mode == "score") "Read as a score, from side to side" else "Drag to move the scan, pinch to size it"
-    },
-  )
+  val whole = Modifier.fillMaxSize()
+  if (picture != null) Image(remember(picture) { picture.image.asImageBitmap() }, contentDescription = null, whole, contentScale = ContentScale.Crop)
+  else if (scene is Picture.Film) MovieStage(scene, whole)
+  Box(whole.then(touch).testTag("stage").semantics {
+    contentDescription = "Picture: ${scene.name}. " + if (synth.mode == "score") "Read as a score, from side to side" else "Drag to move the scan, pinch to size it"
+  })
   val shade by animateFloatAsState(if (synth.isPlaying) 0f else 0.25f, label = "shade")
   Canvas(Modifier.fillMaxSize()) { drawRect(Color.Black, alpha = shade) }
   Points()

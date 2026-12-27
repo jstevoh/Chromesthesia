@@ -61,6 +61,10 @@ CORE(void, setPicture)(JNIEnv *env, jobject, jlong e, jbyteArray rgba, jint widt
   chroma_set_picture(at(e), reinterpret_cast<const uint8_t *>(bytes), width, height);
   env->ReleaseByteArrayElements(rgba, bytes, JNI_ABORT);
 }
+/// The same for the next frame of something that moves, from a buffer of Java's that isn't copied: Engine.kt has looked at both.
+CORE(void, setFrame)(JNIEnv *env, jobject, jlong e, jobject rgba, jint width, jint height, jdouble seconds) {
+  if (const void *bytes = env->GetDirectBufferAddress(rgba)) chroma_set_frame(at(e), static_cast<const uint8_t *>(bytes), width, height, seconds);
+}
 /// x, y, hertz and whether it shows, for each of CHROMA_POINTS. Returns how many sound.
 CORE(jint, read)(JNIEnv *env, jobject, jlong e, jfloatArray to) {
   ChromaPoint points[CHROMA_POINTS];

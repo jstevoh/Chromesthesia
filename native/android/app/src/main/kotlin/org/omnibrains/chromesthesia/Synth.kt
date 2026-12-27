@@ -42,12 +42,6 @@ class Synth(app: Application, output: (Engine) -> Output) : AndroidViewModel(app
   /** Counts changes to the engine's numbers, so that whatever showed one of them is drawn again. */
   private var changes by mutableIntStateOf(0)
 
-  init {
-    // Until the kit has patches (2.51f), a path of its own.
-    setFormula(Engine.Axis.X, "w * (0.5 + 0.42 * sin(t * 0.7 + i * 0.4))")
-    setFormula(Engine.Axis.Y, "h * (0.5 + 0.42 * cos(t * 0.5 + i * 0.7))")
-  }
-
   // Playing
 
   fun togglePlay() = if (isPlaying) stop() else play()
@@ -117,6 +111,12 @@ class Synth(app: Application, output: (Engine) -> Output) : AndroidViewModel(app
     formulaTrouble[axis.ordinal] = engine.setFormula(axis, text)
   }
 
+  init {
+    // Until the kit has patches (2.51f), a path of its own.
+    setFormula(Engine.Axis.X, "w * (0.5 + 0.42 * sin(t * 0.7 + i * 0.4))")
+    setFormula(Engine.Axis.Y, "h * (0.5 + 0.42 * cos(t * 0.5 + i * 0.7))")
+  }
+
   // What is seen
 
   /** What makes the sound from the picture: "points", "landscape", "score" or "colour". */
@@ -138,8 +138,9 @@ class Synth(app: Application, output: (Engine) -> Output) : AndroidViewModel(app
     isOpening = false
     scene = next
   }
-  /** One of the phone's. A later choice overtakes it. */
+  /** One of the phone's, a photo or a video. A later choice overtakes it. */
   fun open(photo: Uri) {
+    if (getApplication<Application>().contentResolver.getType(photo)?.startsWith("video/") == true) return show(Picture.Video("Your video", photo))
     opening?.cancel()
     isOpening = true
     opening = viewModelScope.launch {

@@ -1,7 +1,9 @@
 package org.omnibrains.chromesthesia.kit
 
+import java.nio.ByteBuffer
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -27,6 +29,12 @@ class EngineTest {
     for (color in colors) { assertEquals(0.5, color.share, 0.02); assertTrue(color.instrument.isNotEmpty()) }
     assertEquals(setOf(true, false), colors.map { it.red > it.blue }.toSet())
     assertTrue(colors[0].instrument != colors[1].instrument)
+  }
+
+  @Test fun aFrameIsAPictureToo() = played("colour", first = { setFrame(ByteBuffer.allocateDirect(halves.size).put(ByteArray(halves.size) { if (it % 4 == 1 || it % 4 == 3) -26 else 10 }), side, side, 0.0) }) {
+    assertTrue(colors().single().let { it.green > it.red })
+    assertFailsWith<IllegalArgumentException> { setFrame(ByteBuffer.allocateDirect(8), side, side, 1.0) }
+    assertFailsWith<IllegalArgumentException> { setFrame(ByteBuffer.allocate(halves.size), side, side, 1.0) }
   }
 
   @Test fun onlyAScoreHasAPlayhead() {

@@ -25,8 +25,8 @@ android {
   buildFeatures { compose = true; prefab = true }
   compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
   testOptions { unitTests.isIncludeAndroidResources = true }
-  // The pictures are the Apple app's, where they lie.
-  sourceSets["main"].assets.directories.add("../../apple/App/Pictures")
+  // The pictures and videos are the Apple app's, where they lie.
+  sourceSets["main"].assets.directories.addAll(listOf("../../apple/App/Pictures", "../../apple/App/Videos"))
 }
 kotlin { jvmToolchain(17) }
 

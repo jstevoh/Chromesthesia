@@ -1,6 +1,7 @@
 package org.omnibrains.chromesthesia
 
 import android.content.ContentResolver
+import android.content.Context
 import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -9,6 +10,7 @@ import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
 import android.graphics.Paint
 import android.graphics.Rect
+import android.media.MediaPlayer
 import android.net.Uri
 import org.omnibrains.chromesthesia.kit.Engine
 import java.nio.ByteBuffer
@@ -35,6 +37,19 @@ class Picture(val image: Bitmap) {
   /** The person's own, or one that was made. */
   class Photo(override val name: String, val image: Bitmap) : Scene
 
+  /** Something that moves. */
+  sealed interface Film : Scene {
+    /** Tells the player what to play. */
+    fun open(context: Context, player: MediaPlayer, isTall: Boolean)
+  }
+  data class DemoFilm(val file: String, override val name: String) : Film {
+    override fun open(context: Context, player: MediaPlayer, isTall: Boolean) =
+      context.assets.openFd("$file-${if (isTall) "tall" else "wide"}.mp4").use(player::setDataSource)
+  }
+  data class Video(override val name: String, val at: Uri) : Film {
+    override fun open(context: Context, player: MediaPlayer, isTall: Boolean) = player.setDataSource(context, at)
+  }
+
   companion object {
     /** The size the web app scans at, whatever the picture's. */
     const val WIDTH = 320
@@ -42,10 +57,14 @@ class Picture(val image: Bitmap) {
 
     /** Those the app brings, drawn by the web app's own code: `file` is there upright and wide. */
     val demos = listOf(Demo("lake", "Lake at Dusk"), Demo("rose-window", "Rose Window"), Demo("night-city", "Night City"), Demo("meadow", "Meadow"), Demo("aurora", "Aurora"))
-    fun of(assets: AssetManager, scene: Scene, tall: Boolean) = Picture(when (scene) {
+    val films = listOf(DemoFilm("lanterns", "Lanterns"), DemoFilm("koi", "Koi Pond"), DemoFilm("lava", "Lava Lamp"))
+
+    /** The picture of a scene that stands still, and null for one that moves. */
+    fun of(assets: AssetManager, scene: Scene, tall: Boolean) = when (scene) {
+      is Film -> return null
       is Demo -> assets.open("${scene.file}-${if (tall) "tall" else "wide"}.jpg").use { BitmapFactory.decodeStream(it) }
       is Photo -> scene.image
-    })
+    }.let(::Picture)
 
     /** A photo of the phone's, turned the way it was taken and no larger than a 4K film needs. Takes a moment, so not on the main thread. */
     fun photo(resolver: ContentResolver, at: Uri): Photo {

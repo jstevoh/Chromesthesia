@@ -166,7 +166,7 @@ private fun PlayButton(modifier: Modifier, size: Int = 52) {
   ) { Icon(if (synth.isPlaying) Signs.stop else Signs.play, contentDescription = null, tint = Color.White) }
 }
 
-/** Which picture is played. The camera and videos come with 2.51k. */
+/** Which picture is played. The camera comes with 2.51k. */
 @Composable
 private fun PictureMenu(modifier: Modifier) {
   val synth = LocalSynth.current
@@ -183,12 +183,14 @@ private fun PictureMenu(modifier: Modifier) {
       Icon(Signs.choose, contentDescription = null, Modifier.size(18.dp), tint = Ink.lilac)
     }
     DropdownMenu(isOpen, onDismissRequest = { isOpen = false }, containerColor = Ink.row) {
-      DropdownMenuItem({ Text("Choose a photo") }, onClick = { isOpen = false; photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
-      Text("Pictures to try", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Ink.quiet, style = MaterialTheme.typography.titleSmall)
-      for (demo in Picture.demos) DropdownMenuItem(
-        { Text(demo.name) }, onClick = { isOpen = false; synth.show(demo) },
-        trailingIcon = { if (demo == synth.scene) Icon(Signs.chosen, contentDescription = "Chosen", tint = Ink.lilac) },
-      )
+      DropdownMenuItem({ Text("Choose a photo or video") }, onClick = { isOpen = false; photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) })
+      for ((title, scenes) in listOf("Videos to try" to Picture.films, "Pictures to try" to Picture.demos)) {
+        Text(title, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Ink.quiet, style = MaterialTheme.typography.titleSmall)
+        for (one in scenes) DropdownMenuItem(
+          { Text(one.name) }, onClick = { isOpen = false; synth.show(one) },
+          trailingIcon = { if (one == synth.scene) Icon(Signs.chosen, contentDescription = "Chosen", tint = Ink.lilac) },
+        )
+      }
     }
   }
 }

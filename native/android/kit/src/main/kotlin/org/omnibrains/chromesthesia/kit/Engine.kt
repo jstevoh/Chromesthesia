@@ -1,5 +1,7 @@
 package org.omnibrains.chromesthesia.kit
 
+import java.nio.ByteBuffer
+
 /** The C interface, one function for one (native/android/jni/chroma_jni.cpp). Only this file calls it. */
 internal object Core {
   init { System.loadLibrary("chroma") }
@@ -18,6 +20,7 @@ internal object Core {
   external fun setFormula(engine: Long, axis: Int, formula: String): String?
   external fun isFormula(formula: String): Boolean
   external fun setPicture(engine: Long, rgba: ByteArray, width: Int, height: Int)
+  external fun setFrame(engine: Long, rgba: ByteBuffer, width: Int, height: Int, seconds: Double)
   external fun read(engine: Long, points: FloatArray): Int
   external fun loop(engine: Long, point: Int, xy: FloatArray): Int
   external fun playhead(engine: Long): Double
@@ -109,6 +112,12 @@ class Engine(val sampleRate: Double) : AutoCloseable {
   fun setPicture(rgba: ByteArray, width: Int, height: Int) {
     require(width > 0 && height > 0 && rgba.size.toLong() == 4L * width * height) { "$width by $height is not ${rgba.size} bytes" }
     Core.setPicture(open, rgba, width, height)
+  }
+
+  /** The next frame of a video or the camera, `seconds` by any clock that runs on: what moves in it can play. `rgba` is a direct buffer. */
+  fun setFrame(rgba: ByteBuffer, width: Int, height: Int, seconds: Double) {
+    require(rgba.isDirect && width > 0 && height > 0 && rgba.capacity().toLong() >= 4L * width * height) { "$width by $height is not ${rgba.capacity()} direct bytes" }
+    Core.setFrame(open, rgba, width, height, seconds)
   }
 
   /** The points as last scanned, four numbers each: x and y from 0 to 1, hertz (0 while quiet), and 1 if it shows. Returns how many sound. */
