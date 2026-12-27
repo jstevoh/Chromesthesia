@@ -71,6 +71,7 @@
     "check:native-surface": "node scripts/native-surface-check.mjs",
     "check:native-sequencer": "node scripts/native-sequencer-check.mjs",
     "check:native-sound": "node scripts/native-sound-check.mjs",
+    "check:native-safe": "node scripts/native-safe-check.mjs",
     "check:native-video": "node scripts/native-video-check.mjs",
     "check:levels": "node scripts/levels-check.mjs dist",
     "check:headroom": "node scripts/headroom-check.mjs",

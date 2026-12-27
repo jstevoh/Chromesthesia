@@ -2,6 +2,8 @@
 // UndefinedBehaviorSanitizer, and float-cast-overflow checker (no CMake, no Mac-only flags),
 // runs 8 deterministic seeds in parallel, and verifies every chroma_core.h call and every
 // chroma_params.h parameter was exercised with zero faults and finite audio samples.
+// The memory checker finds only what a play reaches, so tools/stress.cpp plays everything at once: hosts, films, clocks,
+// numbers past every limit. Without the three mends of 2026-12-26 (#145) seven of the eight seeds fail.
 //   node scripts/native-safe-check.mjs           run the sanitizer suite
 //   node scripts/native-safe-check.mjs --plant   plant 5 faults in a temp copy and confirm each is caught
 import { spawn } from 'node:child_process';
@@ -247,8 +249,7 @@ async function runPlant(work) {
     }
   }
   if (missed > 0) {
-    console.error(`FAIL: missed ${missed} of ${plants.length} planted faults`);
-    process.exit(1);
+    throw new Error(`missed ${missed} of ${plants.length} planted faults`);
   }
   console.log(`OK: caught all ${plants.length} planted faults`);
 }
@@ -275,8 +276,7 @@ async function runCheck(work) {
   const fault = results.find((r) => r.code !== 0 || r.signal !== null);
   if (fault) {
     const report = summarizeFault(`${fault.stderr}\n${fault.stdout}`);
-    console.error(`FAIL: seed ${fault.seed} exited with code=${fault.code} signal=${fault.signal}\n${report}`);
-    process.exit(1);
+    throw new Error(`seed ${fault.seed} exited with code=${fault.code} signal=${fault.signal}\n${report}`);
   }
 
   const totalCalls = new Map();
@@ -284,8 +284,7 @@ async function runCheck(work) {
   for (const r of results) {
     const parsed = parseOutput(r.stdout);
     if (!parsed.done) {
-      console.error(`FAIL: seed ${r.seed} finished without DONE summary`);
-      process.exit(1);
+      throw new Error(`seed ${r.seed} finished without DONE summary`);
     }
     for (const [k, v] of parsed.calls) totalCalls.set(k, (totalCalls.get(k) ?? 0) + v);
     for (const [k, v] of parsed.params) totalParams.set(k, (totalParams.get(k) ?? 0) + v);
@@ -294,8 +293,7 @@ async function runCheck(work) {
   const missingCalls = expectedCalls.filter((name) => (totalCalls.get(name) ?? 0) === 0);
   const missingParams = expectedParams.filter((p) => (totalParams.get(p.id) ?? 0) === 0);
   if (missingCalls.length > 0) {
-    console.error(`FAIL: chroma_core.h calls never made: ${missingCalls.join(', ')}`);
-    process.exit(1);
+    throw new Error(`chroma_core.h calls never made: ${missingCalls.join(', ')}`);
   }
   if (missingParams.length > 0) {
     console.error(`FAIL: parameters never set: ${missingParams.map((p) => `${p.id}:${p.key}`).join(', ')}`);
@@ -312,7 +310,7 @@ try {
   else await runCheck(work);
 } catch (err) {
   console.error(`FAIL: ${err.message}`);
-  process.exit(1);
+  process.exitCode = 1; // process.exit would leave the folder, 20 MB, behind
 } finally {
   fs.rmSync(work, { recursive: true, force: true });
 }

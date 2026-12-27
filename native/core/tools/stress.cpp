@@ -26,6 +26,7 @@ constexpr const char *CALL_NAMES[] = {
   "chroma_send_clock", "chroma_render", "chroma_read_colours", "chroma_render_at",
   "chroma_send_midi", "chroma_take_midi", "chroma_read", "chroma_loop",
   "chroma_step", "chroma_play_step", "chroma_playhead", "chroma_meter",
+  "chroma_shrink", "chroma_expose",
 };
 
 enum CallId {
@@ -39,6 +40,7 @@ enum CallId {
   C_send_clock, C_render, C_read_colours, C_render_at,
   C_send_midi, C_take_midi, C_read, C_loop,
   C_step, C_play_step, C_playhead, C_meter,
+  C_shrink, C_expose,
   C_COUNT
 };
 
@@ -64,9 +66,10 @@ constexpr const char *FALLBACK_FORMULAS[] = {
 struct Rng {
   std::mt19937_64 g;
   explicit Rng(uint64_t seed) : g(seed) {}
-  int pick(int lo, int hi) { return std::uniform_int_distribution<int>(lo, hi)(g); }
-  double real(double lo, double hi) { return std::uniform_real_distribution<double>(lo, hi)(g); }
-  double unit() { return real(0.0, 1.0); }
+  // Not the library's distributions: each library has its own, and a seed that fails on GitHub must fail on a Mac.
+  double unit() { return static_cast<double>(g() >> 11) * 0x1p-53; }
+  double real(double lo, double hi) { return lo + (hi - lo) * unit(); }
+  int pick(int lo, int hi) { return lo + static_cast<int>(g() % (static_cast<uint64_t>(hi - lo) + 1)); }
   bool chance(double p) { return unit() < p; }
 };
 
@@ -262,7 +265,36 @@ void drainMidi(State &st) {
   (void)total;
 }
 
+// Another program's frame made small and brought up. Both pictures have exactly their size, so a row too many is
+// found; the halves are any bits at all, infinities and NaN among them. Some sizes and rows can't be.
+void shrinkFrame(State &st, Rng &rng) {
+  const bool half = rng.chance(0.5);
+  const size_t each = half ? 8 : 4;
+  const int w = rng.pick(1, 90), h = rng.pick(1, 60), toW = rng.pick(1, 64), toH = rng.pick(1, 48);
+  const size_t row = static_cast<size_t>(w) * each + static_cast<size_t>(rng.pick(0, 3)) * each;
+  std::vector<uint8_t> from(row * static_cast<size_t>(h - 1) + static_cast<size_t>(w) * each), to(static_cast<size_t>(toW) * static_cast<size_t>(toH) * 4);
+  for (auto &b : from) b = static_cast<uint8_t>(rng.pick(0, 255));
+  const ChromaPixels kind = half ? CHROMA_RGBA_HALF : CHROMA_BGRA8;
+  double before = 0;
+  for (int k = 0; k < 2; k++) {
+    if (!chroma_shrink(from.data(), w, h, row, kind, rng.chance(0.5), to.data(), toW, toH)) {
+      std::fprintf(stderr, "FAULT: chroma_shrink refused %d x %d to %d x %d\n", w, h, toW, toH);
+      std::exit(1);
+    }
+    st.hit(C_shrink);
+    before = chroma_expose(to.data(), toW, toH, rng.chance(0.2) ? rng.real(-1, 1e9) : rng.real(0, 0.1), before);
+    st.hit(C_expose);
+    if (!(before >= 1 && before <= 4)) { std::fprintf(stderr, "FAULT: chroma_expose gave %g\n", before); std::exit(1); }
+  }
+  if (chroma_shrink(from.data(), rng.pick(-2, 0), h, row, kind, false, to.data(), toW, toH) || chroma_shrink(from.data(), w, h, row, kind, false, to.data(), toW, -toH)
+    || chroma_shrink(from.data(), w, h, static_cast<size_t>(w) * each - 1, kind, false, to.data(), toW, toH)) {
+    std::fprintf(stderr, "FAULT: chroma_shrink took a size that can't be\n");
+    std::exit(1);
+  }
+}
+
 void inspect(State &st, Rng &rng) {
+  if (rng.chance(0.1)) shrinkFrame(st, rng);
   ChromaPoint pts[CHROMA_POINTS]{};
   (void)chroma_read(st.engine, pts);
   st.hit(C_read);
