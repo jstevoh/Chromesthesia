@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performScrollTo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,7 +30,8 @@ import java.time.Duration
 class MidiTest {
   @get:Rule val screen = createComposeRule()
   private val ports = PretendPorts()
-  private val synth by lazy { silentSynth(ports) }
+  private lateinit var synth: Synth // listens from the start
+  @Before fun open() { synth = silentSynth(ports) }
   private val volume = MidiTarget.all.first { it.parameter.key == "volume" }
   private fun press(tag: String) { screen.onNodeWithTag(tag).performScrollTo().performClick(); screen.waitForIdle() }
   private fun later(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
