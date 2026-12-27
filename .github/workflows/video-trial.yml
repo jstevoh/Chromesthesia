@@ -1,0 +1,37 @@
+name: Video trial
+# For one run only: why the video fell behind on the iPad, with main's bars, with the sound bar, and with its glass in one. Not for main.
+on:
+  push:
+    branches: [claude/project-thread-knlx6s]
+    paths: ['.github/workflows/video-trial.yml']
+permissions:
+  contents: read
+jobs:
+  video:
+    concurrency: { group: mac-2, queue: max }
+    runs-on: macos-26-intel
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - run: sudo mdutil -a -i off
+      - name: Three apps
+        timeout-minutes: 25
+        run: |
+          set -o pipefail
+          git worktree add ../one HEAD
+          git worktree add ../apart HEAD
+          git worktree add ../main 42ce5b6
+          sed -i '' 's/GlassEffectContainer(spacing: 0) { content }/content/' ../apart/native/apple/App/MainView.swift
+          grep -c 'else { content }' ../apart/native/apple/App/MainView.swift
+          for one in one apart main; do (cd ../$one/native/apple; xcodebuild build-for-testing -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) -quiet 2>&1 | grep -E 'error|FAILED' || true); done
+          sed -i '' -e 's/-only-testing:"\$only"/-only-testing:UITests\/PlayTests\/testPlaysAVideo -test-iterations 4/' native/apple/use-app.sh
+          grep -n 'test-iterations 4' native/apple/use-app.sh
+      - name: The video, four times with each, twice over
+        timeout-minutes: 45
+        run: |
+          for round in 1 2; do for one in main apart one; do
+            echo "=== $one, round $round"
+            cp native/apple/use-app.sh native/apple/quiet-simulator.sh ../$one/native/apple/
+            (cd ../$one/native/apple; ./use-app.sh iPad > out.txt 2>&1 || true; grep -E '^(Passed|Failed)|^iPad video|swift:' out.txt | cut -c1-400; cat iPad-busy.txt)
+          done; done
