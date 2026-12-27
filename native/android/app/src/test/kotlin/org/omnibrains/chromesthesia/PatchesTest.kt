@@ -106,10 +106,10 @@ class PatchesTest {
     // What is sent has all of it: opened elsewhere it is the same sound.
     synth.turnDrone(true)
     synth["masterFilterCutoff"] = 0.4
-    val sent = synth.sound
+    val sent = synth.sound.let { Patch("sent", it.name, it.about, it.trim, it.fields) } // what is saved or sent has an id of its own; a shipped one would leave the drone alone
     val other = silentSynth()
     other.load(sent)
-    assertEquals(numbers(synth.engine), numbers(other.engine))
+    assertTrue("another sound", numbers(synth.engine) == numbers(other.engine))
     assertEquals(sent.fields, other.sound.fields)
   }
 }
