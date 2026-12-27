@@ -18,6 +18,8 @@ class MidiStreamTest {
   @Test fun aDevicesOwnWordsAreLeftOut() = assertEquals(listOf(listOf(0x80, 1, 2)), heard(listOf(0x90, 60), listOf(0xF0, 1, 2, 3, 0xF7, 5, 6, 0x80, 1, 2)))
   @Test fun oneOfTwoBytes() = assertEquals(listOf(listOf(0xC1, 5, 0), listOf(0xD1, 9, 0)), heard(listOf(0xC1, 5, 0xD1, 9)))
 
+  @Test fun aPlaceInTheSong() = assertEquals(listOf(listOf(0xF2, 4, 1), listOf(0xFB, 0, 0)), heard(listOf(0xF2, 4, 1, 0xFB, 7, 7)))
+
   @Test fun theEnginePlaysItsNotes() = Engine(48_000.0).use { engine ->
     engine.setPicture(ByteArray(16 * 16 * 4) { -30 }, 16, 16)
     engine.sendMidi(Engine.MidiMode.ONE, 3)

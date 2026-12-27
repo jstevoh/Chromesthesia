@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
+import org.omnibrains.chromesthesia.kit.ClockLine
 import org.omnibrains.chromesthesia.kit.EffectSlot
 import org.omnibrains.chromesthesia.kit.Engine
 import org.omnibrains.chromesthesia.kit.MidiKey
@@ -18,13 +19,18 @@ import org.omnibrains.chromesthesia.kit.valueOf
 
 /**
  * The app's MIDI, after Midi.swift: knobs move its controls, a keyboard picks the key, and the points play their notes on a
- * synth. Its settings belong to the phone, not to a patch. Not here yet: one tempo with others, and other apps as such.
+ * synth. Its settings belong to the phone, not to a patch. Not here yet: other apps as such.
  */
 class Midi(context: Context, private val synth: Synth, private val ports: MidiPorts) : AutoCloseable {
   private val kept = context.getSharedPreferences("midi", Context.MODE_PRIVATE)
   private val main = Handler(Looper.getMainLooper())
   private val out = MidiOut(synth.engine, { synth.speakers.start }, ports::send)
   private var knobs = MidiKnobs(kept.getStringSet("knobs", null)?.let(::read) ?: MidiKnobs.usual)
+  private val clock = ClockLine(synth.engine) { synth.speakers.start }
+  /** `leader`, for the thread that hears it too. */
+  @Volatile private var led = kept.getString("leader", null)
+  /** The engine's clock goes out. */
+  private var clocked = false
   /** Counts changes, so that whatever shows one of them is drawn again. */
   private var changes by mutableIntStateOf(0)
 
@@ -37,6 +43,8 @@ class Midi(context: Context, private val synth: Synth, private val ports: MidiPo
   init {
     ports.onChange = { changes++; play() }
     ports.onMessage = ::hear
+    ports.onClock = ::hearClock
+    synth.engine.followClock(leader != null)
     ports.open()
     ports.choose(output)
   }
@@ -50,6 +58,7 @@ class Midi(context: Context, private val synth: Synth, private val ports: MidiPo
       if (next == output) return
       kept.edit { putString("output", next) }
       out.letGo() // where they sound now
+      clocked = false // whoever is new is told where the song is
       ports.choose(next)
       play()
     }
@@ -63,6 +72,9 @@ class Midi(context: Context, private val synth: Synth, private val ports: MidiPo
     val next = if (!isOn) Engine.MidiMode.OFF to 0 else channel?.let { Engine.MidiMode.ONE to it } ?: (Engine.MidiMode.EACH to 0)
     if (next != said) synth.engine.sendMidi(next.first, next.second)
     said = next
+    val clocks = isOn && sendsClock && canSendClock
+    if (clocks != clocked) synth.engine.sendClock(clocks)
+    clocked = clocks
     out.turn(isOn)
   }
   private var said = Engine.MidiMode.OFF to 0
@@ -72,6 +84,34 @@ class Midi(context: Context, private val synth: Synth, private val ports: MidiPo
     out.close()
     ports.close()
     main.removeCallbacksAndMessages(null)
+  }
+
+  // One tempo with others
+
+  /** Whose clock leads this app, by its name. */
+  var leader: String?
+    get() = run { changes; led }
+    set(next) {
+      if (next == led) return
+      kept.edit { putString("leader", next) }
+      led = next
+      clock.forget()
+      synth.engine.followClock(next != null)
+      changes++
+      play()
+    }
+  var sendsClock: Boolean
+    get() = run { changes; kept.getBoolean("clock", false) }
+    set(next) { kept.edit { putBoolean("clock", next) }; changes++; play() }
+  /** Whoever leads isn't sent a clock back: the two would run after each other. */
+  val canSendClock get() = output != null && output != leader
+
+  /** On the thread that hears it. */
+  private fun hearClock(m: MidiPorts.Message, at: Long) {
+    if (m.from != led) return
+    clock.take(m.status, m.a, m.b, at)
+    // Start, Continue and Stop are the app's too.
+    if (m.status > 0xF8) main.post { if (m.status == 0xFC) { if (synth.isPlaying) synth.stop() } else if (!synth.isPlaying) synth.play() }
   }
 
   // In

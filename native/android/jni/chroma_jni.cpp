@@ -108,6 +108,10 @@ CORE(jint, takeMidi)(JNIEnv *env, jobject, jlong e, jdoubleArray times, jbyteArr
   for (int k = 0; k < count; k++) { env->SetDoubleArrayRegion(times, k, 1, &all[k].at); env->SetByteArrayRegion(bytes, k * 3, 3, reinterpret_cast<const jbyte *>(all[k].bytes)); }
   return count;
 }
+CORE(void, followClock)(JNIEnv *, jobject, jlong e, jboolean follows) { chroma_follow_clock(at(e), follows); }
+CORE(void, hearClock)(JNIEnv *, jobject, jlong e, jint status, jint a, jint b, jdouble seconds) { chroma_hear_clock(at(e), static_cast<uint8_t>(status), static_cast<uint8_t>(a), static_cast<uint8_t>(b), seconds); }
+CORE(jdouble, clockTempo)(JNIEnv *, jobject, jlong e) { return chroma_clock_tempo(at(e)); }
+CORE(void, sendClock)(JNIEnv *, jobject, jlong e, jboolean sends) { chroma_send_clock(at(e), sends); }
 CORE(jfloat, peak)(JNIEnv *, jobject, jlong e) { float peak = 0, reduction = 0; chroma_meter(at(e), &peak, &reduction); return peak; }
 CORE(void, setPlaying)(JNIEnv *, jobject, jlong e, jboolean playing) { chroma_set_playing(at(e), playing); }
 CORE(void, render)(JNIEnv *env, jobject, jlong e, jfloatArray left, jfloatArray right, jint frames) {

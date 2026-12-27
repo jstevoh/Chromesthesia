@@ -14,6 +14,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -24,8 +29,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import org.omnibrains.chromesthesia.kit.MidiTarget
 import org.omnibrains.chromesthesia.kit.NOTE_NAMES
+import kotlin.math.roundToInt
 
 /** Where the notes go, what a keyboard does, and which knob moves what. The words are MidiControls.swift's. */
 @Composable
@@ -46,6 +53,21 @@ fun MidiPage() {
     val all = listOf(null) + outputs + gone
     Choice("Send notes to", all.map { if (it == null) "Nothing" else if (it in gone) "$it (unplugged)" else it }, all.indexOf(output), Modifier.testTag("midi-output")) { midi.output = all[it] }
     if (output != null) Choice("Channel", listOf("One per point") + (1..16).map { "$it" }, channel?.plus(1) ?: 0, Modifier.testTag("midi-channel")) { midi.channel = if (it == 0) null else it - 1 }
+    if (midi.canSendClock) Toggle("Send the tempo", midi.sendsClock, Modifier.testTag("midi-clock")) { midi.sendsClock = it }
+  }
+  val leader = midi.leader
+  Section("Tempo", footer = if (leader == null) "Keep time with a synth or a drum machine." else "It leads: its Start and Stop play and stop this app, and its tempo goes before the one set here.") {
+    val leaders = listOf(null) + midi.inputs + listOfNotNull(leader?.takeIf { it !in midi.inputs })
+    Choice("Follow", leaders.map { if (it == null) "Nobody" else if (it in midi.inputs) it else "$it (unplugged)" }, leaders.indexOf(leader), Modifier.testTag("midi-leader")) { midi.leader = leaders[it] }
+    if (leader != null) {
+      val synth = LocalSynth.current
+      var tempo by remember { mutableStateOf(synth.engine.clockTempo) }
+      LaunchedEffect(leader) { while (true) { tempo = synth.engine.clockTempo; delay(500) } }
+      Row(Modifier.fillMaxWidth().testTag("midi-tempo").semantics(mergeDescendants = true) {}.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text("Its tempo", Modifier.weight(1f), color = Color.White)
+        Text(tempo?.let { "${it.roundToInt()} BPM" } ?: "No clock yet", color = Ink.quiet)
+      }
+    }
   }
   Section("Keyboard", footer = "One key is the root. Hold a chord for its scale.") {
     Toggle("Keyboard sets the key", midi.setsKey, Modifier.testTag("midi-keys")) { midi.setsKey = it }

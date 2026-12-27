@@ -10,12 +10,13 @@ class MidiStream(private val each: (status: Int, a: Int, b: Int) -> Unit) {
       val byte = bytes[at].toInt() and 0xFF
       when {
         byte >= 0xF8 -> each(byte, 0, 0) // a clock's: it may stand in the middle of another
+        byte == 0xF2 -> { status = byte; first = -1 } // a clock's place in the song
         byte >= 0xF0 -> { status = 0; first = -1 } // a device's own words, up to the next message. None of them is for us
         byte >= 0x80 -> { status = byte; first = -1 }
         status == 0 -> {}
         status in 0xC0..0xDF -> each(status, byte, 0)
         first < 0 -> first = byte
-        else -> { each(status, first, byte); first = -1 }
+        else -> { each(status, first, byte); first = -1; if (status == 0xF2) status = 0 }
       }
     }
   }

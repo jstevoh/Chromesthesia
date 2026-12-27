@@ -30,6 +30,10 @@ internal object Core {
   external fun playStep(engine: Long, voice: Int, step: Int)
   external fun sendMidi(engine: Long, mode: Int, channel: Int)
   external fun takeMidi(engine: Long, at: DoubleArray, bytes: ByteArray): Int
+  external fun followClock(engine: Long, follows: Boolean)
+  external fun hearClock(engine: Long, status: Int, a: Int, b: Int, seconds: Double)
+  external fun clockTempo(engine: Long): Double
+  external fun sendClock(engine: Long, sends: Boolean)
   external fun peak(engine: Long): Float
   external fun setPlaying(engine: Long, playing: Boolean)
   external fun render(engine: Long, left: FloatArray, right: FloatArray, frames: Int)
@@ -158,6 +162,18 @@ class Engine(val sampleRate: Double) : AutoCloseable {
       for (nth in 0..<count) { val (status, a, b) = List(3) { bytes[3 * nth + it].toInt() and 0xFF }; add(MidiMessage(at[nth], status, a, b)) }
     } }
   }
+
+  // One tempo with others
+
+  /** Another's MIDI clock leads the steps, the synced scan and the synced drone sequencer. Until one is heard, the engine goes by itself. */
+  fun followClock(follows: Boolean) = Core.followClock(open, follows)
+  /** One of that clock's messages, and the second of the sound it is for. From one thread at a time; ClockLine sees to both. */
+  internal fun hearClock(status: Int, a: Int, b: Int, second: Double) = Core.hearClock(open, status, a, b, second)
+  internal fun forgetClock() = Core.hearClock(open, 0, 0, 0, 0.0)
+  /** The tempo of the clock that is heard, or null before there is one. */
+  val clockTempo: Double? get() = Core.clockTempo(open).takeIf { it > 0 }
+  /** The engine's own clock goes out with its MIDI messages. Each call begins it again, for somebody else to follow. */
+  fun sendClock(sends: Boolean) = Core.sendClock(open, sends)
 
   /** The loudest sample since the last call, 0 to 1. */
   fun peak(): Float = Core.peak(open)

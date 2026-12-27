@@ -64,6 +64,7 @@ class PretendPorts : MidiPorts {
   override var outputs = listOf("Synth")
   override var onChange: () -> Unit = {}
   override var onMessage: (MidiPorts.Message) -> Unit = {}
+  override var onClock: (MidiPorts.Message, Long) -> Unit = { _, _ -> }
   private var chosen: String? = null
   override val isSending get() = chosen in outputs
   /** What was sent: the three bytes and where to. */

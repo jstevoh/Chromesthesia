@@ -106,6 +106,41 @@ class MidiTest {
     assertEquals("notes that would sound for ever", emptySet<Pair<Int, Int>>(), on)
   }
 
+  @Test fun aDrumMachineLeadsAndASynthFollows() {
+    screen.showPage(synth) { MidiPage() }
+    screen.onNodeWithTag("midi-clock").assertDoesNotExist()
+    screen.take("midi-leader", "Keys")
+    fun say(status: Int, at: Long) = ports.onClock(MidiPorts.Message(status, 0, 0, "Keys"), at)
+    val now = System.nanoTime()
+    say(0xFA, now)
+    later(100)
+    assertTrue("its Start plays the app", synth.isPlaying)
+    for (pulse in 0..<48) say(0xF8, now + pulse * 60_000_000_000 / 24 / 97)
+    assertEquals(97.0, synth.engine.clockTempo!!, 0.5)
+    later(600)
+    screen.waitForIdle()
+    ports.onClock(MidiPorts.Message(0xFC, 0, 0, "Knobs"), now) // not the one that leads
+    later(100)
+    assertTrue(synth.isPlaying)
+    say(0xFC, now)
+    later(100)
+    assertFalse("its Stop stops it", synth.isPlaying)
+
+    screen.take("midi-leader", "Nobody")
+    screen.take("midi-output", "Synth")
+    screen.onNodeWithTag("midi-clock").performScrollTo().performClick()
+    screen.waitForIdle()
+    sent()
+    synth.play()
+    synth.silent.play(1.0)
+    val all = sent().map { it[0] }
+    assertEquals(1, all.count { it == 0xFA })
+    assertTrue("${all.count { it == 0xF8 }} pulses", all.count { it == 0xF8 } > 10)
+    synth.stop()
+    later(3_000)
+    assertEquals("it is told to stop", 1, sent().count { it[0] == 0xFC })
+  }
+
   @Test fun anUnpluggedSynthIsStillTheOneThatWasChosen() {
     screen.showPage(synth) { MidiPage() }
     screen.take("midi-output", "Synth")
@@ -121,6 +156,6 @@ class MidiTest {
 
   @Test fun everyControlThatAKnobCanMoveIsThere() {
     screen.showPage(synth) { MidiPage() }
-    screen.prove(synth, listOf(Own("midi-output"), Own("midi-keys")) + MidiTarget.all.flatMap { listOfNotNull(Own("knob-${it.id}"), Own("free-${it.id}").takeIf { _ -> it.id in MidiKnobs.usual }) } + Own("midi-usual"))
+    screen.prove(synth, listOf(Own("midi-output"), Own("midi-leader"), Own("midi-keys")) + MidiTarget.all.flatMap { listOfNotNull(Own("knob-${it.id}"), Own("free-${it.id}").takeIf { _ -> it.id in MidiKnobs.usual }) } + Own("midi-usual"))
   }
 }

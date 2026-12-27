@@ -9,11 +9,12 @@ import android.media.midi.MidiManager
 import android.media.midi.MidiReceiver
 import android.os.Handler
 import android.os.Looper
+import org.omnibrains.chromesthesia.kit.ClockLine
 import org.omnibrains.chromesthesia.kit.MidiStream
 
 /**
  * What is plugged in, by its name: it may be unplugged and come back. A test has ports of its own. All of it belongs to
- * the main thread, and so do both calls back, but for `send`.
+ * the main thread, and so do the calls back, but for `send` and `onClock`.
  */
 interface MidiPorts : AutoCloseable {
   data class Message(val status: Int, val a: Int, val b: Int, val from: String)
@@ -25,6 +26,8 @@ interface MidiPorts : AutoCloseable {
   val isSending: Boolean
   var onChange: () -> Unit
   var onMessage: (Message) -> Unit
+  /** The same for a clock's messages, ClockLine.MESSAGES, each for this moment of System.nanoTime. On any thread, for they come 24 to a beat and don't wait. */
+  var onClock: (Message, at: Long) -> Unit
   /** Starts to look and listen. */
   fun open()
   /** Where the notes go from now on, or nowhere. */
@@ -45,6 +48,7 @@ class AndroidMidiPorts(context: Context) : MidiPorts {
 
   override var onChange: () -> Unit = {}
   override var onMessage: (MidiPorts.Message) -> Unit = {}
+  @Volatile override var onClock: (MidiPorts.Message, Long) -> Unit = { _, _ -> }
   // Android names a device's holes from the device's side: what it takes in is its input port.
   override val inputs get() = all.values.filter { it.outputPortCount > 0 }.map(::name).distinct()
   override val outputs get() = all.values.filter { it.inputPortCount > 0 }.map(::name).distinct()
@@ -83,8 +87,15 @@ class AndroidMidiPorts(context: Context) : MidiPorts {
     onChange()
   }
   private fun listener(from: String) = object : MidiReceiver() {
-    private val stream = MidiStream { status, a, b -> main.post { onMessage(MidiPorts.Message(status, a, b, from)) } }
-    override fun onSend(bytes: ByteArray, offset: Int, count: Int, timestamp: Long) = stream.take(bytes, offset, count)
+    private var at = 0L
+    private val stream = MidiStream { status, a, b ->
+      val message = MidiPorts.Message(status, a, b, from)
+      if (status in ClockLine.MESSAGES) onClock(message, at) else main.post { onMessage(message) }
+    }
+    override fun onSend(bytes: ByteArray, offset: Int, count: Int, timestamp: Long) {
+      at = if (timestamp > 0) timestamp else System.nanoTime() // 0 is "now"
+      stream.take(bytes, offset, count)
+    }
   }
 
   override fun choose(output: String?) {
