@@ -21,9 +21,9 @@ adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb logcat -c
 echo "installed after $SECONDS s"
 # Of a test that hangs, too, what the phone wrote is worth more than the rest of the job's hour.
-timeout 240 adb shell am instrument -w -r $id.test/androidx.test.runner.AndroidJUnitRunner | tee "$to/tests.txt" | grep -vE '^INSTRUMENTATION_STATUS: (id|current|numtests)=' || true
-grep -q '^OK (' "$to/tests.txt" || { adb logcat -d -t 300 '*:W'; exit 1; }
-adb logcat -d -s System.out:I | tail -5
+timeout 300 adb shell am instrument -w -r $id.test/androidx.test.runner.AndroidJUnitRunner | tee "$to/tests.txt" | grep -vE '^INSTRUMENTATION_STATUS: (id|current|numtests)=' || true
+grep -q '^OK (' "$to/tests.txt" || { adb logcat -d -t 300 '*:W'; adb logcat -d | grep -iE 'camera|CXCP|System.out' | tail -150; exit 1; }
+adb logcat -d -s System.out:I | tail -8
 timeout 60 adb shell am start -W -n $id/.MainActivity
 sleep 3; adb exec-out screencap -p > "$to/android-open.png"
 size=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)

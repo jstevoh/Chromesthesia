@@ -51,13 +51,20 @@ class OpensAndPlaysTest {
       assertEquals(null, synth.trouble)
       assertTrue("the video stands still for the engine", then != onMain { synth.colors })
 
+      val place = onMain { synth.movie!!.run { look(); seconds } }
+      assertTrue("the video is at $place s of ${onMain { synth.movie!!.length }}", place > 0.5f)
+      onMain { synth.movie!!.go(1f); synth.movie!!.isMuted = true }
+
       // The camera too. The emulator's shows a room or a pattern, so that it is no longer the video is all that can be asked.
       val video = onMain { synth.seen }
       onMain { synth.show(Picture.Camera(facesPerson = false)) }
-      Thread.sleep(5_000)
+      // In 5 s no frame had come on GitHub’s machine, where the phone's camera and its drawing are both worked out by hand.
+      var waited = 0
+      while (waited < 60 && onMain { synth.seen === video && synth.trouble == null }) { Thread.sleep(1_000); waited += 1 }
       assertEquals(null, synth.trouble)
-      val camera = onMain { synth.seen }
-      assertTrue("no frame came from the camera", camera !== video)
+      assertEquals("the video is let go of", null, onMain { synth.movie })
+      assertTrue("no frame came from the camera in $waited s", onMain { synth.seen !== video })
+      println("the camera's first frame after $waited s")
       println("the camera's colors: ${onMain { synth.colors }}")
 
       onMain { synth.stop() }

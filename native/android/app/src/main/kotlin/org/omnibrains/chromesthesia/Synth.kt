@@ -188,6 +188,10 @@ class Synth(app: Application, output: (Engine) -> Output, ports: (Context) -> Mi
     look = look.driftOn(chance)
     this["quantizeAmount"] = ((this["quantizeAmount"] + chance.nextDouble(-0.025, 0.025) * look.drift) * 100).roundToInt().coerceIn(0, 100) / 100.0
   }
+  /** The video that is the picture, once it can play. */
+  var movie by mutableStateOf<Movie?>(null)
+    internal set
+  internal val muted = Movie.MutableMute()
   /** A photo is being read. */
   var isOpening by mutableStateOf(false)
     private set

@@ -99,6 +99,7 @@ internal fun MainScreen(synth: Synth) = Dressed {
           }
           Column(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(horizontal = 12.dp, vertical = 8.dp).keptClear("bar"), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
             if (synth.visit.stage == FirstVisit.Stage.HINTS) FirstHints(Modifier, choosePhoto, synth.visit::end)
+            MovieBar()
             Transport(Modifier, choosePhoto, showAbout = { showsAbout = true }) { showsControls = !showsControls }
           }
         }

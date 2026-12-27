@@ -22,13 +22,13 @@ fun MovieStage(scene: Picture.Film, filter: PictureFilter, modifier: Modifier) {
   val synth = LocalSynth.current
   // Round the view and not on it, so that the frames taken from it for the points keep their own colors.
   key(scene) {
-    AndroidView({ MovieView(it, scene, synth) { synth.trouble = "That video could not be played." } }, modifier.graphicsLayer { colorFilter = filter.colorFilter }, onRelease = MovieView::end)
+    AndroidView({ MovieView(it, scene, synth) { synth.trouble = "That video could not be played." } }, modifier.graphicsLayer { colorFilter = filter.colorFilter }, onRelease = MovieView::end) { it.follow(synth.isPlaying) }
   }
 }
 
 /**
  * The frame the screen shows is the one the points read: whenever a new one is on the view, the same one is taken from it,
- * small, and the part that can be seen goes to the engine. The picture's own sound is not played yet (2.51k).
+ * small, and the part that can be seen goes to the engine. The video's own sound goes to the speakers beside the engine's.
  */
 internal class MovieView(context: Context, private val scene: Picture.Film, private val synth: Synth, private val fail: () -> Unit) : TextureView(context), TextureView.SurfaceTextureListener {
   /** There while there is something to draw on: Android takes that away behind another app, and brings it back. */
@@ -41,9 +41,26 @@ internal class MovieView(context: Context, private val scene: Picture.Film, priv
   var frames = 0
     private set
 
+  private var isPlaying = false
+  private var isReady = false
+  /** Waits for its first frame, or it would stand there black. */
+  private var isFirst = false
+  /** Where it was when Android took its place on the screen away. */
+  private var at = 0f
+
   init { surfaceTextureListener = this }
 
+  /** It moves while the app plays, and stands still with it. */
+  fun follow(playing: Boolean) {
+    isPlaying = playing
+    if (!isReady) return
+    synth.movie?.isHeard = playing
+    if (playing) player?.start() else if (!isFirst) player?.pause()
+  }
+
   fun end() {
+    if (isReady) { at = synth.movie?.seconds ?: 0f; synth.movie = null }
+    isReady = false
     player?.release()
     player = null
     surface?.release()
@@ -55,7 +72,7 @@ internal class MovieView(context: Context, private val scene: Picture.Film, priv
     val player = MediaPlayer().also { player = it }
     player.setOnErrorListener { _, _, _ -> fail(); true }
     player.setOnVideoSizeChangedListener { _, _, _ -> fill() }
-    player.setOnPreparedListener { it.isLooping = true; it.setVolume(0f, 0f); it.start() }
+    player.setOnPreparedListener { it.isLooping = true; isReady = true; isFirst = true; synth.movie = Movie(it, synth.muted).also { its -> its.isHeard = isPlaying; if (at > 0) its.go(at) }; it.start() }
     try {
       scene.open(context, player, isTall = width < height)
       player.setSurface(Surface(texture).also { surface = it })
@@ -93,5 +110,7 @@ internal class MovieView(context: Context, private val scene: Picture.Film, priv
     val top = (high - seenHigh) / 2
     small.give(frame, Rect(left, top, left + seenWide, top + seenHigh))
     frames++
+    if (isFirst && !isPlaying) player.pause()
+    isFirst = false
   }
 }
