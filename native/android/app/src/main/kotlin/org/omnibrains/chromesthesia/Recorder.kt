@@ -142,8 +142,10 @@ class Recorder(private val app: Application, private val synth: Synth, private v
     val take = film ?: SoundFile(file, rate)
     var ground: Triple<Picture.Scene, PictureFilter, Bitmap?>? = null
     val sound = FloatArray(rate / 5 * 2)
-    fun hear() {
-      while (true) {
+    // No more than a second of it, and then a picture: where sound comes faster than it is written, no picture would ever have its turn, nor would the end.
+    fun hear(most: Int = rate) {
+      val from = samples
+      while (samples - from < most) {
         val count = synth.speakers.take(sound)
         if (count < 0) throw IOException("This phone could not keep up, so the recording ends here.")
         if (count == 0) return
@@ -171,7 +173,8 @@ class Recorder(private val app: Application, private val synth: Synth, private v
         shot?.let(::show)
         seconds = samples.toDouble() / rate
       }
-      hear()
+      synth.speakers.listen(false) // it ends when it was told to, not when all that is played after that is written
+      hear(most = Int.MAX_VALUE)
       if (film?.count == 0) shots.tryReceive().getOrNull()?.let(::show)
     } finally {
       try { take.close() } finally { if (samples == 0L || film?.count == 0) file.delete() }

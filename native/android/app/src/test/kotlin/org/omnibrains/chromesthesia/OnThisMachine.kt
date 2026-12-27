@@ -50,7 +50,7 @@ class SilentOutput(private val engine: Engine) : Output {
     return peak
   }
 
-  private var listens = false
+  @Volatile private var listens = false
   private val kept = java.util.concurrent.ConcurrentLinkedQueue<FloatArray>()
   @Volatile override var heardFrom: Double? = null
     private set

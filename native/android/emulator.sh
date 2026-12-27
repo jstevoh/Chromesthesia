@@ -9,7 +9,8 @@ export ANDROID_USER_HOME=$HOME/.android ANDROID_AVD_HOME=$HOME/.android/avd; mkd
 sudo chmod 666 /dev/kvm # or every step of the phone's processor is played by hand
 "$tools/sdkmanager" --install emulator platform-tools "$image" < /dev/null > /dev/null
 echo no | "$tools/avdmanager" create avd --force -n phone -k "$image" -d pixel_7 > /dev/null
-"$sdk/emulator/emulator" -avd phone -no-window -no-audio -camera-back emulated -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > "$to/emulator.log" 2>&1 &
+# With -no-audio there are no speakers to wait for, and the app played 11 s of sound in 5. "none" are speakers that keep the time and are heard by no one.
+"$sdk/emulator/emulator" -avd phone -no-window -audio none -camera-back emulated -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > "$to/emulator.log" 2>&1 &
 phone=$!
 trap 'adb emu kill > /dev/null 2>&1 || true; tail -5 "$to/emulator.log"' EXIT
 export PATH="$sdk/platform-tools:$PATH"
