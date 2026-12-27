@@ -25,13 +25,16 @@ class Picture(val image: Bitmap) {
     engine.setPicture(rgba.array(), WIDTH, HEIGHT)
   }
 
+  data class Demo(val file: String, val name: String)
+
   companion object {
     /** The size the web app scans at, whatever the picture's. */
     const val WIDTH = 320
     const val HEIGHT = 180
 
-    /** One of our own, "aurora", upright or wide. */
-    fun ours(assets: AssetManager, name: String, tall: Boolean) =
-      Picture(assets.open("$name-${if (tall) "tall" else "wide"}.jpg").use { BitmapFactory.decodeStream(it) })
+    /** Those the app brings, drawn by the web app's own code: `file` is there upright and wide. */
+    val demos = listOf(Demo("lake", "Lake at Dusk"), Demo("rose-window", "Rose Window"), Demo("night-city", "Night City"), Demo("meadow", "Meadow"), Demo("aurora", "Aurora"))
+    fun ours(assets: AssetManager, demo: Demo, tall: Boolean) =
+      Picture(assets.open("${demo.file}-${if (tall) "tall" else "wide"}.jpg").use { BitmapFactory.decodeStream(it) })
   }
 }

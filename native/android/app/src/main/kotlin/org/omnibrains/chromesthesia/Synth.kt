@@ -2,6 +2,8 @@ package org.omnibrains.chromesthesia
 
 import android.app.Application
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -10,8 +12,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.omnibrains.chromesthesia.kit.Engine
+import org.omnibrains.chromesthesia.kit.Parameter
+import org.omnibrains.chromesthesia.kit.colourCircle
+import org.omnibrains.chromesthesia.kit.legend
 
-/** What the screens show and change: the engine, the speakers and the picture. It outlives a screen that is made anew. */
+/**
+ * What is playing: the engine, the speakers and the picture. The one place the screens change any of them, and
+ * it outlives a screen that is made anew. All of it belongs to the main thread.
+ */
 class Synth(app: Application, output: (Engine) -> Output) : AndroidViewModel(app) {
   /** The one Android makes for the screen. */
   constructor(app: Application) : this(app, ::Speakers)
@@ -20,22 +28,25 @@ class Synth(app: Application, output: (Engine) -> Output) : AndroidViewModel(app
   val speakers = output(engine)
   var isPlaying by mutableStateOf(false)
     private set
-  /** Why there is no sound, in the system's words. */
+  /** Something for the person to read: why there is no sound, or what couldn't be opened. */
   var trouble by mutableStateOf<String?>(null)
-    private set
   private var resting: Job? = null
+  /** Counts changes to the engine's numbers, so that whatever showed one of them is drawn again. */
+  private var changes by mutableIntStateOf(0)
 
   init {
-    // Until the kit has patches (plan/2.51.md, part f), a path of its own.
-    engine.setFormula(Engine.Axis.X, "w * (0.5 + 0.42 * sin(t * 0.7 + i * 0.4))")
-    engine.setFormula(Engine.Axis.Y, "h * (0.5 + 0.42 * cos(t * 0.5 + i * 0.7))")
+    // Until the kit has patches (2.51f), a path of its own.
+    setFormula(Engine.Axis.X, "w * (0.5 + 0.42 * sin(t * 0.7 + i * 0.4))")
+    setFormula(Engine.Axis.Y, "h * (0.5 + 0.42 * cos(t * 0.5 + i * 0.7))")
   }
+
+  // Playing
 
   fun togglePlay() = if (isPlaying) stop() else play()
 
   fun play() {
     resting?.cancel()
-    trouble = speakers.start()
+    trouble = speakers.start()?.let { "The sound could not start: $it" }
     if (trouble != null) return
     engine.setPlaying(true)
     isPlaying = true
@@ -48,6 +59,45 @@ class Synth(app: Application, output: (Engine) -> Output) : AndroidViewModel(app
     resting?.cancel()
     resting = viewModelScope.launch { delay(2_000); speakers.stop() }
   }
+
+  // The engine's numbers, by their names in a saved patch
+
+  /** For the `nth` voice or slider, or the first of all of them. */
+  operator fun get(key: String, nth: Int? = null): Double {
+    changes // read, so that the reader is drawn again
+    return engine[Parameter.named(key), nth ?: 0]
+  }
+  /** For the `nth` alone, or for every voice at once where each has its own. */
+  operator fun set(key: String, nth: Int? = null, value: Double) {
+    val parameter = Parameter.named(key)
+    engine.together { for (place in nth?.let { it..it } ?: 0..<parameter.count) engine[parameter, place] = value }
+    changes++
+  }
+  fun isOn(key: String, nth: Int? = null) = get(key, nth) >= 0.5
+  fun turn(key: String, on: Boolean, nth: Int? = null) = set(key, nth, if (on) 1.0 else 0.0)
+  /** What is chosen, by its name in a patch. */
+  fun chosen(key: String, nth: Int? = null) = Parameter.named(key).choices.getOrElse(get(key, nth).toInt()) { "" }
+
+  /** The two paths as typed, also one that doesn't work yet: `formulaTrouble` says why, and the one before plays on. */
+  val formulas = mutableStateListOf("", "")
+  val formulaTrouble = mutableStateListOf<String?>(null, null)
+  fun setFormula(axis: Engine.Axis, text: String) {
+    formulas[axis.ordinal] = text
+    formulaTrouble[axis.ordinal] = engine.setFormula(axis, text)
+  }
+
+  // What is seen
+
+  /** What makes the sound from the picture: "points", "landscape", "score" or "colour". */
+  val mode get() = chosen("soundMode")
+  val legend get() = run { changes; engine.legend() }
+  val colourCircle get() = run { changes; engine.colourCircle() }
+  /** Whether the points sound at all, or only the drone. */
+  val playsPoints get() = isOn("isSynthMatrixEnabled")
+
+  var demo by mutableStateOf(Picture.demos.first())
+    private set
+  fun show(next: Picture.Demo) { demo = next }
 
   override fun onCleared() {
     speakers.close()

@@ -1,0 +1,71 @@
+package org.omnibrains.chromesthesia
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.addPathNodes
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+
+/** The Apple app's colors (Look.swift). They are solid: on glass over a bright picture small words can't be read. */
+object Ink {
+  val panel = Color(0.075f, 0.067f, 0.106f)
+  val row = Color(0.133f, 0.122f, 0.176f)
+  /** The accent, light enough for words. */
+  val lilac = Color(0.655f, 0.545f, 0.980f)
+  val play = Color(0.486f, 0.302f, 0.922f)
+  /** Small words on `panel` and `row`. */
+  val quiet = Color(0.70f, 0.69f, 0.75f)
+  /** A bar over the picture. */
+  val bar = panel.copy(alpha = 0.88f)
+  val line = Color.White.copy(alpha = 0.14f)
+}
+
+/** Always dark, whatever the phone is set to: the picture is the light. */
+@Composable
+fun Look(content: @Composable () -> Unit) = MaterialTheme(
+  colorScheme = darkColorScheme(
+    primary = Ink.lilac, onPrimary = Ink.panel, secondary = Ink.lilac, secondaryContainer = Ink.play, onSecondaryContainer = Color.White,
+    background = Ink.panel, surface = Ink.panel, surfaceContainer = Ink.row, surfaceContainerHigh = Ink.row, surfaceContainerHighest = Color(0.21f, 0.195f, 0.27f),
+    onBackground = Color.White, onSurface = Color.White, onSurfaceVariant = Ink.quiet, error = Color(1f, 0.70f, 0.35f),
+  ),
+  content = content,
+)
+
+/** The signs on the buttons: Google's Material icons (Apache 2.0), only those in use, 24 units a side. */
+object Signs {
+  val play = sign("M8,5v14l11,-7z")
+  val stop = sign("M6,6h12v12H6z")
+  val close = sign("M19,6.41L17.59,5 12,10.59 6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 12,13.41 17.59,19 19,17.59 13.41,12z")
+  val picture = sign("M21,19V5c0,-1.1 -0.9,-2 -2,-2H5c-1.1,0 -2,0.9 -2,2v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2zM8.5,13.5l2.5,3.01L14.5,12l4.5,6H5l3.5,-4.5z", isHoled = true)
+  val controls = sign("M3,17v2h6v-2H3zM3,5v2h10V5H3zM13,21v-2h8v-2h-8v-2h-2v6h2zM7,9v2H3v2h4v2h2V9H7zM21,13v-2H11v2h10zM15,9h2V7h4V5h-4V3h-2v6z")
+  val back = sign("M15.41,7.41L14,6l-6,6 6,6 1.41,-1.41L10.83,12z")
+  val next = sign("M10,6L8.59,7.41 13.17,12l-4.58,4.59L10,18l6,-6z")
+  val choose = sign("M12,5.83L15.17,9l1.41,-1.41L12,3 7.41,7.59 8.83,9 12,5.83zM12,18.17L8.83,15l-1.41,1.41L12,21l4.59,-4.59L15.17,15 12,18.17z")
+  val chosen = sign("M9,16.17L4.83,12l-1.42,1.41L9,19 21,7l-1.41,-1.41z")
+  val note = sign("M12,3v10.55c-0.59,-0.34 -1.27,-0.55 -2,-0.55 -2.21,0 -4,1.79 -4,4s1.79,4 4,4 4,-1.79 4,-4V7h4V3h-6z")
+
+  private fun sign(path: String, isHoled: Boolean = false) = ImageVector.Builder(defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+    .addPath(addPathNodes(path), fill = SolidColor(Color.White), pathFillType = if (isHoled) androidx.compose.ui.graphics.PathFillType.EvenOdd else androidx.compose.ui.graphics.PathFillType.NonZero)
+    .build()
+}
+
+/** A sign to press, 48 dp or more, which is what a finger needs. `says` is what TalkBack reads. */
+@Composable
+fun SignButton(sign: ImageVector, says: String, modifier: Modifier = Modifier, tint: Color = Color.White, press: () -> Unit) =
+  Box(modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = press).semantics { contentDescription = says }, contentAlignment = Alignment.Center) {
+    Icon(sign, contentDescription = null, tint = tint)
+  }

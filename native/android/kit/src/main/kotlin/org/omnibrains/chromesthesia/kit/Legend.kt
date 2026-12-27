@@ -11,7 +11,7 @@ import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.truncate
 
-private val NOTE_NAMES = listOf("C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B")
+val NOTE_NAMES = listOf("C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B")
 
 /** What the sound means, in a few words and a colour circle, after Legend.swift and src/legend/noteLegend.ts. */
 data class Legend(
