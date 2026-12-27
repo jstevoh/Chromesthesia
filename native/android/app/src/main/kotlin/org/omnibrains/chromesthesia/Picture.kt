@@ -60,11 +60,11 @@ class Picture(val image: Bitmap) {
     val films = listOf(DemoFilm("lanterns", "Lanterns"), DemoFilm("koi", "Koi Pond"), DemoFilm("lava", "Lava Lamp"))
 
     /** The picture of a scene that stands still, and null for one that moves. */
-    fun of(assets: AssetManager, scene: Scene, tall: Boolean) = when (scene) {
-      is Film -> return null
+    fun of(assets: AssetManager, scene: Scene, tall: Boolean): Picture? = when (scene) {
+      is Film -> null
       is Demo -> assets.open("${scene.file}-${if (tall) "tall" else "wide"}.jpg").use { BitmapFactory.decodeStream(it) }
       is Photo -> scene.image
-    }.let(::Picture)
+    }?.let(::Picture)
 
     /** A photo of the phone's, turned the way it was taken and no larger than a 4K film needs. Takes a moment, so not on the main thread. */
     fun photo(resolver: ContentResolver, at: Uri): Photo {
