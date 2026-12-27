@@ -16,6 +16,7 @@
  "native-legend": 2,
  "native-files": 3,
  "native-midi": 3,
+ "native-clock": 14,
  "native-patches": 3,
  "native-plugin": 40,
  "native-desktop": 45,

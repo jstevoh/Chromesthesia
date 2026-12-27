@@ -23,6 +23,8 @@ public:
   void ask(int plays, bool keysPick, bool followsTempo) {
     asked.store(16 | (plays & 3) | (keysPick ? 4 : 0) | (followsTempo ? 8 : 0), std::memory_order_relaxed);
   }
+  /// There is none any more.
+  void leave() { asked.store(0, std::memory_order_relaxed); }
   /// Whether there is a host at all: without one, the engine is as it is in the app.
   bool there() const { return asked.load(std::memory_order_relaxed) != 0; }
 
