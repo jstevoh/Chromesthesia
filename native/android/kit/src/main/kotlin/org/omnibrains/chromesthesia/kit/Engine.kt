@@ -18,6 +18,8 @@ internal object Core {
   external fun setFormula(engine: Long, axis: Int, formula: String): String?
   external fun isFormula(formula: String): Boolean
   external fun setPicture(engine: Long, rgba: ByteArray, width: Int, height: Int)
+  external fun read(engine: Long, points: FloatArray): Int
+  external fun peak(engine: Long): Float
   external fun setPlaying(engine: Long, playing: Boolean)
   external fun render(engine: Long, left: FloatArray, right: FloatArray, frames: Int)
 }
@@ -77,6 +79,8 @@ class Engine(val sampleRate: Double) : AutoCloseable {
   enum class Axis { X, Y }
 
   private var core = Core.create(sampleRate)
+  /** The engine for other C++ of ours, such as the speakers. It is gone once this is closed. */
+  val address: Long get() = open
   private val open: Long get() = core.also { check(it != 0L) { "the engine is closed" } }
 
   /** Values outside the range go to its nearest end. */
@@ -97,6 +101,14 @@ class Engine(val sampleRate: Double) : AutoCloseable {
     require(width > 0 && height > 0 && rgba.size.toLong() == 4L * width * height) { "$width by $height is not ${rgba.size} bytes" }
     Core.setPicture(open, rgba, width, height)
   }
+
+  /** The points as last scanned, four numbers each: x and y from 0 to 1, hertz (0 while quiet), and 1 if it shows. Returns how many sound. */
+  fun read(points: FloatArray): Int {
+    require(points.size >= Parameter.POINTS * 4) { "${points.size} is too short" }
+    return Core.read(open, points)
+  }
+  /** The loudest sample since the last call, 0 to 1. */
+  fun peak(): Float = Core.peak(open)
 
   fun setPlaying(playing: Boolean) = Core.setPlaying(open, playing)
 

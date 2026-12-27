@@ -1,0 +1,43 @@
+// The app: screens, speakers, camera. What needs no Android is in ../kit.
+// Android's plugin brings a Kotlin of its own, which would be older than the kit's.
+buildscript { dependencies { classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0") } }
+plugins {
+  id("com.android.application") version "9.5.3"
+  id("org.jetbrains.kotlin.plugin.compose") version "2.5.0"
+}
+
+android {
+  namespace = "org.omnibrains.chromesthesia"
+  compileSdk { version = release(37) { minorApiLevel = 1 } }
+  ndkVersion = "28.2.13676358"
+  defaultConfig {
+    applicationId = "org.omnibrains.chromesthesia"
+    minSdk = 29
+    targetSdk = 36
+    versionCode = 1
+    versionName = "0.1"
+    testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    // Phones, and the emulator on a PC. Android 10 phones with 32 bits only are few, and the engine wants the other kind.
+    ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_shared" } }
+  }
+  externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
+  buildFeatures { compose = true; prefab = true }
+  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+  // The pictures are the Apple app's, where they lie.
+  sourceSets["main"].assets.directories.add("../../apple/App/Pictures")
+}
+kotlin { jvmToolchain(17) }
+
+dependencies {
+  implementation(project(":kit"))
+  implementation(platform("androidx.compose:compose-bom:2026.12.00"))
+  implementation("androidx.compose.ui:ui")
+  implementation("androidx.compose.foundation:foundation")
+  implementation("androidx.compose.material3:material3")
+  implementation("androidx.activity:activity-compose:1.13.1")
+  implementation("com.google.oboe:oboe:1.11.2")
+  androidTestImplementation("androidx.test:runner:1.7.0")
+  androidTestImplementation("androidx.test:core:1.7.0")
+  androidTestImplementation("androidx.test.ext:junit:1.3.0")
+}

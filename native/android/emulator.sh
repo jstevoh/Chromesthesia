@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Runs the app's tests in an emulator and takes a picture of the app as it plays. For GitHub's Linux machines, whose
+# owner has accepted Google's licenses: one that asks stops this.  ./emulator.sh <folder for the pictures>
+set -euo pipefail
+to=$1; mkdir -p "$to"
+sdk=$ANDROID_HOME; tools=$sdk/cmdline-tools/latest/bin; image="system-images;android-36;google_apis;x86_64"; id=org.omnibrains.chromesthesia
+sudo chmod 666 /dev/kvm # or every step of the phone's processor is played by hand
+"$tools/sdkmanager" --install emulator platform-tools "$image" < /dev/null > /dev/null
+echo no | "$tools/avdmanager" create avd --force -n phone -k "$image" -d pixel_7 > /dev/null
+"$sdk/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > "$to/emulator.log" 2>&1 &
+trap 'adb emu kill > /dev/null 2>&1 || true; tail -5 "$to/emulator.log"' EXIT
+export PATH="$sdk/platform-tools:$PATH"
+timeout 300 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done'
+echo "booted after $SECONDS s"
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb logcat -c
+adb shell am instrument -w -r $id.test/androidx.test.runner.AndroidJUnitRunner | tee "$to/tests.txt" | grep -vE '^INSTRUMENTATION_STATUS: (id|current|numtests)='
+grep -q '^OK (' "$to/tests.txt" || { adb logcat -d -t 300 '*:W'; exit 1; }
+adb logcat -d -s System.out:I | tail -5
+adb shell am start -W -n $id/.MainActivity
+sleep 3; adb exec-out screencap -p > "$to/android-open.png"
+size=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
+adb shell input tap $((${size%x*} / 2)) $((${size#*x} - 190))
+sleep 3; adb exec-out screencap -p > "$to/android-playing.png"

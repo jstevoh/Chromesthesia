@@ -61,6 +61,16 @@ CORE(void, setPicture)(JNIEnv *env, jobject, jlong e, jbyteArray rgba, jint widt
   chroma_set_picture(at(e), reinterpret_cast<const uint8_t *>(bytes), width, height);
   env->ReleaseByteArrayElements(rgba, bytes, JNI_ABORT);
 }
+/// x, y, hertz and whether it shows, for each of CHROMA_POINTS. Returns how many sound.
+CORE(jint, read)(JNIEnv *env, jobject, jlong e, jfloatArray to) {
+  ChromaPoint points[CHROMA_POINTS];
+  const int sounding = chroma_read(at(e), points);
+  jfloat all[CHROMA_POINTS * 4];
+  for (int k = 0; k < CHROMA_POINTS; k++) { all[k * 4] = points[k].x; all[k * 4 + 1] = points[k].y; all[k * 4 + 2] = points[k].hz; all[k * 4 + 3] = points[k].shown ? 1 : 0; }
+  env->SetFloatArrayRegion(to, 0, CHROMA_POINTS * 4, all);
+  return sounding;
+}
+CORE(jfloat, peak)(JNIEnv *, jobject, jlong e) { float peak = 0, reduction = 0; chroma_meter(at(e), &peak, &reduction); return peak; }
 CORE(void, setPlaying)(JNIEnv *, jobject, jlong e, jboolean playing) { chroma_set_playing(at(e), playing); }
 CORE(void, render)(JNIEnv *env, jobject, jlong e, jfloatArray left, jfloatArray right, jint frames) {
   jfloat *l = env->GetFloatArrayElements(left, nullptr), *r = l ? env->GetFloatArrayElements(right, nullptr) : nullptr;
