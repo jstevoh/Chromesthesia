@@ -16,6 +16,9 @@ struct ChromesthesiaApp: App {
   @State private var midi: Midi
 
   init() {
+    #if DEBUG && os(iOS)
+    TouchTrial.start()
+    #endif
     let synth = Synth()
     _synth = State(initialValue: synth)
     _recorder = State(initialValue: Recorder(synth))
