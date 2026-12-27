@@ -3,9 +3,12 @@ import SwiftUI
 /// The picture fills the screen. On a phone the bar at the bottom opens each menu as a sheet;
 /// with more room the controls stay open beside it.
 struct MainView: View {
-  enum Sheet: String, Identifiable { case patches, sound, look, record; var id: String { rawValue } }
+  enum Sheet: String, Identifiable { case patches, sound, look, record, screens; var id: String { rawValue } }
 
   @Environment(Synth.self) private var synth
+  #if DEBUG
+  @Environment(Recorder.self) private var recorder
+  #endif
   @Binding var showsAbout: Bool
   @State private var sheet: Sheet?
   @State private var showsControls = true
@@ -45,8 +48,9 @@ struct MainView: View {
         .overlay(alignment: .bottom) {
           VStack(spacing: 8) {
             if visit.stage == .hints { FirstHints(choosePhoto: { wish = .photo }, surprise: { wish = .surprise }, close: { withAnimation { visit.end() } }) }
+            ShowBar { sheet = .screens }
             LiveBar()
-            Transport(wish: $wish, showPatches: { sheet = .patches }, showRecordings: { sheet = .record }, showSound: showSound, showLook: showLook, showAbout: { showsAbout = true })
+            Transport(wish: $wish, showPatches: { sheet = .patches }, showRecordings: { sheet = .record }, showSound: showSound, showLook: showLook, showScreens: { sheet = .screens }, showAbout: { showsAbout = true })
           }
           .modifier(KeepsClear(name: "bars"))
           .padding(.horizontal, 12).padding(.bottom, 8)
@@ -63,15 +67,20 @@ struct MainView: View {
       }
     }
     .background(Color.panel)
+    .modifier(OffersProjector())
     .onChange(of: synth.isPlaying) { if synth.isPlaying { withAnimation { visit.played() } } }
     #if os(macOS)
     .defaultFocus($isOnPicture, true)
+    #endif
+    #if DEBUG
+    .task { await StoreScene.show(synth, recorder) { wanted, on in page = on; sheet = isWide && wanted == .sound ? nil : wanted } }
     #endif
     .sheet(isPresented: $showsAbout) { AboutView() }
     .sheet(item: $sheet) { which in
       switch which {
       case .patches: PatchList(isWide: isWide)
       case .record: RecordView(isWide: isWide)
+      case .screens: ShowControls(isWide: isWide)
       case .sound: overPicture("Sound controls") { SoundControls(page: $page) }
       case .look: overPicture("Colors and filters") { LookControls() }
       }
@@ -116,7 +125,7 @@ private struct Head<Beside: View>: View {
 private struct Transport: View {
   @Environment(Synth.self) private var synth
   @Binding var wish: PictureMenu.Wish?
-  let showPatches: () -> Void, showRecordings: () -> Void, showSound: () -> Void, showLook: () -> Void, showAbout: () -> Void
+  let showPatches: () -> Void, showRecordings: () -> Void, showSound: () -> Void, showLook: () -> Void, showScreens: () -> Void, showAbout: () -> Void
 
   var body: some View {
     HStack(spacing: 6) {
@@ -129,7 +138,7 @@ private struct Transport: View {
         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).padding(.leading, 6).contentShape(Rectangle())
       }
       .accessibilityLabel("Patch: \(synth.patch.name)").accessibilityIdentifier("patches")
-      PictureMenu(showLook: showLook, showAbout: showAbout, wish: $wish)
+      PictureMenu(showLook: showLook, showScreens: showScreens, showAbout: showAbout, wish: $wish)
       RecordButton(show: showRecordings)
       Button(action: showSound) { Image(systemName: "slider.horizontal.3").font(.title3).frame(width: 48, height: 48).contentShape(Rectangle()) }
         .accessibilityLabel("Sound controls").accessibilityIdentifier("sound")

@@ -50,6 +50,11 @@ void Scanner::stop(Sample now) {
   rack.stop(now);
 }
 
+void Scanner::letGo(Sample now) {
+  for (Voice &v : voices) { if (v.on) v.gate.close(static_cast<double>(now), v.release); v.on = false; }
+  rack.letGo();
+}
+
 void Scanner::scan(const std::optional<Reading> readings[], const Settings &s, double now, bool step, bool onMotion, std::optional<Note> notes[], std::optional<GateMove> gates[], const Palettes &palettes) {
   const bool byColour = s.mode() == SoundMode::colour;
   const Palette &palette = palettes.with(s.choice(CHROMA_COLOUR_COUNT));
@@ -169,6 +174,7 @@ void Scanner::scan(const std::optional<Reading> readings[], const Settings &s, d
       notes[i] = Note{hz, colour.hue, colour.brightness};
     } else if (v.on) v.gate.close(t, times.release);
     v.on = on;
+    v.release = times.release;
     const auto struck = rack.voice(rackVoiceOf(i, voiceCount), now, {hz, std::min(1.0, amp * weight * ampMod * Rack::VOICE_LEVEL),
       std::clamp(mapped(CHROMA_MAP_CUTOFF) + filterOctaves(i, voiceCount) / 5, 0.0, 1.0), pan, on, onChange || onMotion ? std::optional(strikes) : std::nullopt});
     gates[i] = GateMove{struck ? struck->at * rate : t, on, struck ? struck->hz : hz, amp, rack.playing() ? std::optional(struck && struck->strike) : onChange || onMotion ? std::optional(strikes) : changed && place >= 0 ? std::optional(true) : std::nullopt};

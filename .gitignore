@@ -10,3 +10,6 @@ native/apple/*-pictures/
 native/apple/shots/
 native/android/.gradle/
 native/android/.kotlin/
+native/apple/*-store/
+native/apple/store/
+native/apple/store-pictures/

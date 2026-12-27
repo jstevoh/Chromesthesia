@@ -560,8 +560,10 @@ final class PlayTests: XCTestCase {
 
   /// Swipes until all of an element is in sight and the list stands still. A row half under the
   /// list's edge is hittable to XCUITest too, and on a slow Mac so is one that still glides: a tap
-  /// then goes to what has come in its place, or only stops the list.
+  /// then goes to what has come in its place, or only stops the list. When a swipe moved
+  /// nothing, `freed` finds out what does.
   private func reach(_ element: XCUIElement, in list: XCUIElement, _ swipe: () -> Void) -> Bool {
+    var before: CGRect?
     for _ in 0..<12 {
       if element.isHittable {
         var place = element.frame
@@ -572,10 +574,37 @@ final class PlayTests: XCTestCase {
           place = now
         }
         if element.isHittable && list.frame.minY <= place.minY && place.maxY <= list.frame.maxY { return true }
+        if place == before {
+          guard freed(element, in: list) else { return false }
+          before = nil
+          continue
+        }
+        before = place
       }
       swipe()
     }
     return false
+  }
+
+  /// A list that a slow swipe from its middle did not move. A person's own drag from there has to: if only the margin
+  /// moves it, a person is stuck too, and that is the app's fault. The job's log says what was under the finger.
+  private func freed(_ element: XCUIElement, in list: XCUIElement) -> Bool {
+    keep("25-a-swipe-moved-nothing")
+    let middle = CGPoint(x: list.frame.midX, y: list.frame.midY), share = element.frame.maxY > list.frame.maxY ? 0.3 : -0.3
+    let under = [app.buttons, app.switches, app.sliders].flatMap(\.allElementsBoundByIndex).filter { $0.exists && $0.frame.contains(middle) }.map { "\($0.identifier) \($0.label)" }
+    func moves(inTheMargin: Bool) -> Bool {
+      let place = element.frame
+      list.scroll(by: share, inTheMargin: inTheMargin)
+      sleep(2)
+      return !element.exists || element.frame != place
+    }
+    let byADrag = moves(inTheMargin: false), byTheMargin = byADrag || moves(inTheMargin: true)
+    let told = XCTAttachment(string: "a slow swipe from \(middle) moved nothing; under it: \(under); a drag from there \(byADrag ? "moves it" : "moves nothing"); \(byADrag ? "the margin was not tried" : byTheMargin ? "the margin moves it" : "nor does the margin")")
+    told.name = "measured"
+    told.lifetime = .keepAlways
+    add(told)
+    XCTAssertTrue(byADrag, "a person can't scroll the list from there")
+    return byADrag
   }
 
   /// Moves a slider's thumb from where it stands to near the end, as slowly as a finger.

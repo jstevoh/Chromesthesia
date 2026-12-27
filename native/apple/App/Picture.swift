@@ -38,7 +38,7 @@ struct Picture: Identifiable, Equatable {
     source = .live(live)
   }
 
-  /// A person's own photo or file. Turned the way it was taken, and no larger than a screen needs.
+  /// A person's own photo or file. Turned the way it was taken, and no larger than a 4K video needs.
   init?(name: String, data: Data) {
     guard let source = CGImageSourceCreateWithData(data as CFData, nil), let image = Self.read(source) else { return nil }
     self.init(name: name, image: image)
@@ -46,7 +46,7 @@ struct Picture: Identifiable, Equatable {
 
   private static func read(_ source: CGImageSource) -> CGImage? {
     CGImageSourceCreateThumbnailAtIndex(source, 0, [
-      kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 2560,
+      kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 3840,
     ] as CFDictionary)
   }
 

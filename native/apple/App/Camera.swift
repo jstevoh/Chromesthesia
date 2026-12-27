@@ -46,6 +46,8 @@ final class Camera: LivePicture {
 
   func film(_ give: (@Sendable (Frame) -> Void)?) { if let give { capture.film.open(give) } else { capture.film.close() } }
 
+  func mirror(_ screen: UUID, _ give: (@Sendable (Frame) -> Void)?) { if let give { capture.walls.open(screen, give) } else { capture.walls.close(screen) } }
+
   func end() {
     turning = nil
     level = nil
@@ -133,7 +135,7 @@ final class Camera: LivePicture {
 /// stopping hold up for a moment.
 private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
   let session = AVCaptureSession()
-  let sink = FrameSink<Pixels>(), film = FrameSink<Frame>()
+  let sink = FrameSink<Pixels>(), film = FrameSink<Frame>(), walls = FrameFan()
   private let queue = DispatchQueue(label: "org.omnibrains.chromesthesia.camera", qos: .userInitiated)
   private let output = AVCaptureVideoDataOutput()
   private var input: AVCaptureDeviceInput?
@@ -148,6 +150,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
   func stop() {
     sink.close()
     film.close()
+    walls.close()
     queue.async {
       self.isStopped = true
       self.session.stopRunning()
@@ -199,6 +202,7 @@ private final class Capture: NSObject, AVCaptureVideoDataOutputSampleBufferDeleg
   func captureOutput(_ output: AVCaptureOutput, didOutput sample: CMSampleBuffer, from connection: AVCaptureConnection) {
     guard isSeen, let buffer = CMSampleBufferGetImageBuffer(sample) else { return }
     film.send(Frame(buffer))
+    walls.send(Frame(buffer))
     if let pixels = Pixels(Frame(buffer), filling: shape) { sink.send(pixels) }
   }
 }

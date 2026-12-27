@@ -1,6 +1,6 @@
 // The upload to TestFlight, used by .github/workflows/testflight.yml (PLAN 40):
 //   guard            stops unless only the main branch can read the key
-//   prepare          the app's id at Apple, with iCloud; hands on the team id
+//   prepare          the app's id at Apple, with iCloud, and its plug-in's; hands on the team id
 //   send <out> <team>  signs the archive in Apple's cloud and uploads it
 //   wait <build> <IOS or MAC_OS>  until Apple has processed that build, then opens it to our own testers
 // The log is public. Nothing Apple says is printed before `clean` has taken out names, addresses
@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-export const BUNDLE = 'org.omnibrains.chromesthesia';
+export const BUNDLE = 'org.omnibrains.chromesthesia', PLUG_IN = `${BUNDLE}.plugin`;
 const APPLE = process.env.ASC_URL ?? 'https://api.appstoreconnect.apple.com';
 const GITHUB = process.env.GITHUB_API_URL ?? 'https://api.github.com';
 const PAUSE = Number(process.env.ASC_PAUSE ?? 30_000);
@@ -77,12 +77,16 @@ async function prepare() {
   if (missing.length) stop(`The testflight environment has no ${missing.join(', ')}.`);
   try { crypto.createPrivateKey(key); } catch { stop('ASC_KEY is not a whole key: paste all of the .p8 file, with its BEGIN and END lines.'); }
   // The filter also finds longer ids that begin the same way.
-  const find = async () => (await apple(`/v1/bundleIds?filter[identifier]=${BUNDLE}&limit=200`)).find(b => b.attributes.identifier === BUNDLE);
-  let id = await find();
-  if (!id) {
-    id = await apple('/v1/bundleIds', { type: 'bundleIds', attributes: { identifier: BUNDLE, name: 'Chromesthesia', platform: 'UNIVERSAL' } });
-    console.log(`Registered ${BUNDLE}.`);
-  }
+  const known = await apple(`/v1/bundleIds?filter[identifier]=${BUNDLE}&limit=200`);
+  const register = async (identifier, name) => {
+    const there = known.find(b => b.attributes.identifier === identifier);
+    if (there) return there;
+    const made = await apple('/v1/bundleIds', { type: 'bundleIds', attributes: { identifier, name, platform: 'UNIVERSAL' } });
+    console.log(`Registered ${identifier}.`);
+    return made;
+  };
+  const id = await register(BUNDLE, 'Chromesthesia');
+  await register(PLUG_IN, 'Chromesthesia plug-in');
   const has = await apple(`/v1/bundleIds/${id.id}/bundleIdCapabilities`);
   if (!has.some(c => c.attributes.capabilityType === 'ICLOUD')) {
     await apple('/v1/bundleIdCapabilities', {

@@ -5,6 +5,7 @@ import SwiftUI
 /// (src/components/MidiPanel.tsx), but for the other apps, which the web can't reach by itself.
 struct MidiControls: View {
   @Environment(Midi.self) private var midi
+  @Environment(Synth.self) private var synth
 
   var body: some View {
     @Bindable var midi = midi
@@ -22,8 +23,24 @@ struct MidiControls: View {
           ForEach(0..<16, id: \.self) { Text("\($0 + 1)").tag(Midi.Channel.one($0)) }
         }
         .tint(.lilac).accessibilityIdentifier("midi-channel")
+        if midi.canSendClock { Toggle("Send the tempo", isOn: $midi.sendsClock).accessibilityIdentifier("midi-clock") }
       }
     } header: { Text("Notes out") } footer: { hint(outHint) }
+
+    Section {
+      Picker("Follow", selection: $midi.leader) {
+        Text("Nobody").tag(MIDIPorts.Output.none)
+        Text("Other apps").tag(MIDIPorts.Output.apps)
+        ForEach(midi.state.inputs, id: \.self) { Text($0).tag(MIDIPorts.Output.device($0)) }
+        if case .device(let name) = midi.leader, !midi.state.inputs.contains(name) { Text("\(name) (unplugged)").tag(midi.leader) }
+      }
+      .tint(.lilac).accessibilityIdentifier("midi-leader")
+      if midi.leader != .none {
+        TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+          LabeledContent("Its tempo", value: synth.engine.clockTempo.map { "\(Int($0.rounded())) BPM" } ?? "No clock yet").accessibilityIdentifier("midi-tempo")
+        }
+      }
+    } header: { Text("Tempo") } footer: { hint(midi.leader == .none ? "Keep time with a synth, a drum machine or another app." : "It leads: its Start and Stop play and stop this app, and its tempo goes before the one set here.") }
 
     Section {
       Toggle("Keyboard sets the key", isOn: $midi.setsKey)

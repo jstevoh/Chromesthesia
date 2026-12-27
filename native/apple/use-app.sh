@@ -1,8 +1,9 @@
 #!/bin/bash
 # Runs the UI tests in the newest simulator of a kind (iPhone or iPad), on the build that
-# `xcodebuild build-for-testing` left in build/, and keeps their pictures in shots/.
+# `xcodebuild build-for-testing` left in build/, and keeps their pictures in shots/. With a second word only that class of tests.
 set -euo pipefail
 kind=$1
+only=UITests${2:+/$2}
 wanted=$kind
 if [ "$kind" = iPad ]; then wanted="iPad mini"; fi # the fewest pixels to draw without a graphics chip
 id=$(xcrun simctl list devices available -j | jq -r --arg d "$wanted" '[.devices | to_entries | sort_by(.key | capture("iOS-(?<a>[0-9]+)-(?<b>[0-9]+)") // {a:"0",b:"0"} | [(.a|tonumber), (.b|tonumber)]) | reverse | .[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith($d))][0].udid')
@@ -12,15 +13,7 @@ xcrun simctl bootstatus "$id" -b > /dev/null # started and settled before the te
 if [ "$(uname -m)" = x86_64 ]; then # GitHub's Intel Macs draw without a graphics chip: 4 pictures a second will do
   xcrun simctl spawn "$id" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
 fi
-# The simulator's own services that the app doesn't use: they and the log they filled took 200 to 250 of an Intel
-# Mac's 400 % all through the tests, one looking for faces in the photos, one asking for Apple's push service again
-# and again. A look at the screen then took 30 s, and tests failed on it by turns.
-running() { xcrun simctl spawn "$id" launchctl list | awk '$3 ~ /^com\.apple\.(mediaanalysisd|photoanalysisd|apsd)/ { print $3 }'; }
-for service in $(running); do
-  xcrun simctl spawn "$id" launchctl disable "user/$(id -u)/$service" || true
-  xcrun simctl spawn "$id" launchctl bootout "user/$(id -u)/$service" || xcrun simctl spawn "$id" launchctl remove "$service" || true
-done
-echo "services that would not stop: $(running | xargs)"
+./quiet-simulator.sh "$id"
 # A simulator that has just started still does work of its own, and the test runner gives up on it:
 # "Timed out waiting for AX loaded notification". So the app is opened once first.
 app=build/Build/Products/Debug-iphonesimulator/Chromesthesia.app
@@ -39,7 +32,7 @@ done
 use() {
   failed=0
   rm -rf "$kind.xcresult"
-  xcodebuild test-without-building -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination "id=$id" -derivedDataPath build -resultBundlePath "$kind.xcresult" -quiet || failed=$?
+  xcodebuild test-without-building -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination "id=$id" -derivedDataPath build -resultBundlePath "$kind.xcresult" -only-testing:"$only" -quiet || failed=$?
   # Tests of ours that ran, whatever came of them.
   ran=$(xcrun xcresulttool get test-results tests --path "$kind.xcresult" | jq '[.. | objects | select(.nodeType? == "Test Case" and (.name | startswith("test")))] | length' || echo 0)
 }

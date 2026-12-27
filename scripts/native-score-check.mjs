@@ -1,6 +1,8 @@
 // Score mode in the native engine (PLAN.md 14j, roadmap 2.09). The web has no such mode, so it is
 // measured against what the method promises, through the whole engine:
 //   pitch     one white row plays one sine, at that row's pitch within a cent; how far under it all else is
+//   start     the first notes are at their pitch at once: in a new engine, as an export and the first Play
+//             have it, and when the pitches were changed while it was stopped
 //   scale     kept to a scale, every row plays a note of it and no two sines share one
 //   dark      a black picture is under -90 dBFS
 //   light     a brighter row is louder, and an even grey all but goes away with Detail
@@ -88,6 +90,25 @@ console.log(`pitch       15 rows of 64, 128 and 256: at most ${worst.toFixed(4)}
 need(worst < 1, `a row is ${worst.toFixed(2)} cents out`);
 need(dirt < -70, `a single row brings ${dirt.toFixed(1)} dB of something else`);
 need(Math.abs(cents(heardRow, rowHz(47, 128) * 2 ** (2 / 1200))) > 1, 'a pitch 2 cents out is not noticed');
+
+// ---------- Start ----------
+/** The pitch from one moment to another, by the times the sound comes up through zero: 0 if it does so less than twice. */
+const pitch = (x, from, to) => {
+  const ups = [];
+  for (let i = Math.round(from * SR) + 1; i < to * SR; i++) if (x[i - 1] < 0 && x[i] >= 0) ups.push(i - x[i] / (x[i] - x[i - 1]));
+  return ups.length < 2 ? 0 : (ups.length - 1) * SR / (ups.at(-1) - ups[0]);
+};
+{
+  const row = 87, line = draw(64, 128, (_, y) => +(y === row)), length = 0.4, spans = [[0.01, 0.04], [0.08, 0.11], [0.27, 0.3]];
+  const low = rowHz(row, 128), high = rowHz(row, 128, 220), end = `run ${length * SR}`;
+  const [first, again] = await Promise.all([
+    play(line, [...set(BARE), 'play', end]), // its first samples of all
+    play(line, [...set(BARE), 'play', `run ${SR}`, 'stop', `run ${2 * SR}`, ...set({ scoreLow: 220 }), 'play', end]), // the app rests its speakers after 2 s
+  ]);
+  const heard = [[first.left, low], [again.left.subarray(-length * SR), high]].map(([x, due]) => ({ due, got: spans.map(([a, b]) => pitch(x, a, b)) }));
+  console.log(`start       ${heard.map(({ due, got }, i) => `${i ? 'an octave up while stopped' : 'a new engine'}, a row of ${due.toFixed(1)} Hz: ${got.map(v => v.toFixed(1)).join(', ')} Hz`).join('; ')}, after 10, 80 and 270 ms`);
+  for (const { due, got } of heard) need(got.every(v => Math.abs(cents(v, due)) < 5), `the first note of ${due.toFixed(1)} Hz starts at ${got[0].toFixed(1)} Hz`);
+}
 
 // ---------- Scale ----------
 const SCALE = [0, 3, 5, 7, 10], ROOT = 2; // D minor pentatonic

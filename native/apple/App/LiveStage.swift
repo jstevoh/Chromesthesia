@@ -7,6 +7,8 @@ struct LiveStage: View {
   @Environment(Synth.self) private var synth
   @Environment(\.scenePhase) private var phase
   let live: any LivePicture
+  /// A new filter makes a new view, and the old one may leave after that has come.
+  @State private var id = UUID()
 
   var body: some View {
     LayerView { layer }
@@ -16,7 +18,7 @@ struct LiveStage: View {
       .onChange(of: [synth.isPlaying, phase == .background], initial: true) { follow() }
       .onChange(of: synth.binding("volume").wrappedValue, initial: true) { _, volume in (live as? Movie)?.volume = volume }
       #if os(iOS)
-      .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+      .onDisappear { Awake.stays(false, for: "video \(id)") }
       #endif
   }
 
@@ -31,7 +33,7 @@ struct LiveStage: View {
     #if os(iOS)
     live.follow(playing: synth.isPlaying, seen: phase != .background)
     // Nobody touches a phone that watches: it must not fall asleep.
-    UIApplication.shared.isIdleTimerDisabled = synth.isPlaying
+    Awake.stays(synth.isPlaying, for: "video \(id)")
     #else
     live.follow(playing: synth.isPlaying, seen: true)
     #endif
@@ -40,7 +42,7 @@ struct LiveStage: View {
 
 /// A Core Animation layer in SwiftUI, as large as its view.
 #if os(iOS)
-private struct LayerView: UIViewRepresentable {
+struct LayerView: UIViewRepresentable {
   let layer: () -> CALayer
   func makeUIView(context: Context) -> Holder { Holder(layer()) }
   func updateUIView(_ view: Holder, context: Context) {}
@@ -53,7 +55,7 @@ private struct LayerView: UIViewRepresentable {
   }
 }
 #else
-private struct LayerView: NSViewRepresentable {
+struct LayerView: NSViewRepresentable {
   let layer: () -> CALayer
   func makeNSView(context: Context) -> Holder { Holder(layer()) }
   func updateNSView(_ view: Holder, context: Context) {}
@@ -125,7 +127,7 @@ private struct MovieBar: View {
   private var pace: some View {
     _ = movie.seconds // looked at again as it moves
     let p = movie.pace, points = synth.engine.points().prefix(2).map(\.y)
-    return Text(verbatim: String(format: "looks %d new %d refused %d read %d slowest %.0f behind %.3f drawn %d video %.2f missed %.2f y %.4f %.4f", p.looks, p.new, p.refused, p.read, p.slowest, p.behind, synth.drawings, movie.player.currentTime().seconds, synth.missed, points.first ?? 0, points.last ?? 0))
+    return Text(verbatim: String(format: "looks %d new %d refused %d read %d slowest %.0f behind %.3f drawn %d video %.2f missed %.2f y %.4f %.4f", p.looks, p.new, p.refused, p.read, p.slowest, p.behind, synth.drawings, movie.place, synth.missed, points.first ?? 0, points.last ?? 0))
       .font(.system(size: 6)).lineLimit(3).frame(width: 60).accessibilityIdentifier("movie-pace")
       .onTapGesture { movie.measureAgain() }
   }

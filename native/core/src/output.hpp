@@ -3,6 +3,7 @@
 #pragma once
 #include "compressor.hpp"
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 
 namespace chroma {
@@ -27,6 +28,7 @@ public:
     for (float *side : {left, right}) for (int k = 0; k < n; k++) side[k] = clip(static_cast<float>(side[k] * undoMakeUp));
   }
   double reduction() const { return limiter.reduction(); }
+  size_t delaySamples() const { return limiter.delaySamples(); }
 private:
   static constexpr int CURVE = 4096;
   static constexpr double RANGE = 4; // the curve covers four times full scale
@@ -35,6 +37,8 @@ private:
   float curve[CURVE]{};
   float clip(float x) const {
     const float place = std::clamp((x / static_cast<float>(RANGE) + 1) * 0.5f * (CURVE - 1), 0.0f, static_cast<float>(CURVE - 1));
+    assert(!std::isnan(place));
+    if (std::isnan(place)) return 0; // it has no place in the curve: silence, and the host lives on
     const int i = std::min(static_cast<int>(place), CURVE - 2);
     return curve[i] + (curve[i + 1] - curve[i]) * (place - static_cast<float>(i));
   }

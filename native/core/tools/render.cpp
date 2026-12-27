@@ -3,7 +3,11 @@
 // The score is one command a line, in time order:
 //   set <key> <index> <value or choice>   formula <0|1> <text>   begin   end   fresh   play   stop
 //   midi <mode> <channel>                 the scanner's notes, told as "midi": [[ms, 3 bytes]...]
+//   clock <follows> <sends>   hear <second> <3 bytes>   one tempo with others; the first sample is heard at second 0,
+//   heard <second>                        or at this one, as the speakers tell it
 //   tap <voice> <step>, of the drone sequencer
+//   host <when it plays> <keys pick> <follows>   key <3 bytes>   song <tempo> <beat> <moves>, as a host tells them
+//   pitches  playhead                     tells the pitches the points play now, 0 for a quiet one, and where a score is read
 //   watch                                 from here on, tells when its steps and the scans fall: the end of the buffer
 //   tell <key>                            tells the setting's values as they are now
 //   run <samples>                         block <samples>, the size of the buffers asked for
@@ -23,10 +27,15 @@
 //   bend <hz> <cents>   release   hold <voice> <open> <hz> <after>   step <voice> <at> <hz> <volume> <length>
 //   run and block as above
 //   wait <milliseconds>                   lets the engine's own thread make a reverb
+//   chroma-render shrink <in> <width> <height> <row bytes> <0 BGRA8 | 1 RGBA half> <p3> <times> <out.rgba>
+//     a large frame made small, `times` over, and the milliseconds that one took
+//   chroma-render expose <in.rgba> <seconds> <out.rgba>    320 x 180 pictures, each so long after the one before, and their exposures
 //   chroma-render effects <score> <in.f32> <out.f32>   a chain of effects alone, over a sound
 //     effect <slot> <name> <slider>=<value>...   prepare   renew   trim <dB>   sounding <0|1>   run   block
 //   chroma-render notes      MIDI notes from voices alone (note_out.hpp), a line each:
 //     mode <mode> <channel>   off <ms>   taken <0|1>   voice <i> <ms> <on> <hz> <level> <strike: 0, 1, or - for none>
+//   chroma-render clock      another's MIDI clock alone (clock_in.hpp), a line each, in time order. Tells [tempo, beat] for each `at`:
+//     hear <second> <status> <a> <b>   at <second>   forget
 //   chroma-render sliders    every effect's sliders and their usual values, as JSON
 //   chroma-render formulas   one formula a line, each as "text" or "point <t i n w h>" first;
 //                            answers "= value" or "! what is wrong"
@@ -39,6 +48,7 @@
 //     level <volume> <heard: 0|1>   ceiling <dB>
 // Sounds are 32-bit floats at 48 kHz, left and right in turn.
 #include "chroma_core.h"
+#include "clock_in.hpp"
 #include "convolver.hpp"
 #include "effects.hpp"
 #include "formula.hpp"
@@ -56,6 +66,7 @@
 #include <new>
 #include <sstream>
 #include <thread>
+#include <utility>
 
 // Counts what is taken and given back, to show that the audio thread does neither.
 static thread_local long memory = 0; // this thread's, which is the one that renders
@@ -352,9 +363,69 @@ static int rack(const char *from, const char *to) {
   return 0;
 }
 
+static int clocked() {
+  chroma::ClockIn in;
+  std::cout.precision(12);
+  std::string line, what;
+  bool first = true;
+  std::cout << "[";
+  while (std::getline(std::cin, line)) {
+    std::istringstream w(line);
+    double second = 0;
+    int status = 0, a = 0, b = 0;
+    if (!(w >> what)) continue;
+    if (what == "forget") { in.forget(); continue; }
+    w >> second;
+    if (what == "hear") { w >> status >> a >> b; in.hear(static_cast<uint8_t>(status), static_cast<uint8_t>(a), static_cast<uint8_t>(b), second); continue; }
+    const auto song = in.at(second);
+    std::cout << (std::exchange(first, false) ? "" : ",") << "[" << song.tempo << ",";
+    if (song.moves) std::cout << song.beat; else std::cout << "null";
+    std::cout << "," << in.tempo() << "]";
+  }
+  std::cout << "]\n";
+  return 0;
+}
+
+static std::string readBytes(const char *path) {
+  std::ifstream in(path, std::ios::binary);
+  return {std::istreambuf_iterator<char>(in), {}};
+}
+
+static int shrink(char **argv) {
+  const std::string frame = readBytes(argv[0]);
+  const int w = std::atoi(argv[1]), h = std::atoi(argv[2]), times = std::max(1, std::atoi(argv[6]));
+  const size_t row = static_cast<size_t>(std::atoll(argv[3]));
+  if (frame.size() < row * static_cast<size_t>(h)) { std::cerr << "the frame is too short\n"; return 2; }
+  std::vector<uint8_t> small(320 * 180 * 4);
+  std::vector<double> took;
+  for (int k = 0; k < times; k++) {
+    const auto t = std::chrono::steady_clock::now();
+    if (!chroma_shrink(frame.data(), w, h, row, static_cast<ChromaPixels>(std::atoi(argv[4])), std::atoi(argv[5]) != 0, small.data(), 320, 180)) { std::printf("{\"refused\": true}\n"); return 0; }
+    took.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count());
+  }
+  std::sort(took.begin(), took.end());
+  std::ofstream(argv[7], std::ios::binary).write(reinterpret_cast<const char *>(small.data()), static_cast<std::streamsize>(small.size()));
+  std::printf("{\"ms\": %.3f}\n", took[took.size() / 2]);
+  return 0;
+}
+
+static int expose(const char *in, double seconds, const char *out) {
+  constexpr size_t EACH = 320 * 180 * 4;
+  std::string all = readBytes(in);
+  std::printf("[");
+  double exposure = 0;
+  for (size_t k = 0; k < all.size() / EACH; k++) std::printf(k ? ",%.4f" : "%.4f", exposure = chroma_expose(reinterpret_cast<uint8_t *>(all.data()) + k * EACH, 320, 180, seconds, exposure));
+  std::printf("]\n");
+  std::ofstream(out, std::ios::binary).write(all.data(), static_cast<std::streamsize>(all.size()));
+  return 0;
+}
+
 int main(int argc, char **argv) {
+  if (argc == 5 && !std::strcmp(argv[1], "expose")) return expose(argv[2], std::atof(argv[3]), argv[4]);
+  if (argc == 10 && !std::strcmp(argv[1], "shrink")) return shrink(argv + 2);
   if (argc == 2 && !std::strcmp(argv[1], "sliders")) return sliders();
   if (argc == 2 && !std::strcmp(argv[1], "notes")) return notes();
+  if (argc == 2 && !std::strcmp(argv[1], "clock")) return clocked();
   if (argc == 5 && !std::strcmp(argv[1], "effects")) return effects(argv + 2);
   if (argc == 2 && !std::strcmp(argv[1], "formulas")) return formulas();
   if (argc == 5 && !std::strcmp(argv[1], "surface")) return surface(argv[2], std::atoi(argv[3]), std::atoi(argv[4]));
@@ -384,7 +455,9 @@ int main(int argc, char **argv) {
   size_t next = 0;
   bool fresh = false;
   std::string midi;
-  bool watching = false;
+  bool watching = false, moves = false;
+  double tempo = -1, beat = 0; // a host's song
+  double heard = -1; // the second the first sample is heard at
   long clock = 0;
   int step = -1;
   float place = -1;
@@ -425,6 +498,19 @@ int main(int argc, char **argv) {
       std::printf("]}\n");
     }
     else if (what == "midi") { int mode, channel; in >> mode >> channel; chroma_send_midi(engine, static_cast<ChromaMidiMode>(mode), channel); }
+    else if (what == "host") { int plays; bool picks, follows; in >> plays >> picks >> follows; chroma_host(engine, static_cast<ChromaPlays>(plays), picks, follows); }
+    else if (what == "key") { int s, a, b; in >> s >> a >> b; chroma_midi(engine, static_cast<uint8_t>(s), static_cast<uint8_t>(a), static_cast<uint8_t>(b)); }
+    else if (what == "heard") in >> heard;
+    else if (what == "clock") { bool follows, sends; in >> follows >> sends; chroma_follow_clock(engine, follows); chroma_send_clock(engine, sends); }
+    else if (what == "hear") { double at; int s, a, b; in >> at >> s >> a >> b; chroma_hear_clock(engine, static_cast<uint8_t>(s), static_cast<uint8_t>(a), static_cast<uint8_t>(b), at); }
+    else if (what == "pitches") { // the points' own, 0 for one that is quiet
+      ChromaPoint points[CHROMA_POINTS];
+      chroma_read(engine, points);
+      for (int k = 0; k < CHROMA_POINTS; k++) told << (k ? "," : ",[") << points[k].hz;
+      told << "]";
+    }
+    else if (what == "playhead") told << "," << chroma_playhead(engine);
+    else if (what == "song") in >> tempo >> beat >> moves;
     else if (what == "tap") { int voice, nth; in >> voice >> nth; chroma_play_step(engine, voice, nth); }
     else if (what == "watch") { ChromaPoint points[CHROMA_POINTS]; chroma_read(engine, points); place = points[0].x; watching = true; }
     else if (what == "tell") {
@@ -462,7 +548,9 @@ int main(int argc, char **argv) {
           seeing += took; slowest = std::max(slowest, took);
         }
         done += m;
-        cost.time(m, [&] { chroma_render(engine, left.data(), right.data(), m); });
+        if (tempo >= 0) chroma_song(engine, tempo, beat, moves);
+        if (moves) beat += m / 48000.0 * tempo / 60;
+        cost.time(m, [&] { if (heard < 0) chroma_render(engine, left.data(), right.data(), m); else chroma_render_at(engine, left.data(), right.data(), m, heard + static_cast<double>(clock) / 48000); });
         if (follow.is_open()) {
           ChromaPoint at[CHROMA_POINTS];
           chroma_read(engine, at);
@@ -484,6 +572,6 @@ int main(int argc, char **argv) {
   if (shown) std::fprintf(stderr, "{\"frames\": %zu, \"ms\": %.3f, \"slowest\": %.3f}\n", shown, seeing / static_cast<double>(shown), slowest);
   chroma_input_release(input);
   const auto listed = [](const std::ostringstream &list) { return "[" + (list.str().empty() ? "" : list.str().substr(1)) + "]"; };
-  cost.tell(", \"steps\": " + listed(steps) + ", \"scans\": " + listed(scans) + ", \"told\": " + listed(told) + ", \"midi\": [" + midi + "]");
+  cost.tell(", \"steps\": " + listed(steps) + ", \"scans\": " + listed(scans) + ", \"told\": " + listed(told) + ", \"midi\": [" + midi + "], \"delay\": " + std::to_string(chroma_bus_delay(engine)));
   chroma_destroy(engine);
 }

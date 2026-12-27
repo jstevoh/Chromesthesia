@@ -13,11 +13,11 @@ const ts = createRequire(import.meta.url)('typescript');
 export const work = fs.mkdtempSync(path.join(os.tmpdir(), 'chroma-native-'));
 process.on('exit', () => fs.rmSync(work, { recursive: true, force: true }));
 
-/** The tool's path, built from today's source. */
-export function buildEngine() {
+/** The tool's path, built from today's source. With `asserts`, a fault the engine looks for in itself ends the tool. */
+export function buildEngine({ asserts = false } = {}) {
   const from = path.join(root, 'native/core'), to = path.join(work, 'build');
   try {
-    execFileSync('cmake', ['-S', from, '-B', to, '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_CXX_COMPILER=clang++', '-DCMAKE_COMPILE_WARNING_AS_ERROR=ON'], { stdio: 'pipe' });
+    execFileSync('cmake', ['-S', from, '-B', to, '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_CXX_COMPILER=clang++', '-DCMAKE_COMPILE_WARNING_AS_ERROR=ON', ...(asserts ? ['-DCMAKE_CXX_FLAGS_RELEASE=-O3'] : [])], { stdio: 'pipe' });
     execFileSync('cmake', ['--build', to, '--parallel', '4'], { stdio: 'pipe' });
   } catch (e) {
     console.error(`${e.stdout ?? ''}${e.stderr ?? e}`);
