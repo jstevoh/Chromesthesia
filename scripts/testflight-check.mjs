@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { parse } from 'yaml';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -218,13 +218,16 @@ rule((await run('wait', { args: ['7.1'], apple: two })).code === 1, 'wait, for n
 // The page's video and pictures, against a stand-in that keeps what it is sent, as Apple's guides describe it
 // (App Store Connect API 4.6.1). The files are noise; the list is one of its own.
 const film = crypto.randomBytes(5000), shot = [crypto.randomBytes(700), crypto.randomBytes(800)];
-const media = [['film.mp4', film, 886, 1920], ['one.png', shot[0], 1320, 2868], ['two.png', shot[1], 1320, 2868]]
-  .map(([file, bytes, width, height]) => ({ file: `store-media/${file}`, sha256: crypto.createHash('sha256').update(bytes).digest('hex'), width, height, system: 'IOS', group: 'BIG' }));
+const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const list = path.join(tmp, 'media.json'), folder = path.join(tmp, 'media');
 fs.mkdirSync(folder);
 [['film.mp4', film], ['one.png', shot[0]], ['two.png', shot[1]]].forEach(([f, b]) => fs.writeFileSync(path.join(folder, f), b));
-const listed = m => { fs.writeFileSync(list, JSON.stringify({ version: '1.0', branch: 'claude/media', media: m })); };
-const refs = media.map(m => `${path.basename(m.file)} ${m.sha256.slice(0, 12)}`);
+spawnSync('zip', ['-qj', path.join(tmp, 'a.zip'), path.join(folder, 'one.png'), path.join(folder, 'two.png')]);
+const zip = fs.readFileSync(path.join(tmp, 'a.zip'));
+const films = { system: 'IOS', place: 'BIG_DISPLAY', width: 886, height: 1920, files: { 'film.mp4': hash(film) } };
+const shots = { system: 'IOS', place: 'BIG', width: 1320, height: 2868, artifact: 7, sha256: hash(zip), files: ['one.png', 'two.png'] };
+const listed = (...sets) => { fs.writeFileSync(list, JSON.stringify({ version: '1.0', commit: 'c0ffee', media: sets })); };
+const refs = [['film.mp4', film], ['one.png', shot[0]], ['two.png', shot[1]]].map(([f, b]) => `${f} ${hash(b).slice(0, 12)}`);
 const UPLOAD_SECRET = 'upload-signature-9f8e7d';
 function shop({ state = 'PREPARE_FOR_SUBMISSION', standing = [], outcome = 'PREPARE_FOR_SUBMISSION', spec, lose = 0, shuffled = false } = {}) {
   const assets = new Map(), got = new Map();
@@ -243,6 +246,7 @@ function shop({ state = 'PREPARE_FOR_SUBMISSION', standing = [], outcome = 'PREP
       const place = (placementTypeId, id) => ({ placementTypeId, specMappings: [{ placementGroupId: 'BIG', specs: [id] }] });
       return { data: [{ attributes: {
         features: [{ featureId: 'APP_STORE_VERSIONS', placementPolicies: [limit('APP_PREVIEW', 3), limit('APP_SCREENSHOT', 2)] }],
+        placementProfileGroups: [{ placementProfileGroupId: 'BIG', displayClassId: 'BIG_DISPLAY' }],
         placementTypes: [place('APP_PREVIEW', 'sv'), place('APP_SCREENSHOT', 'si')],
         videoSpecs: [size('sv', 886, 1920), size('other', 1200, 1600)], imageSpecs: [size('si', 1320, 2868)],
       } }] };
@@ -294,7 +298,7 @@ function shop({ state = 'PREPARE_FOR_SUBMISSION', standing = [], outcome = 'PREP
 const stand = (verb, s, args = [folder]) => run(verb, { script: 'store-media.mjs', args: verb === 'look' ? [] : args, apple: s.answer, env: { STORE_MEDIA: list } });
 const wrote = x => x.asked.some(a => a.method !== 'GET');
 const quiet = x => !x.leaks.length && !x.log.includes(UPLOAD_SECRET);
-listed(media);
+listed(films, shots);
 let s = shop();
 r = await stand('put', s);
 rule(r.code === 0 && s.on().join() === refs.join() && s.got.get('x1').equals(film) && s.got.get('x3').equals(shot[1]), `put, an empty page: ${s.on().length} of 3 files arrive whole, each in two parts, and stand on it in order`);
@@ -326,22 +330,32 @@ for (const [text, options, said, writes] of [
 s = shop({ standing: [{ type: 'APP_SCREENSHOT', group: 'SMALL', name: 'by hand.png' }] });
 rule((await stand('put', s)).code === 0 && s.on().join() === ['by hand.png', ...refs].join(), "put, someone else's picture in another place: left alone");
 for (const [text, files, said] of [
-  ['a size its place does not take', [{ ...media[0], width: 1200 }], /takes no 1200 x 1920/],
-  ['a place Apple does not know', [{ ...media[0], group: 'HUGE' }], /knows no place HUGE.*It has: BIG/],
-  ['another file than the approved one', [{ ...media[0], sha256: '0'.repeat(64) }], /not the file that was approved/],
-  ['more pictures than Apple takes', [...media, media[1]], /takes 2 of this kind, and the list has 3/],
+  ['a size its place does not take', [{ ...films, width: 1200 }], /takes no 1200 x 1920/],
+  ['a place Apple does not know', [{ ...films, place: 'HUGE' }], /has 0 places called HUGE.*It has: BIG \(BIG_DISPLAY\)/],
+  ['another file than the approved one', [{ ...films, files: { 'film.mp4': '0'.repeat(64) } }], /not the file that was approved/],
+  ['more pictures than Apple takes', [films, { ...shots, files: ['one.png', 'two.png', 'one.png'] }], /takes 2 of this kind, and the list has 3/],
 ]) {
-  listed(files); r = await stand('put', shop());
+  listed(...files); r = await stand('put', shop());
   rule(r.code === 1 && said.test(r.log) && !wrote(r), `put, ${text}: stops before it changes anything`);
 }
-listed([media[0]]);
-const branch = bytes => ({ answer: a => (a.path === '/repos/o/r/contents/store-media/film.mp4' && a.query.get('ref') === 'claude/media' && bytes ? { raw: bytes } : { status: 404 }) });
 const away = path.join(tmp, 'away');
-r = await stand('fetch', branch(film), [away]);
-rule(r.code === 0 && fs.readFileSync(path.join(away, 'film.mp4')).equals(film), 'fetch: takes the approved file from its branch');
-rule((await stand('fetch', branch(shot[0]), [away])).code === 1 && (await stand('fetch', branch(), [away])).code === 1, 'fetch, another file or none: stops');
-const real = JSON.parse(fs.readFileSync(path.join(root, 'scripts/native/store-media.json'), 'utf8'));
-rule(real.media.length > 0 && real.media.every(m => /^store-media\/[\w.-]+\.(mp4|png)$/.test(m.file) && /^[0-9a-f]{64}$/.test(m.sha256) && ['IOS', 'MAC_OS'].includes(m.system) && m.width > 0 && m.height > 0 && m.group), `store-media.json: ${real.media.length} file, with its hash, size and place`);
+const github = ({ inCommit = film, artifact = zip } = {}) => ({ answer: a => ({
+  '/repos/o/r/contents/store-media/film.mp4': a.query.get('ref') === 'c0ffee' && inCommit && { raw: inCommit },
+  '/repos/o/r/actions/artifacts/7/zip': artifact && { raw: artifact },
+}[a.path] || { status: 404 }) });
+listed(films, shots);
+r = await stand('fetch', github(), [away]);
+rule(r.code === 0 && [['film.mp4', film], ['one.png', shot[0]], ['two.png', shot[1]]].every(([f, b]) => fs.readFileSync(path.join(away, f)).equals(b)), 'fetch: takes the approved files from their commit and artifact');
+for (const [text, given] of [['another file in the commit', { inCommit: shot[0] }], ['no file in the commit', { inCommit: null }], ['another artifact', { artifact: Buffer.concat([zip, Buffer.from('x')]) }], ['no artifact', { artifact: null }]]) {
+  rule((await stand('fetch', github(given), [away])).code === 1, `fetch, ${text}: stops`);
+}
+listed({ ...shots, files: ['one.png', 'three.png'] });
+rule((await stand('fetch', github(), [away])).code === 1, 'fetch, an artifact without one of its files: stops');
+const real = JSON.parse(fs.readFileSync(path.join(root, 'scripts/native/store-media.json'), 'utf8')).media;
+const HASH = /^[0-9a-f]{64}$/, named = o => (Array.isArray(o.files) ? o.files : Object.keys(o.files));
+rule(real.length > 0 && real.every(o => ['IOS', 'MAC_OS'].includes(o.system) && o.place && o.width > 0 && o.height > 0 && named(o).length && named(o).every(f => /^[\w.-]+\.(mp4|jpg|png)$/.test(f))
+  && (o.artifact ? HASH.test(o.sha256) && Array.isArray(o.files) : Object.values(o.files).every(h => HASH.test(h)))) && new Set(real.flatMap(named)).size === real.flatMap(named).length,
+`store-media.json: ${real.flatMap(named).length} files, each held by a hash, with its size and place`);
 fs.rmSync(tmp, { recursive: true });
 
 console.log(`\n${problems.length} problems`);
