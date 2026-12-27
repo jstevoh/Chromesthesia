@@ -18,7 +18,7 @@ public struct LastSound {
   /// Read as carefully as a patch file: an app of another version may have written it. What
   /// makes no sense is left out and the rest still loads.
   public init?(data: Data) {
-    guard let all = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let id = all["id"] as? String,
+    guard let all = OutsideJSON.read(data) as? [String: Any], let id = all["id"] as? String,
       let left = try? PatchFile(json: all["sound"])
     else { return nil }
     let shipped = Patch.shipped.first { $0.id == id }
@@ -27,7 +27,7 @@ public struct LastSound {
     }
     sound = made(left)
     patch = (try? PatchFile(json: all["patch"])).map(made) ?? made(left)
-    device = (all["device"] as? [String: Any] ?? [:]).compactMapValues { ($0 as? NSNumber)?.doubleValue }
+    device = (all["device"] as? [String: Any] ?? [:]).compactMapValues { ($0 as? NSNumber).map(\.doubleValue).flatMap { $0.isFinite ? $0 : nil } }
   }
 
   public func data() throws -> Data {

@@ -4,6 +4,7 @@
 set -euo pipefail
 kind=$1
 only=UITests${2:+/$2}
+# REPEAT=10 runs them that many times, each with the app started anew; one that fails fails all.
 wanted=$kind
 if [ "$kind" = iPad ]; then wanted="iPad mini"; fi # the fewest pixels to draw without a graphics chip
 id=$(xcrun simctl list devices available -j | jq -r --arg d "$wanted" '[.devices | to_entries | sort_by(.key | capture("iOS-(?<a>[0-9]+)-(?<b>[0-9]+)") // {a:"0",b:"0"} | [(.a|tonumber), (.b|tonumber)]) | reverse | .[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith($d))][0].udid')
@@ -32,10 +33,14 @@ done
 # A test has eight minutes; the longest takes about four and a half. On 2026-12-26 the iPhone stood still in one test
 # until the step's hour was over: no log, no reason, and the tests after it never ran. Past its time a test fails,
 # the next one starts, and Xcode writes down what every program was doing (printed at the end).
+# What the Mac was busy with, every 15 s, for a test that failed. ps reads what the system counts anyway.
+while sleep 15; do echo "$(date -u +%FT%T) load $(sysctl -n vm.loadavg) $(ps -Aro pcpu=,comm= | head -5 | awk '{ n = split($0, part, "/"); print $1, part[n] }' | tr '\n' ',')"; done > "$kind-busy.txt" 2> /dev/null &
+watching=$!
+trap 'kill $watching 2>/dev/null || true' EXIT
 use() {
   failed=0
   rm -rf "$kind.xcresult"
-  xcodebuild test-without-building -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination "id=$id" -derivedDataPath build -resultBundlePath "$kind.xcresult" -only-testing:"$only" -test-timeouts-enabled YES -default-test-execution-time-allowance 480 -maximum-test-execution-time-allowance 480 -quiet || failed=$?
+  xcodebuild test-without-building -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination "id=$id" -derivedDataPath build -resultBundlePath "$kind.xcresult" -only-testing:"$only" ${REPEAT:+-test-iterations "$REPEAT"} -test-timeouts-enabled YES -default-test-execution-time-allowance 480 -maximum-test-execution-time-allowance 480 -quiet || failed=$?
   # Tests of ours that ran, whatever came of them.
   ran=$(xcrun xcresulttool get test-results tests --path "$kind.xcresult" | jq '[.. | objects | select(.nodeType? == "Test Case" and (.name | startswith("test")))] | length' || echo 0)
 }
@@ -51,6 +56,7 @@ if [ "$failed" != 0 ]; then
   echo "what the app says itself"
   xcrun simctl spawn "$id" log show --last 45m --style compact --predicate 'subsystem == "org.omnibrains.chromesthesia"' 2>/dev/null | cut -c1-300 | tail -40 || true
 fi
+xcrun simctl spawn "$id" log show --last 70m --style compact --predicate 'subsystem == "org.omnibrains.chromesthesia" AND category == "touch"' 2>/dev/null | cut -c1-700 > "$kind-touches.txt" || true
 xcrun simctl shutdown "$id" || true
 xcrun xcresulttool get test-results tests --path "$kind.xcresult" | jq -r '.. | objects | if .nodeType? == "Test Case" then "\(.result): \(.name), \(.duration)" elif .nodeType? == "Failure Message" then "  \(.name)" else empty end' || true
 xcrun xcresulttool export attachments --path "$kind.xcresult" --output-path "$kind-pictures"
@@ -68,7 +74,14 @@ if [ "$failed" != 0 ]; then
     while read -r test; do
       echo "steps of $test"
       xcrun xcresulttool get test-results activities --test-id "$test" --path "$kind.xcresult" |
-        jq -r '.. | objects | select(.title? and .startTime?) | "\(.startTime | todate) \(.title)"' | tail -200 || true
+        jq -r '.. | objects | select(.title? and .startTime?) | "\(.startTime | todate) \(.title)"' > "$kind-steps.txt" || true
+      # Not its hundreds of looks at the screen, which once pushed the tap that failed out of these 200 lines.
+      grep -vE 'Z (Find|Checking|Capturing|Requesting|Debug description|Wait for|Ignoring|kXCT)' "$kind-steps.txt" | tail -200 || true
+      read -r from to < <(awk '{ at = substr($1, 1, 19) } !from || at < from { from = at } at > to { to = at } END { print from, to }' "$kind-steps.txt") || true
+      echo "touches the app got in $test, $from to $to"
+      awk -v from="$from" -v to="$to" '{ at = $1 "T" substr($2, 1, 8) } at >= from && at <= to' "$kind-touches.txt" || true
+      echo "what the Mac was busy with"
+      awk -v from="$from" -v to="$to" '{ at = substr($1, 1, 19) } at >= from && at <= to' "$kind-busy.txt" || true
     done
   last=$(jq -r '[.[].attachments[] | select(.suggestedHumanReadableName | startswith("App UI hierarchy"))] | sort_by(.timestamp) | last | .exportedFileName // empty' "$kind-pictures/manifest.json")
   if [ -n "$last" ]; then head -c 30000 "$kind-pictures/$last"; fi
