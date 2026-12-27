@@ -176,7 +176,7 @@ void chroma_play_step(ChromaEngine *engine, int voice, int step);
 // In score mode: where the picture is read, 0 to 1 across it. Under 0 when it isn't. The points
 // are then the loudest rows there, all of them `shown`.
 double chroma_playhead(const ChromaEngine *engine);
-// The loudest sample since the last call, 0 to 1, and how many dB the limiter takes away.
+// The loudest sample since the last call, 0 to 1, and how many dB the limiter takes away. From any one thread.
 void chroma_meter(ChromaEngine *engine, float *peak, float *reduction_db);
 
 #ifdef __cplusplus

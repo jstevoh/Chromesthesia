@@ -97,6 +97,10 @@ double parseSeconds(const char *s) {
   return v;
 }
 
+// For the threads that only ask or hand over: without it they take the machine's cores from the audio thread, which under
+// the checker needs some 14 ms for a block as it is.
+void rest() { std::this_thread::sleep_for(std::chrono::microseconds(200)); }
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -162,7 +166,7 @@ int main(int argc, char **argv) {
       "1 + (",
   };
   constexpr int FORMULA_COUNT = static_cast<int>(sizeof(FORMULAS) / sizeof(FORMULAS[0]));
-  static const int BLOCKS[] = {32, 64, 128, 256, 512, 37, 193};
+  static const int BLOCKS[] = {16, 32, 37, 64, 64, 128, 193, 512}; // mostly small: a hand-over happens once a block, not once a sample
   constexpr int BLOCK_COUNT = static_cast<int>(sizeof(BLOCKS) / sizeof(BLOCKS[0]));
 
   std::atomic<bool> stop{false};
@@ -338,7 +342,7 @@ int main(int argc, char **argv) {
       readerStats.read++;
       chroma_meter(engine, &peak, &reduction);
       readerStats.meter++;
-      std::this_thread::yield();
+      rest();
     }
   });
 
@@ -374,7 +378,7 @@ int main(int argc, char **argv) {
       const int frames = BLOCKS[rng.range(0, BLOCK_COUNT - 1)];
       chroma_input_write(target, left.data(), right.data(), frames, rng.uniform(0.01, 0.25), rng.chance(1, 16));
       inputStats.write++;
-      if (++iter % 8 == 0) std::this_thread::yield();
+      if (++iter % 8 == 0) rest();
     }
   });
 
@@ -385,7 +389,7 @@ int main(int argc, char **argv) {
     while (!stop.load(std::memory_order_relaxed)) {
       midiStats.taken += static_cast<uint64_t>(chroma_take_midi(engine, messages, rng.range(1, 64)));
       midiStats.take_midi++;
-      std::this_thread::yield();
+      rest();
     }
   });
 
@@ -414,7 +418,7 @@ int main(int argc, char **argv) {
       clockStats.hear_clock++;
       at += 60.0 / (bpm * 24.0);
       iter++;
-      std::this_thread::yield();
+      rest();
     }
   });
 

@@ -2,11 +2,12 @@
 // compiles native/core/src/*.cpp with native/core/tools/threads.cpp under -fsanitize=thread
 // and runs at least four seeds within 90 seconds, failing on any race report, non-zero exit,
 // or call that never ran. With --plant it copies native/core to a temporary folder, removes
-// three guards (a plain variable replacing an atomic, a relaxed exchange replacing acquire, and
-// a direct write bypassing Handoff), and verifies ThreadSanitizer reports each one.
+// guards (a plain variable replacing an atomic, a relaxed exchange replacing acquire, a direct
+// write bypassing Handoff and, on Linux, a relaxed store of the MIDI queue), and verifies ThreadSanitizer reports each one.
+// Clean means: no race in what these threads did, not that there can be none.
 //   node scripts/native-threads-check.mjs
 //   node scripts/native-threads-check.mjs --plant
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,7 +16,9 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const plant = process.argv.includes('--plant');
 const SEEDS = [1, 42, 1337, 2026];
-const SECONDS = 5;
+const SECONDS = 10;
+const AT_ONCE = 2; // the tool has seven threads of its own, and GitHub's machines four cores
+const FEWEST_BLOCKS = 100; // under it the audio thread hardly ran, and a clean run says nothing
 const BUDGET_SECONDS = 90;
 
 const EXPECTED = {
@@ -28,7 +31,7 @@ const EXPECTED = {
   reader: ['read', 'meter'],
   pictures: ['set_picture', 'set_frame'],
   input: ['write'],
-  midi: ['take_midi'],
+  midi: ['take_midi', 'taken'],
   clock: ['hear_clock'],
 };
 
@@ -58,6 +61,14 @@ const PLANTS = [
       ['pictures.give(std::move(p));', 'picture = std::move(p);'],
     ],
   },
+  // Apple's compiler makes the message's copy a memcpy its checker doesn't see, so a Mac says nothing about this queue.
+  ...(process.platform === 'linux' ? [{
+    name: 'relaxed release (NoteOut::put)',
+    file: 'src/note_out.hpp',
+    edits: [
+      ['written.store(k + 1, std::memory_order_release);', 'written.store(k + 1, std::memory_order_relaxed);'],
+    ],
+  }] : []),
 ];
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'chroma-threads-'));
@@ -65,37 +76,43 @@ process.on('exit', () => fs.rmSync(work, { recursive: true, force: true }));
 
 let useSetarch = false;
 
-function compile(coreDir, outBin) {
+function clang(args) {
+  return new Promise((resolve, reject) => {
+    execFile('clang++', args, { encoding: 'utf8', maxBuffer: 1 << 24 }, (error, stdout, stderr) => {
+      if (error) reject(new Error(`clang++ failed (${error.message}):\n${stdout}${stderr}`));
+      else resolve();
+    });
+  });
+}
+
+async function compile(coreDir, outBin) {
   const srcDir = path.join(coreDir, 'src');
   const sources = fs.readdirSync(srcDir).filter((f) => f.endsWith('.cpp')).sort().map((f) => path.join(srcDir, f));
   sources.push(path.join(coreDir, 'tools', 'threads.cpp'));
-  const args = [
-    '-std=c++20', '-O1', '-g', '-fsanitize=thread', '-pthread',
-    `-I${path.join(coreDir, 'include')}`,
-    `-I${srcDir}`,
-    ...sources,
-    '-o', outBin,
-  ];
-  const res = spawnSync('clang++', args, { encoding: 'utf8', maxBuffer: 1 << 24 });
-  if (res.error || res.status !== 0) {
-    throw new Error(`clang++ failed (${res.error?.message ?? res.status}):\n${res.stdout ?? ''}${res.stderr ?? ''}`);
-  }
+  const objects = sources.map((_, i) => `${outBin}-${i}.o`), waiting = sources.map((_, i) => i);
+  await Promise.all(Array.from({ length: Math.min(4, os.cpus().length) }, async () => {
+    for (let i = waiting.shift(); i !== undefined; i = waiting.shift()) {
+      await clang(['-std=c++20', '-O1', '-g', '-fsanitize=thread', '-pthread', `-I${path.join(coreDir, 'include')}`, `-I${srcDir}`, '-c', sources[i], '-o', objects[i]]);
+    }
+  }));
+  await clang(['-fsanitize=thread', '-pthread', ...objects, '-o', outBin]);
 }
 
-function runTool(bin, seed, seconds) {
+function start(bin, seed, seconds) {
   const env = { ...process.env, TSAN_OPTIONS: 'halt_on_error=1' };
-  const exec = () => (useSetarch
-    ? spawnSync('setarch', ['-R', bin, String(seed), String(seconds)], { encoding: 'utf8', env, maxBuffer: 1 << 24 })
-    : spawnSync(bin, [String(seed), String(seconds)], { encoding: 'utf8', env, maxBuffer: 1 << 24 }));
-  let res = exec();
-  let combined = `${res.stdout ?? ''}${res.stderr ?? ''}`;
-  if (!useSetarch && process.platform === 'linux' && combined.includes('unexpected memory mapping')) {
-    console.log('ThreadSanitizer reported "unexpected memory mapping"; retrying under setarch -R');
-    useSetarch = true;
-    res = exec();
-    combined = `${res.stdout ?? ''}${res.stderr ?? ''}`;
-  }
-  return { res, combined };
+  const [command, args] = useSetarch ? ['setarch', ['-R', bin]] : [bin, []];
+  return new Promise((resolve) => {
+    execFile(command, [...args, String(seed), String(seconds)], { encoding: 'utf8', env, maxBuffer: 1 << 24 }, (error, stdout, stderr) => {
+      resolve({ stdout, combined: `${stdout}${stderr}`, status: error ? error.code ?? null : 0, signal: error?.signal ?? null });
+    });
+  });
+}
+
+/// Some Linux kernels place memory where this checker can't keep its notes; without address randomization it can.
+async function askSetarch(bin) {
+  if (process.platform !== 'linux' || useSetarch) return;
+  const { combined } = await start(bin, 1, 0.01);
+  if (combined.includes('unexpected memory mapping')) useSetarch = true;
 }
 
 function parseCounts(stdout) {
@@ -129,7 +146,7 @@ function hasTsanReport(text) {
   return text.includes('WARNING: ThreadSanitizer:') || text.includes('FATAL: ThreadSanitizer:');
 }
 
-function runPlant() {
+async function runPlant() {
   let ok = true;
   for (let i = 0; i < PLANTS.length; i++) {
     const item = PLANTS[i];
@@ -137,8 +154,9 @@ function runPlant() {
     fs.cpSync(path.join(root, 'native', 'core'), dir, { recursive: true });
     applyPlant(dir, item);
     const bin = path.join(work, `chroma-threads-plant-${i}`);
-    compile(dir, bin);
-    const { res, combined } = runTool(bin, 1, SECONDS);
+    await compile(dir, bin);
+    await askSetarch(bin);
+    const res = await start(bin, 1, SECONDS), { combined } = res;
     const reported = combined.includes('WARNING: ThreadSanitizer: data race');
     if ((res.status !== 0 || res.signal !== null) && reported) {
       const firstLine = combined.split('\n').find((l) => l.includes('WARNING: ThreadSanitizer: data race'))?.trim() ?? '';
@@ -149,16 +167,22 @@ function runPlant() {
     }
   }
   if (!ok) process.exit(1);
+  console.log(`OK: caught all ${PLANTS.length} planted faults`);
 }
 
-function runNormal() {
+async function runNormal() {
   const started = Date.now();
   const bin = path.join(work, 'chroma-threads');
-  compile(path.join(root, 'native', 'core'), bin);
+  await compile(path.join(root, 'native', 'core'), bin);
+  await askSetarch(bin);
   let totalCalls = 0;
+  const results = new Map();
+  for (let i = 0; i < SEEDS.length; i += AT_ONCE) {
+    await Promise.all(SEEDS.slice(i, i + AT_ONCE).map(async (seed) => results.set(seed, await start(bin, seed, SECONDS))));
+  }
   for (const seed of SEEDS) {
-    const { res, combined } = runTool(bin, seed, SECONDS);
-    if (res.error || res.signal || res.status !== 0 || hasTsanReport(combined)) {
+    const res = results.get(seed), { combined } = res;
+    if (res.signal || res.status !== 0 || hasTsanReport(combined)) {
       console.error(`FAIL seed=${seed} status=${res.status} signal=${res.signal ?? 'none'}`);
       console.error(combined.trimEnd());
       process.exit(1);
@@ -178,6 +202,11 @@ function runNormal() {
       console.error((res.stdout ?? '').trimEnd());
       process.exit(1);
     }
+    const blocks = counts.audio.render + counts.audio.render_at;
+    if (blocks < FEWEST_BLOCKS) {
+      console.error(`FAIL seed=${seed} only ${blocks} blocks of sound in ${SECONDS}s, fewer than ${FEWEST_BLOCKS}`);
+      process.exit(1);
+    }
     totalCalls += seedCalls;
     console.log(`seed ${seed}: ${seedCalls} calls, 0 reports`);
     for (const line of (res.stdout ?? '').trim().split('\n')) console.log(`  ${line}`);
@@ -190,5 +219,5 @@ function runNormal() {
   console.log(`OK ${SEEDS.length} seeds, ${totalCalls} calls, 0 reports, ${elapsed.toFixed(1)}s`);
 }
 
-if (plant) runPlant();
-else runNormal();
+if (plant) await runPlant();
+else await runNormal();
