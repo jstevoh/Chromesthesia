@@ -61,7 +61,7 @@ const planted = [
   ['a parameter with no type (strict)', PROBE, component('const twice = x => x * 2; setN(twice(n));', '<div ref={r} />')],
   ['the sound engine used before it starts, in App.tsx (strict)', ...inFile('App.tsx', /audioContextRef\.current\?\./, 'current?.', 'current.')],
   ['a word where an effect needs a number', ...inFile('audio/effectSettings.ts', /^  drive:/m, 'gain: 1 + d * 5', "gain: 'loud'")],
-  ['a recording quality that does not exist', ...inFile('App.tsx', /\{ id: 'studio'/, "'studio'", "'studoi'")],
+  ['a recording quality that does not exist', ...inFile('panels/RecordingSettings.tsx', /\{ id: 'studio'/, "'studio'", "'studoi'")],
 ];
 
 let failed = 0;

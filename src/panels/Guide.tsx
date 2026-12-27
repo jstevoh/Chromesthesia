@@ -47,7 +47,7 @@ export function Guide({ showManual, setShowManual }: Props) {
                 </div>
                 <h3 className="text-lg font-black uppercase tracking-tighter text-white">Getting Started</h3>
                 <p className="text-xs text-white/70 leading-relaxed font-medium">
-                  Load an image, video, or activate your webcam to provide visual input. Press the **Play** button to engage the scanning engine. Use the **Master Mixer** to balance the levels between the Optical Synth, Drone Unit, and Poly Sequencer.
+                  Load an image, video, or activate your webcam to provide visual input. Press the <strong className="text-white">Play</strong> button to engage the scanning engine. Use the <strong className="text-white">Master Mixer</strong> to balance the levels between the Optical Synth, Drone Unit, and Poly Sequencer.
                 </p>
               </div>
 
@@ -57,7 +57,7 @@ export function Guide({ showManual, setShowManual }: Props) {
                 </div>
                 <h3 className="text-lg font-black uppercase tracking-tighter text-white">Core Modules</h3>
                 <p className="text-xs text-white/70 leading-relaxed font-medium">
-                  **Optical Synth**: Translates pixels into 1 to 16 voices (Picture to Sound in the Optical panel picks how: by color or by height). **Drone Unit**: Generates evolving atmospheric textures. **Poly Sequencer**: Creates rhythmic patterns and melodies synced to the global BPM.
+                  <strong className="text-white">Optical Synth</strong>: Translates pixels into 1 to 16 voices (Picture to Sound in the Optical panel picks how: by color or by height). <strong className="text-white">Drone Unit</strong>: Generates evolving atmospheric textures. <strong className="text-white">Poly Sequencer</strong>: Creates rhythmic patterns and melodies synced to the global BPM.
                 </p>
               </div>
 
@@ -67,7 +67,7 @@ export function Guide({ showManual, setShowManual }: Props) {
                 </div>
                 <h3 className="text-lg font-black uppercase tracking-tighter text-white">Evolution Engine</h3>
                 <p className="text-xs text-white/70 leading-relaxed font-medium">
-                  Engage the **Evolution** controls to add organic mutation to your patches. When **Link All Evolution** is active, all modules synchronize their generative behavior to the Visuals Evolution settings for a cohesive sonic journey.
+                  Engage the <strong className="text-white">Evolution</strong> controls to add organic mutation to your patches. When <strong className="text-white">Link All Evolution</strong> is active, all modules synchronize their generative behavior to the Visuals Evolution settings for a cohesive sonic journey.
                 </p>
               </div>
 
