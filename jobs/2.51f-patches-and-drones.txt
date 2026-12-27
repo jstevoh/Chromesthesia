@@ -1,0 +1,53 @@
+Chromesthesia 2.51f: patches, drones and sequences, in Kotlin
+Size: about 400 lines.
+
+GOAL
+  Android's list of patches, and what choosing a patch, a drone or a sequence does to the sound, exactly as on iPhone. Port from
+  native/apple/ChromaKit/Sources/ChromaKit/ :
+    Patch.swift          Patch, the shipped ones, Engine.load, sound(of:), isMoved(from:), written
+    Catalogue.swift      headings, the instruments a patch plays, search, grouped
+    Drone.swift          Drone, named(after:), keepingDrone(of:), setDrone, play(drone)
+    StepSequence.swift   StepSequence, named(after:), voiceNames, play(sequence), shuffleSteps
+    Surface.swift        only followsSurface
+
+WHERE YOU ARE
+  A clone of the public repository chromesthesia, on a branch of your own. No npm install: this check needs none.
+  The rules for every job stand at the end of this brief, with the line that sets Java up. Read them first, then plan/2.51.md and the top of
+  scripts/android-kit-check.mjs: the questions the check asks are the interface. The answers were made by the Swift itself:
+  native/apple/ChromaKit/Tests/ChromaKitTests/KitAnswersTests.swift shows how each question is answered, step for step. DroneTests.swift and
+  SequencerTests.swift beside it say what matters.
+
+FILES YOU MAY TOUCH, all under native/android/kit/src
+  main/kotlin/org/omnibrains/chromesthesia/kit/Patch.kt         new: Patch, and load, sound and isMoved as extensions of Engine
+  main/kotlin/org/omnibrains/chromesthesia/kit/Catalogue.kt     new
+  main/kotlin/org/omnibrains/chromesthesia/kit/Drone.kt         new
+  main/kotlin/org/omnibrains/chromesthesia/kit/StepSequence.kt  new
+  main/kotlin/org/omnibrains/chromesthesia/kit/ask/AskPatches.kt  answers the check's questions; there as a stub
+  test/kotlin/org/omnibrains/chromesthesia/kit/PatchTest.kt     new
+  Nothing else. In particular not: scripts/, package.json, other parts of the kit, native/core/, native/apple/, src/, plan/.
+  If you need something of PatchFormat.kt that is private, stop at that point, write under "Found:" what it is, and hand back.
+
+WHAT IS THERE ALREADY
+  PatchFormat.kt has given, found, valueOf, canRead and isUsual, and reads patch-format.json; Engine.kt has the engine and its parameters.
+  patches.json, app-patches.json, drones.json and sequences.json are read with Shared.json("patches") and so on. Use them; write none of it twice.
+
+WHAT GOES WRONG EASILY
+  - fields are JSON as they came (Map<String, JsonElement>), also those that nothing here knows, so that nothing is lost on the way through.
+    A number nobody moved keeps its element; true is not 1.
+  - "dronePreset": null is a value (JsonNull), and is not the same as no "dronePreset". The same for "sequencerPreset" and "rack".
+  - A slider's name in an effect belongs to the effect chosen now. When the effect changes, the last one's sliders go.
+  - Parameter.key has dots: "droneVoices.adsr.attack" is in each of four voices, "rack.cables.from" in each cable, and
+    "droneSequencerVoices.pitch" is a list of 16 inside each voice. `written` in the Swift is the hard part of this job.
+  - The order counts: the engine plays the drone first, then the patch gets its name (KitAnswersTests.swift, "play").
+  - Search is by every word typed, anywhere in the text, with capitals and accents ignored: java.text.Normalizer, and lowercase(Locale.ROOT).
+  - The shipped lists are made once, by lazy. Close every Engine a test makes.
+
+PROVE IT
+  node scripts/android-kit-check.mjs patches
+  must print exactly:   ok   patches 167/167 as on the web      and end with exit status 0.
+  (cd native/android && ./gradlew -q :kit:test)    must end without a word, exit status 0.
+  Then  npm run check:android-kit  must say  "FAIL patches ... it is built, so take it out of --owed".
+  That FAIL is right and expected: leave package.json alone, Claude takes the word out when it lands your work.
+  The other parts must read as they did before you began.
+
+Rules, when to stop, and how to hand back: below.

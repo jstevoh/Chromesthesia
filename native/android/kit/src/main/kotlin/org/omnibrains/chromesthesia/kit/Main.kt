@@ -8,7 +8,9 @@ import kotlinx.serialization.json.jsonObject
 import org.omnibrains.chromesthesia.kit.ask.askEngine
 import org.omnibrains.chromesthesia.kit.ask.askFiles
 import org.omnibrains.chromesthesia.kit.ask.askLegend
+import org.omnibrains.chromesthesia.kit.ask.askLook
 import org.omnibrains.chromesthesia.kit.ask.askMidi
+import org.omnibrains.chromesthesia.kit.ask.askPatches
 import kotlin.system.exitProcess
 
 /** The kit from the command line, for scripts/android-kit-check.mjs: a question a line, an answer a line. The app has no use for it. */
@@ -18,7 +20,9 @@ fun main(args: Array<String>) {
     "legend" -> ::askLegend
     "midi" -> ::askMidi
     "files" -> ::askFiles
-    else -> { System.err.println("kit engine | legend | midi | files"); exitProcess(2) }
+    "look" -> ::askLook
+    "patches" -> ::askPatches
+    else -> { System.err.println("kit engine | legend | midi | files | look | patches"); exitProcess(2) }
   }
   val out = System.out.bufferedWriter()
   for (line in System.`in`.bufferedReader().lineSequence()) {

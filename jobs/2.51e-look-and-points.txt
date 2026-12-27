@@ -1,0 +1,44 @@
+Chromesthesia 2.51e: the look and the points, in Kotlin
+Size: about 300 lines.
+
+GOAL
+  What is seen on Android's screen and in its films is decided here, without drawing anything: a patch's colors and filter, and the scan points,
+  their trails and lines as plain shapes that a screen paints later. Port
+    native/apple/ChromaKit/Sources/ChromaKit/Look.swift
+    native/apple/ChromaKit/Sources/ChromaKit/PointArt.swift
+  and from Engine.swift there the struct ScanPoint. Both apps must give the same shapes.
+
+WHERE YOU ARE
+  A clone of the public repository chromesthesia, on a branch of your own. No npm install: this check needs none.
+  The rules for every job stand at the end of this brief, with the line that sets Java up. Read them first, then plan/2.51.md and the top of
+  scripts/android-kit-check.mjs: the questions the check asks are the interface. The answers were made by the Swift itself
+  (native/apple/ChromaKit/Tests/ChromaKitTests/KitAnswersTests.swift shows how each question is answered, and LookTests.swift says what matters).
+
+FILES YOU MAY TOUCH, all under native/android/kit/src
+  main/kotlin/org/omnibrains/chromesthesia/kit/Look.kt        new: RGB, PictureFilter, Look
+  main/kotlin/org/omnibrains/chromesthesia/kit/PointArt.kt    new: ScanPoint, PointStyle, PointArt
+  main/kotlin/org/omnibrains/chromesthesia/kit/ask/AskLook.kt answers the check's questions; there as a stub
+  test/kotlin/org/omnibrains/chromesthesia/kit/LookTest.kt    new
+  Nothing else. In particular not: scripts/, package.json, other parts of the kit, native/core/, native/apple/, src/, plan/.
+
+WHAT IS THERE ALREADY
+  NamePlaces, its Box and Point, and the notes' names are in Legend.kt. Whether a setting of the look makes sense is in PatchFormat.kt (canRead).
+  look.json is read with Shared.json("look"). Use them; write none of it a second time.
+
+WHAT GOES WRONG EASILY
+  - ScanPoint, Look and the rest are for the screen too: public, immutable data classes, no JSON in them. Only AskLook.kt knows JSON.
+  - A hex color is "#" and six of 0-9, a-f, A-F, nothing else: "+12345" and other scripts' digits are none. Written, it is rounded half away from zero.
+  - driftOn and what follows from chance take a kotlin.random.Random from outside. The check can't ask about chance, so carry the Swift test
+    "drifts" over into LookTest.kt: 400 steps, no jump over 5/255, all within 0 to 1, more than three filters met, and no change at drift 0 with isAuto.
+  - A trail has a memory: PointArt keeps what it drew before. One question is one PointArt; its steps come in order, and time can jump back.
+  - Kotlin's % keeps a sign as Swift's does; an empty palette is white.
+
+PROVE IT
+  node scripts/android-kit-check.mjs look
+  must print exactly:   ok   look    113/113 as on the web      and end with exit status 0.
+  (cd native/android && ./gradlew -q :kit:test)    must end without a word, exit status 0.
+  Then  npm run check:android-kit  must say  "FAIL look ... it is built, so take it out of --owed".
+  That FAIL is right and expected: leave package.json alone, Claude takes the word out when it lands your work.
+  The other parts must read as they did before you began.
+
+Rules, when to stop, and how to hand back: below.

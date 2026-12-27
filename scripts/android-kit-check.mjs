@@ -7,6 +7,10 @@
 //   legend   the notes round the colour circle, the words, and where the notes' names stand
 //   midi     knobs turned, learned and freed, soft takeover, and the key a chord picks
 //   files    patch files and links: opened, made, cut down and refused
+//   look     colors, filters, the points with their trails as shapes, and the boxes of their notes' names
+//   patches  the browser's headings and search, and what patches, drones and sequences do to the engine's numbers
+// The last two have no such function on the web to ask: their answers are the Apple app's, which its own test
+// (ChromaKitTests/KitAnswersTests.swift) keeps equal to today's Swift.
 //   node scripts/android-kit-check.mjs                          every part
 //   node scripts/android-kit-check.mjs legend                   one of them
 //   node scripts/android-kit-check.mjs --owed=legend,midi       those are not built yet: they are asked, and must
@@ -29,6 +33,21 @@
 //   files  {"ask":"file","text"} and {"ask":"link","text"}             -> {"name","leftOut","fields"} or {"problem"}
 //          {"ask":"make","name","fields"}                              -> {"link"}
 //          {"ask":"name","text"}                                       -> {"name","file"}
+//   look   {"ask":"read","fields"}                                     -> the look's settings as it writes them, or null when they say nothing of one
+//          {"ask":"shown","filter" (an id),"colour":[r,g,b]}           -> [r,g,b], all 0 to 1
+//          {"ask":"offered"}                                           -> {"start":[hex...],"palettes":[[name,[hex...]]...],"pictures":{name:[hex...]},"filters":[[id,name]...]}
+//          {"ask":"marks","style":{"palette","isAuto","size","points","lines","names","calm"},"space":[w,h],
+//             "steps":[{"at","points":[{"id","x","y","hertz" (or null),"under","loop"}...],"playhead" (or null)}...]}
+//                         -> for each step, the shapes, the lowest first: {"shape":"line","at":[[x,y]...],"width"}, {"shape":"dots","at","radius"},
+//                            {"shape":"ring","at":[[x,y]],"radius","width"} or {"shape":"glow","at":[[x,y]],"radius"}, each with "colour" and "alpha".
+//                            One question is one screen: what it drew a step before leaves its trail
+//          {"ask":"names", the same,"clear":[[x,y,w,h]...]}            -> for each step, [[name,[x,y,w,h]]...]; a letter is 7 wide
+//   patches {"ask":"shipped"}                                          -> [[heading,[[name, the Rack instruments it plays, trim]...]]...]
+//          {"ask":"search","text"}                                     -> the shipped patches it finds, in their order
+//          {"ask":"play","patch","saved","steps":[{"drone": id} or {"sequence": name} or {"set": key,"voice","to"} or {"isDroneOn"} or {"patch": name}...]}
+//                         -> {"numbers": {key: every place's} for each of the engine's that isn't as a plain patch leaves it,"drone": id or null,
+//                            "sequence": name or null,"isMoved"}, and with "saved" also "changed": the settings that the patch as it would be
+//                            saved has otherwise than as it ships
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -40,6 +59,21 @@ const root = path.resolve(import.meta.dirname, '..'), args = process.argv.slice(
 const read = (file) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
 const fixture = (name) => read(`scripts/fixtures/native-${name}.json`), KIT = 'native/apple/ChromaKit/Sources/ChromaKit/Resources';
 const near = (a, b, off) => typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= off; // never true of NaN or of nothing
+/** The same JSON, with numbers as near as six digits after the point leave them. */
+const alike = (a, b) => {
+  if (typeof b === 'number') return near(a, b, 2e-6 * Math.max(1, Math.abs(b)));
+  if (b === null || typeof b !== 'object') return a === b;
+  if (a === null || typeof a !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(b);
+  return Object.keys(a).length === keys.length && keys.every(k => Object.hasOwn(a, k) && alike(a[k], b[k]));
+};
+/** The first place where two answers differ, for whoever has to find out why. */
+const apart = (a, b, at = 'the answer') => {
+  if (alike(a, b)) return '';
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return `${at} is ${short(a)}, not ${short(b)}`;
+  for (const k of Object.keys(b)) if (!Object.hasOwn(a, k)) return `${at} has no ${k}`; else if (!alike(a[k], b[k])) return apart(a[k], b[k], `${at}.${k}`);
+  return `${at} also has ${Object.keys(a).filter(k => !Object.hasOwn(b, k)).join(', ')}`;
+};
 const list = (a, b, same) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && b.every((one, n) => same(a[n], one));
 const short = (x) => { const text = JSON.stringify(x) ?? 'nothing'; return text.length > 160 ? `${text.slice(0, 160)}…` : text; };
 
@@ -123,6 +157,9 @@ const PARTS = {
     for (const [text, [name, file]] of Object.entries(web.names)) all.push({ q: { ask: 'name', text }, want: { name, file }, right: (a) => a?.name === name && (name === '' || a.file === file) });
     return all;
   } },
+  ...Object.fromEntries([['look', 110], ['patches', 150]].map(([part, least]) => [part, { least, make: () => fixture('kit')[part].map(({ q, a: want }) => ({
+    q, want, right: (a) => alike(a, want), where: (a) => (a === undefined ? 'nothing' : apart(a, want)),
+  })) }])),
 };
 
 const owed = args.filter(a => a.startsWith('--owed=')).flatMap(a => a.slice(7).split(',')).filter(Boolean), asked = args.filter(a => !a.startsWith('--'));
