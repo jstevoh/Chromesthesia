@@ -427,22 +427,6 @@ final class PlayTests: XCTestCase {
     keep("12-output")
   }
 
-  /// The trial: which kind of tap turns it, and what was where.
-  private func turn(_ one: XCUIElement, to value: String, in list: XCUIElement) {
-    var told = "switch \(one.frame) list \(list.frame) sheet \(app.buttons["sheet-play"].frame)"
-    let end = one.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5))
-    let ways: [(String, () -> Void)] = [("a tap", { end.tap() }), ("the same tap again", { end.tap() }), ("a press of 0.2 s", { end.press(forDuration: 0.2) }), ("its own tap", { one.tap() })]
-    for (name, way) in ways {
-      let began = Date()
-      way()
-      let turned = XCTWaiter.wait(for: [expectation(for: NSPredicate(format: "value == %@", value), evaluatedWith: one)], timeout: 12) == .completed
-      told += " | \(name): \(turned ? "turned it" : "nothing") at \(began.formatted(date: .omitted, time: .standard)) now \(one.frame)"
-      if turned { break }
-    }
-    measured(told)
-    XCTAssertTrue(told.contains("a tap: turned it"), told)
-  }
-
   func testHearsEdgesAndTexture() {
     app.buttons["play"].tap()
     if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
@@ -450,8 +434,8 @@ final class PlayTests: XCTestCase {
     let list = app.collectionViews.firstMatch, isOn = app.switches["Hear edges and texture"].firstMatch, filter = app.descendants(matching: .any)["voiceMappings.cutoff"].firstMatch
     XCTAssertTrue(reach(isOn, in: list) { list.swipeUp(velocity: .slow) }, "the switch is out of reach")
     XCTAssertEqual(isOn.value as? String, "0")
-    turn(isOn, to: "1", in: list)
-    return
+    isOn.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() // the switch's own end of the row
+    wait(for: [expectation(for: NSPredicate(format: "value == '1'"), evaluatedWith: isOn)], timeout: 60)
     XCTAssertTrue(reach(filter, in: list) { list.swipeUp(velocity: .slow) }, "the filter's menu is out of reach")
     XCTAssertTrue("\(filter.label) \(filter.value ?? "")".contains("Edges"), "the filter follows something else: \(filter.label) \(filter.value ?? "")")
     keep("17-edges-and-texture")
@@ -512,8 +496,8 @@ final class PlayTests: XCTestCase {
     keep("14-drone-voices")
 
     XCTAssertTrue(reach(isOn, in: list) { list.swipeDown(velocity: .slow) }, "the drone's switch is out of reach")
-    turn(isOn, to: "0", in: list)
-    return
+    isOn.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() // the switch's own end of the row
+    wait(for: [expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: isOn)], timeout: 60)
   }
 
   func testReadsThePictureAsAScore() {

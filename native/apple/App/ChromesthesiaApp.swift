@@ -17,7 +17,7 @@ struct ChromesthesiaApp: App {
 
   init() {
     #if DEBUG && os(iOS)
-    TouchTrial.start()
+    TouchLog.start()
     #endif
     let synth = Synth()
     _synth = State(initialValue: synth)
