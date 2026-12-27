@@ -11,7 +11,7 @@ sudo chmod 666 /dev/kvm # or every step of the phone's processor is played by ha
 echo no | "$tools/avdmanager" create avd --force -n phone -k "$image" -d pixel_7 > /dev/null
 # The machine has no speakers, and the emulator's own ways round that don't keep the time: with -no-audio the app played 11 s of sound
 # in 5, with "-audio none" 11.6 in 4, and a recording could not keep up. PulseAudio's null sink takes sound as fast as speakers do.
-sudo apt-get install -y -qq pulseaudio > /dev/null
+sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends pulseaudio > /dev/null
 pulseaudio --start --exit-idle-time=-1
 pactl load-module module-null-sink sink_name=nobody rate=48000 > /dev/null; pactl set-default-sink nobody
 "$sdk/emulator/emulator" -avd phone -no-window -audio pa -camera-back emulated -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > "$to/emulator.log" 2>&1 &
@@ -40,3 +40,11 @@ sleep 3; adb exec-out screencap -p > "$to/android-open.png"
 size=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
 adb shell input tap $((${size%x*} * 11 / 100)) $((${size#*x} - 180)) # Play, at the left end of the bar
 sleep 3; adb exec-out screencap -p > "$to/android-playing.png"
+# The version for Google Play has lost all that the shrinker found no use for. Where it was wrong the app ends itself, or stays silent.
+[ -f app/build/outputs/apk/release/app-release.apk ] || exit 0
+adb uninstall $id > /dev/null; adb install app/build/outputs/apk/release/app-release.apk; adb logcat -c
+timeout 60 adb shell am start -W -n $id/.MainActivity; sleep 3
+adb shell input tap $((${size%x*} / 2)) $((${size#*x} * 45 / 100)); sleep 5 # Tap to play
+adb exec-out screencap -p > "$to/android-release.png"
+adb shell pidof $id > /dev/null || { adb logcat -d -t 200 '*:W'; echo "the release version ended itself"; exit 1; }
+adb shell dumpsys audio | grep -E "u/pid:$(adb shell dumpsys package $id | grep -oE 'appId=[0-9]+' | head -1 | cut -d= -f2)/.*state:started" || { adb shell dumpsys audio | grep -i 'state:' | tail; echo "the release version is silent"; exit 1; }

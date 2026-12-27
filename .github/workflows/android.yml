@@ -45,6 +45,11 @@ jobs:
             ~/.gradle/caches
             ~/.m2/repository
           key: ${{ steps.kept.outputs.cache-primary-key }}
+      - name: Build it for Google Play
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          ./gradlew --console=plain :app:bundleRelease :app:assembleRelease -Ptrial
+          ls -l app/build/outputs/bundle/release/*.aab app/build/outputs/apk/*/*.apk
       # What runs on a phone is tried also when a screen test failed: the run is red either way, and says more.
       - name: Every library is laid out for pages of 16 KB
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}

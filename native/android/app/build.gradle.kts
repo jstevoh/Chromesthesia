@@ -25,6 +25,14 @@ android {
   externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
   buildFeatures { compose = true; prefab = true }
   compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+  // What Google Play gets: without what nobody calls. It is unsigned, because the owner's key is in no repository; -Ptrial signs it
+  // as a test version, for an emulator to play the very same code.
+  buildTypes.named("release") {
+    isMinifyEnabled = true
+    isShrinkResources = true
+    proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+    if (providers.gradleProperty("trial").isPresent) signingConfig = signingConfigs.getByName("debug")
+  }
   testOptions { unitTests.isIncludeAndroidResources = true }
   // The pictures and videos are the Apple app's, where they lie.
   sourceSets["main"].assets.directories.addAll(listOf("../../apple/App/Pictures", "../../apple/App/Videos"))

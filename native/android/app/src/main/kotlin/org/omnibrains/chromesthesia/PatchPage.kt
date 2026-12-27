@@ -276,7 +276,9 @@ private fun NameDialog(title: String, about: String?, start: String, empty: Stri
   var typed by rememberSaveable { mutableStateOf(start) }
   fun go() { close(); act(typed) }
   AlertDialog(
-    onDismissRequest = close, containerColor = Ink.row,
+    onDismissRequest = close, modifier = Modifier.padding(horizontal = 24.dp), containerColor = Ink.row,
+    // At the width Android would choose, a field to type in is measured without end in the screen tests; at its own it comes to rest.
+    properties = DialogProperties(usePlatformDefaultWidth = false),
     title = { Text(title) },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

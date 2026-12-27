@@ -41,16 +41,14 @@ class KeepingTest {
     val (its, ours) = numbers(one.engine) to numbers(other.engine)
     assertEquals("not the same sound", emptyList<String>(), its.keys.filter { its[it] != ours[it] })
   }
-  /** By hand: a dialog with a field to type in never comes to rest here (DialogTrial). */
-  private fun tap(tag: String) { screen.onNodeWithTag(tag).performClick(); screen.mainClock.advanceTimeBy(600) }
+  private fun tap(tag: String) { screen.onNodeWithTag(tag).performClick(); screen.waitForIdle() }
 
   @Test fun aSoundIsSavedRenamedDeletedAndBroughtBack() {
     val synth = silentSynth()
     screen.setContent { MainScreen(synth) }
-    screen.mainClock.autoAdvance = false
     screen.onNodeWithTag("patch-save").assertDoesNotExist()
     synth["bpm"] = 77.0
-    screen.mainClock.advanceTimeBy(600)
+    screen.waitForIdle()
     tap("patch-save") // in the bar, as soon as something was changed
     screen.onNodeWithTag("name").performTextInput("Night Drive")
     tap("name-done")
@@ -62,7 +60,7 @@ class KeepingTest {
     screen.onNodeWithText("Your sounds").assertIsDisplayed()
     val id = synth.patch.id
     synth["bpm"] = 99.0
-    screen.mainClock.advanceTimeBy(600)
+    screen.waitForIdle()
     tap("save") // the same name stands there: it is replaced
     tap("name-done")
     screen.onNodeWithText("Replaced “Night Drive”.").assertIsDisplayed()
@@ -90,7 +88,7 @@ class KeepingTest {
     assertEquals("Day Drive", synth.patch.name)
     tap("more-$id")
     screen.onNodeWithText("Delete").performClick()
-    screen.mainClock.advanceTimeBy(600)
+    screen.waitForIdle()
     assertTrue(synth.yours.isEmpty())
     screen.onNodeWithTag("patches-none").assertIsDisplayed()
     tap("undo")
