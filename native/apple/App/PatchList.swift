@@ -96,7 +96,7 @@ struct PatchList: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Color.panel, for: .navigationBar).toolbarBackground(.visible, for: .navigationBar)
         #else
-        .searchable(text: $search, prompt: "Search: bells, slow, techno")
+        .searchable(text: $search, prompt: "Search: bells, slow") // the Mac's field has room for no more
         #endif
         .toolbar {
           ToolbarItem(placement: .cancellationAction) { Button("Save") { typed = isYours ? synth.patch.name : ""; isSaving = true }.accessibilityIdentifier("save") }
@@ -124,15 +124,21 @@ struct PatchList: View {
   }
 
   /// Opens the list at the sound playing now. Asked once, before the list had its rows, it at times stayed at the top.
+  /// The Mac's list guesses how high its rows are until it has made them, and so stops short: it is asked for a second, seen or not.
   private func showCurrent(_ scroll: ScrollViewProxy) async {
-    for _ in 0..<20 where !isTheirs {
-      if !seesCurrent { scroll.scrollTo(synth.patch.id, anchor: .center) }
+    for time in 0..<20 where !isTheirs {
+      if !seesCurrent || (isMac && time < 10) { scroll.scrollTo(synth.patch.id, anchor: .center) }
       do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
     }
   }
 
   // MARK: Parts
 
+  #if os(macOS)
+  private let isMac = true
+  #else
+  private let isMac = false
+  #endif
   private var isYours: Bool { library.patches.contains { $0.id == synth.patch.id } }
 
   private func row(_ patch: Patch, yours: Bool) -> some View {

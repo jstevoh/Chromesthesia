@@ -74,6 +74,9 @@ struct MainView: View {
     #if os(macOS)
     .defaultFocus($isOnPicture, true)
     #endif
+    #if DEBUG && os(macOS)
+    .task { await OpeningCheck.run(synth) { sheet = $0 ? .patches : nil } }
+    #endif
     #if DEBUG
     .task { await StoreScene.show(synth, recorder) { wanted, on in page = on; sheet = isWide && wanted == .sound ? nil : wanted } }
     #endif

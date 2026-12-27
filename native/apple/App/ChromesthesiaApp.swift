@@ -35,7 +35,6 @@ struct ChromesthesiaApp: App {
     Window("Chromesthesia", id: "main") {
       root.frame(minWidth: 760, minHeight: 520)
         #if DEBUG
-        .task { await OpeningCheck.run(synth) }
         .task { await ShowCheck.run(synth, projector) }
         #endif
     }
