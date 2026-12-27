@@ -55,6 +55,7 @@ private final class Hogs: @unchecked Sendable {
   }
 }
 
+#if os(macOS)
 @discardableResult private func shell(_ line: String) -> String {
   let it = Process(), out = Pipe()
   it.executableURL = URL(filePath: "/bin/bash"); it.arguments = ["-c", line]; it.standardOutput = out; it.standardError = out
@@ -98,6 +99,32 @@ private final class Hogs: @unchecked Sendable {
           stood.append(String(format: "%.2f", longest)); slip.append(String(format: "%.2f", went - (CACurrentMediaTime() - begin)))
         }
         print("STALL \(who) held \(held) s, \(name), helped \(helps) \(movie.helped)x: stood \(stood.joined(separator: " ")) s; clock slipped \(slip.joined(separator: " "))")
+        movie.end()
+      }
+    }
+  }
+}
+#endif
+/// The same, held up from outside while this runs: in a simulator, where the decoder is iOS's.
+@MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["STAND_CLIP"] != nil)) func stands() async throws {
+  let clip = URL(filePath: try #require(ProcessInfo.processInfo.environment["STAND_CLIP"]))
+  for round in 0..<2 {
+    for (name, url) in [("as shipped", clip), ("every 12", try await again(clip, every: 12))] {
+      for helps in [false, true] {
+        Movie.helps = helps
+        let movie = try await Movie([url])
+        movie.start(filling: 0.6) { _ in }
+        movie.follow(playing: true, seen: true)
+        try await Task.sleep(for: .seconds(3))
+        let begin = CACurrentMediaTime()
+        var last = movie.feed.lastNew, stood: [String] = []
+        while CACurrentMediaTime() < begin + 48 {
+          try await Task.sleep(for: .milliseconds(4))
+          let new = movie.feed.lastNew
+          if new - last > 0.15 { stood.append(String(format: "%.2f to %.2f", new - last, movie.place)) }
+          last = new
+        }
+        print("STAND \(round) \(name), helped \(helps) \(movie.helped)x: \(stood.joined(separator: ", "))")
         movie.end()
       }
     }

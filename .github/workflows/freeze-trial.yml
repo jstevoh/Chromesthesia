@@ -13,10 +13,23 @@ jobs:
     concurrency: { group: '${{ matrix.group }}', queue: max }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
-    defaults: { run: { shell: bash } }
+    defaults: { run: { shell: 'bash {0}' } }
     steps:
       - uses: actions/checkout@v7
       - run: sudo mdutil -a -i off; sysctl -n machdep.cpu.brand_string hw.ncpu
-      - run: swift build --package-path native/apple/ChromaKit --build-tests 2>&1 | tail -30
-      - run: swift test --package-path native/apple/ChromaKit --skip-build --no-parallel --filter stalls 2>&1 | grep -E "STALL|error|passed|failed"
-        env: { STALL_CLIP: '${{ github.workspace }}/src/demos/clips/koi-tall.mp4' }
+      - run: |
+          cd native/apple/ChromaKit
+          find Tests/ChromaKitTests -name '*.swift' ! -name FreezeTrial.swift -delete
+          sed -i '' '/plate-player", dep/d; /ChromaUnitTests/d; /ChromaInsideTests/d' Package.swift
+          xcodebuild -list 2>/dev/null | tail -8
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone 1"))][-1].udid')
+          xcrun simctl list devices | grep "$id"
+          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b > /dev/null
+          xcrun simctl spawn "$id" launchctl disable system/com.apple.Spotlight || true
+          xcodebuild build-for-testing -scheme ChromaKit-Package -destination "id=$id" -derivedDataPath /tmp/dd -quiet 2>&1 | grep -E "error|warning: unre" | head -20
+          sleep 120
+          run() { TEST_RUNNER_STAND_CLIP="$GITHUB_WORKSPACE/src/demos/clips/koi-tall.mp4" xcodebuild test-without-building -scheme ChromaKit-Package -destination "id=$id" -derivedDataPath /tmp/dd -parallel-testing-enabled NO -only-testing:ChromaKitTests 2>&1 | grep -E "STAND|error|passed|failed"; }
+          run > /tmp/out & p=$!
+          sleep 45; ps -Axo pid,%cpu,comm | grep -iE 'decoder|mediaplay|mediaserver' | grep -v grep || true
+          while kill -0 $p 2>/dev/null; do for held in 0.3 0.8; do sudo pkill -STOP VTDecoderXPC; sleep $held; sudo pkill -CONT VTDecoderXPC; sleep 3.1; done; done
+          cat /tmp/out
