@@ -55,9 +55,11 @@ extension Patch {
   }
 
   /// A shipped patch is the scanner's alone. As on the web, it switches the drone and its sequencer
-  /// off and leaves their settings, so that one tap brings it back. One saved or opened has a drone of its own.
+  /// off and leaves their settings, so that one tap brings it back. One saved or opened has a drone of its own,
+  /// and so have the showpieces, whose drums and bass are half of the piece: merged with what played before,
+  /// they began with the drone's settings of the last sound and with both switches off.
   public func keepingDrone(of playing: Patch) -> Patch {
-    guard Self.shipped.contains(where: { $0.id == id }) else { return self }
+    guard Self.shipped.contains(where: { $0.id == id }), !fields.keys.contains(where: Self.isDrones) else { return self }
     let drones = playing.fields.filter { Self.isDrones($0.key) && !Self.droneSwitches.contains($0.key) }
     return Patch(id: id, name: name, about: about, trim: trim, fields: fields.merging(drones) { $1 })
   }

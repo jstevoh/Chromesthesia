@@ -12,8 +12,6 @@ struct PathControls: View {
   @State private var book = PathBook.own
   @State private var showsAll = false
   @State private var writes = false
-  @State private var isNaming = false
-  @State private var typed = ""
 
   private let columns = [GridItem(.adaptive(minimum: 76), spacing: 8)]
 
@@ -37,15 +35,16 @@ struct PathControls: View {
     let isMade = book.maker.formulas == now
     return Section {
       make(isMade)
-      if isMade { MakerControls(book: book) }
+      if book.isMaking { MakerControls(book: book) }
       write
       if writes {
         Formula("Across (x)", .x)
         Formula("Down (y)", .y)
-        Text("t is the time and i the point’s number out of n. w and h are the picture’s width and height. Try w/2 + cos(t + i)*w*0.4").font(.caption).foregroundStyle(.secondary)
+        // Word for word: as Markdown its two stars were taken for italics, and the example lost them.
+        Text(verbatim: "t is the time and i the point’s number out of n. w and h are the picture’s width and height. Try w/2 + cos(t + i)*w*0.4").font(.caption).foregroundStyle(.secondary)
       }
       if isMade || playing == nil {
-        Button("Save This Path", systemImage: "square.and.arrow.down") { typed = ""; isNaming = true }
+        Button("Save This Path", systemImage: "square.and.arrow.down") { book.isNaming = true }
           .foregroundStyle(Color.lilac).buttonStyle(.plain).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).disabled(!canSave)
           .accessibilityIdentifier("save-path")
       }
@@ -79,12 +78,6 @@ struct PathControls: View {
     Button(showsAll ? "Show fewer" : "Show all \(ScanPath.shipped.count + book.shelf.paths.count) paths") { showsAll.toggle() }
       .buttonStyle(.plain).foregroundStyle(Color.lilac).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
       .accessibilityIdentifier("all-paths")
-      // On a row that stays: on the section it would be on each of its rows.
-      .alert("Save this path", isPresented: $isNaming) {
-        TextField(book.shelf.nextName, text: $typed)
-        Button("Save") { book.save(synth.formulas, as: typed) }
-        Button("Cancel", role: .cancel) {}
-      } message: { Text("A path of yours with the same name is replaced.") }
   }
 
   private func grid(_ paths: [ScanPath], _ now: [String]) -> some View {
@@ -110,8 +103,15 @@ struct PathControls: View {
     return all
   }
 
+  /// Plays the made path and opens its sliders; tapped again while it plays, it closes them. Nothing else may open or
+  /// close them: they stand above the equations, and when they went away at the first letter typed, because the path
+  /// was no longer a made one, the equation being typed jumped off an iPhone's screen.
   private func make(_ isMade: Bool) -> some View {
-    Button { synth.play(book.maker.formulas) } label: {
+    Button {
+      if book.isMaking && isMade { return book.isMaking = false }
+      book.isMaking = true
+      synth.play(book.maker.formulas)
+    } label: {
       HStack(spacing: 12) {
         PathDrawing(formulas: book.maker.formulas).frame(width: 72, height: 41).background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 6))
         VStack(alignment: .leading, spacing: 2) {
@@ -119,17 +119,17 @@ struct PathControls: View {
           Text("A shape and a few sliders").font(.caption).foregroundStyle(.secondary)
         }
         Spacer(minLength: 0)
-        Image(systemName: isMade ? "checkmark" : "wand.and.stars").foregroundStyle(Color.lilac).accessibilityHidden(true)
+        Image(systemName: book.isMaking ? "chevron.up" : "chevron.down").foregroundStyle(Color.lilac).accessibilityHidden(true)
       }
       .frame(minHeight: 48).contentShape(Rectangle())
     }
-    .buttonStyle(.plain).accessibilityLabel("Make your own path").accessibilityAddTraits(isMade ? .isSelected : []).accessibilityIdentifier("make-path")
+    .buttonStyle(.plain).accessibilityLabel("Make your own path").accessibilityValue(book.isMaking ? "Open" : "Closed").accessibilityAddTraits(isMade ? .isSelected : []).accessibilityIdentifier("make-path")
   }
 
   private func tile(_ path: ScanPath, _ now: [String]) -> some View {
     let isOn = path.formulas == now
     return Button {
-      // One that came out of the maker opens there again, with its sliders as they were.
+      // One that came out of the maker goes back there, with its sliders as they were.
       if let maker = path.maker, maker.formulas == path.formulas { book.maker = maker }
       synth.play(path.formulas)
     } label: {
@@ -144,6 +144,25 @@ struct PathControls: View {
     }
     .buttonStyle(.plain).accessibilityLabel(path.name).accessibilityHint(path.about).accessibilityAddTraits(isOn ? .isSelected : [])
     .accessibilityIdentifier("path-\(path.name)")
+  }
+}
+
+/// Asks for a path's name. It belongs around the list, never on one of its rows: a list makes a row only when it
+/// comes near the screen, and a prompt on a row that isn't there never opens. It sat on "Show all", which the
+/// maker's sliders push 150 points below an iPad mini's screen, so "Save This Path" did nothing at all.
+struct PathNaming: ViewModifier {
+  @Environment(Synth.self) private var synth
+  @Bindable private var book = PathBook.own
+  @State private var typed = ""
+
+  func body(content: Content) -> some View {
+    content
+      .alert("Save this path", isPresented: $book.isNaming) {
+        TextField(book.shelf.nextName, text: $typed)
+        Button("Save") { book.save(synth.formulas, as: typed) }
+        Button("Cancel", role: .cancel) {}
+      } message: { Text("A path of yours with the same name is replaced.") }
+      .onChange(of: book.isNaming) { if book.isNaming { typed = "" } }
   }
 }
 
@@ -253,6 +272,10 @@ final class PathBook {
   static let own = PathBook()
   private(set) var shelf: PathShelf
   private(set) var trouble: String?
+  /// Set by "Save This Path", which is a row of the list; the prompt itself stands around the list.
+  var isNaming = false
+  /// Whether the maker's sliders are open.
+  var isMaking = false
   var maker: PathMaker { didSet { if maker != oldValue, let data = try? JSONEncoder().encode(maker) { UserDefaults.standard.set(data, forKey: Self.place) } } }
 
   private static let place = "pathMaker"

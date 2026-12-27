@@ -37,7 +37,7 @@ struct ColorTests {
 
   @Test func showsItOffInPatchesOfItsOwn() {
     let own = Patch.shipped.filter { $0.fields["soundMode"] as? String == "colour" }, engine = Engine(sampleRate: 48000)
-    #expect(own.count == 3 && own.allSatisfy { $0.group == "Color patches, only in the app" })
+    #expect(own.count >= 3 && own.filter { $0.fields["isDroneEnabled"] == nil }.allSatisfy { $0.group == "Color patches, only in the app" })
     for patch in own {
       engine.load(patch)
       #expect(engine.mode == "colour" && !engine.isMoved(from: patch), "\(patch.name)")
