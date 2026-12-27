@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
@@ -35,7 +36,9 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import org.omnibrains.chromesthesia.kit.NamePlaces
 import org.omnibrains.chromesthesia.kit.PointArt
+import org.omnibrains.chromesthesia.kit.PointStyle
 import org.omnibrains.chromesthesia.kit.RGB
+import org.omnibrains.chromesthesia.kit.ScanPoint
 
 /**
  * The points and the notes they play, after PointsView.swift; their shapes come from the kit, in dp. Drawn at the screen's
@@ -54,26 +57,29 @@ internal fun PointsView() {
   Canvas(Modifier.fillMaxSize().onPlaced { corner = it.positionInRoot() }) {
     val time = frame / 1e9 // read here, so that only this is drawn anew
     if (!synth.isPlaying) return@Canvas
-    val points = synth.scan()
-    val playhead = synth.engine.playhead
     val style = synth.style(calm)
-    val wide = size.width / density.toDouble()
-    val high = size.height / density.toDouble()
-    scale(density, pivot = Offset.Zero) {
-      for (mark in art.marks(points, wide, high, time, style, playhead)) draw(mark)
-    }
-    fun words(name: String) = measurer.measure(name, TextStyle(Color.White, 11.sp / fontScale, FontWeight.SemiBold, fontFamily = FontFamily.Monospace)) // its box has one height
     val clear = synth.clear.values.map { at ->
       val from = (at.topLeft - corner) / density
       NamePlaces.Box(from.x - 4.0, from.y - 4.0, at.width / density + 8.0, at.height / density + 8.0)
     }
-    for ((name, box) in art.names(points, wide, high, clear, style, playhead) { words(it).size.width / density.toDouble() }) {
-      val at = Offset(box.x.toFloat(), box.y.toFloat()) * density
-      val its = Size(box.width.toFloat(), box.height.toFloat()) * density
-      drawRoundRect(Color.Black, at, its, CornerRadius(6 * density), alpha = 0.7f)
-      val said = words(name)
-      drawText(said, topLeft = at + Offset((its.width - said.size.width) / 2, (its.height - said.size.height) / 2))
-    }
+    points(art, measurer, synth.scan(), synth.engine.playhead, style, time, clear)
+  }
+}
+
+/** The points, their trails and the names of their notes, on the screen or in a film. `clear` is where no name may be written. */
+internal fun DrawScope.points(art: PointArt, measurer: TextMeasurer, points: List<ScanPoint>, playhead: Double?, style: PointStyle, time: Double, clear: List<NamePlaces.Box> = emptyList()) {
+  val wide = size.width / density.toDouble()
+  val high = size.height / density.toDouble()
+  scale(density, pivot = Offset.Zero) {
+    for (mark in art.marks(points, wide, high, time, style, playhead)) draw(mark)
+  }
+  fun words(name: String) = measurer.measure(name, TextStyle(Color.White, 11.sp / fontScale, FontWeight.SemiBold, fontFamily = FontFamily.Monospace), density = this) // its box has one height
+  for ((name, box) in art.names(points, wide, high, clear, style, playhead) { words(it).size.width / density.toDouble() }) {
+    val at = Offset(box.x.toFloat(), box.y.toFloat()) * density
+    val its = Size(box.width.toFloat(), box.height.toFloat()) * density
+    drawRoundRect(Color.Black, at, its, CornerRadius(6 * density), alpha = 0.7f)
+    val said = words(name)
+    drawText(said, topLeft = at + Offset((its.width - said.size.width) / 2, (its.height - said.size.height) / 2))
   }
 }
 

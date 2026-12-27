@@ -109,6 +109,11 @@ internal class MovieView(context: Context, private val scene: Picture.Film, priv
     val left = (wide - seenWide) / 2
     val top = (high - seenHigh) / 2
     small.give(frame, Rect(left, top, left + seenWide, top + seenHigh))
+    synth.recorder.wantsFrames?.let { (w, h) ->
+      // As large as the film needs, and no larger than the video is.
+      val by = minOf(1f, maxOf(w.toFloat() / player.videoWidth, h.toFloat() / player.videoHeight))
+      synth.recorder.give(getBitmap(synth.recorder.room((player.videoWidth * by).roundToInt(), (player.videoHeight * by).roundToInt())))
+    }
     frames++
     if (isFirst && !isPlaying) player.pause()
     isFirst = false

@@ -48,6 +48,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -62,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -84,6 +86,7 @@ internal fun MainScreen(synth: Synth) = Dressed {
       var showsControls by rememberSaveable(isWide) { mutableStateOf(isWide) }
       var page by rememberSaveable { mutableIntStateOf(0) }
       // Until the person opens or closes it, the screen's height decides.
+      var showsRecord by rememberSaveable { mutableStateOf(false) }
       var showsAbout by rememberSaveable { mutableStateOf(false) }
       // Android's own chooser shows the photos and hands over the one that was touched, so the app needs no permission to see them all.
       val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(synth::open) }
@@ -100,13 +103,18 @@ internal fun MainScreen(synth: Synth) = Dressed {
           Column(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(horizontal = 12.dp, vertical = 8.dp).keptClear("bar"), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
             if (synth.visit.stage == FirstVisit.Stage.HINTS) FirstHints(Modifier, choosePhoto, synth.visit::end)
             MovieBar()
-            Transport(Modifier, choosePhoto, showAbout = { showsAbout = true }) { showsControls = !showsControls }
+            Transport(Modifier, choosePhoto, showAbout = { showsAbout = true }, showRecord = { showsRecord = true }) { showsControls = !showsControls }
           }
         }
         if (isWide && showsControls) Column(Modifier.width(390.dp).fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End))) { Pages(page) { page = it } }
       }
       if (!isWide) Sheet(showsControls, Modifier.align(Alignment.BottomCenter), close = { showsControls = false }) { Pages(page) { page = it } }
       if (showsAbout) About { showsAbout = false }
+      if (showsRecord) RecordPage { showsRecord = false }
+      // A phone that falls asleep would end a film.
+      val view = LocalView.current
+      val isBusy = synth.recorder.isBusy
+      DisposableEffect(isBusy) { view.keepScreenOn = isBusy; onDispose { view.keepScreenOn = false } }
     }
   }
 }
@@ -159,12 +167,13 @@ private const val FULL = 0.92f
 
 /** Play, the picture and the controls. The sound's own bar comes above it with the patches (2.51h). */
 @Composable
-private fun Transport(modifier: Modifier, choosePhoto: () -> Unit, showAbout: () -> Unit, showControls: () -> Unit) = Row(
+private fun Transport(modifier: Modifier, choosePhoto: () -> Unit, showAbout: () -> Unit, showRecord: () -> Unit, showControls: () -> Unit) = Row(
   modifier.widthIn(max = 560.dp).fillMaxWidth().background(Ink.bar, CircleShape).border(1.dp, Ink.line, CircleShape).padding(8.dp),
   Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
 ) {
   PlayButton(Modifier.testTag("play"))
   PictureMenu(Modifier.weight(1f), choosePhoto, showAbout)
+  RecordButton(showRecord)
   SignButton(Signs.controls, "Controls", Modifier.testTag("sound"), press = showControls)
 }
 

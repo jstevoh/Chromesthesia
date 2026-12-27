@@ -41,9 +41,21 @@ class SilentOutput(private val engine: Engine) : Output {
     val left = FloatArray(480)
     val right = FloatArray(480)
     var peak = 0f
-    repeat((seconds * 100).toInt()) { engine.render(left, right); peak = maxOf(peak, left.max(), right.max()); played += 0.01 }
+    repeat((seconds * 100).toInt()) {
+      engine.render(left, right)
+      peak = maxOf(peak, left.max(), right.max())
+      if (listens) { heardFrom = heardFrom ?: played; kept += FloatArray(960) { (if (it % 2 == 0) left else right)[it / 2] } }
+      played += 0.01
+    }
     return peak
   }
+
+  private var listens = false
+  private val kept = java.util.concurrent.ConcurrentLinkedQueue<FloatArray>()
+  @Volatile override var heardFrom: Double? = null
+    private set
+  override fun listen(on: Boolean) { if (on) { heardFrom = null; kept.clear() }; listens = on }
+  override fun take(to: FloatArray): Int = kept.poll()?.let { it.copyInto(to); it.size / 2 } ?: 0
 }
 
 /** A keyboard, a knob box and a synth, as a test plugs them in. */

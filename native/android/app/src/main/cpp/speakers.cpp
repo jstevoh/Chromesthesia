@@ -6,6 +6,7 @@
 #include <memory>
 #include <mutex>
 #include <oboe/Oboe.h>
+#include <vector>
 
 namespace {
 
@@ -38,6 +39,31 @@ public:
     if (!now) return 0;
     return static_cast<double>(now.value().timestamp) / 1e9 - static_cast<double>(before + now.value().position) / rate;
   }
+  /// From now on, or no longer, what the speakers take is kept for `take`. The first time makes room for it.
+  void listen(bool on) {
+    if (on && kept.empty()) kept.resize(ROOM * 2);
+    if (on) {
+      from.store(-1, std::memory_order_relaxed);
+      isShort.store(false, std::memory_order_relaxed);
+      taken.store(written.load(std::memory_order_acquire), std::memory_order_release);
+    }
+    listens.store(on, std::memory_order_release);
+  }
+  /// The next of it, left and right in turn, for one thread. Returns how many samples, or -1 once some were lost because nobody came for 4 s.
+  int32_t take(float *to, int32_t most) {
+    if (isShort.load(std::memory_order_relaxed)) return -1;
+    const int64_t at = taken.load(std::memory_order_relaxed);
+    const int32_t count = static_cast<int32_t>(std::min<int64_t>(most, written.load(std::memory_order_acquire) - at));
+    for (int32_t k = 0; k < count; k++) {
+      const size_t place = static_cast<size_t>((at + k) % ROOM) * 2;
+      *to++ = kept[place];
+      *to++ = kept[place + 1];
+    }
+    taken.store(at + count, std::memory_order_release);
+    return count;
+  }
+  /// The second of `played` at which that sound begins, or under 0 before its first.
+  double heardFrom() const { return static_cast<double>(from.load(std::memory_order_acquire)) / rate; }
   double played() const { return static_cast<double>(frames.load(std::memory_order_relaxed)) / rate; }
 
   oboe::DataCallbackResult onAudioReady(oboe::AudioStream *, void *to, int32_t count) override {
@@ -47,6 +73,7 @@ public:
       const int32_t n = std::min(count - done, MOST);
       chroma_render_at(engine, left, right, n, static_cast<double>(at) / rate);
       for (int32_t k = 0; k < n; k++) { *out++ = left[k]; *out++ = right[k]; }
+      keep(n, at);
       done += n;
       at += n;
     }
@@ -71,6 +98,25 @@ private:
   std::atomic<int64_t> frames{0};
   int64_t before = 0; // the frames of the streams before this one
   float left[MOST]{}, right[MOST]{};
+
+  // What was played, for a recording: written by the audio thread, which never waits, and read by one other.
+  static constexpr int64_t ROOM = 4 * 48000;
+  std::vector<float> kept;
+  std::atomic<bool> listens{false}, isShort{false};
+  std::atomic<int64_t> written{0}, taken{0}, from{-1};
+
+  void keep(int32_t count, int64_t at) {
+    if (!listens.load(std::memory_order_acquire)) return;
+    const int64_t next = written.load(std::memory_order_relaxed);
+    if (next + count - taken.load(std::memory_order_acquire) > ROOM) return isShort.store(true, std::memory_order_relaxed);
+    for (int32_t k = 0; k < count; k++) {
+      const size_t place = static_cast<size_t>((next + k) % ROOM) * 2;
+      kept[place] = left[k];
+      kept[place + 1] = right[k];
+    }
+    if (from.load(std::memory_order_relaxed) < 0) from.store(at, std::memory_order_release);
+    written.store(next + count, std::memory_order_release);
+  }
 
   const char *open() {
     oboe::AudioStreamBuilder builder;
@@ -107,3 +153,12 @@ SPEAKERS(jstring, start)(JNIEnv *env, jobject, jlong s) { const char *why = at(s
 SPEAKERS(void, stop)(JNIEnv *, jobject, jlong s) { at(s)->stop(); }
 SPEAKERS(jdouble, began)(JNIEnv *, jobject, jlong s) { return at(s)->began(); }
 SPEAKERS(jdouble, played)(JNIEnv *, jobject, jlong s) { return at(s)->played(); }
+SPEAKERS(void, listen)(JNIEnv *, jobject, jlong s, jboolean on) { at(s)->listen(on); }
+SPEAKERS(jdouble, heardFrom)(JNIEnv *, jobject, jlong s) { return at(s)->heardFrom(); }
+SPEAKERS(jint, take)(JNIEnv *env, jobject, jlong s, jfloatArray to) {
+  float *place = env->GetFloatArrayElements(to, nullptr);
+  if (!place) return 0;
+  const jint count = at(s)->take(place, env->GetArrayLength(to) / 2);
+  env->ReleaseFloatArrayElements(to, place, 0);
+  return count;
+}

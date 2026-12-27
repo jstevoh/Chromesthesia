@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -34,6 +35,7 @@ fun Stage(modifier: Modifier = Modifier) = BoxWithConstraints(modifier.fillMaxSi
   val isTall = shape < 1
   val scene = synth.scene
   val picture = remember(scene, isTall) { Picture.of(assets, scene, isTall) }
+  SideEffect { synth.shape = shape }
   LaunchedEffect(picture, shape) { picture?.let { synth.seen = it.giveTo(synth.engine, shape) } }
 
   // A score is always read whole, from side to side: there is no scan to move.

@@ -50,7 +50,7 @@ class Synth(app: Application, output: (Engine) -> Output, ports: (Context) -> Mi
   var trouble by mutableStateOf<String?>(null)
   private var resting: Job? = null
   /** A call or pulled headphones stop it at once: there are no last notes to wait for. */
-  private val manners = Manners(app) { if (isPlaying) { stop(); resting?.cancel(); rest() } }
+  private val manners = Manners(app) { if (isPlaying) { stop(); resting?.cancel(); recorder.playingStopped(); rest() } }
   /** Counts changes to the engine's numbers, so that whatever showed one of them is drawn again. */
   private var changes by mutableIntStateOf(0)
 
@@ -78,7 +78,7 @@ class Synth(app: Application, output: (Engine) -> Output, ports: (Context) -> Mi
     isPlaying = false
     drifting?.cancel()
     resting?.cancel()
-    resting = viewModelScope.launch { delay(2_000); rest() }
+    resting = viewModelScope.launch { delay(2_000); recorder.playingStopped(); rest() }
   }
 
   private fun rest() {
@@ -122,10 +122,13 @@ class Synth(app: Application, output: (Engine) -> Output, ports: (Context) -> Mi
 
   /** The two paths as typed, also one that doesn't work yet: `formulaTrouble` says why, and the one before plays on. */
   val formulas = mutableStateListOf("", "")
+  /** The two that play. */
+  internal val paths = mutableMapOf<Engine.Axis, String>()
   val formulaTrouble = mutableStateListOf<String?>(null, null)
   fun setFormula(axis: Engine.Axis, text: String) {
     formulas[axis.ordinal] = text
     formulaTrouble[axis.ordinal] = engine.setFormula(axis, text)
+    if (formulaTrouble[axis.ordinal] == null) paths[axis] = text
   }
 
   init {
@@ -158,6 +161,8 @@ class Synth(app: Application, output: (Engine) -> Output, ports: (Context) -> Mi
       kept.edit().putBoolean("points", next.points).putBoolean("lines", next.lines).putBoolean("names", next.names).apply()
     }
   fun style(calm: Boolean) = PointStyle(look, engine[Parameter.named("scanPointSize")]).copy(points = shows.points, lines = shows.lines, names = shows.names, calm = calm)
+  /** The picture's width on the screen over its height. */
+  internal var shape = 1f
   /** What stands on the picture, by name, where no note's name may be written. */
   internal val clear = mutableStateMapOf<String, Rect>()
 
@@ -165,18 +170,21 @@ class Synth(app: Application, output: (Engine) -> Output, ports: (Context) -> Mi
   internal var seen: ByteBuffer? = null
   private val read = FloatArray(Parameter.POINTS * 4)
   /** The points as last scanned, those that show. */
-  fun scan(): List<ScanPoint> {
+  fun scan(): List<ScanPoint> = scan(engine, seen, read)
+  /** The points as they are now, for a film. */
+  internal fun shot() = Shot(speakers.played, scan(), engine.playhead, style(calm = false), scene, look.filter)
+  /** What an engine shows, its colors from these pixels. `read` is any room for it to read into. */
+  internal fun scan(engine: Engine, seen: ByteBuffer?, read: FloatArray): List<ScanPoint> {
     engine.read(read)
     val isLandscape = engine[Parameter.named("soundMode")].toInt() == landscape
     return (0..<Parameter.POINTS).filter { read[it * 4 + 3] != 0f }.map { nth ->
       val (x, y, hertz) = List(3) { read[nth * 4 + it].toDouble() }
       val loop = if (isLandscape && hertz > 0) engine.loop(nth).toList().chunked(2) { (x, y) -> PointArt.Point(x.toDouble(), y.toDouble()) } else emptyList()
-      ScanPoint(nth, x, y, hertz.takeIf { it > 0 }, under(x, y), loop)
+      ScanPoint(nth, x, y, hertz.takeIf { it > 0 }, seen?.let { under(it, x, y) }, loop)
     }
   }
   private val landscape = Parameter.named("soundMode").choices.indexOf("landscape")
-  private fun under(x: Double, y: Double): RGB? {
-    val seen = seen ?: return null
+  private fun under(seen: ByteBuffer, x: Double, y: Double): RGB {
     val at = 4 * ((y * Picture.HEIGHT).toInt().coerceIn(0, Picture.HEIGHT - 1) * Picture.WIDTH + (x * Picture.WIDTH).toInt().coerceIn(0, Picture.WIDTH - 1))
     val (red, green, blue) = List(3) { (seen.get(at + it).toInt() and 0xFF) / 255.0 }
     return RGB(red, green, blue)
@@ -215,10 +223,12 @@ class Synth(app: Application, output: (Engine) -> Output, ports: (Context) -> Mi
     }
   }
 
-  /** Last, for it looks at all of the others. */
+  // Last, for they look at all of the others.
   val midi = Midi(app, this, ports(app))
+  val recorder = Recorder(app, this, viewModelScope)
 
   override fun onCleared() {
+    recorder.close()
     rest()
     midi.close()
     speakers.close()

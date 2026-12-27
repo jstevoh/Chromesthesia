@@ -49,6 +49,8 @@ fun CameraStage(scene: Picture.Camera, shape: Float, filter: PictureFilter, modi
     val frames = Frames(synth)
     read.setAnalyzer(ContextCompat.getMainExecutor(context)) { image ->
       image.use { val frame = it.toBitmap(); frames.give(frame, Frames.middle(frame.width, frame.height, shapeNow), isMirrored = scene.facesPerson) }
+      // A film gets what the screen shows, which is larger.
+      if (synth.recorder.wantsFrames != null) view.bitmap?.let(synth.recorder::give)
     }
     var cameras: ProcessCameraProvider? = null
     try {

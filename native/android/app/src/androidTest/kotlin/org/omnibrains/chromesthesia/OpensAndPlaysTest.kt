@@ -18,6 +18,15 @@ import java.util.concurrent.TimeUnit
 class OpensAndPlaysTest {
   @get:Rule val leave: GrantPermissionRule = GrantPermissionRule.grant(android.Manifest.permission.CAMERA)
 
+  private fun pictures(file: java.io.File): Int = android.media.MediaExtractor().run {
+    setDataSource(file.path)
+    selectTrack((0..<trackCount).first { getTrackFormat(it).getString(android.media.MediaFormat.KEY_MIME)!!.startsWith("video/") })
+    var count = 0
+    while (sampleTime >= 0) { count++; advance() }
+    release()
+    count
+  }
+
   @Test fun playsAndStops() {
     ActivityScenario.launch(MainActivity::class.java).use { app ->
       lateinit var synth: Synth
@@ -25,6 +34,7 @@ class OpensAndPlaysTest {
       val main = Handler(Looper.getMainLooper())
       fun <T> onMain(ask: () -> T): T = FutureTask(ask).also { main.post(it) }.get(20, TimeUnit.SECONDS)
       app.onActivity { synth = it.synth }
+      val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
       fun points() = onMain { FloatArray(128).also { synth.engine.read(it) } }
 
       Thread.sleep(1_000)
@@ -66,6 +76,39 @@ class OpensAndPlaysTest {
       assertTrue("no frame came from the camera in $waited s", onMain { synth.seen !== video })
       println("the camera's first frame after $waited s")
       println("the camera's colors: ${onMain { synth.colors }}")
+
+      // Films: one of what is played, the video with its points, and one that is made without waiting.
+      fun film(what: String, make: () -> Unit): Recorder.Take {
+        val before = onMain { synth.recorder.takes.size }
+        val asked = System.nanoTime()
+        make()
+        while (onMain { synth.recorder.run { isBusy || takes.size == before } }) {
+          assertTrue("$what: 90 s, and still not there", System.nanoTime() - asked < 90_000_000_000)
+          assertEquals(what, null, onMain { synth.recorder.trouble })
+          Thread.sleep(200)
+        }
+        assertEquals(what, null, onMain { synth.recorder.trouble })
+        return onMain { synth.recorder.takes.first() }.also { println("$what: ${it.seconds} s, ${it.bytes} bytes, made in ${(System.nanoTime() - asked) / 1_000_000} ms, ${pictures(it.file)} pictures") }
+      }
+      onMain { synth.show(Picture.films.first()) }
+      Thread.sleep(2_000)
+      val live = film("a film of what is played") {
+        onMain { synth.recorder.start(Recorder.Kind.FILM) }
+        Thread.sleep(6_000)
+        println("${onMain { synth.recorder.seconds }} s recorded after 6 s")
+        onMain { synth.recorder.finish() }
+      }
+      assertTrue("${live.seconds} s", live.seconds > 2)
+      val look = android.media.MediaMetadataRetriever().apply { setDataSource(live.file.path) }
+      val shown = look.getFrameAtTime(1_500_000)!!
+      look.release()
+      java.io.FileOutputStream(java.io.File(context.getExternalFilesDir(null), "film.png")).use { shown.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+      val middle = List(200) { shown.getPixel(shown.width * (it % 20 + 1) / 22, shown.height * (it / 20 + 1) / 12) }
+      assertTrue("the film is black", middle.count { android.graphics.Color.luminance(it) > 0.02f } > 50)
+      onMain { synth.show(Picture.demos.first()) }
+      val made = film("a film without waiting") { onMain { synth.recorder.export(10, org.omnibrains.chromesthesia.kit.FilmPlan.of(org.omnibrains.chromesthesia.kit.FilmPlace.TIKTOK, 10)) } }
+      assertEquals(10.0, made.seconds, 0.1)
+      assertEquals(300, pictures(made.file))
 
       onMain { synth.stop() }
       Thread.sleep(3_000)
