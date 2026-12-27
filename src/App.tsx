@@ -4,7 +4,7 @@
  * Build: 2026-03-28-v2
  */
 
-import React, { useState, useRef, useEffect, useCallback, ChangeEvent, useMemo, FormEvent } from 'react';
+import React, { useState, useRef, useEffect, useCallback, ChangeEvent, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { keyIsTaken } from './a11y/keys';
 import { PanelKeys } from './a11y/PanelKeys';
@@ -86,7 +86,6 @@ import {
   trackPlaybackStart,
   trackPlaybackStop,
   trackEffectChange,
-  trackModuleToggle,
   trackPanelOpen,
   trackPatchApplied,
   trackDronePatchApplied,
@@ -94,11 +93,8 @@ import {
   trackRecordingStart,
   trackRecordingComplete,
   trackBounce,
-  trackScanPresetChange,
-  trackScaleChange,
   trackWebcamActivated,
   trackSessionConfig,
-  trackWaveTableChange,
 } from './lib/analytics';
 import {
   Play, 
@@ -3382,7 +3378,7 @@ export default function App() {
                                 value={voice.adsr[param as keyof typeof voice.adsr]}
                                 onChange={(e) => {
                                   const newVoices = [...droneVoices];
-                                  (newVoices[idx].adsr as any)[param] = parseFloat(e.target.value);
+                                  newVoices[idx].adsr[param as keyof typeof voice.adsr] = parseFloat(e.target.value);
                                   setDroneVoices(newVoices);
                                 }}
                                 className="w-full accent-emerald-500/50"
