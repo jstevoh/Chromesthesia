@@ -28,8 +28,5 @@ jobs:
           xcrun simctl spawn "$id" launchctl disable system/com.apple.Spotlight || true
           xcodebuild build-for-testing -scheme ChromaKit-Package -destination "id=$id" -derivedDataPath /tmp/dd -quiet 2>&1 | grep -E "error|warning: unre" | head -20
           sleep 120
-          run() { TEST_RUNNER_STAND_CLIP="$GITHUB_WORKSPACE/src/demos/clips/koi-tall.mp4" xcodebuild test-without-building -scheme ChromaKit-Package -destination "id=$id" -derivedDataPath /tmp/dd -parallel-testing-enabled NO -only-testing:ChromaKitTests 2>&1 | grep -E "STAND|error|passed|failed"; }
-          run > /tmp/out & p=$!
-          sleep 45; ps -Axo pid,%cpu,comm | grep -iE 'decoder|mediaplay|mediaserver' | grep -v grep || true
-          while kill -0 $p 2>/dev/null; do for held in 0.3 0.8; do sudo pkill -STOP VTDecoderXPC; sleep $held; sudo pkill -CONT VTDecoderXPC; sleep 3.1; done; done
-          cat /tmp/out
+          run() { TEST_RUNNER_FREEZE_HOGS=16,64,16,64 TEST_RUNNER_FREEZE_CLIP="$GITHUB_WORKSPACE/src/demos/clips/koi-tall.mp4" xcodebuild test-without-building -scheme ChromaKit-Package -destination "id=$id" -derivedDataPath /tmp/dd -parallel-testing-enabled NO -only-testing:ChromaKitTests 2>&1 | grep -E "FREEZE|error|passed|failed"; }
+          run
