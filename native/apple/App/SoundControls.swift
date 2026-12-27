@@ -40,6 +40,7 @@ struct SoundControls: View {
       .id(page) // each page opens at its top
     }
     .background(Color.panel)
+    .modifier(PathNaming())
   }
 
   @ViewBuilder private var scanner: some View {

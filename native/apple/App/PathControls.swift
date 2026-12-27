@@ -12,8 +12,6 @@ struct PathControls: View {
   @State private var book = PathBook.own
   @State private var showsAll = false
   @State private var writes = false
-  @State private var isNaming = false
-  @State private var typed = ""
 
   private let columns = [GridItem(.adaptive(minimum: 76), spacing: 8)]
 
@@ -45,7 +43,7 @@ struct PathControls: View {
         Text("t is the time and i the point’s number out of n. w and h are the picture’s width and height. Try w/2 + cos(t + i)*w*0.4").font(.caption).foregroundStyle(.secondary)
       }
       if isMade || playing == nil {
-        Button("Save This Path", systemImage: "square.and.arrow.down") { typed = ""; isNaming = true }
+        Button("Save This Path", systemImage: "square.and.arrow.down") { book.isNaming = true }
           .foregroundStyle(Color.lilac).buttonStyle(.plain).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).disabled(!canSave)
           .accessibilityIdentifier("save-path")
       }
@@ -79,12 +77,6 @@ struct PathControls: View {
     Button(showsAll ? "Show fewer" : "Show all \(ScanPath.shipped.count + book.shelf.paths.count) paths") { showsAll.toggle() }
       .buttonStyle(.plain).foregroundStyle(Color.lilac).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
       .accessibilityIdentifier("all-paths")
-      // On a row that stays: on the section it would be on each of its rows.
-      .alert("Save this path", isPresented: $isNaming) {
-        TextField(book.shelf.nextName, text: $typed)
-        Button("Save") { book.save(synth.formulas, as: typed) }
-        Button("Cancel", role: .cancel) {}
-      } message: { Text("A path of yours with the same name is replaced.") }
   }
 
   private func grid(_ paths: [ScanPath], _ now: [String]) -> some View {
@@ -144,6 +136,25 @@ struct PathControls: View {
     }
     .buttonStyle(.plain).accessibilityLabel(path.name).accessibilityHint(path.about).accessibilityAddTraits(isOn ? .isSelected : [])
     .accessibilityIdentifier("path-\(path.name)")
+  }
+}
+
+/// Asks for a path's name. It belongs around the list, never on one of its rows: a list makes a row only when it
+/// comes near the screen, and a prompt on a row that isn't there never opens. It sat on "Show all", which the
+/// maker's sliders push 150 points below an iPad mini's screen, so "Save This Path" did nothing at all.
+struct PathNaming: ViewModifier {
+  @Environment(Synth.self) private var synth
+  @Bindable private var book = PathBook.own
+  @State private var typed = ""
+
+  func body(content: Content) -> some View {
+    content
+      .alert("Save this path", isPresented: $book.isNaming) {
+        TextField(book.shelf.nextName, text: $typed)
+        Button("Save") { book.save(synth.formulas, as: typed) }
+        Button("Cancel", role: .cancel) {}
+      } message: { Text("A path of yours with the same name is replaced.") }
+      .onChange(of: book.isNaming) { if book.isNaming { typed = "" } }
   }
 }
 
@@ -253,6 +264,8 @@ final class PathBook {
   static let own = PathBook()
   private(set) var shelf: PathShelf
   private(set) var trouble: String?
+  /// Set by "Save This Path", which is a row of the list; the prompt itself stands around the list.
+  var isNaming = false
   var maker: PathMaker { didSet { if maker != oldValue, let data = try? JSONEncoder().encode(maker) { UserDefaults.standard.set(data, forKey: Self.place) } } }
 
   private static let place = "pathMaker"
