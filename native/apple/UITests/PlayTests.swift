@@ -363,8 +363,12 @@ final class PlayTests: XCTestCase {
     reach(across)
     across.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.85)).tap()
     across.typeText("+cos(t)")
+    let typed = expectation(for: NSPredicate(format: "value CONTAINS '+cos(t)'"), evaluatedWith: across)
+    XCTAssertEqual(XCTWaiter.wait(for: [typed], timeout: 20), .completed, "what was typed did not stay: \(across.value ?? "")")
     keep("31-write-a-path")
-    XCTAssertTrue((across.value as? String ?? "").contains("+cos(t)"), "what was typed did not stay: \(across.value ?? "")")
+    // The maker's sliders are open above it. They used to close at the first letter, and the list jumped.
+    let screen = app.frame, keys = app.keyboards.firstMatch.frame
+    XCTAssertTrue(across.frame.maxY > screen.minY + 100 && across.frame.maxY <= (keys.isEmpty ? screen.maxY : keys.minY), "the end of the equation being typed is out of sight: \(across.frame), the keyboard \(keys)")
     XCTAssertFalse(app.staticTexts["formula-trouble"].exists, "cos(t) is not understood")
   }
   /// Scrolls the controls to it, down and then up again. The rows are made as they come near.

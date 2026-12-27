@@ -29,7 +29,7 @@ for try in {1..24}; do
   if [ "$spare" -ge 50 ]; then break; fi
   sleep 5
 done
-# A test has eight minutes; the longest takes about two and a half. On 2026-12-26 the iPhone stood still in one test
+# A test has eight minutes; the longest takes about four and a half. On 2026-12-26 the iPhone stood still in one test
 # until the step's hour was over: no log, no reason, and the tests after it never ran. Past its time a test fails,
 # the next one starts, and Xcode writes down what every program was doing (printed at the end).
 use() {
