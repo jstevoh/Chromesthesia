@@ -32,7 +32,12 @@ class OpensAndPlaysTest {
       lateinit var synth: Synth
       // Not by app.onActivity: that waits until the app has nothing to do, and while it plays it draws all the time.
       val main = Handler(Looper.getMainLooper())
-      fun <T> onMain(ask: () -> T): T = FutureTask(ask).also { main.post(it) }.get(20, TimeUnit.SECONDS)
+      fun <T> onMain(ask: () -> T): T = try { FutureTask(ask).also { main.post(it) }.get(20, TimeUnit.SECONDS) } catch (e: java.util.concurrent.TimeoutException) {
+        // Where everyone stands. Closing the app would wait for the main thread too, and nothing would ever be said.
+        for ((thread, at) in Thread.getAllStackTraces()) if (at.isNotEmpty()) println("${thread.name} (${thread.state}): ${at.take(14).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }}")
+        Runtime.getRuntime().halt(3)
+        throw e
+      }
       app.onActivity { synth = it.synth }
       val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
       fun points() = onMain { FloatArray(128).also { synth.engine.read(it) } }
