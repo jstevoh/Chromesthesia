@@ -17,7 +17,7 @@ const PAUSE = Number(process.env.ASC_PAUSE ?? 30_000);
 const { ASC_KEY_ID: keyId = '', ASC_ISSUER_ID: issuer = '', ASC_KEY: key = '' } = process.env;
 
 class Stop extends Error {}
-const stop = text => { throw new Stop(text); };
+export const stop = text => { throw new Stop(text); };
 
 /** A line of Apple's as it may be shown to everyone. */
 export function clean(text, team = '') {
@@ -36,13 +36,17 @@ export function token(now = Date.now() / 1000) {
   return `${body}.${crypto.sign('sha256', Buffer.from(body), { key, dsaEncoding: 'ieee-p1363' }).toString('base64url')}`;
 }
 
-async function apple(route, data) {
+/** One question to Apple. Its `data`, or with `whole` all of the answer. */
+export async function apple(route, data, { method = data ? 'POST' : 'GET', whole = false } = {}) {
   const answer = await fetch(APPLE + route, {
-    method: data ? 'POST' : 'GET',
+    method,
     headers: { authorization: `Bearer ${token()}`, 'content-type': 'application/json' },
     body: data && JSON.stringify({ data }),
   });
-  if (answer.ok) return (await answer.json()).data;
+  if (answer.ok) {
+    const said = await answer.json();
+    return whole ? said : said.data;
+  }
   const { errors = [] } = await answer.json().catch(() => ({}));
   const why = clean(errors.map(e => e.detail ?? e.title).join(' '));
   if (answer.status === 401) stop('Apple does not know this key. Check that ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY belong together, and that the key is still active.');
@@ -67,7 +71,7 @@ async function guard() {
   console.log('Only main can read the key.');
 }
 
-async function theApp() {
+export async function theApp() {
   const [app] = await apple(`/v1/apps?filter[bundleId]=${BUNDLE}`);
   return app ?? stop(`The app has no page in App Store Connect yet, and Apple lets only a person make it. Open https://appstoreconnect.apple.com/apps, press +, New App: iOS and macOS, Chromesthesia, English (U.S.), bundle ID ${BUNDLE}, SKU chromesthesia, Full Access. Then run this again.`);
 }
@@ -179,13 +183,16 @@ async function wait(build, system) {
   stop(`Build ${build} of ${name} was sent, but Apple was still processing it after half an hour.`);
 }
 
-const [verb, ...rest] = process.argv.slice(2);
-if (import.meta.main ?? process.argv[1]?.endsWith('app-store.mjs')) {
+/** Does the asked-for verb, and lets nothing out but our own words when it fails. */
+export async function start(verbs) {
+  const [verb, ...rest] = process.argv.slice(2);
   try {
-    await ({ guard, prepare, send, wait }[verb] ?? (() => stop('guard, prepare, send or wait?')))(...rest);
+    await (Object.hasOwn(verbs, verb ?? '') ? verbs[verb] : () => stop(`One of: ${Object.keys(verbs).join(', ')}.`))(...rest);
   } catch (error) {
     // A stack or a fetch error could hold anything; show our own words only.
     console.log(`::error::${error instanceof Stop ? error.message : `Something else went wrong (${error.name}, ${error.cause?.code ?? error.code ?? 'no code'}).`}`);
     process.exit(1);
   }
 }
+
+if (process.argv[1]?.endsWith('app-store.mjs')) await start({ guard, prepare, send, wait });
