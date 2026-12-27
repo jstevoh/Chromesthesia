@@ -143,7 +143,10 @@ public final class Movie: LivePicture {
   @ObservationIgnored private var round: Round?
   @ObservationIgnored private var landedAt = 0.0
   /// When a picture that stood still was last helped on, and how long to leave it alone after that.
-  @ObservationIgnored private var helpedAt = 0.0, restsFor = 1.0, stoodAt = 0.0
+  @ObservationIgnored private var helpedAt = 0.0
+  @ObservationIgnored private var restsFor = 1.0
+  /// When the video last stood because it was meant to.
+  @ObservationIgnored private var stoodAt = 0.0
   /// For the checks.
   @ObservationIgnored private(set) var helped = 0
   static var helps = true

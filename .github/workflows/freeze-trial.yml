@@ -13,6 +13,7 @@ jobs:
     concurrency: { group: '${{ matrix.group }}', queue: max }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@v7
       - run: sudo mdutil -a -i off; sysctl -n machdep.cpu.brand_string hw.ncpu
