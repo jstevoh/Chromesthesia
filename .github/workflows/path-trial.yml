@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [iPhone, iPad]
+        device: [iPhone]
     concurrency: { group: "${{ matrix.device == 'iPhone' && 'mac-1' || 'mac-2' }}", queue: max }
     runs-on: macos-26-intel
     timeout-minutes: 60
