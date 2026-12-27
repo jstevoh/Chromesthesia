@@ -19,7 +19,8 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     // Phones, and the emulator on a PC. Android 10 phones with 32 bits only are few, and the engine wants the other kind.
     ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
-    externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_shared" } }
+    // The engine is always built as for a release: without that, a test version played 1 s of sound in 2.6 s in the emulator, and on a phone it could stutter.
+    externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_shared", "-DCMAKE_BUILD_TYPE=RelWithDebInfo") } }
   }
   externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
   buildFeatures { compose = true; prefab = true }
@@ -55,7 +56,7 @@ dependencies {
 // The tests of the screens play the real engine: the kit's, built for this machine.
 tasks.withType<Test>().configureEach {
   dependsOn(":kit:engine")
-  testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; events("passed", "failed"); showStackTraces = true }
+  testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; events("passed", "failed", "standard_out"); showStackTraces = true }
   systemProperty("java.library.path", project(":kit").layout.buildDirectory.dir("native").get().asFile.path)
   // Robolectric fetches Android itself when a test first asks for it: settings.gradle.kts says why not from Maven Central.
   if (System.getenv("CI") != null) systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
