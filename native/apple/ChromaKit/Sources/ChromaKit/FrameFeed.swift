@@ -38,9 +38,6 @@ final class FrameFeed: @unchecked Sendable { // everything below `queue` is used
   private var isNew = false, shownAt = 0.0, soundAt = 0.0, askedAt = 0.0
   private var played: (@Sendable () -> Double)?
   private var pace = Movie.Pace()
-  /// When the last new frame came, by the device's clock.
-  private let cameAt = Mutex(0.0)
-  var lastNew: Double { cameAt.withLock { $0 } }
 
   func start() {
     queue.async { [self] in
@@ -106,7 +103,6 @@ final class FrameFeed: @unchecked Sendable { // everything below `queue` is used
       frame = Frame(buffer, turn: turn)
       isNew = true
       pace.new += 1
-      cameAt.withLock { $0 = moment }
       if let frame { film.send(frame); walls.send(frame) }
     }
     guard isNew, let frame else { return }
