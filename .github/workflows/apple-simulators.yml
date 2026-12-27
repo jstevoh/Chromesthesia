@@ -24,7 +24,9 @@ jobs:
       matrix:
         device: [iPhone, iPad]
     concurrency: { group: "${{ matrix.device == 'iPhone' && 'mac-1' || 'mac-2' }}", queue: max } # apple.yml says why
-    runs-on: macos-26-intel
+    # Apple silicon, the processor of every iPhone and iPad. On GitHub's Intel Macs a video in the iPad simulator stood still
+    # for 2 s in 3 of 5 full runs (2026-12-27); outside that simulator it never did, on Intel or Apple silicon (plan/2.85.md).
+    runs-on: macos-26
     timeout-minutes: 100 # the steps' own limits, and some
     steps:
       - uses: actions/checkout@v7
