@@ -19,12 +19,8 @@ import java.nio.ByteBuffer
 class Picture(val image: Bitmap) {
   /** `shape` is the width of what shows over its height. Returns the pixels it gave. */
   fun giveTo(engine: Engine, shape: Float): ByteBuffer {
-    val wide = minOf(image.width.toFloat(), image.height * shape).toInt().coerceAtLeast(1)
-    val high = minOf(image.height.toFloat(), image.width / shape).toInt().coerceAtLeast(1)
-    val left = (image.width - wide) / 2
-    val top = (image.height - high) / 2
     val small = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
-    Canvas(small).drawBitmap(image, Rect(left, top, left + wide, top + high), Rect(0, 0, WIDTH, HEIGHT), Paint(Paint.FILTER_BITMAP_FLAG))
+    Canvas(small).drawBitmap(image, Frames.middle(image.width, image.height, shape), Rect(0, 0, WIDTH, HEIGHT), Paint(Paint.FILTER_BITMAP_FLAG))
     // ARGB_8888 is the name; red comes first in memory, as the engine wants it.
     val rgba = ByteBuffer.allocate(WIDTH * HEIGHT * 4)
     small.copyPixelsToBuffer(rgba)
@@ -38,7 +34,10 @@ class Picture(val image: Bitmap) {
   /** The person's own, or one that was made. */
   class Photo(override val name: String, val image: Bitmap) : Scene
 
-  /** Something that moves. */
+  /** `facesPerson` is the one over the screen. */
+  data class Camera(val facesPerson: Boolean) : Scene { override val name get() = "Camera" }
+
+  /** A film. */
   sealed interface Film : Scene {
     /** Tells the player what to play. */
     fun open(context: Context, player: MediaPlayer, isTall: Boolean)
@@ -62,7 +61,7 @@ class Picture(val image: Bitmap) {
 
     /** The picture of a scene that stands still, and null for one that moves. */
     fun of(assets: AssetManager, scene: Scene, tall: Boolean): Picture? = when (scene) {
-      is Film -> null
+      is Film, is Camera -> null
       is Demo -> assets.open("${scene.file}-${if (tall) "tall" else "wide"}.jpg").use { BitmapFactory.decodeStream(it) }
       is Photo -> scene.image
     }?.let(::Picture)

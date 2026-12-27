@@ -2,9 +2,7 @@ package org.omnibrains.chromesthesia
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Matrix
-import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
@@ -16,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.viewinterop.AndroidView
 import org.omnibrains.chromesthesia.kit.PictureFilter
-import java.nio.ByteBuffer
 import kotlin.math.roundToInt
 
 /** A video that fills the screen, round and round, and is what the points play. */
@@ -37,9 +34,7 @@ internal class MovieView(context: Context, private val scene: Picture.Film, priv
   /** There while there is something to draw on: Android takes that away behind another app, and brings it back. */
   private var player: MediaPlayer? = null
   private var surface: Surface? = null
-  private val small = Bitmap.createBitmap(Picture.WIDTH, Picture.HEIGHT, Bitmap.Config.ARGB_8888)
-  private val rgba = ByteBuffer.allocateDirect(small.byteCount)
-  private val brush = Paint(Paint.FILTER_BITMAP_FLAG)
+  private val small = Frames(synth)
   /** A frame as it is, before what is beyond the screen's edge is left out. */
   private var whole: Bitmap? = null
   /** How many frames the engine was given, for the test. */
@@ -96,11 +91,7 @@ internal class MovieView(context: Context, private val scene: Picture.Film, priv
     val seenHigh = (high / down).roundToInt()
     val left = (wide - seenWide) / 2
     val top = (high - seenHigh) / 2
-    Canvas(small).drawBitmap(frame, Rect(left, top, left + seenWide, top + seenHigh), Rect(0, 0, small.width, small.height), brush)
-    rgba.rewind()
-    small.copyPixelsToBuffer(rgba)
-    synth.seen = rgba
-    synth.engine.setFrame(rgba, small.width, small.height, System.nanoTime() / 1e9)
+    small.give(frame, Rect(left, top, left + seenWide, top + seenHigh))
     frames++
   }
 }

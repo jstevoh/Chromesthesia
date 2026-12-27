@@ -9,7 +9,7 @@ export ANDROID_USER_HOME=$HOME/.android ANDROID_AVD_HOME=$HOME/.android/avd; mkd
 sudo chmod 666 /dev/kvm # or every step of the phone's processor is played by hand
 "$tools/sdkmanager" --install emulator platform-tools "$image" < /dev/null > /dev/null
 echo no | "$tools/avdmanager" create avd --force -n phone -k "$image" -d pixel_7 > /dev/null
-"$sdk/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > "$to/emulator.log" 2>&1 &
+"$sdk/emulator/emulator" -avd phone -no-window -no-audio -camera-back emulated -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > "$to/emulator.log" 2>&1 &
 phone=$!
 trap 'adb emu kill > /dev/null 2>&1 || true; tail -5 "$to/emulator.log"' EXIT
 export PATH="$sdk/platform-tools:$PATH"
@@ -19,11 +19,13 @@ echo "booted after $SECONDS s"
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb logcat -c
-adb shell am instrument -w -r $id.test/androidx.test.runner.AndroidJUnitRunner | tee "$to/tests.txt" | grep -vE '^INSTRUMENTATION_STATUS: (id|current|numtests)='
+echo "installed after $SECONDS s"
+# Of a test that hangs, too, what the phone wrote is worth more than the rest of the job's hour.
+timeout 240 adb shell am instrument -w -r $id.test/androidx.test.runner.AndroidJUnitRunner | tee "$to/tests.txt" | grep -vE '^INSTRUMENTATION_STATUS: (id|current|numtests)=' || true
 grep -q '^OK (' "$to/tests.txt" || { adb logcat -d -t 300 '*:W'; exit 1; }
 adb logcat -d -s System.out:I | tail -5
-adb shell am start -W -n $id/.MainActivity
+timeout 60 adb shell am start -W -n $id/.MainActivity
 sleep 3; adb exec-out screencap -p > "$to/android-open.png"
 size=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
-adb shell input tap $((${size%x*} / 2)) $((${size#*x} - 190))
+adb shell input tap $((${size%x*} * 11 / 100)) $((${size#*x} - 180)) # Play, at the left end of the bar
 sleep 3; adb exec-out screencap -p > "$to/android-playing.png"

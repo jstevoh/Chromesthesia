@@ -56,6 +56,7 @@ fun Stage(modifier: Modifier = Modifier) = BoxWithConstraints(modifier.fillMaxSi
   val shown = whole.blur(filter.blur.dp)
   if (picture != null) Image(remember(picture) { picture.image.asImageBitmap() }, contentDescription = null, shown, contentScale = ContentScale.Crop, colorFilter = filter.colorFilter)
   else if (scene is Picture.Film) MovieStage(scene, filter, shown)
+  else if (scene is Picture.Camera) CameraStage(scene, shape, filter, shown)
   Box(whole.then(touch).testTag("stage").semantics {
     contentDescription = "Picture: ${scene.name}. " + if (synth.mode == "score") "Read as a score, from side to side" else "Drag to move the scan, pinch to size it"
   })

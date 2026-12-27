@@ -1,5 +1,7 @@
 package org.omnibrains.chromesthesia
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -58,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -166,13 +169,19 @@ private fun PlayButton(modifier: Modifier, size: Int = 52) {
   ) { Icon(if (synth.isPlaying) Signs.stop else Signs.play, contentDescription = null, tint = Color.White) }
 }
 
-/** Which picture is played. The camera comes with 2.51k. */
+/** Which picture is played. */
 @Composable
 private fun PictureMenu(modifier: Modifier) {
   val synth = LocalSynth.current
   var isOpen by remember { mutableStateOf(false) }
   // Android's own chooser shows the photos and hands over the one that was touched, so the app needs no permission to see them all.
   val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(synth::open) }
+  val context = LocalContext.current
+  val cameras = remember { listOf(PackageManager.FEATURE_CAMERA, PackageManager.FEATURE_CAMERA_FRONT).map(context.packageManager::hasSystemFeature) }
+  // Asks the first time, and answers at once when the person has said yes before.
+  val leave = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { may ->
+    if (may) synth.show(Picture.Camera(facesPerson = !cameras[0])) else synth.trouble = "The camera is turned off for Chromesthesia. Turn it on in the phone’s settings, under Apps, Chromesthesia, Permissions."
+  }
   Box(modifier) {
     Row(
       Modifier.testTag("picture").clip(CircleShape).clickable(role = Role.DropdownList) { isOpen = true }.semantics(mergeDescendants = true) { contentDescription = "Picture" }.heightIn(min = 48.dp).padding(horizontal = 12.dp),
@@ -184,6 +193,9 @@ private fun PictureMenu(modifier: Modifier) {
     }
     DropdownMenu(isOpen, onDismissRequest = { isOpen = false }, containerColor = Ink.row) {
       DropdownMenuItem({ Text("Choose a photo or video") }, onClick = { isOpen = false; photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) })
+      val camera = synth.scene as? Picture.Camera
+      if (camera != null && cameras.all { it }) DropdownMenuItem({ Text("Turn the camera around") }, onClick = { isOpen = false; synth.show(Picture.Camera(!camera.facesPerson)) })
+      if (camera == null && cameras.any { it }) DropdownMenuItem({ Text("Use the camera") }, onClick = { isOpen = false; leave.launch(Manifest.permission.CAMERA) })
       for ((title, scenes) in listOf("Videos to try" to Picture.films, "Pictures to try" to Picture.demos)) {
         Text(title, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Ink.quiet, style = MaterialTheme.typography.titleSmall)
         for (one in scenes) DropdownMenuItem(

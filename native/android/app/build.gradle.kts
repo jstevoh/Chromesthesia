@@ -37,6 +37,7 @@ dependencies {
   implementation("androidx.compose.foundation:foundation")
   implementation("androidx.compose.material3:material3")
   implementation("androidx.activity:activity-compose:1.13.1")
+  for (part in listOf("core", "camera2", "lifecycle", "view")) implementation("androidx.camera:camera-$part:1.7.0")
   implementation("com.google.oboe:oboe:1.11.2")
   testImplementation("junit:junit:4.13.2")
   testImplementation("org.robolectric:robolectric:4.18.1")
@@ -46,6 +47,7 @@ dependencies {
   testImplementation("androidx.test.ext:junit:1.3.0")
   debugImplementation("androidx.compose.ui:ui-test-manifest")
   androidTestImplementation("androidx.test:runner:1.7.0")
+  androidTestImplementation("androidx.test:rules:1.7.0")
   androidTestImplementation("androidx.test:core:1.7.0")
   androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }
