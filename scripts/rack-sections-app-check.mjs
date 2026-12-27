@@ -2,7 +2,7 @@
 // serves a built dist/ in headless Chromium and checks that
 //   - every Rack drone and sequence sounds, as loud as the plain ones, without clipping, and no
 //     drone peaks over 0.75 on its bus with Drone Gain at 100 % (as in check:drone), in 16 s of
-//     each; check:rack-drones-peak hears minutes
+//     each; check:rack-drones-peak plays the loudest moment of each
 //   - what is heard comes from the Rack: with its worklet unplugged the section is silent
 //   - a plain preset brings the oscillators back and leaves the Rack silent
 //   - the drone's Spread LFO reaches the Rack's pitch, and turning it off lets the notes go
