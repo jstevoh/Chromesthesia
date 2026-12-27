@@ -56,9 +56,9 @@ fun LookPage() {
   Section("Colors of the points", footer = if (look.isAuto) "Each point has the opposite of the color under it, so that it stands out." else null) {
     Segments("Colors", listOf("Palette", "From the picture"), if (look.isAuto) 1 else 0, "colors") { synth.look = look.copy(isAuto = it == 1) }
     if (!look.isAuto) {
-      val own = Look.offered.pictures[synth.scene.name]?.let { Look.Palette("Picture’s own", it) }
+      val own = Look.offered.pictures[synth.scene.name]?.let { Look.Palette(OWN, it) }
       Tiles(listOfNotNull(own) + Look.offered.palettes) {
-        val isOwn = it === own
+        val isOwn = it.name == OWN
         Tile(it.name, "palette-${it.name}", if (isOwn) look.palette == it.colours else look.paletteName == it.name, { synth.look = if (isOwn) look.suit(it.colours) else look.choose(it) }) {
           Row(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape)) { for (color in it.colours) Box(Modifier.weight(1f).fillMaxHeight().background(color.color)) }
         }
@@ -132,6 +132,7 @@ private fun sample(scene: Picture.Scene): ImageBitmap? {
   }
   return small
 }
+private const val OWN = "Picture’s own"
 private val RAINBOW = listOf(RGB(0.35, 0.34, 0.84), RGB(1.0, 0.18, 0.33), RGB(1.0, 0.58, 0.0), RGB(1.0, 0.8, 0.0), RGB(0.19, 0.69, 0.78))
 
 /** Its colors as Android counts them, 0 to 255; null for the picture as it is. The blur is a thing of its own. */

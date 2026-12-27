@@ -96,17 +96,17 @@ class LookPageTest {
     screen.setContent { MainScreen(synth) }
     synth.play()
     synth.silent.play(0.5)
-    fun Bitmap.count(near: RGB) = (0..<height step 2).sumOf { y -> (0..<width step 2).count { x -> getPixel(x, y).let { abs((it shr 16 and 0xFF) / 255.0 - near.red) + abs((it shr 8 and 0xFF) / 255.0 - near.green) + abs((it and 0xFF) / 255.0 - near.blue) < 0.12 } } }
-    val green = RGB(0.0, 1.0, 0.0)
+    // A glow lets the picture through, so: much greener than anything in it.
+    fun Bitmap.greens() = (0..<height step 2).sumOf { y -> (0..<width step 2).count { x -> getPixel(x, y).let { (it shr 8 and 0xFF) > 100 + maxOf(it shr 16 and 0xFF, it and 0xFF) } } }
     screen.mainClock.autoAdvance = false
-    val before = screen.picture("android-9-points").count(green)
-    synth.look = synth.look.copy(palette = listOf(green))
+    val before = screen.picture("android-9-points").greens()
+    synth.look = synth.look.copy(palette = listOf(RGB(0.0, 1.0, 0.0)))
     screen.mainClock.advanceTimeBy(50)
-    val after = screen.picture("android-10-green-points").count(green)
+    val after = screen.picture("android-10-green-points").greens()
     assertTrue("$before green dots before, and $after after", after > before + 100)
     synth.shows = synth.shows.copy(points = false)
     screen.mainClock.advanceTimeBy(50)
-    assertTrue("hidden", screen.picture("android-hidden").count(green) <= before)
+    assertTrue("hidden", screen.picture("android-hidden").greens() <= before)
   }
 
   @Test fun itDriftsWithTheScale() {

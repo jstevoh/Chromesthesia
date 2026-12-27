@@ -37,9 +37,9 @@ import kotlin.random.Random
  * What is playing: the engine, the speakers and the picture. The one place the screens change any of them, and
  * it outlives a screen that is made anew. All of it belongs to the main thread.
  */
-class Synth(app: Application, output: (Engine) -> Output) : AndroidViewModel(app) {
+class Synth(app: Application, output: (Engine) -> Output, ports: (Context) -> MidiPorts) : AndroidViewModel(app) {
   /** The one Android makes for the screen. */
-  constructor(app: Application) : this(app, ::Speakers)
+  constructor(app: Application) : this(app, ::Speakers, ::AndroidMidiPorts)
 
   val engine = Engine(48_000.0)
   val speakers = output(engine)
@@ -81,6 +81,7 @@ class Synth(app: Application, output: (Engine) -> Output) : AndroidViewModel(app
 
   private fun rest() {
     speakers.stop()
+    midi.rest()
     manners.end()
     PlayingService.end(getApplication())
   }
@@ -208,8 +209,12 @@ class Synth(app: Application, output: (Engine) -> Output) : AndroidViewModel(app
     }
   }
 
+  /** Last, for it looks at all of the others. */
+  val midi = Midi(app, this, ports(app))
+
   override fun onCleared() {
     rest()
+    midi.close()
     speakers.close()
     engine.close()
   }

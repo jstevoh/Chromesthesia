@@ -2,6 +2,7 @@
 // for one. Nothing is decided here. `render` is for checks and exports; the app's speakers call
 // chroma_render_at from C++, because a Java thread can be stopped by the garbage collector.
 #include "chroma_core.h"
+#include <algorithm>
 #include <jni.h>
 #include <string>
 
@@ -99,6 +100,14 @@ CORE(jstring, instrument)(JNIEnv *env, jobject, jlong e, jint nth) {
 }
 CORE(jint, step)(JNIEnv *, jobject, jlong e) { return chroma_step(at(e)); }
 CORE(void, playStep)(JNIEnv *, jobject, jlong e, jint voice, jint step) { chroma_play_step(at(e), voice, step); }
+CORE(void, sendMidi)(JNIEnv *, jobject, jlong e, jint mode, jint channel) { chroma_send_midi(at(e), static_cast<ChromaMidiMode>(mode), channel); }
+/// The messages that wait, no more than fit: when each is heard, and its three bytes. Returns how many.
+CORE(jint, takeMidi)(JNIEnv *env, jobject, jlong e, jdoubleArray times, jbyteArray bytes) {
+  ChromaMidi all[64];
+  const int count = chroma_take_midi(at(e), all, std::min<int>(std::min<int>(64, env->GetArrayLength(times)), env->GetArrayLength(bytes) / 3));
+  for (int k = 0; k < count; k++) { env->SetDoubleArrayRegion(times, k, 1, &all[k].at); env->SetByteArrayRegion(bytes, k * 3, 3, reinterpret_cast<const jbyte *>(all[k].bytes)); }
+  return count;
+}
 CORE(jfloat, peak)(JNIEnv *, jobject, jlong e) { float peak = 0, reduction = 0; chroma_meter(at(e), &peak, &reduction); return peak; }
 CORE(void, setPlaying)(JNIEnv *, jobject, jlong e, jboolean playing) { chroma_set_playing(at(e), playing); }
 CORE(void, render)(JNIEnv *env, jobject, jlong e, jfloatArray left, jfloatArray right, jint frames) {

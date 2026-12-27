@@ -28,6 +28,8 @@ internal object Core {
   external fun instrument(engine: Long, nth: Int): String?
   external fun step(engine: Long): Int
   external fun playStep(engine: Long, voice: Int, step: Int)
+  external fun sendMidi(engine: Long, mode: Int, channel: Int)
+  external fun takeMidi(engine: Long, at: DoubleArray, bytes: ByteArray): Int
   external fun peak(engine: Long): Float
   external fun setPlaying(engine: Long, playing: Boolean)
   external fun render(engine: Long, left: FloatArray, right: FloatArray, frames: Int)
@@ -139,6 +141,23 @@ class Engine(val sampleRate: Double) : AutoCloseable {
   val step: Int? get() = Core.step(open).takeIf { it >= 0 }
   /** Plays one step of one of the sequencer's voices now, on or not, while the engine plays. */
   fun playStep(step: Int, voice: Int) = Core.playStep(open, voice, step)
+
+  /** Every point on one channel, each pitch at its nearest note, or a channel for each point, with pitch bend for what lies between. */
+  enum class MidiMode { OFF, ONE, EACH }
+  /** A note that a point plays, or its end: `at` is the second of the sound it is heard at. */
+  data class MidiMessage(val at: Double, val status: Int, val a: Int, val b: Int)
+  /** The points' notes as MIDI, on `channel` 0 to 15. Each call first ends the notes that sound: call it too when they are to go somewhere else. */
+  fun sendMidi(mode: MidiMode, channel: Int = 0) = Core.sendMidi(open, mode.ordinal, channel)
+  /** The messages that wait, in the order they were made; some are for up to 0.7 s ahead. For one thread, whichever it is. */
+  fun takeMidi(): List<MidiMessage> {
+    val at = DoubleArray(64)
+    val bytes = ByteArray(3 * at.size)
+    return buildList { while (true) {
+      val count = Core.takeMidi(open, at, bytes)
+      if (count == 0) break
+      for (nth in 0..<count) { val (status, a, b) = List(3) { bytes[3 * nth + it].toInt() and 0xFF }; add(MidiMessage(at[nth], status, a, b)) }
+    } }
+  }
 
   /** The loudest sample since the last call, 0 to 1. */
   fun peak(): Float = Core.peak(open)

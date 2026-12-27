@@ -1,0 +1,121 @@
+package org.omnibrains.chromesthesia
+
+import android.content.Context
+import android.content.pm.PackageManager
+import android.media.midi.MidiDevice
+import android.media.midi.MidiDeviceInfo
+import android.media.midi.MidiInputPort
+import android.media.midi.MidiManager
+import android.media.midi.MidiReceiver
+import android.os.Handler
+import android.os.Looper
+import org.omnibrains.chromesthesia.kit.MidiStream
+
+/**
+ * What is plugged in, by its name: it may be unplugged and come back. A test has ports of its own. All of it belongs to
+ * the main thread, and so do both calls back, but for `send`.
+ */
+interface MidiPorts : AutoCloseable {
+  data class Message(val status: Int, val a: Int, val b: Int, val from: String)
+
+  /** Devices that play or turn something, and devices that take notes. */
+  val inputs: List<String>
+  val outputs: List<String>
+  /** Whether the device that was chosen takes notes now. */
+  val isSending: Boolean
+  var onChange: () -> Unit
+  var onMessage: (Message) -> Unit
+  /** Starts to look and listen. */
+  fun open()
+  /** Where the notes go from now on, or nowhere. */
+  fun choose(output: String?)
+  /** One message, to be heard at this moment of System.nanoTime. On any thread. */
+  fun send(bytes: ByteArray, at: Long)
+}
+
+/** Android's. A keyboard on a USB cable is there by itself; one on Bluetooth once a settings app has connected it. */
+class AndroidMidiPorts(context: Context) : MidiPorts {
+  private val manager = if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_MIDI)) context.getSystemService(MidiManager::class.java) else null
+  private val main = Handler(Looper.getMainLooper())
+  private val all = linkedMapOf<Int, MidiDeviceInfo>()
+  private val opened = mutableMapOf<Int, MidiDevice>()
+  private var chosen: String? = null
+  private var port: Pair<Int, MidiInputPort>? = null
+  @Volatile private var out: MidiInputPort? = null // the same, for the thread that sends
+
+  override var onChange: () -> Unit = {}
+  override var onMessage: (MidiPorts.Message) -> Unit = {}
+  // Android names a device's holes from the device's side: what it takes in is its input port.
+  override val inputs get() = all.values.filter { it.outputPortCount > 0 }.map(::name).distinct()
+  override val outputs get() = all.values.filter { it.inputPortCount > 0 }.map(::name).distinct()
+  override val isSending get() = port != null
+
+  private fun name(of: MidiDeviceInfo): String = of.properties.getString(MidiDeviceInfo.PROPERTY_NAME) ?: of.properties.getString(MidiDeviceInfo.PROPERTY_PRODUCT) ?: "MIDI"
+
+  private val watch = object : MidiManager.DeviceCallback() {
+    override fun onDeviceAdded(device: MidiDeviceInfo) = add(device)
+    override fun onDeviceRemoved(device: MidiDeviceInfo) {
+      all.remove(device.id)
+      if (port?.first == device.id) leave()
+      opened.remove(device.id)?.close()
+      onChange()
+    }
+  }
+
+  // The calls that replaced these two in Android 13 tell of MIDI 2.0's devices apart from the others. These two still tell of all that speak 1.0.
+  @Suppress("DEPRECATION")
+  override fun open() {
+    val manager = manager ?: return
+    manager.registerDeviceCallback(watch, main)
+    manager.devices.forEach(::add)
+  }
+
+  private fun add(device: MidiDeviceInfo) {
+    if (all.put(device.id, device) != null) return
+    // Android's answer comes later, on the main thread. A device that another app holds for itself gives none.
+    manager?.openDevice(device, { its ->
+      if (its == null) return@openDevice
+      if (device.id !in all) return@openDevice its.close()
+      opened[device.id] = its
+      for (nth in 0..<device.outputPortCount) its.openOutputPort(nth)?.connect(listener(name(device)))
+      reach()
+    }, main)
+    onChange()
+  }
+  private fun listener(from: String) = object : MidiReceiver() {
+    private val stream = MidiStream { status, a, b -> main.post { onMessage(MidiPorts.Message(status, a, b, from)) } }
+    override fun onSend(bytes: ByteArray, offset: Int, count: Int, timestamp: Long) = stream.take(bytes, offset, count)
+  }
+
+  override fun choose(output: String?) {
+    chosen = output
+    if (port?.let { (id) -> all[id]?.let(::name) } != output) leave()
+    reach()
+  }
+  /** Opens the way to the device that was chosen, once that is there. */
+  private fun reach() {
+    if (port != null || chosen == null) return onChange()
+    val (id, device) = opened.entries.firstOrNull { (id) -> all[id]?.let { it.inputPortCount > 0 && name(it) == chosen } == true } ?: return onChange()
+    port = device.openInputPort(0)?.let { id to it }
+    out = port?.second
+    onChange()
+  }
+  private fun leave() {
+    out = null
+    runCatching { port?.second?.close() }
+    port = null
+  }
+  override fun send(bytes: ByteArray, at: Long) {
+    // It may be pulled out at this very moment, which Android tells by an exception.
+    runCatching { out?.send(bytes, 0, bytes.size, at) }
+  }
+
+  @Suppress("DEPRECATION")
+  override fun close() {
+    leave()
+    manager?.unregisterDeviceCallback(watch)
+    opened.values.forEach { runCatching { it.close() } }
+    opened.clear()
+    all.clear()
+  }
+}

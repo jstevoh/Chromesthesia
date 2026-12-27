@@ -29,6 +29,8 @@ class SilentOutput(private val engine: Engine) : Output {
   override var played = 0.0
     private set
 
+  /** As if what was made so far were heard just now. */
+  override val start: Double? get() = System.nanoTime() / 1e9 - played
   override fun start(): String? { isOn = true; return null }
   override fun stop() { isOn = false }
   override fun close() = stop()
@@ -44,8 +46,27 @@ class SilentOutput(private val engine: Engine) : Output {
   }
 }
 
+/** A keyboard, a knob box and a synth, as a test plugs them in. */
+class PretendPorts : MidiPorts {
+  override var inputs = listOf("Keys", "Knobs")
+  override var outputs = listOf("Synth")
+  override var onChange: () -> Unit = {}
+  override var onMessage: (MidiPorts.Message) -> Unit = {}
+  private var chosen: String? = null
+  override val isSending get() = chosen in outputs
+  /** What was sent: the three bytes and where to. */
+  val sent = java.util.concurrent.ConcurrentLinkedQueue<List<Int>>()
+  override fun open() {}
+  override fun choose(output: String?) { chosen = output; onChange() }
+  override fun send(bytes: ByteArray, at: Long) { sent += bytes.map { it.toInt() and 0xFF } }
+  override fun close() {}
+
+  fun say(from: String, vararg bytes: Int) = onMessage(MidiPorts.Message(bytes[0], bytes[1], bytes[2], from))
+  fun plug(outputs: List<String>) { this.outputs = outputs; onChange() }
+}
+
 /** The app's state with the real engine and speakers that a test turns by hand. */
-fun silentSynth() = Synth(ApplicationProvider.getApplicationContext<Application>(), ::SilentOutput)
+fun silentSynth(ports: PretendPorts = PretendPorts()) = Synth(ApplicationProvider.getApplicationContext<Application>(), ::SilentOutput) { ports }
 val Synth.silent get() = speakers as SilentOutput
 
 /** What the screen shows, to app/build/pictures: GitHub prints it, and people look at it. */

@@ -30,6 +30,14 @@ public:
     // Outside the lock: it waits for the callback, and an error's callback waits for the lock.
     if (last) { last->stop(); last->close(); }
   }
+  /// The second of the phone's clock at which the first sample of all was heard, had there been no pauses; 0 when it can't be told.
+  double began() {
+    const std::lock_guard<std::mutex> one(turn);
+    if (!stream) return 0;
+    const auto now = stream->getTimestamp(CLOCK_MONOTONIC);
+    if (!now) return 0;
+    return static_cast<double>(now.value().timestamp) / 1e9 - static_cast<double>(before + now.value().position) / rate;
+  }
   double played() const { return static_cast<double>(frames.load(std::memory_order_relaxed)) / rate; }
 
   oboe::DataCallbackResult onAudioReady(oboe::AudioStream *, void *to, int32_t count) override {
@@ -61,6 +69,7 @@ private:
   std::shared_ptr<oboe::AudioStream> stream;
   bool wanted = false;
   std::atomic<int64_t> frames{0};
+  int64_t before = 0; // the frames of the streams before this one
   float left[MOST]{}, right[MOST]{};
 
   const char *open() {
@@ -78,6 +87,7 @@ private:
       ->setSampleRateConversionQuality(oboe::SampleRateConversionQuality::High)
       ->setDataCallback(this)
       ->setErrorCallback(this);
+    before = frames.load(std::memory_order_relaxed);
     oboe::Result went = builder.openStream(stream);
     if (went == oboe::Result::OK) went = stream->requestStart();
     if (went == oboe::Result::OK) return nullptr;
@@ -95,4 +105,5 @@ SPEAKERS(jlong, create)(JNIEnv *, jobject, jlong engine, jint rate) { return rei
 SPEAKERS(void, destroy)(JNIEnv *, jobject, jlong s) { delete at(s); }
 SPEAKERS(jstring, start)(JNIEnv *env, jobject, jlong s) { const char *why = at(s)->start(); return why ? env->NewStringUTF(why) : nullptr; }
 SPEAKERS(void, stop)(JNIEnv *, jobject, jlong s) { at(s)->stop(); }
+SPEAKERS(jdouble, began)(JNIEnv *, jobject, jlong s) { return at(s)->began(); }
 SPEAKERS(jdouble, played)(JNIEnv *, jobject, jlong s) { return at(s)->played(); }
