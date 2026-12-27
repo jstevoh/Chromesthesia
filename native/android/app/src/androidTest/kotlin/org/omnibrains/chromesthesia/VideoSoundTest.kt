@@ -2,6 +2,7 @@ package org.omnibrains.chromesthesia
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -12,6 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.omnibrains.chromesthesia.kit.FilmPlan
 import org.omnibrains.chromesthesia.kit.MovieLoop
 import java.io.File
 import java.util.concurrent.FutureTask
@@ -102,7 +104,29 @@ class VideoSoundTest {
       onMain { movie.loopsAll(); movie.isMuted = true }
       Thread.sleep(500)
       assertEquals("it sounds though it is muted", 0, listen(4.0).first.size)
-      onMain { movie.isMuted = false; synth.show(Picture.demos.first()) }
+
+      // A film of it that is made without playing it: the same places, and the colors it was made with.
+      onMain { movie.isMuted = false; synth.recorder.export(6, FilmPlan(360, 640, 6, 1_000_000)) }
+      val asked = System.nanoTime()
+      while (onMain { synth.recorder.isBusy }) { assertTrue("60 s", System.nanoTime() - asked < 60_000_000_000); Thread.sleep(100) }
+      assertEquals(null, onMain { synth.recorder.trouble })
+      val made = onMain { synth.recorder.takes.first() }.file
+      val begins = SoundTrack { it.setDataSource(made.path) }.use { track ->
+        track.seek(0.0)
+        val all = ArrayList<Float>()
+        while (track.next()) for (k in 0..<track.count) all += track.left[k]
+        all.indices.filter { k -> k >= 4_800 && abs(all[k]) > 0.05f && k % 48 == 0 && (1..100).all { abs(all[k - it * 48 + it % 7]) < 0.05f } }.map { it / rate.toDouble() }
+      }
+      val look = MediaMetadataRetriever().apply { setDataSource(made.path) }
+      val reds = listOf(0.5, 2.0, 3.5, 5.0).map { at -> look.getFrameAtTime((at * 1e6 + 5_000).toLong(), MediaMetadataRetriever.OPTION_CLOSEST)!!.getPixel(8, 8).let { Triple(Color.red(it), Color.green(it), Color.blue(it)) } }
+      look.release()
+      println("a film of a video, made in ${(System.nanoTime() - asked) / 1_000_000} ms: the tone begins at $begins s, the colors at 0.5, 2, 3.5 and 5 s are $reds")
+      assertEquals(2, begins.size)
+      assertEquals(1.0, begins[0], 0.02)
+      assertEquals(4.0, begins[1], 0.02)
+      for ((nth, red) in listOf(30, 120, 30, 120).withIndex()) reds[nth].let { (r, g, b) -> assertTrue("$reds", abs(r - red) < 14 && abs(g - 40) < 14 && abs(b - 90) < 14) }
+
+      onMain { synth.show(Picture.demos.first()) }
       Thread.sleep(1_000)
       assertEquals("it goes on after its video", 0, listen(4.0).first.size)
       onMain { synth.stop() }

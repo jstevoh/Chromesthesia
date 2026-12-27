@@ -15,12 +15,14 @@ import org.junit.runner.RunWith
 import org.omnibrains.chromesthesia.kit.MovieLoop
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowMediaPlayer
 import org.robolectric.shadows.util.DataSource
 
 /** The bar under a video: its place, its loop and its own sound. How it sounds is for VideoSoundTest, on a device. */
 @RunWith(OnThisMachine::class)
-@Config(sdk = [35])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w412dp-h915dp-420dpi")
 class MovieTest {
   @get:Rule val screen = createComposeRule()
   private val synth by lazy { silentSynth() }

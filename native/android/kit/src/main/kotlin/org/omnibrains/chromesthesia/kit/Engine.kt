@@ -34,6 +34,7 @@ internal object Core {
   external fun releaseInput(input: Long)
   external fun setInput(engine: Long, input: Long)
   external fun setInputLevel(engine: Long, level: Double, effects: Boolean)
+  external fun busDelay(engine: Long): Double
   external fun writeInput(input: Long, left: FloatArray, right: FloatArray, frames: Int, ahead: Double, fresh: Boolean)
   external fun followClock(engine: Long, follows: Boolean)
   external fun hearClock(engine: Long, status: Int, a: Int, b: Int, seconds: Double)
@@ -176,6 +177,9 @@ class Engine(val sampleRate: Double) : AutoCloseable {
   fun plug(input: EngineInput?) = Core.setInput(open, input?.open ?: 0)
   /** How loud it is, 0 to 1, and whether it goes through the scanner's effects. */
   fun setInput(level: Double, throughEffects: Boolean) = Core.setInputLevel(open, level, throughEffects)
+
+  /** Seconds by which every sound leaves the engine later than it was made, this one too. It never changes. */
+  val busDelay: Double get() = Core.busDelay(open)
 
   // One tempo with others
 

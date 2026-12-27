@@ -35,6 +35,7 @@ import org.omnibrains.chromesthesia.kit.fade
 import org.omnibrains.chromesthesia.kit.twin
 import java.io.File
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -193,8 +194,8 @@ class Recorder(private val app: Application, private val synth: Synth, private v
 
   // Without waiting
 
-  /** What moves is recorded while it plays: a video's frames come from the screen. */
-  val canExport get() = synth.scene !is Picture.Film && synth.scene !is Picture.Camera
+  /** The camera is recorded while it plays, and a video needs to have been opened. */
+  val canExport get() = when (synth.scene) { is Picture.Camera -> false; is Picture.Film -> synth.movie != null; else -> true }
 
   /** This sound from its start, for so long, with the picture where there is a plan. On an engine of its own, so that the one that plays goes on. */
   fun export(seconds: Int, plan: FilmPlan? = null) {
@@ -206,16 +207,31 @@ class Recorder(private val app: Application, private val synth: Synth, private v
     val scene = synth.scene
     val filter = synth.look.filter
     val shape = plan?.shape?.toFloat() ?: synth.shape
+    val loop = synth.movie?.loop
+    val isHeard = synth.movie?.run { hasSound && !isMuted } == true
+    if (isHeard) engine.setInput(1.0, synth.videoSwitches.isThroughEffects)
     done = 0.0
     left = null
     work = scope.launch {
       try {
         val made = plan?.fits(room) ?: seconds
         withContext(desk) { engine.use {
-          val picture = Picture.of(app.assets, scene, shape < 1)!!
-          val seen = picture.giveTo(engine, shape) // the points see what the film shows
-          val art = plan?.let { FilmArt(app, it.width, it.height).apply { show(picture.image, filter) } }
-          write(file, engine, made, plan) { at -> art?.draw(Shot(at, synth.scan(engine, seen, FloatArray(Parameter.POINTS * 4)), engine.playhead, style, scene, filter), at) }
+          val art = plan?.let { FilmArt(app, it.width, it.height) }
+          val read = FloatArray(Parameter.POINTS * 4)
+          fun draw(at: Double, seen: ByteBuffer) = art?.draw(Shot(at, synth.scan(engine, seen, read), engine.playhead, style, scene, filter), at)
+          // The points see what the film shows.
+          if (scene is Picture.Film) {
+            // For the sound alone its frames are as small as the points read them.
+            val (wide, high) = plan?.run { width to height } ?: if (shape < 1) Picture.HEIGHT to (Picture.HEIGHT / shape).toInt() else (Picture.HEIGHT * shape).toInt() to Picture.HEIGHT
+            MovieScene(app, scene, loop!!, wide, high, engine, isHeard).use { movie ->
+              write(file, engine, made, plan, before = { at, long -> if (movie.give(at, long)) art?.show(movie.frame, filter) }) { at -> draw(at, movie.seen) }
+            }
+          } else {
+            val picture = Picture.of(app.assets, scene, shape < 1)!!
+            val seen = picture.giveTo(engine, shape)
+            art?.show(picture.image, filter)
+            write(file, engine, made, plan) { at -> draw(at, seen) }
+          }
         } }
         if (made < seconds) trouble = "This phone ran out of room, so the video is ${clock(made.toDouble())} long. Make room and export it again for the rest."
       } catch (e: CancellationException) {
@@ -233,7 +249,7 @@ class Recorder(private val app: Application, private val synth: Synth, private v
   }
   fun cancelExport() { if (done != null) work?.cancel() }
 
-  private suspend fun write(file: File, engine: Engine, seconds: Int, plan: FilmPlan?, picture: (Double) -> Bitmap?) {
+  private suspend fun write(file: File, engine: Engine, seconds: Int, plan: FilmPlan?, before: (at: Double, long: Double) -> Unit = { _, _ -> }, picture: (Double) -> Bitmap?) {
     val rate = engine.sampleRate.toInt()
     val block = rate / FilmPlan.FRAMES_PER_SECOND
     val blocks = seconds * FilmPlan.FRAMES_PER_SECOND
@@ -248,6 +264,7 @@ class Recorder(private val app: Application, private val synth: Synth, private v
       engine.setPlaying(true)
       for (nth in 0..<blocks) {
         currentCoroutineContext().ensureActive()
+        before(nth.toDouble() / FilmPlan.FRAMES_PER_SECOND, 1.0 / FilmPlan.FRAMES_PER_SECOND)
         engine.render(left, right)
         for (k in 0..<block) { both[2 * k] = left[k]; both[2 * k + 1] = right[k] }
         if (nth == blocks - 1) fade(both, block, over = rate * 3 / 100)

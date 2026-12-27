@@ -112,6 +112,7 @@ CORE(jlong, createInput)(JNIEnv *, jobject, jlong e, jdouble rate) { return rein
 CORE(void, releaseInput)(JNIEnv *, jobject, jlong input) { chroma_input_release(reinterpret_cast<ChromaInput *>(input)); }
 CORE(void, setInput)(JNIEnv *, jobject, jlong e, jlong input) { chroma_set_input(at(e), reinterpret_cast<ChromaInput *>(input)); }
 CORE(void, setInputLevel)(JNIEnv *, jobject, jlong e, jdouble level, jboolean effects) { chroma_set_input_level(at(e), level, effects); }
+CORE(jdouble, busDelay)(JNIEnv *, jobject, jlong e) { return chroma_bus_delay(at(e)); }
 CORE(void, writeInput)(JNIEnv *env, jobject, jlong input, jfloatArray left, jfloatArray right, jint frames, jdouble ahead, jboolean fresh) {
   jfloat *l = env->GetFloatArrayElements(left, nullptr), *r = l ? env->GetFloatArrayElements(right, nullptr) : nullptr;
   if (r) chroma_input_write(reinterpret_cast<ChromaInput *>(input), l, r, frames, ahead, fresh);

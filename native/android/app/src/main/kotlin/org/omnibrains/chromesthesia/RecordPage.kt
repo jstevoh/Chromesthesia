@@ -102,8 +102,7 @@ internal fun RecordPage(close: () -> Unit) = Dialog(close, DialogProperties(useP
         Segments("Make", Recorder.Kind.entries.map { it.words }, wishes.kind.ordinal, "kind") { if (!recorder.isBusy) wishes.kind = Recorder.Kind.entries[it] }
       }
       Section("While you play", footer = when {
-        !isSound && synth.scene is Picture.Film -> "This video can only be recorded while you play. Its own sound is not in the recording yet."
-        !recorder.canExport -> "The camera can only be recorded while you play."
+        synth.scene is Picture.Camera -> "The camera can only be recorded while you play."
         else -> "This page closes when it starts. The red button in the bar stops it."
       }) {
         Action(if (recorder.isFinishing) "Finishing the file" else "Start recording", "record-start", !recorder.isBusy) { recorder.start(wishes.kind); if (recorder.isRecording) close() }
@@ -123,7 +122,7 @@ private fun Export(wishes: Wishes, isSound: Boolean) {
   val lengths = if (isSound) FilmPlace.LENGTHS else wishes.place.lengths
   val length = if (isSound) FilmPlace.YOUTUBE.nearest(wishes.seconds) else wishes.place.nearest(wishes.seconds)
   val plan = FilmPlan.of(wishes.place, length, wishes.in4K, synth.shape.toDouble())
-  Section("Without waiting", footer = if (isSound) "This sound from its start, made faster than it plays." else "This sound from its start, with the picture and its points. Share it from the list below when it is done.") {
+  Section("Without waiting", footer = if (isSound) "This sound from its start, made faster than it plays." else "This sound from its start, with the ${if (synth.scene is Picture.Film) "video" else "picture"} and its points. Share it from the list below when it is done.") {
     val done = recorder.done
     if (done != null) {
       Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
