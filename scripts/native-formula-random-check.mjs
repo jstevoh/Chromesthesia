@@ -3,8 +3,11 @@
 //   right     50,000 built from the grammar (every operator, function, constant, comparison, ?:)
 //   broken    50,000 mutated (cut, doubled, swapped, inserted) and odd edge-case inputs
 //   points    each formula at three (t, i, n, w, h) points; same() for numbers, exact refusal text
-//   shaky     when numbers differ, nudge t by 1 part in 1e15 each way; ignore if web moves as much
-//   --seed=N  another seed        --plant  prove three planted faults in a copied core are caught
+//   shaky     sin, exp and the like may differ in their last digits from one computer to another,
+//             and % or a tangent blows that up. So when two numbers differ, the website's own reader
+//             is asked again with those functions, and t, moved by about 1 part in 1e15: if its
+//             answer moves by as much, the formula is counted as shaky. Over 1 in 100 fails.
+//   --seed=N  another seed        --plant  prove four planted faults in a copied core are caught
 //   node scripts/native-formula-random-check.mjs
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -22,14 +25,23 @@ const plantMode = args.includes('--plant');
 
 const TOTAL = 100_000, RIGHT_COUNT = 50_000, ODD_COUNT = 3_000;
 const POINTS = [[0.37, 0, 16, 320, 180], [2.5, 7, 16, 180, 320], [17.31, 15, 24, 1919, 1081]];
-const loadFormula = () => {
+const loadFormula = (math, target) => {
   const code = esbuild.buildSync({
     entryPoints: [path.join(root, 'src/lib/formula.ts')],
-    bundle: true, write: false, format: 'iife', globalName: 'M', target: 'es2022',
+    bundle: true, write: false, format: 'iife', globalName: 'M', target,
   }).outputFiles[0].text;
-  return new Function(`${code}; return M;`)();
+  return new Function('Math', `${code}; return M;`)(math);
 };
-const { parseFormula, FORMULA_FUNCTIONS, FORMULA_CONSTANTS, MAX_LENGTH } = loadFormula();
+const { parseFormula, FORMULA_FUNCTIONS, FORMULA_CONSTANTS, MAX_LENGTH } = loadFormula(Math, 'es2022');
+
+// The same reader with a Math whose results are a few last digits off, another way at each call.
+// Only the functions that no standard asks to be exact. For es2015, esbuild writes ** as Math.pow.
+const EXACT = ['abs', 'sign', 'floor', 'ceil', 'round', 'trunc', 'min', 'max', 'sqrt', 'random'];
+let drift = 0;
+const off = () => { drift = (Math.imul(drift, 1103515245) + 12345) >>> 0; return 1 + (drift / 2 ** 31 - 1) * 1e-15; };
+const rough = Object.create(Math);
+for (const name of Object.keys(FORMULA_FUNCTIONS)) if (!EXACT.includes(name)) rough[name] = (...v) => Math[name](...v) * off();
+const parseRough = loadFormula(rough, 'es2015').parseFormula;
 
 const work = fs.mkdtempSync(path.join(root, '.chroma-formula-random-'));
 const cleanup = () => fs.rmSync(work, { recursive: true, force: true });
@@ -55,15 +67,16 @@ const ask = (tool, lines) => {
   return out.length ? out.slice(0, -1).split(/\n(?=[=!] )/) : [];
 };
 const toNumber = (s) => ({ nan: NaN, '-nan': NaN, inf: Infinity, '-inf': -Infinity })[s] ?? Number(s);
-const same = (a, b) => Object.is(a, b) || a === b || Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(a), Math.abs(b));
-const isShaky = (fn, p, want, have) => {
-  const eps = Math.abs(p[0]) * 1e-15 || 1e-15;
-  const lo = fn(p[0] - eps, p[1], p[2], p[3], p[4]), hi = fn(p[0] + eps, p[1], p[2], p[3], p[4]);
-  if (Number.isFinite(want) && Number.isFinite(have)) {
-    const gap = Math.abs(have - want);
-    return !Number.isFinite(lo) || !Number.isFinite(hi) || Math.max(Math.abs(lo - want), Math.abs(hi - want)) >= gap;
+// 0 and -0 are two numbers here: one divided by them is Infinity and -Infinity.
+const same = (a, b) => Object.is(a, b) || (a !== b || a !== 0) && Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(a), Math.abs(b));
+const isShaky = (text, p, want, have) => {
+  const fn = parseRough(text), gap = Math.abs(have - want);
+  for (let k = 0; k < 60; k++) {
+    drift = k + 1;
+    const moved = fn(p[0] * (1 + (k % 3 - 1) * 1e-15), ...p.slice(1));
+    if (Number.isFinite(gap) && Number.isFinite(moved) ? Math.abs(moved - want) >= gap / 2 : !same(moved, want)) return true;
   }
-  return !same(lo, want) || !same(hi, want);
+  return false;
 };
 
 // Deterministic Mulberry32 PRNG so --seed=0 works too.
@@ -93,8 +106,6 @@ const atom = () => {
   return `Math.${pick(CONST)}`;
 };
 const safePow = (base, exp) => `(${base})${ws()}**${ws()}(${exp})`;
-const tame = () => pick(['0', '0.25', '0.5', '1', '(-0.5)', '(t % 1.5)', '(i / n)', 'Math.SQRT1_2']);
-// Keep exponents and runaway functions bounded so shaky evaluations stay rare (< 1%).
 const num = (d) => {
   if (d <= 0 || rnd(5) === 0) return atom();
   const s = ws(), op = pick(BIN);
@@ -108,10 +119,6 @@ const num = (d) => {
   if (k === 10) return `(${num(d - 1)}${s}${pick(['&&', '||'])}${s}${num(d - 1)})`;
   const [name, [min, max]] = pick(FN);
   const count = min + rnd(Math.min(max, 4) - min + 1);
-  // Tame functions whose large-argument 1-ULP diffs can be amplified by % or cos.
-  if (['exp', 'expm1', 'sinh', 'cosh', 'tan', 'pow', 'atanh'].includes(name)) {
-    return `Math.${name}(${Array.from({ length: count }, tame).join(`,${ws()}`)})`;
-  }
   return `Math.${name}(${Array.from({ length: count }, () => num(d - 1)).join(`,${ws()}`)})`;
 };
 const truth = (d) => {
@@ -150,6 +157,8 @@ const FIXED_ODD = [
   '..', '5..', '.', '.e1', '1.2.3', '1.2.3a', '1e999', '1e-999', '1e+999', '1e', '1e+', '010',
   '3t', '3_', '3$', '1a', '1e2_', '1e2$', '1e2.3', 'point 1 2 3 4 5', 'point t', 't\\', '\\', 't\\\\n',
   'Math', 'Math.', 'Math.sin', 'Math.foo(1)', 'Math.random(1)', 'Math.pow(1)', 'Math.max()', 'Math.hypot()',
+  '1e+0a', '1e-1.2', '1.5E+2w', '1e5x', '1 / Math.round(-0.5)', '1 / Math.round(-0.2)', '1 / Math.round(0.2)', '1 / Math.min(0, -0)',
+  '1 / Math.max(-0, 0)', '1 / Math.max(-0, -0)', '1 / Math.min(1, 0, -0, 0)', '1 / Math.hypot(-0)', '1 / -Math.trunc(0.5)', '1 / (-1 % 1)',
   'constructor', 'toString', '__proto__', 'Math.constructor', 'Math.toString', 'Math.__proto__',
   '-2 ** 2', '+2 ** 2', '!2 ** 2', '1; 2', ';1', '1 ? 2', 'i < 3', 'i < 3 || t', 't ? i < 3 : 1',
   '1 = 2', '2 ^ 3', '1 & 2', '1 | 2', '~1', '1 ++ 2', '1 -- 2', '1 << 2', '1 >> 2', '1 >>> 2', 'a => 1', '1 ?? 2',
@@ -212,7 +221,7 @@ const evaluate = (tool) => {
       if (w.hasRandom) { stats.random++; continue; }
       const want = w.fn(...p), have = toNumber(answer.slice(2));
       if (same(want, have)) stats.numbers++;
-      else if (isShaky(w.fn, p, want, have)) stats.shaky++;
+      else if (isShaky(text, p, want, have)) stats.shaky++;
       else fails.push({ kind: 'value', k, pi, text, detail: `at ${p} web: ${want}, native: ${have}` });
     }
   }
@@ -230,6 +239,7 @@ if (plantMode) {
   const plants = [
     ['wrong precedence', 'value', 'k == 4 ? find(SUM, s) : find(TERM, s)', 'k == 4 ? find(TERM, s) : find(SUM, s)'],
     ['wrong function', 'value', 'case SIN: return std::sin(a[0]);', 'case SIN: return std::cos(a[0]);'],
+    ['zero without its sign', 'value', 'std::copysign(a[0] - f >= 0.5 ? f + 1 : f, a[0])', '(a[0] - f >= 0.5 ? f + 1 : f)'],
     ['refusal in other words', 'refusal', 'fail("The formula is empty");', 'fail("Formula is empty");'],
   ];
   let bad = 0;

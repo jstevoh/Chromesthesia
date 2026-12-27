@@ -3,7 +3,7 @@
   "at": { "t": 2.5, "i": 3, "n": 16, "w": 320, "h": 180 },
   "values": [
     ["t", 2.5], ["i", 3], ["n", 16], ["w", 320], ["h", 180],
-    ["12", 12], ["0.5", 0.5], [".5", 0.5], ["5.", 5], ["1e3", 1000], ["1.5E-2", 0.015], ["2e+2", 200], ["0", 0],
+    ["12", 12], ["1 / Math.round(-0.5) < 0 ? 1 : 2", 1], ["1 / Math.min(0, -0) < 0 ? 1 : 2", 1], ["1 / Math.max(-0, 0) > 0 ? 1 : 2", 1], ["0.5", 0.5], [".5", 0.5], ["5.", 5], ["1e3", 1000], ["1.5E-2", 0.015], ["2e+2", 200], ["0", 0],
     ["1 + 2 * 3", 7], ["(1 + 2) * 3", 9], ["10 - 4 - 3", 3], ["100 / 10 / 5", 2], ["100 / 10 * 5", 50],
     ["7 % 4", 3], ["-7 % 4", -3], ["7 % -4", 3], ["7.5 % 2", 1.5], ["20 % 7 * 2", 12],
     ["2 ** 3 ** 2", 512], ["2 ** -1", 0.5], ["(-2) ** 2", 4], ["3 * 2 ** 2", 12],
@@ -39,6 +39,6 @@
     "Math.constructor", "Math.__proto__", "Math.toString()", "Math.hasOwnProperty(1)", "Math.valueOf()", "Math['sin'](1)", "Math.constructor.constructor('alert(1)')()",
     "constructor", "constructor.constructor('alert(1)')()", "toString()", "__proto__", "t.constructor", "(1).constructor", "0..constructor", "[]", "[1][0]", "{}", "\"5\"", "'5'", "`5`", "`${t}`",
     "() => 1", "(() => 1)()", "function(){}", "(function(){ while(1){} })()", "new Date()", "alert(1)", "eval('1')", "fetch('//example.com')", "window", "globalThis", "document.cookie", "import('x')", "process",
-    "w } alert(1); {", "w\nalert(1)", "w // note", "w /* note */", "/w/", "typeof w", "void 0", "w instanceof h", "w in h", "\\u0077", "ｗ", "w × 2", "w\u0000"
+    "w } alert(1); {", "w\nalert(1)", "w // note", "w /* note */", "/w/", "typeof w", "void 0", "w instanceof h", "w in h", "\\u0077", "ｗ", "w × 2", "w\u0000", "1e+0a", "1e-1.2"
   ]
 }
