@@ -68,12 +68,12 @@ import androidx.compose.ui.unit.dp
 
 /** The pages of the controls. A new panel is a line here, and a file of its own. */
 private val pages: List<Pair<String, @Composable () -> Unit>> = listOf(
-  "Sound" to { SoundPage() }, "Effects" to { EffectsPage() }, "Drone" to { DronePage() }, "Steps" to { StepsPage() },
+  "Sound" to { SoundPage() }, "Effects" to { EffectsPage() }, "Drone" to { DronePage() }, "Steps" to { StepsPage() }, "Look" to { LookPage() },
 )
 
 /** The picture fills the screen. On a phone the controls rise over its lower half; with more room they stay open beside it. */
 @Composable
-internal fun MainScreen(synth: Synth) = Look {
+internal fun MainScreen(synth: Synth) = Dressed {
   CompositionLocalProvider(LocalSynth provides synth) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Ink.panel)) {
       val isWide = maxWidth >= 840.dp
@@ -87,9 +87,9 @@ internal fun MainScreen(synth: Synth) = Look {
           Stage()
           Column(Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(12.dp), Arrangement.spacedBy(8.dp)) {
             Trouble()
-            if (synth.isPlaying && synth.playsPoints) LegendView(legend ?: !isLow) { legend = it }
+            if (synth.isPlaying && synth.playsPoints) LegendView(legend ?: !isLow, Modifier.keptClear("legend")) { legend = it }
           }
-          Transport(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(horizontal = 12.dp, vertical = 8.dp)) { showsControls = !showsControls }
+          Transport(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(horizontal = 12.dp, vertical = 8.dp).keptClear("bar")) { showsControls = !showsControls }
         }
         if (isWide && showsControls) Column(Modifier.width(390.dp).fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End))) { Pages(page) { page = it } }
       }
@@ -133,7 +133,7 @@ private fun Sheet(isOpen: Boolean, modifier: Modifier, close: () -> Unit, conten
         ).padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
         Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
       ) {
-        Text("Sound controls", Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleMedium)
+        Text("Controls", Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleMedium)
         PlayButton(Modifier.testTag("sheet-play"), size = 48)
         SignButton(Signs.close, "Close the controls", Modifier.testTag("sheet-close"), tint = Ink.quiet, press = close)
       }
@@ -152,7 +152,7 @@ private fun Transport(modifier: Modifier, showControls: () -> Unit) = Row(
 ) {
   PlayButton(Modifier.testTag("play"))
   PictureMenu(Modifier.weight(1f))
-  SignButton(Signs.controls, "Sound controls", Modifier.testTag("sound"), press = showControls)
+  SignButton(Signs.controls, "Controls", Modifier.testTag("sound"), press = showControls)
 }
 
 @Composable

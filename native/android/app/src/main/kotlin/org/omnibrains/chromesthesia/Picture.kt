@@ -17,8 +17,8 @@ import java.nio.ByteBuffer
 
 /** A picture that fills the screen, and the part of it that shows, small, for the engine: a point plays the color seen under it. */
 class Picture(val image: Bitmap) {
-  /** `shape` is the width of what shows over its height. */
-  fun giveTo(engine: Engine, shape: Float) {
+  /** `shape` is the width of what shows over its height. Returns the pixels it gave. */
+  fun giveTo(engine: Engine, shape: Float): ByteBuffer {
     val wide = minOf(image.width.toFloat(), image.height * shape).toInt().coerceAtLeast(1)
     val high = minOf(image.height.toFloat(), image.width / shape).toInt().coerceAtLeast(1)
     val left = (image.width - wide) / 2
@@ -29,6 +29,7 @@ class Picture(val image: Bitmap) {
     val rgba = ByteBuffer.allocate(WIDTH * HEIGHT * 4)
     small.copyPixelsToBuffer(rgba)
     engine.setPicture(rgba.array(), WIDTH, HEIGHT)
+    return rgba
   }
 
   /** What can be played, by its name. */

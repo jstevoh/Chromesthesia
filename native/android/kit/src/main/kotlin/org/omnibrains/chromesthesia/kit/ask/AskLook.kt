@@ -17,67 +17,21 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.omnibrains.chromesthesia.kit.Look
 import org.omnibrains.chromesthesia.kit.NamePlaces
-import org.omnibrains.chromesthesia.kit.PatchFormat
 import org.omnibrains.chromesthesia.kit.PictureFilter
 import org.omnibrains.chromesthesia.kit.PointArt
 import org.omnibrains.chromesthesia.kit.PointStyle
 import org.omnibrains.chromesthesia.kit.RGB
 import org.omnibrains.chromesthesia.kit.ScanPoint
-import org.omnibrains.chromesthesia.kit.asJsonBoolean
-import org.omnibrains.chromesthesia.kit.asJsonNumber
-import org.omnibrains.chromesthesia.kit.asJsonString
 import org.omnibrains.chromesthesia.kit.fault
-
-private val LOOK_KEYS = setOf(
-  "visualColorMode",
-  "visualPalette",
-  "visualPaletteName",
-  "visualBackgroundFilter",
-  "isVisualsEvolving",
-  "visualsEvolutionAmount",
-  "isEvolutionLinked",
-)
 
 /** One question of scripts/android-kit-check.mjs, whose top says how they look. */
 internal fun askLook(question: JsonObject): JsonElement = when (question.getValue("ask").jsonPrimitive.content) {
-  "read" -> readLook(question.getValue("fields") as JsonObject)?.toFields() ?: JsonNull
+  "read" -> Look.of(question.getValue("fields") as JsonObject)?.fields ?: JsonNull
   "shown" -> answerShown(question)
   "offered" -> answerOffered()
   "marks" -> answerArt(question, namesOnly = false)
   "names" -> answerArt(question, namesOnly = true)
   else -> fault("no such question")
-}
-
-/** A patch's look, or null when it says nothing valid of one, as the shipped sound patches don't. */
-internal fun readLook(fields: JsonObject): Look? {
-  val said = fields.filter { (key, value) -> key in LOOK_KEYS && PatchFormat.canRead(key, value) }
-  if (said.isEmpty()) return null
-  val base = Look()
-  val palette = (said["visualPalette"] as? JsonArray)?.mapNotNull { it.asJsonString()?.let(RGB::fromHex) } ?: base.palette
-  val paletteName = said["visualPaletteName"]?.asJsonString() ?: ""
-  val isAuto = said["visualColorMode"]?.asJsonString() == "auto"
-  val filterId = said["visualBackgroundFilter"]?.asJsonString()
-  val filter = PictureFilter.all.firstOrNull { it.id == filterId } ?: PictureFilter.plain
-  val drifts = said["isVisualsEvolving"]?.asJsonBoolean() ?: false
-  val drift = said["visualsEvolutionAmount"]?.asJsonNumber()?.coerceIn(0.0, 1.0) ?: base.drift
-  return Look(
-    palette = palette,
-    paletteName = paletteName,
-    isAuto = isAuto,
-    filter = filter,
-    drifts = drifts,
-    drift = drift,
-  )
-}
-
-/** The same as the web writes it. */
-internal fun Look.toFields(): JsonObject = buildJsonObject {
-  put("visualPalette", buildJsonArray { for (colour in palette) add(colour.hex) })
-  put("visualPaletteName", paletteName)
-  put("visualColorMode", if (isAuto) "auto" else "preset")
-  put("visualBackgroundFilter", filter.id)
-  put("isVisualsEvolving", drifts)
-  put("visualsEvolutionAmount", drift)
 }
 
 private fun answerShown(question: JsonObject): JsonElement {

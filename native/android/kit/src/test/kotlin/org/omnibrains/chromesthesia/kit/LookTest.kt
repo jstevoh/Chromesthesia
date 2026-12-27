@@ -5,8 +5,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import org.omnibrains.chromesthesia.kit.ask.readLook
-import org.omnibrains.chromesthesia.kit.ask.toFields
 import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.random.Random
@@ -45,22 +43,22 @@ class LookTest {
         "visualsEvolutionAmount" to JsonPrimitive(0.6),
       ),
     )
-    val look = assertNotNull(readLook(fields))
+    val look = assertNotNull(Look.of(fields))
     assertEquals(listOf("#ff0080", "#00ff80"), look.palette.map { it.hex })
     assertTrue(look.isAuto)
     assertEquals("Noir", look.filter.name)
     assertTrue(look.drifts)
     assertEquals(0.6, look.drift)
-    assertEquals(look, readLook(look.toFields()))
+    assertEquals(look, Look.of(look.fields))
 
     // The shipped patches are sounds: the picture keeps its colours when one is chosen.
     for (patch in Shared.json("patches").jsonArray) {
-      assertNull(readLook(patch.jsonObject.getValue("data").jsonObject))
+      assertNull(Look.of(patch.jsonObject.getValue("data").jsonObject))
     }
 
     // What makes no sense falls back to where a look starts.
     val odd = assertNotNull(
-      readLook(
+      Look.of(
         JsonObject(
           mapOf(
             "visualPalette" to JsonArray(listOf(JsonPrimitive("red"))),

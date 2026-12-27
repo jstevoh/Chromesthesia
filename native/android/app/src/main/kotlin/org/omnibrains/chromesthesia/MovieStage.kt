@@ -13,17 +13,19 @@ import android.view.TextureView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.viewinterop.AndroidView
-import org.omnibrains.chromesthesia.kit.Engine
+import org.omnibrains.chromesthesia.kit.PictureFilter
 import java.nio.ByteBuffer
 import kotlin.math.roundToInt
 
 /** A video that fills the screen, round and round, and is what the points play. */
 @Composable
-fun MovieStage(scene: Picture.Film, modifier: Modifier) {
+fun MovieStage(scene: Picture.Film, filter: PictureFilter, modifier: Modifier) {
   val synth = LocalSynth.current
+  // Round the view and not on it, so that the frames taken from it for the points keep their own colors.
   key(scene) {
-    AndroidView({ MovieView(it, scene, synth.engine) { synth.trouble = "That video could not be played." } }, modifier, onRelease = MovieView::end)
+    AndroidView({ MovieView(it, scene, synth) { synth.trouble = "That video could not be played." } }, modifier.graphicsLayer { colorFilter = filter.colorFilter }, onRelease = MovieView::end)
   }
 }
 
@@ -31,7 +33,7 @@ fun MovieStage(scene: Picture.Film, modifier: Modifier) {
  * The frame the screen shows is the one the points read: whenever a new one is on the view, the same one is taken from it,
  * small, and the part that can be seen goes to the engine. The picture's own sound is not played yet (2.51k).
  */
-internal class MovieView(context: Context, private val scene: Picture.Film, private val engine: Engine, private val fail: () -> Unit) : TextureView(context), TextureView.SurfaceTextureListener {
+internal class MovieView(context: Context, private val scene: Picture.Film, private val synth: Synth, private val fail: () -> Unit) : TextureView(context), TextureView.SurfaceTextureListener {
   /** There while there is something to draw on: Android takes that away behind another app, and brings it back. */
   private var player: MediaPlayer? = null
   private var surface: Surface? = null
@@ -97,7 +99,8 @@ internal class MovieView(context: Context, private val scene: Picture.Film, priv
     Canvas(small).drawBitmap(frame, Rect(left, top, left + seenWide, top + seenHigh), Rect(0, 0, small.width, small.height), brush)
     rgba.rewind()
     small.copyPixelsToBuffer(rgba)
-    engine.setFrame(rgba, small.width, small.height, System.nanoTime() / 1e9)
+    synth.seen = rgba
+    synth.engine.setFrame(rgba, small.width, small.height, System.nanoTime() / 1e9)
     frames++
   }
 }

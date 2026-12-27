@@ -65,13 +65,13 @@ class MainScreenTest {
     val whole = screen.onNodeWithTag("stage").fetchSemanticsNode().size.height
     assertEquals(0.5, screen.onNodeWithTag("sheet").fetchSemanticsNode().size.height.toDouble() / whole, 0.02)
     screen.picture("android-3-controls")
-    screen.onNodeWithText("Sound controls").performTouchInput { swipe(center, center - Offset(0f, whole * 0.4f)) }
+    screen.onNodeWithText("Controls").performTouchInput { swipe(center, center - Offset(0f, whole * 0.4f)) }
     assertTrue(screen.onNodeWithTag("sheet").fetchSemanticsNode().size.height > whole * 0.8)
     screen.onNodeWithTag("sheet-close").performClick()
     screen.onNodeWithTag("sheet").assertDoesNotExist()
     // And pulled down, it goes too.
     screen.onNodeWithTag("sound").performClick()
-    screen.onNodeWithText("Sound controls").performTouchInput { swipeDown(center.y, center.y + whole * 0.4f) }
+    screen.onNodeWithText("Controls").performTouchInput { swipeDown(center.y, center.y + whole * 0.4f) }
     screen.onNodeWithTag("sheet").assertDoesNotExist()
   }
 
@@ -114,7 +114,10 @@ class MainScreenTest {
     assertEquals(null, synth.trouble)
     screen.waitForIdle()
     assertEquals("Your photo", synth.scene.name)
-    assertEquals("its two colors", 2, synth.colors.size)
+    // Between the halves, where the small picture blends them, there may be a little of others.
+    val main = synth.colors.filter { it.share > 0.3 }
+    assertEquals("red and blue: ${synth.colors}", 2, main.size)
+    assertTrue("${synth.colors}", main.sumOf { it.share } > 0.9 && main.any { it.red > 0.9 && it.blue < 0.1 } && main.any { it.blue > 0.9 && it.red < 0.1 })
     synth.open(Uri.fromFile(File("/nowhere.png")))
     screen.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); !synth.isOpening }
     assertEquals("That picture could not be opened.", synth.trouble)

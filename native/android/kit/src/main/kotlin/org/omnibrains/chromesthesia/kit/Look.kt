@@ -1,9 +1,15 @@
 package org.omnibrains.chromesthesia.kit
 
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
@@ -170,13 +176,47 @@ data class Look(
     return copy(palette = nextPalette, paletteName = nextPaletteName, filter = nextFilter)
   }
 
+  /** The same as the web writes it in a patch. */
+  val fields: JsonObject get() = buildJsonObject {
+    put("visualPalette", buildJsonArray { for (colour in palette) add(colour.hex) })
+    put("visualPaletteName", paletteName)
+    put("visualColorMode", if (isAuto) "auto" else "preset")
+    put("visualBackgroundFilter", filter.id)
+    put("isVisualsEvolving", drifts)
+    put("visualsEvolutionAmount", drift)
+  }
+
   companion object {
+    /** A patch's look, or null when it says nothing valid of one, as the shipped sound patches don't. */
+    fun of(fields: JsonObject): Look? {
+      val said = fields.filter { (key, value) -> key in LOOK_KEYS && PatchFormat.canRead(key, value) }
+      if (said.isEmpty()) return null
+      val base = Look()
+      val palette = (said["visualPalette"] as? JsonArray)?.mapNotNull { it.asJsonString()?.let(RGB::fromHex) } ?: base.palette
+      val paletteName = said["visualPaletteName"]?.asJsonString() ?: ""
+      val isAuto = said["visualColorMode"]?.asJsonString() == "auto"
+      val filterId = said["visualBackgroundFilter"]?.asJsonString()
+      val filter = PictureFilter.all.firstOrNull { it.id == filterId } ?: PictureFilter.plain
+      val drifts = said["isVisualsEvolving"]?.asJsonBoolean() ?: false
+      val drift = said["visualsEvolutionAmount"]?.asJsonNumber()?.coerceIn(0.0, 1.0) ?: base.drift
+      return Look(
+        palette = palette,
+        paletteName = paletteName,
+        isAuto = isAuto,
+        filter = filter,
+        drifts = drifts,
+        drift = drift,
+      )
+    }
+
+    private val LOOK_KEYS = setOf("visualColorMode", "visualPalette", "visualPaletteName", "visualBackgroundFilter", "isVisualsEvolving", "visualsEvolutionAmount", "isEvolutionLinked")
+
     const val DRIFT_SECONDS = 3.0
 
     /** Made from the web's source by scripts/native/resources.mjs. */
     internal val web: Web by lazy {
       val root = Shared.json("look").jsonObject
-      fun readColours(list: kotlinx.serialization.json.JsonArray): List<RGB> =
+      fun readColours(list: JsonArray): List<RGB> =
         list.mapNotNull { RGB.fromHex(it.jsonPrimitive.content) }
       fun readNamed(key: String): List<Palette> =
         root.getValue(key).jsonArray.map { entry ->

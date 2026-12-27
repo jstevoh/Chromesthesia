@@ -88,6 +88,16 @@ fun interface Said {
   }
 }
 
+/** A slider for anything from 0 to 1, that says `shown`. */
+@Composable
+fun Dial(name: String, value: Double, shown: String, tag: String, change: (Double) -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+  Row(Modifier.fillMaxWidth().clearAndSetSemantics {}) { // the slider says it
+    Text(name, Modifier.weight(1f), color = Color.White)
+    Text(shown, color = Ink.quiet)
+  }
+  Slider(value.toFloat(), { change(it.toDouble()) }, Modifier.testTag(tag).semantics { contentDescription = name; stateDescription = shown })
+}
+
 /** A slider. `nth` and `owner` are for one of many, such as a voice's: "Volume" alone could be any. */
 @Composable
 fun Dial(

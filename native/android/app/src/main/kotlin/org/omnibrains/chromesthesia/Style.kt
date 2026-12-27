@@ -36,7 +36,7 @@ object Ink {
 
 /** Always dark, whatever the phone is set to: the picture is the light. */
 @Composable
-fun Look(content: @Composable () -> Unit) = MaterialTheme(
+fun Dressed(content: @Composable () -> Unit) = MaterialTheme(
   colorScheme = darkColorScheme(
     primary = Ink.lilac, onPrimary = Ink.panel, secondary = Ink.lilac, secondaryContainer = Ink.play, onSecondaryContainer = Color.White,
     background = Ink.panel, surface = Ink.panel, surfaceContainer = Ink.row, surfaceContainerHigh = Ink.row, surfaceContainerHighest = Color(0.21f, 0.195f, 0.27f),

@@ -49,7 +49,7 @@ sealed interface Line {
 
 /** Shows `page` alone. */
 fun ComposeContentTestRule.showPage(synth: Synth, page: @Composable () -> Unit) = setContent {
-  Look { CompositionLocalProvider(LocalSynth provides synth) { Column(androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())) { page() } } }
+  Dressed { CompositionLocalProvider(LocalSynth provides synth) { Column(androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())) { page() } } }
 }
 
 private val tagged = SemanticsMatcher("has a tag") { SemanticsProperties.TestTag in it.config }

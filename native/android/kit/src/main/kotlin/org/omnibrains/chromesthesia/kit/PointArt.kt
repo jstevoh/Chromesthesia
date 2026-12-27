@@ -199,12 +199,12 @@ class PointArt {
     /** How much larger than usual a point is drawn. */
     fun grown(style: PointStyle): Double = max(1.0, style.size * 0.375)
 
-    /** The nearest note name to a pitch, using Legend.Arc so note names are defined once. */
+    /** The nearest note name to a pitch. */
     fun noteName(hertz: Double): String {
       val midi = roundHalfAwayFromZero(69.0 + 12.0 * log2(hertz / 440.0)).toInt()
       val note = ((midi % 12) + 12) % 12
       val octave = floor(midi / 12.0).toInt() - 1
-      return "${Legend.Arc(note, 0.0, 0.0).name}$octave"
+      return "${NOTE_NAMES[note]}$octave"
     }
 
     /**

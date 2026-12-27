@@ -1,12 +1,15 @@
 package org.omnibrains.chromesthesia
 
 import android.app.Application
+import android.content.Context
 import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -17,10 +20,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.omnibrains.chromesthesia.kit.EffectSlot
 import org.omnibrains.chromesthesia.kit.Engine
+import org.omnibrains.chromesthesia.kit.Look
 import org.omnibrains.chromesthesia.kit.Parameter
+import org.omnibrains.chromesthesia.kit.PointArt
+import org.omnibrains.chromesthesia.kit.PointStyle
+import org.omnibrains.chromesthesia.kit.RGB
+import org.omnibrains.chromesthesia.kit.ScanPoint
 import org.omnibrains.chromesthesia.kit.choose
 import org.omnibrains.chromesthesia.kit.colourCircle
 import org.omnibrains.chromesthesia.kit.legend
+import java.nio.ByteBuffer
+import kotlin.math.roundToInt
+import kotlin.random.Random
 
 /**
  * What is playing: the engine, the speakers and the picture. The one place the screens change any of them, and
@@ -54,6 +65,8 @@ class Synth(app: Application, output: (Engine) -> Output) : AndroidViewModel(app
     if (trouble != null) return manners.end()
     engine.setPlaying(true)
     isPlaying = true
+    drifting?.cancel()
+    drifting = viewModelScope.launch { while (true) { delay((Look.DRIFT_SECONDS * 1000).toLong()); if (look.drifts) driftOn() } }
     PlayingService.begin(getApplication(), scene.name, ::stop)
   }
 
@@ -61,6 +74,7 @@ class Synth(app: Application, output: (Engine) -> Output) : AndroidViewModel(app
   fun stop() {
     engine.setPlaying(false)
     isPlaying = false
+    drifting?.cancel()
     resting?.cancel()
     resting = viewModelScope.launch { delay(2_000); rest() }
   }
@@ -128,6 +142,49 @@ class Synth(app: Application, output: (Engine) -> Output) : AndroidViewModel(app
 
   var scene by mutableStateOf<Picture.Scene>(Picture.demos.first())
     private set
+  /** The points' colors and the picture's filter; a patch keeps them. */
+  var look by mutableStateOf(Look().suit(Look.offered.pictures[Picture.demos.first().name] ?: Look.offered.start))
+  /** What is drawn of the points: this phone's choice, not a patch's. */
+  data class Shows(val points: Boolean = true, val lines: Boolean = true, val names: Boolean = true)
+  private val kept = app.getSharedPreferences("shows", Context.MODE_PRIVATE)
+  private var showsNow by mutableStateOf(Shows(kept.getBoolean("points", true), kept.getBoolean("lines", true), kept.getBoolean("names", true)))
+  var shows: Shows
+    get() = showsNow
+    set(next) {
+      showsNow = next
+      kept.edit().putBoolean("points", next.points).putBoolean("lines", next.lines).putBoolean("names", next.names).apply()
+    }
+  fun style(calm: Boolean) = PointStyle(look, engine[Parameter.named("scanPointSize")]).copy(points = shows.points, lines = shows.lines, names = shows.names, calm = calm)
+  /** What stands on the picture, by name, where no note's name may be written. */
+  internal val clear = mutableStateMapOf<String, Rect>()
+
+  /** The picture as the engine has it, Picture.WIDTH by HEIGHT, four bytes each. */
+  internal var seen: ByteBuffer? = null
+  private val read = FloatArray(Parameter.POINTS * 4)
+  /** The points as last scanned, those that show. */
+  fun scan(): List<ScanPoint> {
+    engine.read(read)
+    val isLandscape = engine[Parameter.named("soundMode")].toInt() == landscape
+    return (0..<Parameter.POINTS).filter { read[it * 4 + 3] != 0f }.map { nth ->
+      val (x, y, hertz) = List(3) { read[nth * 4 + it].toDouble() }
+      val loop = if (isLandscape && hertz > 0) engine.loop(nth).toList().chunked(2) { (x, y) -> PointArt.Point(x.toDouble(), y.toDouble()) } else emptyList()
+      ScanPoint(nth, x, y, hertz.takeIf { it > 0 }, under(x, y), loop)
+    }
+  }
+  private val landscape = Parameter.named("soundMode").choices.indexOf("landscape")
+  private fun under(x: Double, y: Double): RGB? {
+    val seen = seen ?: return null
+    val at = 4 * ((y * Picture.HEIGHT).toInt().coerceIn(0, Picture.HEIGHT - 1) * Picture.WIDTH + (x * Picture.WIDTH).toInt().coerceIn(0, Picture.WIDTH - 1))
+    val (red, green, blue) = List(3) { (seen.get(at + it).toInt() and 0xFF) / 255.0 }
+    return RGB(red, green, blue)
+  }
+
+  private var drifting: Job? = null
+  /** One step of the drift. As on the web, how closely the notes keep to the scale drifts with the look. */
+  internal fun driftOn(chance: Random = Random) {
+    look = look.driftOn(chance)
+    this["quantizeAmount"] = ((this["quantizeAmount"] + chance.nextDouble(-0.025, 0.025) * look.drift) * 100).roundToInt().coerceIn(0, 100) / 100.0
+  }
   /** A photo is being read. */
   var isOpening by mutableStateOf(false)
     private set
@@ -137,6 +194,7 @@ class Synth(app: Application, output: (Engine) -> Output) : AndroidViewModel(app
     opening?.cancel()
     isOpening = false
     scene = next
+    Look.offered.pictures[next.name]?.let { look = look.suit(it) }
   }
   /** One of the phone's, a photo or a video. A later choice overtakes it. */
   fun open(photo: Uri) {
