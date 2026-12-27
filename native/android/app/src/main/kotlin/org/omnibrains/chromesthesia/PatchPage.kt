@@ -98,10 +98,10 @@ internal fun SoundBar(show: () -> Unit) {
 private enum class Shelf(val words: String) { ALL("All"), STARS("Favorites"), YOURS("Yours") }
 
 /** What the last tap did, or why it couldn't, and how to undo it. */
-internal class Said(val words: String, val isDone: Boolean = true, val undo: (() -> Said)? = null)
+internal class Told(val words: String, val isDone: Boolean = true, val undo: (() -> Told)? = null)
 /** The words of whatever `act` throws are for the person. */
-private fun attempt(act: () -> Said): Said = try { act() } catch (e: Exception) { Said(e.message ?: "That did not work.", isDone = false) }
-private fun Synth.back(old: Patch): Said = attempt { Said("“${putBack(old).name}” is back.") }
+private fun attempt(act: () -> Told): Told = try { act() } catch (e: Exception) { Told(e.message ?: "That did not work.", isDone = false) }
+private fun Synth.back(old: Patch): Told = attempt { Told("“${putBack(old).name}” is back.") }
 
 /** As in the web app's favorites, which go by name; a person's own patch has an id. */
 private fun star(patch: Patch, isYours: Boolean) = "${if (isYours) "yours" else "patch"}:${patch.id}"
@@ -112,7 +112,7 @@ internal fun PatchPage(close: () -> Unit) = Dialog(close, DialogProperties(usePl
   val synth = LocalSynth.current
   var search by rememberSaveable { mutableStateOf("") }
   var shelf by rememberSaveable { mutableStateOf(Shelf.ALL) }
-  var said by remember { mutableStateOf<Said?>(null) }
+  var said by remember { mutableStateOf<Told?>(null) }
   var saves by remember { mutableStateOf(false) }
   val stars = synth.stars
   fun shown(patches: List<Patch>, isYours: Boolean) = patches.filter { it.matches(search) && (shelf != Shelf.STARS || star(it, isYours) in stars) }
@@ -173,7 +173,7 @@ internal fun PatchPage(close: () -> Unit) = Dialog(close, DialogProperties(usePl
 }
 
 @Composable
-private fun PatchRow(patch: Patch, isYours: Boolean, isStarred: Boolean, say: (Said?) -> Unit) {
+private fun PatchRow(patch: Patch, isYours: Boolean, isStarred: Boolean, say: (Told?) -> Unit) {
   val synth = LocalSynth.current
   val isOn = patch.id == synth.patch.id
   Row(
@@ -191,7 +191,7 @@ private fun PatchRow(patch: Patch, isYours: Boolean, isStarred: Boolean, say: (S
       if (isOn) Icon(Signs.chosen, contentDescription = null, tint = Ink.lilac)
     }
     SignButton(if (isStarred) Signs.star else Signs.unstarred, if (isStarred) "Not a favorite any more: ${patch.name}" else "Favorite: ${patch.name}", Modifier.testTag("star-${patch.id}"), tint = if (isStarred) GOLD else Ink.quiet) {
-      attempt { synth.setStar(!isStarred, star(patch, isYours)); Said("") }.takeIf { !it.isDone }?.let(say)
+      attempt { synth.setStar(!isStarred, star(patch, isYours)); Told("") }.takeIf { !it.isDone }?.let(say)
     }
     if (isYours) YoursMenu(patch, say)
   }
@@ -200,7 +200,7 @@ private val GOLD = Color(1f, 0.80f, 0.25f)
 
 /** What can be done with a sound of the person's own. */
 @Composable
-private fun YoursMenu(patch: Patch, say: (Said?) -> Unit) {
+private fun YoursMenu(patch: Patch, say: (Told?) -> Unit) {
   val synth = LocalSynth.current
   var isOpen by remember { mutableStateOf(false) }
   var renames by remember { mutableStateOf(false) }
@@ -209,22 +209,22 @@ private fun YoursMenu(patch: Patch, say: (Said?) -> Unit) {
     DropdownMenu(isOpen, onDismissRequest = { isOpen = false }, containerColor = Ink.row) {
       SendItems({ patch }, withPicture = false, close = { isOpen = false }, say)
       DropdownMenuItem({ Text("Rename") }, onClick = { isOpen = false; renames = true })
-      DropdownMenuItem({ Text("Delete") }, onClick = { isOpen = false; say(attempt { synth.delete(patch); Said("Deleted “${patch.name}”.") { synth.back(patch) } }) })
+      DropdownMenuItem({ Text("Delete") }, onClick = { isOpen = false; say(attempt { synth.delete(patch); Told("Deleted “${patch.name}”.") { synth.back(patch) } }) })
     }
   }
-  if (renames) NameDialog("Rename", null, patch.name, patch.name, "Rename", close = { renames = false }) { name -> say(attempt { Said("It is called “${synth.rename(patch, name).name}” now.") }) }
+  if (renames) NameDialog("Rename", null, patch.name, patch.name, "Rename", close = { renames = false }) { name -> say(attempt { Told("It is called “${synth.rename(patch, name).name}” now.") }) }
 }
 
 /** The sound that plays, to send, and one from elsewhere, to open. */
 @Composable
-private fun ShareMenu(say: (Said?) -> Unit) {
+private fun ShareMenu(say: (Told?) -> Unit) {
   val synth = LocalSynth.current
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   var isOpen by remember { mutableStateOf(false) }
   var pastes by remember { mutableStateOf(false) }
   // Android's own chooser hands over the one file that was touched. Many apps save a patch with no kind, or as words.
-  val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { at -> if (at != null) scope.launch { say(Said(synth.open { patchAt(context, at) })) } }
+  val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { at -> if (at != null) scope.launch { say(Told(synth.open { patchAt(context, at) })) } }
   Box {
     SignButton(Signs.share, "Share or open", Modifier.testTag("share")) { isOpen = true }
     DropdownMenu(isOpen, onDismissRequest = { isOpen = false }, containerColor = Ink.row) {
@@ -235,12 +235,12 @@ private fun ShareMenu(say: (Said?) -> Unit) {
       DropdownMenuItem({ Text("Open a link") }, onClick = { isOpen = false; pastes = true })
     }
   }
-  if (pastes) NameDialog("Open a link", null, "", "Paste the link here", "Open", close = { pastes = false }) { link -> scope.launch { say(Said(synth.open { PatchFile.fromLink(link) })) } }
+  if (pastes) NameDialog("Open a link", null, "", "Paste the link here", "Open", close = { pastes = false }) { link -> scope.launch { say(Told(synth.open { PatchFile.fromLink(link) })) } }
 }
 
 /** The ways out for a sound. */
 @Composable
-private fun SendItems(patch: () -> Patch, withPicture: Boolean, close: () -> Unit, say: (Said?) -> Unit) {
+private fun SendItems(patch: () -> Patch, withPicture: Boolean, close: () -> Unit, say: (Told?) -> Unit) {
   val synth = LocalSynth.current
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -250,22 +250,22 @@ private fun SendItems(patch: () -> Patch, withPicture: Boolean, close: () -> Uni
     scope.launch {
       try {
         context.startActivity(withContext(Dispatchers.IO) { Sending.file(context, now, if (picture) Picture.of(context.assets, synth.scene, synth.shape < 1)?.image else null) })
-      } catch (e: IOException) { say(Said("The file could not be written: ${e.message}", isDone = false)) }
+      } catch (e: IOException) { say(Told("The file could not be written: ${e.message}", isDone = false)) }
     }
   }
-  DropdownMenuItem({ Text("Share a link") }, onClick = { close(); Sending.link(patch())?.let(context::startActivity) ?: say(Said("This sound is too large for a link. Share it as a file.", isDone = false)) })
+  DropdownMenuItem({ Text("Share a link") }, onClick = { close(); Sending.link(patch())?.let(context::startActivity) ?: say(Told("This sound is too large for a link. Share it as a file.", isDone = false)) })
   DropdownMenuItem({ Text("Share a file") }, onClick = { file(picture = false) })
   if (withPicture && (synth.scene is Picture.Photo || synth.scene is Picture.Demo)) DropdownMenuItem({ Text("Share a file with the picture") }, onClick = { file(picture = true) })
 }
 
 /** Asks for a name and saves the sound as it is now. */
 @Composable
-private fun SaveDialog(close: () -> Unit, say: (Said) -> Unit) {
+private fun SaveDialog(close: () -> Unit, say: (Told) -> Unit) {
   val synth = LocalSynth.current
   NameDialog("Save this sound", "Every control as it is now. A sound of yours with the same name is replaced.", if (synth.isYours) synth.patch.name else "", synth.nextName, "Save", close) { name ->
     say(attempt {
       val now = synth.save(name)
-      Said("${if (now.replaced == null) "Saved" else "Replaced"} “${now.saved.name}”.", undo = now.replaced?.let { old -> { synth.back(old) } })
+      Told("${if (now.replaced == null) "Saved" else "Replaced"} “${now.saved.name}”.", undo = now.replaced?.let { old -> { synth.back(old) } })
     })
   }
 }
