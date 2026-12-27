@@ -17,6 +17,8 @@ defaults:
 jobs:
   app:
     name: Android app
+    # That branch's pushes start it already, also once it has a pull request.
+    if: github.event_name == 'push' || github.head_ref != 'claude/project-thread-9a9e0g'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
