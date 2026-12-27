@@ -4,9 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
-import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
@@ -16,8 +13,6 @@ import org.junit.runner.RunWith
 import org.omnibrains.chromesthesia.kit.FilmPlan
 import org.omnibrains.chromesthesia.kit.MovieLoop
 import java.io.File
-import java.util.concurrent.FutureTask
-import java.util.concurrent.TimeUnit
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -44,17 +39,13 @@ class VideoSoundTest {
 
   @Test fun itIsHeardWhereThePictureIs() {
     val file = video()
-    ActivityScenario.launch(MainActivity::class.java).use { app ->
-      lateinit var synth: Synth
-      app.onActivity { synth = it.synth }
-      val main = Handler(Looper.getMainLooper())
-      fun <T> onMain(ask: () -> T): T = FutureTask(ask).also { main.post(it) }.get(20, TimeUnit.SECONDS)
+    onThePhone {
       onMain {
         synth["isSynthMatrixEnabled"] = 0.0
         synth.show(Picture.Video("A tone", Uri.fromFile(file)))
         synth.play()
       }
-      while (onMain { synth.movie } == null) Thread.sleep(50)
+      repeat(400) { if (onMain { synth.movie } == null) Thread.sleep(50) }
       val movie = onMain { synth.movie!! }
       val out = synth.speakers
 
@@ -129,7 +120,6 @@ class VideoSoundTest {
       onMain { synth.show(Picture.demos.first()) }
       Thread.sleep(1_000)
       assertEquals("it goes on after its video", 0, listen(4.0).first.size)
-      onMain { synth.stop() }
     }
   }
 }

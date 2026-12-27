@@ -19,7 +19,7 @@ import org.omnibrains.chromesthesia.kit.valueOf
 
 /**
  * The app's MIDI, after Midi.swift: knobs move its controls, a keyboard picks the key, and the points play their notes on a
- * synth. Its settings belong to the phone, not to a patch. Not here yet: other apps as such.
+ * synth. Its settings belong to the phone, not to a patch.
  */
 class Midi(context: Context, private val synth: Synth, private val ports: MidiPorts) : AutoCloseable {
   private val kept = context.getSharedPreferences("midi", Context.MODE_PRIVATE)
@@ -38,7 +38,10 @@ class Midi(context: Context, private val synth: Synth, private val ports: MidiPo
   var key by mutableStateOf<MidiKey?>(null)
     private set
   val inputs get() = run { changes; ports.inputs }
-  val outputs get() = run { changes; ports.outputs }
+  val outputs get() = run { changes; apps + ports.outputs }
+  /** Who can lead: any device that is there, and another app. */
+  val leaders get() = run { changes; apps + ports.inputs }
+  private val apps = if (ports.reachesApps) listOf(MidiPorts.APPS) else emptyList()
 
   init {
     ports.onChange = { changes++; play() }

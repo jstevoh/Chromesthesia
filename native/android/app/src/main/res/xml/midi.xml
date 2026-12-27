@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What other apps find in their list of MIDI devices. The names of the holes are from this app's side. -->
+<devices>
+  <device manufacturer="OmniBrains" product="Chromesthesia" name="Chromesthesia">
+    <input-port name="In" />
+    <output-port name="Notes" />
+  </device>
+</devices>

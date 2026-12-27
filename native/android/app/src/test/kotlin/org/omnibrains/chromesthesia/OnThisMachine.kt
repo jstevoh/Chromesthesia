@@ -66,7 +66,8 @@ class PretendPorts : MidiPorts {
   override var onMessage: (MidiPorts.Message) -> Unit = {}
   override var onClock: (MidiPorts.Message, Long) -> Unit = { _, _ -> }
   private var chosen: String? = null
-  override val isSending get() = chosen in outputs
+  override val reachesApps = true
+  override val isSending get() = chosen in outputs || chosen == MidiPorts.APPS
   /** What was sent: the three bytes and where to. */
   val sent = java.util.concurrent.ConcurrentLinkedQueue<List<Int>>()
   override fun open() {}

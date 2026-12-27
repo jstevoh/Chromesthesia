@@ -126,6 +126,10 @@ class MidiTest {
     later(100)
     assertFalse("its Stop stops it", synth.isPlaying)
 
+    screen.take("midi-output", "Other apps")
+    screen.onNodeWithTag("midi-clock").assertExists()
+    screen.take("midi-leader", "Other apps") // no clock goes back to who leads
+    screen.onNodeWithTag("midi-clock").assertDoesNotExist()
     screen.take("midi-leader", "Nobody")
     screen.take("midi-output", "Synth")
     screen.onNodeWithTag("midi-clock").performScrollTo().performClick()

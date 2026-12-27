@@ -8,7 +8,7 @@
        with the screen off, and Android gives them by itself. -->
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-  <application android:label="Chromesthesia" android:theme="@style/Dark" android:allowBackup="true">
+  <application android:label="Chromesthesia" android:icon="@mipmap/icon" android:theme="@style/Dark" android:allowBackup="true">
     <!-- Turned or resized, the screen is laid out anew and the sound plays on. -->
     <activity
       android:name=".MainActivity"
@@ -23,6 +23,11 @@
     <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.recordings" android:exported="false" android:grantUriPermissions="true">
       <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/recordings" />
     </provider>
+    <!-- Other apps find this one among their MIDI devices, and only Android itself may open the service. -->
+    <service android:name=".AppsMidi" android:exported="true" android:permission="android.permission.BIND_MIDI_DEVICE_SERVICE">
+      <intent-filter><action android:name="android.media.midi.MidiDeviceService" /></intent-filter>
+      <meta-data android:name="android.media.midi.MidiDeviceService" android:resource="@xml/midi" />
+    </service>
     <service android:name=".PlayingService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
   </application>
 </manifest>

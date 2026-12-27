@@ -43,8 +43,9 @@ fun MidiPage() {
   Section(
     "Notes out",
     footer = when {
-      output == null -> "Each scan point plays its note, on a synth."
+      output == null -> "Each scan point plays its note, on a synth or in another app."
       channel == null -> "Sixteen channels, for the first 16 points, with pitch bend (2 semitones) between the notes. Channel 10 is often drums."
+      output == MidiPorts.APPS -> "In the other app, choose Chromesthesia as the MIDI input. With the volume at 0, only the other app is heard."
       else -> "Rounded to the nearest note. With the volume at 0, the notes go on."
     },
   ) {
@@ -56,9 +57,10 @@ fun MidiPage() {
     if (midi.canSendClock) Toggle("Send the tempo", midi.sendsClock, Modifier.testTag("midi-clock")) { midi.sendsClock = it }
   }
   val leader = midi.leader
-  Section("Tempo", footer = if (leader == null) "Keep time with a synth or a drum machine." else "It leads: its Start and Stop play and stop this app, and its tempo goes before the one set here.") {
-    val leaders = listOf(null) + midi.inputs + listOfNotNull(leader?.takeIf { it !in midi.inputs })
-    Choice("Follow", leaders.map { if (it == null) "Nobody" else if (it in midi.inputs) it else "$it (unplugged)" }, leaders.indexOf(leader), Modifier.testTag("midi-leader")) { midi.leader = leaders[it] }
+  Section("Tempo", footer = if (leader == null) "Keep time with a synth, a drum machine or another app." else "It leads: its Start and Stop play and stop this app, and its tempo goes before the one set here.") {
+    val here = midi.leaders
+    val leaders = listOf(null) + here + listOfNotNull(leader?.takeIf { it !in here })
+    Choice("Follow", leaders.map { if (it == null) "Nobody" else if (it in here) it else "$it (unplugged)" }, leaders.indexOf(leader), Modifier.testTag("midi-leader")) { midi.leader = leaders[it] }
     if (leader != null) {
       val synth = LocalSynth.current
       var tempo by remember { mutableStateOf(synth.engine.clockTempo) }

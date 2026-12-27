@@ -1,8 +1,5 @@
 package org.omnibrains.chromesthesia
 
-import android.os.Handler
-import android.os.Looper
-import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
 import org.junit.Assert.assertEquals
@@ -10,8 +7,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.util.concurrent.FutureTask
-import java.util.concurrent.TimeUnit
 
 /** The whole way on a device: the app opens, Play makes the speakers take sound that is not silence, the points move, Stop stops. */
 @RunWith(AndroidJUnit4::class)
@@ -28,18 +23,7 @@ class OpensAndPlaysTest {
   }
 
   @Test fun playsAndStops() {
-    ActivityScenario.launch(MainActivity::class.java).use { app ->
-      lateinit var synth: Synth
-      // Not by app.onActivity: that waits until the app has nothing to do, and while it plays it draws all the time.
-      val main = Handler(Looper.getMainLooper())
-      fun <T> onMain(ask: () -> T): T = try { FutureTask(ask).also { main.post(it) }.get(20, TimeUnit.SECONDS) } catch (e: java.util.concurrent.TimeoutException) {
-        // Where everyone stands. Closing the app would wait for the main thread too, and nothing would ever be said.
-        for ((thread, at) in Thread.getAllStackTraces()) if (at.isNotEmpty()) println("${thread.name} (${thread.state}): ${at.take(14).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }}")
-        Runtime.getRuntime().halt(3)
-        throw e
-      }
-      app.onActivity { synth = it.synth }
-      val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+    onThePhone {
       fun points() = onMain { FloatArray(128).also { synth.engine.read(it) } }
 
       Thread.sleep(1_000)

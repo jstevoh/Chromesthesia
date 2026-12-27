@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -53,5 +54,23 @@ class VisitTest {
     screen.onNodeWithTag("about-back").performClick()
     screen.onNodeWithTag("about-back").performClick()
     screen.onNodeWithTag("version").assertDoesNotExist()
+  }
+
+  /** The phone's own way of drawing it: a dark ground, and the disc from pink to cyan on it. */
+  @Test fun theAppHasItsIcon() {
+    val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+    val icon = app.packageManager.getApplicationIcon(app.packageName) as android.graphics.drawable.AdaptiveIconDrawable
+    val shown = android.graphics.Bitmap.createBitmap(432, 432, android.graphics.Bitmap.Config.ARGB_8888)
+    val on = android.graphics.Canvas(shown)
+    // The whole sheet, of which a phone shows the middle two thirds.
+    for (layer in listOf(icon.background, icon.foreground)) { layer.setBounds(0, 0, 432, 432); layer.draw(on) }
+    java.io.File(System.getProperty("pictures")!!, "android-00-icon.png").apply { parentFile!!.mkdirs() }.outputStream().use { shown.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+    fun at(x: Int, y: Int) = shown.getPixel(x, y).let { Triple(it shr 16 and 0xFF, it shr 8 and 0xFF, it and 0xFF) }
+    val (top, end) = at(165, 165) to at(275, 280)
+    assertTrue("$top", top.first > 220 && top.second < 150)
+    assertTrue("$end", end.first < 140 && end.third > 220)
+    assertTrue("${at(20, 20)}", at(20, 20).first < 20)
+    assertTrue("the middle line", at(216, 216).second > 200)
+    assertTrue("an icon in one color", icon.monochrome != null)
   }
 }

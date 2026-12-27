@@ -9,8 +9,12 @@ export ANDROID_USER_HOME=$HOME/.android ANDROID_AVD_HOME=$HOME/.android/avd; mkd
 sudo chmod 666 /dev/kvm # or every step of the phone's processor is played by hand
 "$tools/sdkmanager" --install emulator platform-tools "$image" < /dev/null > /dev/null
 echo no | "$tools/avdmanager" create avd --force -n phone -k "$image" -d pixel_7 > /dev/null
-# With -no-audio there are no speakers to wait for, and the app played 11 s of sound in 5. "none" are speakers that keep the time and are heard by no one.
-"$sdk/emulator/emulator" -avd phone -no-window -audio none -camera-back emulated -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > "$to/emulator.log" 2>&1 &
+# The machine has no speakers, and the emulator's own ways round that don't keep the time: with -no-audio the app played 11 s of sound
+# in 5, with "-audio none" 11.6 in 4, and a recording could not keep up. PulseAudio's null sink takes sound as fast as speakers do.
+sudo apt-get install -y -qq pulseaudio > /dev/null
+pulseaudio --start --exit-idle-time=-1
+pactl load-module module-null-sink sink_name=nobody rate=48000 > /dev/null; pactl set-default-sink nobody
+"$sdk/emulator/emulator" -avd phone -no-window -audio pa -camera-back emulated -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > "$to/emulator.log" 2>&1 &
 phone=$!
 trap 'adb emu kill > /dev/null 2>&1 || true; tail -5 "$to/emulator.log"' EXIT
 export PATH="$sdk/platform-tools:$PATH"

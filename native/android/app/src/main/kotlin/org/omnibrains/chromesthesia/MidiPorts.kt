@@ -22,6 +22,8 @@ interface MidiPorts : AutoCloseable {
   /** Devices that play or turn something, and devices that take notes. */
   val inputs: List<String>
   val outputs: List<String>
+  /** Whether other apps find this one among their MIDI devices. They are chosen as APPS, and what they send is from APPS. */
+  val reachesApps: Boolean
   /** Whether the device that was chosen takes notes now. */
   val isSending: Boolean
   var onChange: () -> Unit
@@ -34,6 +36,8 @@ interface MidiPorts : AutoCloseable {
   fun choose(output: String?)
   /** One message, to be heard at this moment of System.nanoTime. On any thread. */
   fun send(bytes: ByteArray, at: Long)
+
+  companion object { const val APPS = "Other apps" }
 }
 
 /** Android's. A keyboard on a USB cable is there by itself; one on Bluetooth once a settings app has connected it. */
@@ -52,7 +56,9 @@ class AndroidMidiPorts(context: Context) : MidiPorts {
   // Android names a device's holes from the device's side: what it takes in is its input port.
   override val inputs get() = all.values.filter { it.outputPortCount > 0 }.map(::name).distinct()
   override val outputs get() = all.values.filter { it.inputPortCount > 0 }.map(::name).distinct()
-  override val isSending get() = port != null
+  override val reachesApps get() = manager != null
+  @Volatile private var isForApps = false
+  override val isSending get() = port != null || isForApps
 
   private fun name(of: MidiDeviceInfo): String = of.properties.getString(MidiDeviceInfo.PROPERTY_NAME) ?: of.properties.getString(MidiDeviceInfo.PROPERTY_PRODUCT) ?: "MIDI"
 
@@ -70,12 +76,13 @@ class AndroidMidiPorts(context: Context) : MidiPorts {
   @Suppress("DEPRECATION")
   override fun open() {
     val manager = manager ?: return
+    AppsMidi.ear = ear
     manager.registerDeviceCallback(watch, main)
     manager.devices.forEach(::add)
   }
 
   private fun add(device: MidiDeviceInfo) {
-    if (all.put(device.id, device) != null) return
+    if (isOurs(device) || all.put(device.id, device) != null) return
     // Android's answer comes later, on the main thread. A device that another app holds for itself gives none.
     manager?.openDevice(device, { its ->
       if (its == null) return@openDevice
@@ -98,14 +105,17 @@ class AndroidMidiPorts(context: Context) : MidiPorts {
     }
   }
 
+  private val ear = listener(MidiPorts.APPS)
+
   override fun choose(output: String?) {
     chosen = output
+    isForApps = output == MidiPorts.APPS && manager != null
     if (port?.let { (id) -> all[id]?.let(::name) } != output) leave()
     reach()
   }
   /** Opens the way to the device that was chosen, once that is there. */
   private fun reach() {
-    if (port != null || chosen == null) return onChange()
+    if (port != null || chosen == null || isForApps) return onChange()
     val (id, device) = opened.entries.firstOrNull { (id) -> all[id]?.let { it.inputPortCount > 0 && name(it) == chosen } == true } ?: return onChange()
     port = device.openInputPort(0)?.let { id to it }
     out = port?.second
@@ -118,15 +128,22 @@ class AndroidMidiPorts(context: Context) : MidiPorts {
   }
   override fun send(bytes: ByteArray, at: Long) {
     // It may be pulled out at this very moment, which Android tells by an exception.
-    runCatching { out?.send(bytes, 0, bytes.size, at) }
+    runCatching { if (isForApps) AppsMidi.send(bytes, at) else out?.send(bytes, 0, bytes.size, at) }
   }
 
   @Suppress("DEPRECATION")
   override fun close() {
     leave()
+    isForApps = false
+    if (AppsMidi.ear === ear) AppsMidi.ear = null
     manager?.unregisterDeviceCallback(watch)
     opened.values.forEach { runCatching { it.close() } }
     opened.clear()
     all.clear()
+  }
+
+  internal companion object {
+    /** AppsMidi, which Android lists with the others. */
+    fun isOurs(device: MidiDeviceInfo) = device.type == MidiDeviceInfo.TYPE_VIRTUAL && device.properties.getString(MidiDeviceInfo.PROPERTY_PRODUCT) == "Chromesthesia"
   }
 }
