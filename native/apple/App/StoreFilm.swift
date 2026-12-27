@@ -48,6 +48,7 @@ enum StoreFilm: Int {
     guard keepsSound else { return }
     recorder.finish()
     while recorder.isFinishing { try? await Task.sleep(for: .milliseconds(100)) }
+    await recorder.look() // its own look comes after it says that it is finished
     guard let sound = recorder.takes.first else { return fail(recorder.trouble ?? "no sound was kept") }
     say("sound \(sound.url.path)")
   }
