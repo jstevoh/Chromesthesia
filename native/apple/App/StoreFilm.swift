@@ -27,10 +27,16 @@ enum StoreFilm: Int {
       guard let picture else { return fail("the video did not open") }
       load(clip == nil ? "Lantern Harp" : "Rain on Neon", synth)
       synth.show(picture)
-    case .sounds: show("Rose Window", "Storm of Harps", synth)
+    case .sounds: show("Rose Window", "Postcard on Tape", synth) // the list opens at it, and Color Symphony is the row above
     }
     // The first seconds after the launch are spent on the pictures and the fonts.
     try? await Task.sleep(for: .seconds(3))
+    if take == .sounds { // a sheet's first opening holds the picture still for a second
+      for (sheet, page) in [(MainView.Sheet.patches, SoundControls.Page.sound), (.sound, .scan)] {
+        open(sheet, page); try? await Task.sleep(for: .seconds(3))
+        open(nil, .sound); try? await Task.sleep(for: .seconds(2))
+      }
+    }
     if keepsSound { recorder.start(.sound) } else { synth.play() }
     while synth.isWaiting { try? await Task.sleep(for: .milliseconds(5)) }
     guard synth.isPlaying else { return fail(synth.trouble ?? "it does not play") }
@@ -43,12 +49,12 @@ enum StoreFilm: Int {
       await at(2.4); load("Color Symphony", synth)
       await at(3.8); open(nil, .sound)
       await at(5.2); open(.sound, .scan)
-      for (moment, path) in [(6.6, "Rose Petals"), (8.3, "Sunflower"), (10, "Kaleidoscope")] {
+      for (moment, path) in [(6.6, "Rose Petals"), (8.3, "Five-Point Star"), (10, "Pendulum Wave")] {
         await at(moment)
         guard let path = ScanPath.shipped.first(where: { $0.name == path }) else { return fail("no path \(path)") }
         synth.play(path.formulas)
       }
-      await at(11.7); open(nil, .sound)
+      await at(11.7); open(nil, .scan)
     }
     await at(take == .sounds ? 17 : 8)
     say("ends")

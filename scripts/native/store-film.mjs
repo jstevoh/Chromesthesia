@@ -35,7 +35,7 @@ try {
     await tab.setContent(`<!doctype html><style>
       @font-face { font-family: Geist; font-weight: 400 700; src: url(data:font/woff2;base64,${font}) format("woff2"); }
       body { margin: 0; display: flex; justify-content: center; padding-top: 150px; }
-      p { margin: 0; max-width: 700px; padding: 22px 38px; border-radius: 34px; background: #131120d9; color: #fff; font: 600 54px/1.15 Geist; text-align: center; text-wrap: balance; }
+      p { margin: 0; max-width: 700px; padding: 22px 38px; border-radius: 34px; background: #131120f5; color: #fff; font: 600 54px/1.15 Geist; text-align: center; text-wrap: balance; }
     </style><p>${words}</p>`);
     await tab.evaluate(() => document.fonts.ready);
     await tab.screenshot({ path: path.join(work, `${i}.png`), omitBackground: true });
@@ -45,7 +45,8 @@ try {
   const inputs = [], graph = [];
   for (const { take, from: start, length } of TAKES) {
     const at = Number(fs.readFileSync(path.join(from, `take-${take}.at`), 'utf8'));
-    inputs.push('-i', path.join(from, `take-${take}.mov`), '-i', path.join(from, `take-${take}.wav`));
+    // simctl may give two frames the same time, and ffmpeg then goes by the order they are decoded in, seconds too early.
+    inputs.push('-fflags', '+igndts', '-i', path.join(from, `take-${take}.mov`), '-i', path.join(from, `take-${take}.wav`));
     const n = graph.length / 2;
     // simctl writes a frame when the screen changes: first an even 30 a second, then the cut.
     graph.push(`[${2 * n}:v]fps=30,trim=start=${at + start}:duration=${length},setpts=PTS-STARTPTS,scale=${WIDTH}:${HEIGHT}:force_original_aspect_ratio=increase:flags=lanczos,crop=${WIDTH}:${HEIGHT},setsar=1,format=yuv420p,settb=1/30[v${n}]`,

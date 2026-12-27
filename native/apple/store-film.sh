@@ -3,6 +3,7 @@
 #   ./store-film.sh [name of the simulator] [a clip for the camera's shot]
 # scripts/native/store-film.mjs then cuts them. Needs a Mac that keeps up: GitHub's does not. The App/StoreFilm.swift
 # in the app plays each take; it is played twice, once for the picture and once for the sound.
+# TAKES="2" films only those again and keeps the others. MACLOCK=<maclock.mjs> holds a shared Mac's lock while it records.
 set -euo pipefail
 name=${1:-iPhone 18 Pro Max}
 clip=()
@@ -15,11 +16,21 @@ xcodebuild build -project Chromesthesia.xcodeproj -scheme Chromesthesia -destina
 was=$(xcrun simctl list devices -j | jq -r --arg id "$id" '.devices[][] | select(.udid == $id) | .state')
 xcrun simctl bootstatus "$id" -b > /dev/null
 recorder=
-trap 'if [ -n "$recorder" ]; then kill -INT "$recorder" 2> /dev/null || true; fi; xcrun simctl status_bar "$id" clear || true; if [ "$was" != Booted ]; then xcrun simctl shutdown "$id" || true; fi' EXIT
+holder=
+trap 'letgo; if [ -n "$recorder" ]; then kill -INT "$recorder" 2> /dev/null || true; fi; xcrun simctl status_bar "$id" clear || true; if [ "$was" != Booted ]; then xcrun simctl shutdown "$id" || true; fi' EXIT
 xcrun simctl status_bar "$id" override --time 9:41 --batteryState discharging --batteryLevel 100 --dataNetwork wifi --wifiBars 3 --cellularMode active --cellularBars 4
 xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/Chromesthesia.app
-rm -rf film; mkdir film
+if [ -z "${TAKES:-}" ]; then rm -rf film; fi
+mkdir -p film
 
+hold() {
+  if [ -z "${MACLOCK:-}" ]; then return; fi
+  rm -f film/held
+  node "$MACLOCK" run --label "chromesthesia preview film" --timeout 120 --max-wait 14400 -- sh -c 'touch film/held; exec sleep 110' &
+  holder=$!
+  until [ -e film/held ]; do kill -0 $holder || exit 1; sleep 0.2; done
+}
+letgo() { if [ -n "$holder" ]; then kill $holder 2> /dev/null || true; wait $holder || true; holder=; fi; }
 now() { perl -MTime::HiRes=time -e 'printf "%.3f\n", time'; }
 # Waits until the file $1 has the words $2, at most $3 seconds.
 await() {
@@ -39,7 +50,8 @@ play() { # take, its log, more arguments
 
 play 1 film/warm.log; await film/warm.log '^store film ends' 120 # the first launch is slow, and is not kept
 sleep "${SETTLE:-60}" # a simulator that has just started keeps the Mac busy
-for take in 1 2 3; do
+for take in ${TAKES:-1 2 3}; do
+  hold
   xcrun simctl io "$id" recordVideo --codec h264 --force "film/take-$take.mov" 2> film/recorder.log &
   recorder=$!
   await film/recorder.log 'Recording started' 30
@@ -47,6 +59,7 @@ for take in 1 2 3; do
   play $take "film/take-$take.log"; await "film/take-$take.log" '^store film ends' 90
   kill -INT $recorder; wait $recorder || true
   recorder=
+  letgo
   play $take "film/sound-$take.log" -storeFilmSound YES; await "film/sound-$take.log" '^store film sound' 90
   cp "$(sed -n 's/^store film sound //p' "film/sound-$take.log")" "film/take-$take.wav"
   # Where in the film the sound begins.
