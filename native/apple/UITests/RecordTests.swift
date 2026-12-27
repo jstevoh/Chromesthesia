@@ -52,4 +52,23 @@ final class RecordTests: XCTestCase {
     XCTAssertTrue((0..<2).contains { takes.element(boundBy: $0).label.contains("0:10") }, "the export is not ten seconds long")
     keep("9-recordings")
   }
+
+  /// A video is offered both ways too, and made without playing it.
+  func testExportsAVideo() {
+    app.buttons["picture"].tap()
+    app.buttons["Koi Pond"].tap()
+    wait(app.sliders["movie-place"], "the video did not open", "exists == true", 60)
+    app.buttons["record"].tap()
+    wait(app.buttons["start"], "the screen did not open")
+    app.collectionViews.buttons["Video"].tap()
+    wait(app.staticTexts["about"], "a video is not offered as a film", "exists == true")
+    app.collectionViews.buttons["Sound"].tap() // made in a second or two; the kit's tests make the film
+    app.buttons["length"].tap()
+    app.buttons["10 seconds"].tap()
+    app.buttons["export"].tap()
+    let take = app.buttons.matching(identifier: "take").firstMatch
+    wait(take, "the export is not in the list", "exists == true", 60)
+    XCTAssertTrue(take.label.contains("0:10"), take.label)
+    keep("9-exported-a-video")
+  }
 }

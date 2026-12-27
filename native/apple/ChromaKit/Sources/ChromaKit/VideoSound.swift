@@ -101,7 +101,7 @@ final class VideoSound: @unchecked Sendable {
   }
 
   /// Any number of channels as two, mixed as a browser does.
-  private static func read(_ sides: UnsafeMutableAudioBufferListPointer, _ frames: Int, _ left: UnsafeMutableBufferPointer<Float>, _ right: UnsafeMutableBufferPointer<Float>) {
+  static func read(_ sides: UnsafeMutableAudioBufferListPointer, _ frames: Int, _ left: UnsafeMutableBufferPointer<Float>, _ right: UnsafeMutableBufferPointer<Float>) {
     let isWoven = sides.count == 1, channels = isWoven ? Int(sides[0].mNumberChannels) : sides.count
     func channel(_ nth: Int) -> UnsafeMutablePointer<Float>? {
       guard nth < channels else { return nil }

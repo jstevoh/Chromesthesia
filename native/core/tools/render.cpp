@@ -484,6 +484,6 @@ int main(int argc, char **argv) {
   if (shown) std::fprintf(stderr, "{\"frames\": %zu, \"ms\": %.3f, \"slowest\": %.3f}\n", shown, seeing / static_cast<double>(shown), slowest);
   chroma_input_release(input);
   const auto listed = [](const std::ostringstream &list) { return "[" + (list.str().empty() ? "" : list.str().substr(1)) + "]"; };
-  cost.tell(", \"steps\": " + listed(steps) + ", \"scans\": " + listed(scans) + ", \"told\": " + listed(told) + ", \"midi\": [" + midi + "]");
+  cost.tell(", \"steps\": " + listed(steps) + ", \"scans\": " + listed(scans) + ", \"told\": " + listed(told) + ", \"midi\": [" + midi + "], \"delay\": " + std::to_string(chroma_bus_delay(engine)));
   chroma_destroy(engine);
 }

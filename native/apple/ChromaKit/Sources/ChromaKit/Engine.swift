@@ -149,6 +149,8 @@ public final class Engine: @unchecked Sendable {
   func input(sampleRate: Double) -> EngineInput { EngineInput(chroma_input_create(core, sampleRate)) }
   /// The sound from outside to play beside the engine's own, or none. From any thread, one at a time.
   func plug(_ input: EngineInput?) { chroma_set_input(core, input?.core) }
+  /// Seconds by which the master bus holds back every sound.
+  var busDelay: Double { chroma_bus_delay(core) }
   /// How loud it is, 0 to 1, and whether it goes through the scanner's effects.
   public func setInput(level: Double, throughEffects: Bool) { chroma_set_input_level(core, level, throughEffects) }
 
