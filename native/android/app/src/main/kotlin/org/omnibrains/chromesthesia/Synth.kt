@@ -270,7 +270,7 @@ class Synth(app: Application, output: (Engine) -> Output, ports: (Context) -> Mi
   /** The video that is the picture, once it can play. */
   var movie by mutableStateOf<Movie?>(null)
     internal set
-  internal val muted = Movie.MutableMute()
+  internal val videoSwitches = Movie.Switches()
   /** A photo is being read. */
   var isOpening by mutableStateOf(false)
     private set

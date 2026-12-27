@@ -13,6 +13,7 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.viewinterop.AndroidView
+import org.omnibrains.chromesthesia.kit.MovieLoop
 import org.omnibrains.chromesthesia.kit.PictureFilter
 import kotlin.math.roundToInt
 
@@ -28,7 +29,7 @@ fun MovieStage(scene: Picture.Film, filter: PictureFilter, modifier: Modifier) {
 
 /**
  * The frame the screen shows is the one the points read: whenever a new one is on the view, the same one is taken from it,
- * small, and the part that can be seen goes to the engine. The video's own sound goes to the speakers beside the engine's.
+ * small, and the part that can be seen goes to the engine. The video's own sound goes there too, by VideoSound.
  */
 internal class MovieView(context: Context, private val scene: Picture.Film, private val synth: Synth, private val fail: () -> Unit) : TextureView(context), TextureView.SurfaceTextureListener {
   /** There while there is something to draw on: Android takes that away behind another app, and brings it back. */
@@ -47,6 +48,7 @@ internal class MovieView(context: Context, private val scene: Picture.Film, priv
   private var isFirst = false
   /** Where it was when Android took its place on the screen away. */
   private var at = 0f
+  private var loop: MovieLoop? = null
 
   init { surfaceTextureListener = this }
 
@@ -59,7 +61,7 @@ internal class MovieView(context: Context, private val scene: Picture.Film, priv
   }
 
   fun end() {
-    if (isReady) { at = synth.movie?.seconds ?: 0f; synth.movie = null }
+    if (isReady) { at = synth.movie?.seconds ?: 0f; loop = synth.movie?.loop; synth.movie?.end(); synth.movie = null }
     isReady = false
     player?.release()
     player = null
@@ -72,7 +74,16 @@ internal class MovieView(context: Context, private val scene: Picture.Film, priv
     val player = MediaPlayer().also { player = it }
     player.setOnErrorListener { _, _, _ -> fail(); true }
     player.setOnVideoSizeChangedListener { _, _, _ -> fill() }
-    player.setOnPreparedListener { it.isLooping = true; isReady = true; isFirst = true; synth.movie = Movie(it, synth.muted).also { its -> its.isHeard = isPlaying; if (at > 0) its.go(at) }; it.start() }
+    player.setOnPreparedListener {
+      isReady = true
+      isFirst = true
+      synth.movie = Movie(it, synth) { file -> scene.open(context, file, isTall = width < height) }.also { its ->
+        loop?.let { was -> its.turn(was) }
+        its.isHeard = isPlaying
+        if (at > 0) its.go(at)
+      }
+      it.start()
+    }
     try {
       scene.open(context, player, isTall = width < height)
       player.setSurface(Surface(texture).also { surface = it })
@@ -117,5 +128,6 @@ internal class MovieView(context: Context, private val scene: Picture.Film, priv
     frames++
     if (isFirst && !isPlaying) player.pause()
     isFirst = false
+    synth.movie?.follow()
   }
 }

@@ -30,6 +30,11 @@ internal object Core {
   external fun playStep(engine: Long, voice: Int, step: Int)
   external fun sendMidi(engine: Long, mode: Int, channel: Int)
   external fun takeMidi(engine: Long, at: DoubleArray, bytes: ByteArray): Int
+  external fun createInput(engine: Long, rate: Double): Long
+  external fun releaseInput(input: Long)
+  external fun setInput(engine: Long, input: Long)
+  external fun setInputLevel(engine: Long, level: Double, effects: Boolean)
+  external fun writeInput(input: Long, left: FloatArray, right: FloatArray, frames: Int, ahead: Double, fresh: Boolean)
   external fun followClock(engine: Long, follows: Boolean)
   external fun hearClock(engine: Long, status: Int, a: Int, b: Int, seconds: Double)
   external fun clockTempo(engine: Long): Double
@@ -162,6 +167,15 @@ class Engine(val sampleRate: Double) : AutoCloseable {
       for (nth in 0..<count) { val (status, a, b) = List(3) { bytes[3 * nth + it].toInt() and 0xFF }; add(MidiMessage(at[nth], status, a, b)) }
     } }
   }
+
+  // A sound from outside, such as a video's own
+
+  /** Makes room for one that comes at this many samples a second. */
+  fun input(sampleRate: Double) = EngineInput(Core.createInput(open, sampleRate))
+  /** The one that plays beside the engine's own sound, or null for none. */
+  fun plug(input: EngineInput?) = Core.setInput(open, input?.open ?: 0)
+  /** How loud it is, 0 to 1, and whether it goes through the scanner's effects. */
+  fun setInput(level: Double, throughEffects: Boolean) = Core.setInputLevel(open, level, throughEffects)
 
   // One tempo with others
 

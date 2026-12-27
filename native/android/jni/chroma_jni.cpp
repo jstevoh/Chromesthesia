@@ -108,6 +108,16 @@ CORE(jint, takeMidi)(JNIEnv *env, jobject, jlong e, jdoubleArray times, jbyteArr
   for (int k = 0; k < count; k++) { env->SetDoubleArrayRegion(times, k, 1, &all[k].at); env->SetByteArrayRegion(bytes, k * 3, 3, reinterpret_cast<const jbyte *>(all[k].bytes)); }
   return count;
 }
+CORE(jlong, createInput)(JNIEnv *, jobject, jlong e, jdouble rate) { return reinterpret_cast<jlong>(chroma_input_create(at(e), rate)); }
+CORE(void, releaseInput)(JNIEnv *, jobject, jlong input) { chroma_input_release(reinterpret_cast<ChromaInput *>(input)); }
+CORE(void, setInput)(JNIEnv *, jobject, jlong e, jlong input) { chroma_set_input(at(e), reinterpret_cast<ChromaInput *>(input)); }
+CORE(void, setInputLevel)(JNIEnv *, jobject, jlong e, jdouble level, jboolean effects) { chroma_set_input_level(at(e), level, effects); }
+CORE(void, writeInput)(JNIEnv *env, jobject, jlong input, jfloatArray left, jfloatArray right, jint frames, jdouble ahead, jboolean fresh) {
+  jfloat *l = env->GetFloatArrayElements(left, nullptr), *r = l ? env->GetFloatArrayElements(right, nullptr) : nullptr;
+  if (r) chroma_input_write(reinterpret_cast<ChromaInput *>(input), l, r, frames, ahead, fresh);
+  if (r) env->ReleaseFloatArrayElements(right, r, JNI_ABORT);
+  if (l) env->ReleaseFloatArrayElements(left, l, JNI_ABORT);
+}
 CORE(void, followClock)(JNIEnv *, jobject, jlong e, jboolean follows) { chroma_follow_clock(at(e), follows); }
 CORE(void, hearClock)(JNIEnv *, jobject, jlong e, jint status, jint a, jint b, jdouble seconds) { chroma_hear_clock(at(e), static_cast<uint8_t>(status), static_cast<uint8_t>(a), static_cast<uint8_t>(b), seconds); }
 CORE(jdouble, clockTempo)(JNIEnv *, jobject, jlong e) { return chroma_clock_tempo(at(e)); }

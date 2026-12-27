@@ -10,6 +10,7 @@ import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
 import android.graphics.Paint
 import android.graphics.Rect
+import android.media.MediaExtractor
 import android.media.MediaPlayer
 import android.net.Uri
 import org.omnibrains.chromesthesia.kit.Engine
@@ -41,13 +42,18 @@ class Picture(val image: Bitmap) {
   sealed interface Film : Scene {
     /** Tells the player what to play. */
     fun open(context: Context, player: MediaPlayer, isTall: Boolean)
+    /** The same for whoever reads its sound. */
+    fun open(context: Context, file: MediaExtractor, isTall: Boolean)
   }
   data class DemoFilm(val file: String, override val name: String) : Film {
     override fun open(context: Context, player: MediaPlayer, isTall: Boolean) =
       context.assets.openFd("$file-${if (isTall) "tall" else "wide"}.mp4").use(player::setDataSource)
+    override fun open(context: Context, file: MediaExtractor, isTall: Boolean) =
+      context.assets.openFd("${this.file}-${if (isTall) "tall" else "wide"}.mp4").use(file::setDataSource)
   }
   data class Video(override val name: String, val at: Uri) : Film {
     override fun open(context: Context, player: MediaPlayer, isTall: Boolean) = player.setDataSource(context, at)
+    override fun open(context: Context, file: MediaExtractor, isTall: Boolean) = file.setDataSource(context, at, null)
   }
 
   companion object {

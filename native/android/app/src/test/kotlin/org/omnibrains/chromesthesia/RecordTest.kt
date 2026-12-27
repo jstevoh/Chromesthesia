@@ -58,6 +58,7 @@ class RecordTest {
     val peak = synth.silent.play(2.0)
     until("two seconds are recorded") { abs(synth.recorder.seconds - 2) < 0.001 }
     screen.onNodeWithTag("record-page").assertDoesNotExist()
+    screen.mainClock.advanceTimeBy(100) // it counts by the second, and the screen may still show the first
     screen.onNodeWithTag("recorded").assertTextContains("0:02")
     screen.picture("android-11-recording")
     synth.silent.play(0.5)
