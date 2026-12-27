@@ -309,10 +309,10 @@ class Recorder(private val app: Application, private val synth: Synth, private v
     }
   }
 
-  /** "Lake at Dusk 2026-12-24 at 08.15.30.wav" */
+  /** "First Light 2026-12-24 at 08.15.30.wav" */
   private fun name(kind: Kind): File {
     folder.mkdirs()
-    val name = synth.scene.name.replace(Regex("[/:\\\\]"), "-").take(60)
+    val name = synth.patch.name.replace(Regex("[/:\\\\]"), "-").take(60)
     return File(folder, "$name ${SimpleDateFormat("yyyy-MM-dd 'at' HH.mm.ss", Locale.ROOT).format(Date())}.${if (kind == Kind.SOUND) "wav" else "mp4"}").also { current = it }
   }
   /** The system's own words, or that the disk is full, which it says in many ways. */

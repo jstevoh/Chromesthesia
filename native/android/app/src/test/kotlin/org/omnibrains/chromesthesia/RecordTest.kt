@@ -70,6 +70,7 @@ class RecordTest {
     assertTrue("$loudest in the file and $peak played", loudest >= peak - 1e-4f && peak > 0.01f)
     assertTrue("the music goes on", synth.isPlaying)
 
+    screen.mainClock.advanceTimeBy(600)
     screen.onNodeWithTag("take").performScrollTo().assertIsDisplayed()
     screen.picture("android-12-recordings")
     screen.onNodeWithTag("take-share").performClick()

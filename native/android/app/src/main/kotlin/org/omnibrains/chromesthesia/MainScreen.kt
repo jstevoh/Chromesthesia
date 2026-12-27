@@ -86,6 +86,7 @@ internal fun MainScreen(synth: Synth) = Dressed {
       var showsControls by rememberSaveable(isWide) { mutableStateOf(isWide) }
       var page by rememberSaveable { mutableIntStateOf(0) }
       // Until the person opens or closes it, the screen's height decides.
+      var showsPatches by rememberSaveable { mutableStateOf(false) }
       var showsRecord by rememberSaveable { mutableStateOf(false) }
       var showsAbout by rememberSaveable { mutableStateOf(false) }
       // Android's own chooser shows the photos and hands over the one that was touched, so the app needs no permission to see them all.
@@ -103,6 +104,7 @@ internal fun MainScreen(synth: Synth) = Dressed {
           Column(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(horizontal = 12.dp, vertical = 8.dp).keptClear("bar"), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
             if (synth.visit.stage == FirstVisit.Stage.HINTS) FirstHints(Modifier, choosePhoto, synth.visit::end)
             MovieBar()
+            SoundBar { showsPatches = true }
             Transport(Modifier, choosePhoto, showAbout = { showsAbout = true }, showRecord = { showsRecord = true }) { showsControls = !showsControls }
           }
         }
@@ -110,6 +112,7 @@ internal fun MainScreen(synth: Synth) = Dressed {
       }
       if (!isWide) Sheet(showsControls, Modifier.align(Alignment.BottomCenter), close = { showsControls = false }) { Pages(page) { page = it } }
       if (showsAbout) About { showsAbout = false }
+      if (showsPatches) PatchPage { showsPatches = false }
       if (showsRecord) RecordPage { showsRecord = false }
       // A phone that falls asleep would end a film.
       val view = LocalView.current
@@ -165,7 +168,7 @@ private fun Sheet(isOpen: Boolean, modifier: Modifier, close: () -> Unit, conten
 private const val HALF = 0.5f
 private const val FULL = 0.92f
 
-/** Play, the picture and the controls. The sound's own bar comes above it with the patches (2.51h). */
+/** Play, the picture, the recorder and the controls. The sound has a bar of its own above it. */
 @Composable
 private fun Transport(modifier: Modifier, choosePhoto: () -> Unit, showAbout: () -> Unit, showRecord: () -> Unit, showControls: () -> Unit) = Row(
   modifier.widthIn(max = 560.dp).fillMaxWidth().background(Ink.bar, CircleShape).border(1.dp, Ink.line, CircleShape).padding(8.dp),
@@ -178,7 +181,7 @@ private fun Transport(modifier: Modifier, choosePhoto: () -> Unit, showAbout: ()
 }
 
 @Composable
-private fun PlayButton(modifier: Modifier, size: Int = 52) {
+internal fun PlayButton(modifier: Modifier, size: Int = 52) {
   val synth = LocalSynth.current
   val says = if (synth.isPlaying) "Stop" else "Play"
   Box(

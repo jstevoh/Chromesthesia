@@ -18,17 +18,31 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonPrimitive
+import org.omnibrains.chromesthesia.kit.Drone
 import org.omnibrains.chromesthesia.kit.EffectSlot
 import org.omnibrains.chromesthesia.kit.Engine
 import org.omnibrains.chromesthesia.kit.Look
 import org.omnibrains.chromesthesia.kit.Parameter
+import org.omnibrains.chromesthesia.kit.Patch
 import org.omnibrains.chromesthesia.kit.PointArt
 import org.omnibrains.chromesthesia.kit.PointStyle
 import org.omnibrains.chromesthesia.kit.RGB
 import org.omnibrains.chromesthesia.kit.ScanPoint
+import org.omnibrains.chromesthesia.kit.StepSequence
 import org.omnibrains.chromesthesia.kit.choose
 import org.omnibrains.chromesthesia.kit.colourCircle
+import org.omnibrains.chromesthesia.kit.drone
+import org.omnibrains.chromesthesia.kit.isMoved
+import org.omnibrains.chromesthesia.kit.keepingDrone
 import org.omnibrains.chromesthesia.kit.legend
+import org.omnibrains.chromesthesia.kit.load
+import org.omnibrains.chromesthesia.kit.named
+import org.omnibrains.chromesthesia.kit.play
+import org.omnibrains.chromesthesia.kit.sequence
+import org.omnibrains.chromesthesia.kit.shuffleSteps
+import org.omnibrains.chromesthesia.kit.sound
+import org.omnibrains.chromesthesia.kit.voiceNames
 import java.nio.ByteBuffer
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -69,7 +83,7 @@ class Synth(app: Application, output: (Engine) -> Output, ports: (Context) -> Mi
     visit.played()
     drifting?.cancel()
     drifting = viewModelScope.launch { while (true) { delay((Look.DRIFT_SECONDS * 1000).toLong()); if (look.drifts) driftOn() } }
-    PlayingService.begin(getApplication(), scene.name, ::stop)
+    PlayingService.begin(getApplication(), patch.name, ::stop)
   }
 
   /** Lets the last notes ring out, then gives the speakers back, which saves the battery. */
@@ -113,8 +127,6 @@ class Synth(app: Application, output: (Engine) -> Output, ports: (Context) -> Mi
     engine.together { for (key in if (on) listOf("isDroneEnabled") else listOf("isDroneEnabled", "isDroneSequencerEnabled")) engine[Parameter.named(key)] = if (on) 1.0 else 0.0 }
     changes++
   }
-  /** What the sequencer's four voices are called; a patch names them (2.51f). */
-  val voiceNames = List(4) { "Voice ${it + 1}" }
   /** The engine has changed its own steps, as it does in Generative mode. */
   fun followSteps() { changes++ }
   /** The picture's main colors, as the engine found them. */
@@ -131,11 +143,69 @@ class Synth(app: Application, output: (Engine) -> Output, ports: (Context) -> Mi
     if (formulaTrouble[axis.ordinal] == null) paths[axis] = text
   }
 
-  init {
-    // Until the kit has patches (2.51f), a path of its own.
-    setFormula(Engine.Axis.X, "w * (0.5 + 0.42 * sin(t * 0.7 + i * 0.4))")
-    setFormula(Engine.Axis.Y, "h * (0.5 + 0.42 * cos(t * 0.5 + i * 0.7))")
+  // The patch
+
+  /** As it was opened or saved: `sound` is the same with every control as it is now. */
+  var patch by mutableStateOf(Patch.shipped.first())
+    private set
+  /** The shipped drone and the sequence that were chosen last, if any. */
+  var drone by mutableStateOf<Drone?>(null)
+    private set
+  var sequence by mutableStateOf<StepSequence?>(null)
+    private set
+  /** What the sequencer's four voices are called. */
+  var voiceNames by mutableStateOf(Patch.voiceNames(emptyMap()))
+    private set
+
+  /** One of the shipped leaves the drone's settings as they are, and off. */
+  fun load(next: Patch) = begin(next.keepingDrone(sound))
+  private fun begin(next: Patch) {
+    patch = next
+    drone = next.drone
+    Look.of(next.fields)?.let { look = it }
+    sequence = next.sequence
+    voiceNames = Patch.voiceNames(next.fields)
+    engine.load(next)
+    for (axis in Engine.Axis.entries) setFormula(axis, next.formula(axis))
+    changes++
   }
+  /** The next of the shipped, or the one before. */
+  fun step(by: Int) {
+    val all = Patch.shipped
+    load(all[(all.indexOfFirst { it.id == patch.id }.coerceAtLeast(0) + by).mod(all.size)])
+  }
+
+  /** The patch with every control as it is now, to save or to send. */
+  val sound: Patch get() {
+    changes
+    var now = engine.sound(patch)
+    drone?.let { now = now.named(it) }
+    sequence?.let { now = now.named(it) }
+    val its = paths.mapKeys { (axis, _) -> if (axis == Engine.Axis.X) "formulaX" else "formulaY" }.mapValues { JsonPrimitive(it.value) }
+    return Patch(now.id, now.name, now.about, now.trim, now.fields + its + look.fields)
+  }
+  /** Whether a control has moved since the patch was loaded or saved. The look doesn't count: it changes with the picture too, and a patch is first of all a sound. */
+  val isMoved: Boolean get() {
+    changes
+    return engine.isMoved(patch) || drone != patch.drone || sequence != patch.sequence || Engine.Axis.entries.any { formulas[it.ordinal] != patch.formula(it) }
+  }
+
+  fun play(next: Drone) {
+    engine.play(next, after = drone)
+    drone = next
+    if (next.kind == Drone.Kind.SCENE) { // it has a sequence of its own
+      sequence = null
+      voiceNames = Patch.voiceNames(next.fields)
+    }
+    changes++
+  }
+  fun play(next: StepSequence) {
+    engine.play(next, after = sequence)
+    sequence = next
+    voiceNames = Patch.voiceNames(next.fields)
+    changes++
+  }
+  fun shuffleSteps() { engine.shuffleSteps(); changes++ }
 
   // What is seen
 
@@ -222,6 +292,8 @@ class Synth(app: Application, output: (Engine) -> Output, ports: (Context) -> Mi
       read.onSuccess(::show).onFailure { isOpening = false; trouble = "That picture could not be opened." }
     }
   }
+
+  init { begin(patch) }
 
   // Last, for they look at all of the others.
   val midi = Midi(app, this, ports(app))

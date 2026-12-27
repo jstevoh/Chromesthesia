@@ -7,17 +7,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import org.omnibrains.chromesthesia.kit.Drone
 import org.omnibrains.chromesthesia.kit.EffectSlot
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** The drone: four voices that hold their notes under the scanner's, with an LFO and effects of their own. Its presets come with 2.51f. */
+/** The drone: four voices that hold their notes under the scanner's, with an LFO and effects of their own. */
 @Composable
 fun DronePage() {
   val synth = LocalSynth.current
   var voice by rememberSaveable { mutableIntStateOf(0) }
   Section("Drone") {
     Toggle("Drone", synth.isOn("isDroneEnabled"), Modifier.testTag("isDroneEnabled")) { synth.turnDrone(it) }
+    val presets = Drone.shipped.filter { it.kind == Drone.Kind.PRESET }
+    // One menu for both kinds, as on the iPhone; a scene brings its volume, bass, room and sequence too.
+    val all = presets + Drone.shipped.filter { it.kind == Drone.Kind.SCENE }
+    Choice("Preset", all.map { if (it.kind == Drone.Kind.SCENE) "Scene: ${it.name}" else it.name }, all.indexOf(synth.drone), Modifier.testTag("drone-preset"), synth.drone?.about) { synth.play(all[it]) }
     Dial("Volume", "droneMasterVolume", 0.0..1.0, Said.percent)
   }
   Section("Tone") {

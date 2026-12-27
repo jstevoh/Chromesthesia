@@ -34,8 +34,9 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import org.omnibrains.chromesthesia.kit.EffectSlot
 import org.omnibrains.chromesthesia.kit.Parameter
+import org.omnibrains.chromesthesia.kit.StepSequence
 
-/** The drone sequencer: sixteen steps in four voices, with instruments and effects of their own. Its presets and new patterns come with 2.51f. */
+/** The drone sequencer: sixteen steps in four voices, with instruments and effects of their own. */
 @Composable
 fun StepsPage() {
   val synth = LocalSynth.current
@@ -46,9 +47,12 @@ fun StepsPage() {
   val owner = "${names[voice]}, step ${step + 1}"
   Section("Sequencer") {
     Toggle("Sequencer", "isDroneSequencerEnabled")
+    Choice("Preset", StepSequence.shipped.map { it.name }, StepSequence.shipped.indexOf(synth.sequence), Modifier.testTag("sequence-preset"), synth.sequence?.about) { synth.play(StepSequence.shipped[it]) }
     Dial("Volume", "droneSequencerOverallVolume", 0.0..1.0, Said.percent)
   }
-  Section("Steps") { StepGrid(voice, step) { row, nth -> voice = row; step = nth } }
+  Section("Steps") { StepGrid(voice, step) { row, nth -> voice = row; step = nth }
+    Action("New random pattern", "shuffle", press = synth::shuffleSteps)
+  }
   Section(owner) {
     Toggle("On", synth.isOn("droneSequencerVoices.steps", place), Modifier.testTag("step-on")) { synth.turn("droneSequencerVoices.steps", it, place) }
     Dial("Note", "droneSequencerVoices.pitch", 24.0..96.0, Said.note, place, owner, isWhole = true)
