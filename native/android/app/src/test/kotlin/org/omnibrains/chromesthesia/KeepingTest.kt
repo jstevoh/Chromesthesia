@@ -41,14 +41,16 @@ class KeepingTest {
     val (its, ours) = numbers(one.engine) to numbers(other.engine)
     assertEquals("not the same sound", emptyList<String>(), its.keys.filter { its[it] != ours[it] })
   }
-  private fun tap(tag: String) { screen.onNodeWithTag(tag).performClick(); screen.waitForIdle() }
+  /** By hand: a dialog with a field to type in never comes to rest here (DialogTrial). */
+  private fun tap(tag: String) { screen.onNodeWithTag(tag).performClick(); screen.mainClock.advanceTimeBy(600) }
 
   @Test fun aSoundIsSavedRenamedDeletedAndBroughtBack() {
     val synth = silentSynth()
     screen.setContent { MainScreen(synth) }
+    screen.mainClock.autoAdvance = false
     screen.onNodeWithTag("patch-save").assertDoesNotExist()
     synth["bpm"] = 77.0
-    screen.waitForIdle()
+    screen.mainClock.advanceTimeBy(600)
     tap("patch-save") // in the bar, as soon as something was changed
     screen.onNodeWithTag("name").performTextInput("Night Drive")
     tap("name-done")
@@ -60,7 +62,7 @@ class KeepingTest {
     screen.onNodeWithText("Your sounds").assertIsDisplayed()
     val id = synth.patch.id
     synth["bpm"] = 99.0
-    screen.waitForIdle()
+    screen.mainClock.advanceTimeBy(600)
     tap("save") // the same name stands there: it is replaced
     tap("name-done")
     screen.onNodeWithText("Replaced “Night Drive”.").assertIsDisplayed()
@@ -88,7 +90,7 @@ class KeepingTest {
     assertEquals("Day Drive", synth.patch.name)
     tap("more-$id")
     screen.onNodeWithText("Delete").performClick()
-    screen.waitForIdle()
+    screen.mainClock.advanceTimeBy(600)
     assertTrue(synth.yours.isEmpty())
     screen.onNodeWithTag("patches-none").assertIsDisplayed()
     tap("undo")
@@ -100,7 +102,7 @@ class KeepingTest {
     synth.load(Patch.shipped.first { it.name == "Deep Sea Echo" })
     synth["masterFilterCutoff"] = 0.4
     synth["volume"] = 0.3
-    synth.setFormula(Engine.Axis.X, "cos(t * 3)")
+    synth.setFormula(Engine.Axis.X, "w/2 + Math.cos(t*0.3) * w/4")
     synth.turnDrone(true)
     synth.look = synth.look.copy(drift = 0.7)
     synth.keep()

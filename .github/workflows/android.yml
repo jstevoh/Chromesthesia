@@ -32,6 +32,7 @@ jobs:
           key: gradle-${{ hashFiles('native/android/**/*.gradle.kts') }}
           restore-keys: gradle-
       - name: Build
+        id: build
         run: ./gradlew --console=plain :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleDebugUnitTest :app:lintDebug
       # Without a phone: Android's own drawing on the machine's Java, with the real engine. Seconds each, so most tests are these.
       - name: Test the screens
@@ -44,7 +45,9 @@ jobs:
             ~/.gradle/caches
             ~/.m2/repository
           key: ${{ steps.kept.outputs.cache-primary-key }}
+      # What runs on a phone is tried also when a screen test failed: the run is red either way, and says more.
       - name: Every library is laid out for pages of 16 KB
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
           "$tools"zipalign -c -P 16 -v 4 app/build/outputs/apk/debug/app-debug.apk | grep '\.so'
@@ -54,6 +57,7 @@ jobs:
             echo "$least $so"; [ "$least" -ge 16384 ]
           done
       - name: Try it in an emulator
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: ./emulator.sh "$RUNNER_TEMP/pictures"
       # Artifacts can't be read from a cloud session: scripts/native/pictures.mjs takes them from the log.
       - name: Print the pictures

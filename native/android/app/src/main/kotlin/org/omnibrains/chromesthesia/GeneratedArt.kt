@@ -10,7 +10,6 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import androidx.core.graphics.withSave
-import java.nio.ByteBuffer
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -63,7 +62,7 @@ object GeneratedArt {
 
   private class Brush(private val image: Bitmap, private val colors: List<Int>, private val chance: () -> Double) {
     private val canvas = Canvas(image).apply { scale((image.width / SIZE).toFloat(), (image.height / SIZE).toFloat()) }
-    private val all = RectF(0f, 0f, SIZE.toFloat(), SIZE.toFloat())
+    private val whole = RectF(0f, 0f, SIZE.toFloat(), SIZE.toFloat())
 
     private fun color() = colors[(chance() * colors.size).toInt()]
     /** Everything over the plasma is light on light. */
@@ -102,17 +101,15 @@ object GeneratedArt {
     /** Puts pixels in place of all there is. They are made at 512 a side: what is in them has no edges, and more would only take longer. */
     private fun put(pixel: (Double, Double, Pixel) -> Unit) {
       val side = SIZE.toInt()
-      val bytes = ByteArray(side * side * 4)
+      val all = IntArray(side * side)
       val one = Pixel()
       for (y in 0..<side) for (x in 0..<side) {
         pixel(x.toDouble(), y.toDouble(), one)
-        val at = (y * side + x) * 4
-        fun give(nth: Int, value: Double) { bytes[at + nth] = (value * one.alpha / 255).coerceIn(0.0, 255.0).roundToInt().toByte() }
-        give(0, one.red); give(1, one.green); give(2, one.blue)
-        bytes[at + 3] = one.alpha.toInt().toByte()
+        fun byte(value: Double) = value.coerceIn(0.0, 255.0).roundToInt()
+        all[y * side + x] = Color.argb(one.alpha.toInt(), byte(one.red), byte(one.green), byte(one.blue))
       }
-      val made = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(ByteBuffer.wrap(bytes)) }
-      canvas.drawBitmap(made, null, all, Paint(Paint.FILTER_BITMAP_FLAG).apply { blendMode = BlendMode.SRC })
+      val made = Bitmap.createBitmap(all, side, side, Bitmap.Config.ARGB_8888)
+      canvas.drawBitmap(made, null, whole, Paint(Paint.FILTER_BITMAP_FLAG).apply { blendMode = BlendMode.SRC })
     }
 
     /** Returns how far its colors are turned round the circle, in degrees. */
@@ -255,8 +252,8 @@ object GeneratedArt {
     /** The fringe, then the corners. */
     fun finish() {
       val copy = image.copy(Bitmap.Config.ARGB_8888, false)
-      for ((right, down) in listOf(-4f to 2f, 4f to -2f)) canvas.drawBitmap(copy, null, RectF(all).apply { offset(right, down) }, light(0.25))
-      canvas.drawRect(all, Paint().apply {
+      for ((right, down) in listOf(-4f to 2f, 4f to -2f)) canvas.drawBitmap(copy, null, RectF(whole).apply { offset(right, down) }, light(0.25))
+      canvas.drawRect(whole, Paint().apply {
         shader = gradient(SIZE / 2, SIZE / 2, SIZE * 0.75, 0.0 to null, 0.2 to null, 1.0 to Color.BLACK)
         alpha = (0.55 * 255).roundToInt()
       })

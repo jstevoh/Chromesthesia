@@ -83,6 +83,8 @@ class PretendPorts : MidiPorts {
 fun silentSynth(ports: PretendPorts = PretendPorts(), isFirstVisit: Boolean = false): Synth {
   val app = ApplicationProvider.getApplicationContext<Application>()
   if (!isFirstVisit) app.getSharedPreferences("visit", android.content.Context.MODE_PRIVATE).edit().putBoolean("hasPlayed", true).commit()
+  // It remembers the folders of the first app that asked, and here every test is an app of its own.
+  (androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }.get(null) as MutableMap<*, *>).clear()
   return Synth(app, ::SilentOutput) { ports }
 }
 val Synth.silent get() = speakers as SilentOutput
