@@ -77,6 +77,29 @@ final class PatchTests: XCTestCase {
     wait(row("Slow Lake"), "Undo did not bring it back")
   }
 
+  /// The first person to try the app found neither the patches nor Save (2.86). Both are on the main screen
+  /// now: the next sound is one tap away, and so is keeping this one.
+  func testStepsToAnotherSoundAndSavesItFromTheMainScreen() {
+    let sound = app.buttons["patches"], first = sound.label
+    app.buttons["next-sound"].tap()
+    wait(sound, "the next sound did not come", "NOT label == '\(first)'")
+    let next = sound.label
+    app.buttons["previous-sound"].tap()
+    wait(sound, "the sound before it did not come back", "label == '\(first)'")
+    app.buttons["next-sound"].tap()
+    wait(sound, "the next sound did not come again", "label == '\(next)'")
+    app.buttons["save-sound"].tap()
+    let field = app.alerts.textFields.firstMatch
+    wait(field, "nothing asked for a name")
+    field.typeText("Slow Lake")
+    app.alerts.buttons["Save"].tap()
+    wait(sound, "the saved sound is not the one that plays", "label == 'Patch: Slow Lake'")
+    openList()
+    app.buttons["Yours"].tap()
+    wait(row("Slow Lake"), "the saved sound is not in the list")
+    XCTAssertTrue(row("Slow Lake").isSelected, "the saved sound is not the one shown as playing")
+  }
+
   func testOpensALink() {
     openList()
     app.buttons["share"].tap()

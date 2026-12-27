@@ -35,7 +35,7 @@ struct PlugInView: View {
         }
         .padding(10)
         .frame(maxHeight: isWide ? .infinity : space.size.height * 0.45)
-        SoundControls(page: $page, pages: SoundControls.Page.allCases.filter { $0 != .midi }).frame(maxWidth: isWide ? 320 : .infinity)
+        SoundControls(page: $page, pages: SoundControls.Page.allCases.filter { $0 != .midi }).frame(maxWidth: isWide ? 330 : .infinity)
       }
     }
     .background(Color.panel)

@@ -3,7 +3,13 @@ import SwiftUI
 
 /// The controls, a page at a time. Each one's name is the web app's, and its key the saved patch's.
 struct SoundControls: View {
-  enum Page: String, CaseIterable { case sound = "Sound", effects = "Effects", drone = "Drone", steps = "Steps", midi = "MIDI" }
+  enum Page: String, CaseIterable { case sound = "Sound", scan = "Scan", effects = "Effects", drone = "Drone", steps = "Steps", midi = "MIDI" }
+  /// How wide they stand beside the picture. At 320 the six pages ran out of the Mac's window, and MIDI was cut off.
+  #if os(macOS)
+  static let broad = 390.0
+  #else
+  static let broad = 360.0
+  #endif
   @Environment(Synth.self) private var synth
   @Binding var page: Page
   /// The plug-in has no MIDI page: its host sees to that.
@@ -17,6 +23,10 @@ struct SoundControls: View {
         Group {
           switch page {
           case .sound: scanner
+          case .scan:
+            // A score is read by a line from side to side, and has no points to move.
+            if synth.mode == "score" { Section { Text("A score is read by a line, not by points. Choose another sound mode on the Sound page to move points over the picture.").foregroundStyle(.secondary) } }
+            else { PathControls() }
           case .effects: EffectControls()
           case .drone: DroneControls()
           case .steps: SequencerControls()
@@ -30,6 +40,7 @@ struct SoundControls: View {
       .id(page) // each page opens at its top
     }
     .background(Color.panel)
+    .modifier(PathNaming())
   }
 
   @ViewBuilder private var scanner: some View {
@@ -84,14 +95,6 @@ struct SoundControls: View {
       }
       Dial("Attack", "adsr.attack", 0...1, .seconds)
       Dial("Release", "adsr.release", 0...4, .seconds)
-    }
-    Section("Scan") {
-      Dial("Speed", "scanSpeed", 0...5, .times)
-      Dial("Size", "scanScale", 0.1...3, .times)
-      Toggle("On the beat", isOn: synth.toggle("isSequencerEnabled"))
-      Dial("Tempo", "bpm", 40...240, .beats)
-      Path("Across (x)", .x)
-      Path("Down (y)", .y)
     }
   }
 }
@@ -192,24 +195,5 @@ private struct Trait: View {
       ForEach(Array(Parameter.named(key).choices.enumerated()), id: \.offset) { Text(Self.words[$1] ?? $1.capitalized).tag($0) }
     }
     .tint(.lilac).accessibilityIdentifier(key)
-  }
-}
-
-private struct Path: View {
-  @Environment(Synth.self) private var synth
-  let name: String, axis: Engine.Axis
-  init(_ name: String, _ axis: Engine.Axis) { self.name = name; self.axis = axis }
-
-  var body: some View {
-    let i = Int(axis.rawValue)
-    VStack(alignment: .leading, spacing: 4) {
-      Text(name)
-      TextField(name, text: Binding { synth.formulas[i] } set: { synth.setFormula($0, axis: axis) }, axis: .vertical)
-        .labelsHidden().font(.callout.monospaced()).autocorrectionDisabled()
-        #if os(iOS)
-        .textInputAutocapitalization(.never).keyboardType(.asciiCapable)
-        #endif
-      if let trouble = synth.formulaTrouble[i] { Text(trouble).font(.caption).foregroundStyle(.orange) }
-    }
   }
 }

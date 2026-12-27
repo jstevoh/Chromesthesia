@@ -227,6 +227,17 @@ private func moveEveryControl(of engine: Engine, rack: Bool) -> Int {
   #expect(Patch.shipped.allSatisfy { $0.matches("  ") } && !Patch.shipped.contains { $0.matches("zzz") })
 }
 
+/// The sounds made to be heard first stand above everything, in the order they are written in, and Next goes
+/// through them in the order of the browser.
+@Test func theShowpiecesStandFirst() {
+  let some = [Patch(name: "Plain", fields: [:]), Patch(name: "Second", isShowpiece: true, fields: ["soundMode": "score"]), Patch(name: "First", isShowpiece: true, fields: [:])]
+  let groups = Patch.grouped(some)
+  #expect(groups.first?.group == "Start here" && groups.first?.patches.map(\.name) == ["Second", "First"])
+  #expect(groups.count == 2 && groups.last?.patches.map(\.name) == ["Plain"])
+  #expect(Patch.inOrder.count == Patch.shipped.count && Set(Patch.inOrder.map(\.id)).count == Patch.shipped.count)
+  #expect(Patch.inOrder.prefix(Patch.shipped.filter(\.isShowpiece).count).allSatisfy { $0.isShowpiece })
+}
+
 /// The app opens on the sound it was left on: every number, whichever patch and drone, the volume
 /// too, and it still knows whether something was changed since the patch was loaded. Apple's JSON
 /// reads 0.07, as it writes it, back as 0.07000000000000001, so a part in a million million is the same.

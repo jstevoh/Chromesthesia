@@ -198,8 +198,9 @@ final class Synth {
     LastSound(patch: patch, sound: sound, device: engine.device).keep()
   }
 
-  func step(_ by: Int) {
-    let all = Patch.shipped, at = all.firstIndex { $0.id == patch.id } ?? 0
+  /// The patch before or after the one that plays, in the order of the browser.
+  func step(_ by: Int, among all: [Patch] = Patch.inOrder) {
+    let at = all.firstIndex { $0.id == patch.id } ?? 0
     guard !all.isEmpty else { return }
     load(all[(at + by + all.count) % all.count])
   }
@@ -282,6 +283,10 @@ final class Synth {
     return Binding { Int(number.wrappedValue) } set: { number.wrappedValue = Double($0) }
   }
 
+  /// Moves the points along another path.
+  func play(_ path: [String]) {
+    for (axis, text) in zip([Engine.Axis.x, .y], path) { setFormula(text, axis: axis) }
+  }
   func setFormula(_ text: String, axis: Engine.Axis) {
     let i = Int(axis.rawValue)
     formulas[i] = text

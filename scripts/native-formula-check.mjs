@@ -1,6 +1,6 @@
 // The native engine's formula parser against the web's (roadmap 2.42), no browser, seconds:
 //   cases     the values and refusals of scripts/fixtures/formula-cases.json
-//   shipped   every formula in src, at many times, points and sizes: the same to 1 part in 1e12
+//   shipped   every formula in src and every scan path of the app, at many times, points and sizes: the same to 1 part in 1e12
 //   refusals  what is wrong is said in the same words
 //   node scripts/native-formula-check.mjs
 import { execFileSync } from 'node:child_process';
@@ -36,6 +36,9 @@ console.log(`cases     ${values.length} values, ${said} refusals worded as on th
 const shipped = new Set();
 for (const f of fs.readdirSync(path.join(root, 'src'), { recursive: true }).filter(f => /\.tsx?$/.test(f)))
   for (const [, , text] of fs.readFileSync(path.join(root, 'src', f), 'utf8').matchAll(/formula[XY]:\s*(["'`])(.*?)\1/g)) if (!text.includes('random')) shipped.add(text);
+// The app's own scan paths, which the web never reads, and the web's as the app has them.
+for (const f of ['scan-paths.json', 'app-scan-paths.json'])
+  for (const { x, y } of JSON.parse(fs.readFileSync(path.join(root, 'native/apple/ChromaKit/Sources/ChromaKit/Resources', f)))) for (const text of [x, y]) if (!text.includes('random')) shipped.add(text);
 const points = [];
 for (const [w, h] of [[320, 180], [180, 320], [1919, 1081]]) for (let t = 0; t < 4000; t = t * 1.6 + 0.0731) for (const i of [0, 1, 7, 15]) points.push([t, i, 16, w, h]);
 const lines = points.flatMap(p => [`point ${p.join(' ')}`, ...[...shipped].map(escape)]), answers = ask(lines);

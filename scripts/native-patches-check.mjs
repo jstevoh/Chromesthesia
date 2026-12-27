@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { load, root } from './patch-app.mjs';
-import { DRONE_FILE, EFFECTS_FILE, FILMS, LEGEND_FILE, LOOK_FILE, NOTICES_FILE, PATCH_FILE, SEQUENCE_FILE, droneFile, effectsFile, legendFile, lookFile, noticesFile, patchFile, sequenceFile } from './native/resources.mjs';
+import { DRONE_FILE, EFFECTS_FILE, FILMS, LEGEND_FILE, LOOK_FILE, NOTICES_FILE, PATCH_FILE, SCAN_FILE, SEQUENCE_FILE, droneFile, effectsFile, legendFile, lookFile, noticesFile, patchFile, scanFile, sequenceFile } from './native/resources.mjs';
 
 const { PATCH, SETTINGS } = load('patch/patchFormat.ts'), fails = [], need = (ok, what) => { if (!ok) fails.push(what); };
 for (const [from, to] of FILMS) need(fs.existsSync(to) && fs.readFileSync(from).equals(fs.readFileSync(to)), `${to} is not the web's demo video: run node scripts/native/resources.mjs patches`);
@@ -94,6 +94,12 @@ for (const { name, data } of own) {
     else need(fields[key] && JSON.stringify(fields[key](v)) === JSON.stringify(v), `${name}: the saved format reads another ${key} than ${JSON.stringify(v)}`);
   }
 }
+// The scan paths: the web's as they are now, and the app's own beside them.
+need(fs.readFileSync(SCAN_FILE, 'utf8') === scanFile(), 'the native scan paths are not today\'s: run node scripts/native/resources.mjs patches');
+const webPaths = JSON.parse(fs.readFileSync(SCAN_FILE)), ownPaths = JSON.parse(fs.readFileSync(path.join(path.dirname(SCAN_FILE), 'app-scan-paths.json'))), kinds = new Set(webPaths.map(p => p.kind));
+for (const p of ownPaths) need(Object.keys(p).join() === 'name,about,kind,x,y' && Object.values(p).every(v => typeof v === 'string' && v) && kinds.has(p.kind), `the scan path ${p.name} lacks a part or has a kind of its own`);
+for (const part of ['name', 'x']) { const all = [...webPaths, ...ownPaths].map(p => part === 'x' ? `${p.x} | ${p.y}` : p.name); need(new Set(all).size === all.length || part === 'x' && new Set(all.slice(webPaths.length)).size === ownPaths.length, `two scan paths have the same ${part === 'x' ? 'formulas' : 'name'}`); }
+console.log(`paths       ${webPaths.length} from the web, ${ownPaths.length} that only the app has`);
 console.log(`own         ${own.length} patches that only the app has`);
 console.log(`parameters  ${params.length}, choices in ${Object.keys(choices).length + 9}`);
 
