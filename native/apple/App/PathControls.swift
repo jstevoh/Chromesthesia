@@ -35,12 +35,13 @@ struct PathControls: View {
     let isMade = book.maker.formulas == now
     return Section {
       make(isMade)
-      if isMade { MakerControls(book: book) }
+      if book.isMaking { MakerControls(book: book) }
       write
       if writes {
         Formula("Across (x)", .x)
         Formula("Down (y)", .y)
-        Text("t is the time and i the point’s number out of n. w and h are the picture’s width and height. Try w/2 + cos(t + i)*w*0.4").font(.caption).foregroundStyle(.secondary)
+        // Word for word: as Markdown its two stars were taken for italics, and the example lost them.
+        Text(verbatim: "t is the time and i the point’s number out of n. w and h are the picture’s width and height. Try w/2 + cos(t + i)*w*0.4").font(.caption).foregroundStyle(.secondary)
       }
       if isMade || playing == nil {
         Button("Save This Path", systemImage: "square.and.arrow.down") { book.isNaming = true }
@@ -102,8 +103,15 @@ struct PathControls: View {
     return all
   }
 
+  /// Plays the made path and opens its sliders; tapped again while it plays, it closes them. Nothing else may open or
+  /// close them: they stand above the equations, and when they went away at the first letter typed, because the path
+  /// was no longer a made one, the equation being typed jumped off an iPhone's screen.
   private func make(_ isMade: Bool) -> some View {
-    Button { synth.play(book.maker.formulas) } label: {
+    Button {
+      if book.isMaking && isMade { return book.isMaking = false }
+      book.isMaking = true
+      synth.play(book.maker.formulas)
+    } label: {
       HStack(spacing: 12) {
         PathDrawing(formulas: book.maker.formulas).frame(width: 72, height: 41).background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 6))
         VStack(alignment: .leading, spacing: 2) {
@@ -111,17 +119,17 @@ struct PathControls: View {
           Text("A shape and a few sliders").font(.caption).foregroundStyle(.secondary)
         }
         Spacer(minLength: 0)
-        Image(systemName: isMade ? "checkmark" : "wand.and.stars").foregroundStyle(Color.lilac).accessibilityHidden(true)
+        Image(systemName: book.isMaking ? "chevron.up" : "chevron.down").foregroundStyle(Color.lilac).accessibilityHidden(true)
       }
       .frame(minHeight: 48).contentShape(Rectangle())
     }
-    .buttonStyle(.plain).accessibilityLabel("Make your own path").accessibilityAddTraits(isMade ? .isSelected : []).accessibilityIdentifier("make-path")
+    .buttonStyle(.plain).accessibilityLabel("Make your own path").accessibilityValue(book.isMaking ? "Open" : "Closed").accessibilityAddTraits(isMade ? .isSelected : []).accessibilityIdentifier("make-path")
   }
 
   private func tile(_ path: ScanPath, _ now: [String]) -> some View {
     let isOn = path.formulas == now
     return Button {
-      // One that came out of the maker opens there again, with its sliders as they were.
+      // One that came out of the maker goes back there, with its sliders as they were.
       if let maker = path.maker, maker.formulas == path.formulas { book.maker = maker }
       synth.play(path.formulas)
     } label: {
@@ -266,6 +274,8 @@ final class PathBook {
   private(set) var trouble: String?
   /// Set by "Save This Path", which is a row of the list; the prompt itself stands around the list.
   var isNaming = false
+  /// Whether the maker's sliders are open.
+  var isMaking = false
   var maker: PathMaker { didSet { if maker != oldValue, let data = try? JSONEncoder().encode(maker) { UserDefaults.standard.set(data, forKey: Self.place) } } }
 
   private static let place = "pathMaker"
