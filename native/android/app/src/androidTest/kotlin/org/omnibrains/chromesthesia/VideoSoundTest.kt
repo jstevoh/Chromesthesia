@@ -52,24 +52,30 @@ class VideoSoundTest {
       // What is heard, and where the picture was by the clock.
       fun listen(seconds: Double): Pair<List<Double>, List<VideoSound.Clock>> {
         val heard = ArrayList<Float>()
+        // When second 0 of the sound was heard, as told at each piece, and the first of its samples. It is asked again and again: when the
+        // speakers stand still for a moment it moves on by as much, and asked once at the end it put all that was heard before that later than
+        // it was. On a run at GitHub that heard 9.81 s in 10, the tone seemed 0.17 to 0.21 s late; on those that heard all, 0.06 to 0.10.
+        val begins = ArrayList<Pair<Int, Double>>()
         val places = ArrayList<VideoSound.Clock>()
         val room = FloatArray(9_600)
         out.listen(true)
         val until = System.nanoTime() + (seconds * 1e9).toLong()
         while (System.nanoTime() < until) {
           val count = out.take(room)
+          if (count > 0) out.start?.let { begins += heard.size to it }
           for (k in 0..<maxOf(count, 0)) heard += room[k * 2]
           movie.sound?.clock?.let { if (places.lastOrNull() != it) places += it }
           Thread.sleep(5)
         }
         out.listen(false)
-        val first = out.start!! + out.heardFrom!!
+        val from = out.heardFrom!!
+        fun time(sample: Int) = (begins.lastOrNull { it.first <= sample } ?: begins.first()).second + from + sample / rate.toDouble()
         // The tone, by hundredths of a second. It begins where it is there and wasn't for a tenth of a second before.
         val levels = heard.chunked(480).filter { it.size == 480 }.map { part ->
           hypot(part.indices.sumOf { part[it] * cos(2 * PI * 1000 * it / rate) }, part.indices.sumOf { part[it] * sin(2 * PI * 1000 * it / rate) }) / 240
         }
-        println("a video's sound: ${heard.size / rate.toDouble()} s heard, the tone at most ${levels.maxOrNull()}, ${places.size} places")
-        return levels.indices.filter { it >= 10 && levels[it] > 0.06 && levels.subList(it - 10, it).all { before -> before < 0.06 } }.map { first + it / 100.0 } to places
+        println("a video's sound: ${heard.size / rate.toDouble()} s heard, the tone at most ${levels.maxOrNull()}, ${places.size} places, the speakers stood still for ${begins.last().second - begins.first().second} s")
+        return levels.indices.filter { it >= 10 && levels[it] > 0.06 && levels.subList(it - 10, it).all { before -> before < 0.06 } }.map { time(it * 480) } to places
       }
       /** When the picture came to `place`. */
       fun passages(of: Double, places: List<VideoSound.Clock>) = places.zipWithNext().filter { (a, b) -> a.place < of && b.place >= of && b.at - a.at < 0.5 }.map { (_, b) -> b.at - (b.place - of) }
