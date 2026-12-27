@@ -37,9 +37,6 @@ final class Recorder {
   @ObservationIgnored private var export: Task<Void, Never>?
   /// Shut while the system has the video encoder.
   @ObservationIgnored private let gate = FilmGate()
-  #if os(macOS)
-  @ObservationIgnored private var awake: (any NSObjectProtocol)?
-  #endif
   @ObservationIgnored private var ringingOut: Task<Void, Never>?
   @ObservationIgnored private var watching: Task<Void, Never>?
 
@@ -232,12 +229,7 @@ final class Recorder {
 
   /// A device that falls asleep would end a film.
   private func stayAwake(_ awake: Bool) {
-    #if os(iOS)
-    UIApplication.shared.isIdleTimerDisabled = awake
-    #else
-    if let was = self.awake { ProcessInfo.processInfo.endActivity(was) }
-    self.awake = awake ? ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Making a file") : nil
-    #endif
+    Awake.stays(awake, for: "recorder")
   }
   /// The system takes the video encoder away from an app that is out of sight. What is recorded is kept, and an
   /// export waits.

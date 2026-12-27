@@ -47,5 +47,6 @@ rule 'plays in the background' "$(said UIBackgroundModes:0)" audio
 rule 'for iPhones' "$(lipo -archs "$app/Chromesthesia")" arm64
 rule 'iCloud' "$(asks com.apple.developer.ubiquity-kvstore-identifier)" "$team.org.omnibrains.chromesthesia"
 rule 'privacy manifest' "$(manifest "$app")" 'as in App'
+rule 'a scene for a projector' "$(said UIApplicationSceneManifest:UIApplicationSupportsMultipleScenes)" true
 rule 'icon' "$(said CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName)" AppIcon
 exit $bad

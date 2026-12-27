@@ -34,6 +34,8 @@ final class Synth {
       onLook(false)
     }
   }
+  /// The picture on a projector or in a window of its own.
+  let showing = Show()
   /// What lies on the picture, in the window: no note's name is written there. Read as the points are drawn, so nothing watches it.
   @ObservationIgnored var clear: [String: CGRect] = [:]
   private(set) var formulas = ["", ""]

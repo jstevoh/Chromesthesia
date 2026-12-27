@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 /// The camera, a photo or video, a file, or one of ours.
 struct PictureMenu: View {
   @Environment(Synth.self) private var synth
-  let showLook: () -> Void, showAbout: () -> Void
+  let showLook: () -> Void, showScreens: () -> Void, showAbout: () -> Void
   /// Something asked for elsewhere, by the hints of the first visit.
   @Binding var wish: Wish?
   enum Wish { case photo, surprise }
@@ -19,6 +19,7 @@ struct PictureMenu: View {
   var body: some View {
     Menu {
       Button("Colors and Filters", systemImage: "paintpalette", action: showLook)
+      Button("Projector or TV", systemImage: "tv", action: showScreens)
       Button("Use the Camera", systemImage: "camera") { open { Picture(name: "Camera", live: try await Camera.open()) } }
       Button("Choose a Photo or Video", systemImage: "photo.on.rectangle") { choosesPhoto = true }
       Button("Open a File", systemImage: "folder") { choosesFile = true }

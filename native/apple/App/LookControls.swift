@@ -106,6 +106,8 @@ struct LookControls: View {
 /// Shows a picture through its filter, in the order and with the numbers that a film uses (FilmArt.swift).
 struct Filtered: ViewModifier {
   let filter: PictureFilter
+  /// How much larger than a phone's screen the picture is.
+  var scale = 1.0
 
   @ViewBuilder func body(content: Content) -> some View {
     if filter == .plain { content } else { filtered(content) } // six filters that do nothing would still be drawn
@@ -117,7 +119,7 @@ struct Filtered: ViewModifier {
       .colorMultiply(Color(white: filter.light))
       .saturation(filter.saturation)
       .colorMultiply(Color(red: filter.tint[0], green: filter.tint[1], blue: filter.tint[2]))
-      .blur(radius: filter.blur, opaque: true)
+      .blur(radius: filter.blur * scale, opaque: true)
   }
 }
 
