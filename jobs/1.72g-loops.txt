@@ -1,0 +1,48 @@
+Chromesthesia 1.72g: the scan loop and the recording move out of src/App.tsx as hooks
+Size: about 20,000 characters moved, none changed.
+
+GOAL
+  src/App.tsx is 137 KB. Its panels are out; now two pieces of what it does before its markup go to files of their own.
+  Nothing may work differently, so nothing but the place of the text may change.
+    src/scan/useScanLoop.ts          the whole useEffect(() => { let alive = true; ... }, []); that begins with the comment "Sample the picture and
+                                     set the voices" just inside it and ends with "// Mount-only: all params read from synthParamsRef". It gives nothing back.
+    src/recording/useRecording.ts    const startRecording = async () => { ... }; and const stopRecording = () => { ... }; which stand one after the other.
+                                     It ends with   return { startRecording, stopRecording };
+  One commit for each of the two, in this order. If one can't go, undo it, say why under "Found:", and go on with the next.
+
+WHERE YOU ARE
+  A clone of the public repository chromesthesia, on a branch of your own. The rules for every job stand at the end of this brief: read them first.
+  The packages are there already (node_modules). Then read the top of scripts/pure-move.mjs: it is the proof and it says what a move of a hook is.
+  Never open App.tsx whole: grep for the words above and read on from there.
+
+HOW
+  Each file holds one plain function, export function useScanLoop({ one, two }: Props) { ... }, whose body is the text as it stood, comments too, and the type Props.
+  In App.tsx a statement stands where the text stood:
+    useScanLoop({ one, two });
+    const { startRecording, stopRecording } = useRecording({ one, two });
+  All that the text uses of App's own goes in by its own name, nothing renamed, no usual values: also refs, setters, and what App.tsx declares outside
+  its big function, which stays where it is. What App.tsx imports, the new file imports from the same place.
+  Props get their true types, taken from where App.tsx declares them: React.RefObject<...> for a ref, React.Dispatch<React.SetStateAction<...>> for a setter,
+  LiveValue<...> for a live value, typeof import types where a module has them, ReturnType<typeof useMidi> for what a hook gives.
+  Where App.tsx makes a value of a type it names nowhere, export none from App.tsx: write the type out in Props.
+  Imports that App.tsx no longer uses go. A short comment at the top of each file says what it is.
+
+FILES YOU MAY TOUCH
+  src/App.tsx, and the two new ones. Nothing else.
+
+PROVE IT
+  npm run lint                                  prints no error
+  node scripts/pure-move.mjs <the commit you began from>     must end with   OK: 2 moved, and every token of App.tsx is as it was
+  npm run build                                 ends well, once, at the end
+  The browser checks aren't yours: Claude runs them all when it lands your work.
+
+WHAT GOES WRONG EASILY
+  - "Used before its declaration" from lint: something is given to the hook that App.tsx declares further down. Move nothing to mend it. If it can't be
+    given, undo that hook and say so under "Found:".
+  - "Tidying" on the way: the odd indentation inside the scan loop stays, so do the empty dependencies [] and the line that silences the linter above them.
+  - any, a new "as", a new ! or @ts-ignore to make a type fit. What stands in the text already stays.
+  - A helper or a constant beside the hook: the proof refuses it.
+  - There will be many things given, 40 or more. That is as it should be: one a line, in the order the text first uses them, no object to gather them.
+
+
+Rules, when to stop, and how to hand back: below.
