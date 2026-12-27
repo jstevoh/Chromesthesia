@@ -344,7 +344,7 @@ final class PlayTests: XCTestCase {
     reach(app.buttons["save-path"])
     app.buttons["save-path"].tap()
     let field = app.alerts.textFields.firstMatch
-    XCTAssertTrue(field.waitForExistence(timeout: 60), "nothing asked for a name")
+    XCTAssertTrue(field.waitForExistence(timeout: 20), "nothing asked for a name")
     field.typeText("My Loop")
     app.alerts.buttons["Save"].tap()
     XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 60), "the keyboard stayed")

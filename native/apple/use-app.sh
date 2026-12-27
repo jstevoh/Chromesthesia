@@ -29,10 +29,13 @@ for try in {1..24}; do
   if [ "$spare" -ge 50 ]; then break; fi
   sleep 5
 done
+# A test has eight minutes; the longest takes about two and a half. On 2026-12-26 the iPhone stood still in one test
+# until the step's hour was over: no log, no reason, and the tests after it never ran. Past its time a test fails,
+# the next one starts, and Xcode writes down what every program was doing (printed at the end).
 use() {
   failed=0
   rm -rf "$kind.xcresult"
-  xcodebuild test-without-building -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination "id=$id" -derivedDataPath build -resultBundlePath "$kind.xcresult" -only-testing:"$only" -quiet || failed=$?
+  xcodebuild test-without-building -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination "id=$id" -derivedDataPath build -resultBundlePath "$kind.xcresult" -only-testing:"$only" -test-timeouts-enabled YES -default-test-execution-time-allowance 480 -maximum-test-execution-time-allowance 480 -quiet || failed=$?
   # Tests of ours that ran, whatever came of them.
   ran=$(xcrun xcresulttool get test-results tests --path "$kind.xcresult" | jq '[.. | objects | select(.nodeType? == "Test Case" and (.name | startswith("test")))] | length' || echo 0)
 }
@@ -69,5 +72,10 @@ if [ "$failed" != 0 ]; then
     done
   last=$(jq -r '[.[].attachments[] | select(.suggestedHumanReadableName | startswith("App UI hierarchy"))] | sort_by(.timestamp) | last | .exportedFileName // empty' "$kind-pictures/manifest.json")
   if [ -n "$last" ]; then head -c 30000 "$kind-pictures/$last"; fi
+  jq -r '.[].attachments[] | select(.suggestedHumanReadableName | test("spindump"; "i")) | .exportedFileName' "$kind-pictures/manifest.json" |
+    while read -r dump; do
+      echo "what the app was doing as a test ran out of time"
+      { gunzip -cf "$kind-pictures/$dump" 2>/dev/null || cat "$kind-pictures/$dump"; } | awk '/^Process: / { app = /Chromesthesia \[/ } app' | cut -c1-220 | head -400 || true
+    done
 fi
 exit "$failed"
