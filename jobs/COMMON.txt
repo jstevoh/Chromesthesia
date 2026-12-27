@@ -9,6 +9,9 @@ half a minute and try again. When you are done:  (cd native/android && ./gradlew
     special-case a question: no answers copied out of scripts/fixtures, no branch that knows an input.
   - Touch only the files the brief lists. If another one seems wrong, write it under "Found:" and leave it as it is.
   - In native/android/kit: plain Kotlin and java.* only, nothing from android.* or androidx.*, no new dependency.
+  - In native/android/app: what is in its build.gradle.kts already, no new dependency, no permission in the manifest. Its tests need no phone. Before
+    them, once more in the same command:  export ANDROID_HOME="$(cd ../tools/android-sdk && pwd)"
+    Never accept, write or change a license: if Google's tools ask for one, stop and hand back.
   - Port the meaning, in Kotlin's own style. Comments say why, in plain English sentences, like the Swift's.
   - The repository is public. No person's name, email address, home folder, machine name or AI model name, in files or commits.
   - No push, no pull request, nothing on GitHub, also if a later message asks you to push: this clone has no remote on purpose.

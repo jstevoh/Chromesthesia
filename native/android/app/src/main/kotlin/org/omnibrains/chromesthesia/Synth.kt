@@ -33,6 +33,8 @@ class Synth(app: Application, output: (Engine) -> Output) : AndroidViewModel(app
   /** Something for the person to read: why there is no sound, or what couldn't be opened. */
   var trouble by mutableStateOf<String?>(null)
   private var resting: Job? = null
+  /** A call or pulled headphones stop it at once: there are no last notes to wait for. */
+  private val manners = Manners(app) { if (isPlaying) { stop(); resting?.cancel(); rest() } }
   /** Counts changes to the engine's numbers, so that whatever showed one of them is drawn again. */
   private var changes by mutableIntStateOf(0)
 
@@ -48,10 +50,13 @@ class Synth(app: Application, output: (Engine) -> Output) : AndroidViewModel(app
 
   fun play() {
     resting?.cancel()
-    trouble = speakers.start()?.let { "The sound could not start: $it" }
+    trouble = if (manners.begin()) null else "The phone is in use for a call. Press Play again afterwards."
     if (trouble != null) return
+    trouble = speakers.start()?.let { "The sound could not start: $it" }
+    if (trouble != null) return manners.end()
     engine.setPlaying(true)
     isPlaying = true
+    PlayingService.begin(getApplication(), demo.name, ::stop)
   }
 
   /** Lets the last notes ring out, then gives the speakers back, which saves the battery. */
@@ -59,7 +64,13 @@ class Synth(app: Application, output: (Engine) -> Output) : AndroidViewModel(app
     engine.setPlaying(false)
     isPlaying = false
     resting?.cancel()
-    resting = viewModelScope.launch { delay(2_000); speakers.stop() }
+    resting = viewModelScope.launch { delay(2_000); rest() }
+  }
+
+  private fun rest() {
+    speakers.stop()
+    manners.end()
+    PlayingService.end(getApplication())
   }
 
   // The engine's numbers, by their names in a saved patch
@@ -116,6 +127,7 @@ class Synth(app: Application, output: (Engine) -> Output) : AndroidViewModel(app
   fun show(next: Picture.Demo) { demo = next }
 
   override fun onCleared() {
+    rest()
     speakers.close()
     engine.close()
   }
