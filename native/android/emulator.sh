@@ -31,7 +31,7 @@ if ! grep -qE '^(OK|FAILURES|Tests run)' "$to/tests.txt"; then # it hangs or has
   adb root > /dev/null; sleep 3; adb wait-for-device
   for its in $(adb shell pidof $id || true); do timeout 60 adb shell debuggerd -b "$its" | grep -vE '^$|BuildId.*(libc\.so|libart\.so)' | cut -c1-170 | head -400 || true; done
 fi
-adb logcat -d -s System.out:I film:I | tail -40
+adb logcat -d -s System.out:I film:I | grep -v $'\tat ' | tail -40
 adb pull /sdcard/Android/data/$id/files/together.mp4 "$to/android-film-file.mp4" > /dev/null || true
 grep -q '^OK (' "$to/tests.txt" || { adb logcat -d -t 300 '*:W'; adb logcat -d | grep -iE 'camera|CXCP|System.out' | tail -150; exit 1; }
 adb pull /sdcard/Android/data/$id/files/film.png "$to/android-film.png" > /dev/null

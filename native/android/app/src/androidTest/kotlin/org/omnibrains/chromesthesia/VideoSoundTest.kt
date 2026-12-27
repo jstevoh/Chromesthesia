@@ -106,7 +106,10 @@ class VideoSoundTest {
         track.seek(0.0)
         val all = ArrayList<Float>()
         while (track.next()) for (k in 0..<track.count) all += track.left[k]
-        all.indices.filter { k -> k >= 4_800 && abs(all[k]) > 0.05f && k % 48 == 0 && (1..100).all { abs(all[k - it * 48 + it % 7]) < 0.05f } }.map { it / rate.toDouble() }
+        // The most in each of the tone's waves, for one place in a wave may be where it is always zero.
+        val most = all.chunked(48).map { wave -> wave.maxOf { abs(it) } }
+        println("the film's sound: ${all.size / rate.toDouble()} s, at most ${most.maxOrNull()}")
+        most.indices.filter { k -> k >= 100 && most[k] > 0.05f && most.subList(k - 100, k).all { it < 0.05f } }.map { it / 1000.0 }
       }
       val look = MediaMetadataRetriever().apply { setDataSource(made.path) }
       val reds = listOf(0.5, 2.0, 3.5, 5.0).map { at -> look.getFrameAtTime((at * 1e6 + 5_000).toLong(), MediaMetadataRetriever.OPTION_CLOSEST)!!.getPixel(8, 8).let { Triple(Color.red(it), Color.green(it), Color.blue(it)) } }

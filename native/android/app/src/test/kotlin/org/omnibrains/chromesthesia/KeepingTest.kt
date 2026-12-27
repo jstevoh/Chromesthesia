@@ -4,10 +4,12 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
@@ -69,6 +71,7 @@ class KeepingTest {
     assertEquals("77.0", synth.yours.single().fields["bpm"].toString())
 
     tap("star-$id")
+    screen.onNodeWithTag("patches").performScrollToNode(hasTestTag("star-First Light"))
     tap("star-First Light")
     tap("shelf-Favorites")
     screen.onNodeWithTag("patch-$id").assertIsDisplayed()
