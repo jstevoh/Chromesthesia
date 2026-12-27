@@ -118,8 +118,7 @@ struct PatchList: View {
       }
       .scrollContentBackground(.hidden).background(Color.panel)
       .onScrollPhaseChange { _, now in if now == .tracking || now == .interacting { isTheirs = true } }
-      .onAppear { if UserDefaults.standard.bool(forKey: "asksOnce") { scroll.scrollTo(synth.patch.id, anchor: .center) } }
-      .task { if !UserDefaults.standard.bool(forKey: "asksOnce") { await showCurrent(scroll) } }
+      .task { await showCurrent(scroll) }
       .overlay { if yours.isEmpty && ours.isEmpty { nothing } }
     }
   }

@@ -172,28 +172,6 @@ final class PlayTests: XCTestCase {
     keep("4-another-picture")
   }
 
-  /// The trial: how often the list opens at the sound playing now, asked once and as it is now.
-  func testCountsOpenings() {
-    var opened = [true: 0, false: 0], tries = 0
-    let until = Date().addingTimeInterval(1500)
-    while Date() < until {
-      tries += 1
-      for once in [true, false] {
-        app.terminate()
-        app.launchArguments = ["--first-visit", "-hasPlayed", "YES", "-asksOnce", once ? "YES" : "NO"]
-        app.launch()
-        XCTAssertTrue(app.buttons["play"].waitForExistence(timeout: 180))
-        app.buttons["play"].tap()
-        app.buttons["patches"].tap()
-        XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 60))
-        let is_ = opensAtTheSound()
-        if is_ { opened[once]! += 1 } else { keep("list-\(once)-\(tries)") }
-        print("LIST \(tries) asked once \(once): opened at the sound \(is_)")
-      }
-    }
-    measured("LIST of \(tries) openings each: asked once \(opened[true]!) at the sound, asked until there \(opened[false]!)")
-  }
-
   private func opensAtTheSound() -> Bool {
     let row = app.collectionViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'First Light' AND selected == true")).firstMatch
     return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: row)], timeout: 15) == .completed
