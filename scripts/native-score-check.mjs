@@ -190,7 +190,7 @@ const usual = { volume: 0.5, soundMode: 'score' }, mean = (all) => all.reduce((s
     Promise.all(demos.map(p => Promise.all(some.map(o => play(p, ['begin', ...scoreOf(savedPatch(o)), `set scannerTrim 0 ${trimOf(o.name)}`, 'set volume 0 0.5', 'fresh', 'play', `run ${4 * SR}`]).then(loudness))).then(mean))),
   ]);
   console.log(`level       ${demos.map((p, i) => `${p.name.replace('-wide.jpg', '')} ${scores[i].toFixed(1)}`).join(', ')} LUFS; ${some.length} patches over them ${mean(patches).toFixed(1)}`);
-  const own = JSON.parse(fs.readFileSync(path.join(root, 'native/apple/ChromaKit/Sources/ChromaKit/Resources/app-patches.json'))).filter(p => p.data.soundMode === 'score');
+  const own = JSON.parse(fs.readFileSync(path.join(root, 'native/apple/ChromaKit/Sources/ChromaKit/Resources/app-patches.json'))).filter(p => p.data.soundMode === 'score' && !p.showpiece);
   const loud = await Promise.all(own.map(o => Promise.all(demos.map(p => play(p, ['begin', ...scoreOf(o.data), `set scannerTrim 0 ${o.trim}`, 'set volume 0 0.5', 'fresh', 'play', `run ${8 * SR}`]).then(loudness))).then(mean)));
   console.log(`            ${own.map((o, i) => `${o.name} ${loud[i].toFixed(1)}`).join(', ')} LUFS`);
   need(own.length >= 4 && loud.every(v => Math.abs(v + 22) < 2), 'a score patch is not at the level of the others, -22 LUFS');

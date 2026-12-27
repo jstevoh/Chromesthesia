@@ -60,6 +60,7 @@ What matters to one part only stands at the top of that part's file, not here.
   own; its sliders come at the end of `chroma_params.h`. In the app: a line in `ModeControls.swift`
   and a section in a file of its own. The web's format doesn't know it, so `Engine.ownKeys` keeps
   its settings in patches, files and links. Its presets go in `ChromaKit/…/app-patches.json`.
+- **A patch to be heard first** is marked `"showpiece": true` there and has to pass `check:native-showpieces`.
 - **What takes time or memory** (a formula, a picture, a reverb) is made on another thread and
   handed over with `handoff.hpp`.
 - **A part that starts to read more of a patch** checks it as the web's `patchFormat.ts` does

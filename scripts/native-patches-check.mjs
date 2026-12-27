@@ -82,14 +82,18 @@ const waves = [...load('lib/choices.ts').WAVE_TABLES ? Object.keys(load('lib/cho
 need(waves.length && waves.every(w => choices.voiceWaveShapes.includes(w)), 'a wave is missing');
 const { RACK_MODELS } = load('rack/settings.ts'), { CABLE_FROM, CABLE_TO } = load('rack/cables.ts');
 for (const [key, all] of [['rack.model', RACK_MODELS], ['rack.cables.from', CABLE_FROM], ['rack.cables.to', CABLE_TO]]) need(all.every(name => choices[key].includes(name)), `${key} is missing one of ${all}`);
-// The app's own patches: every setting is one that the engine or the web's format reads as it stands.
+// The app's own patches, with more points or a drone and a sequence of their own too, where the web's shipped patches
+// are the scanner's alone: every setting is one that the engine or the web's format reads as it stands.
 const own = JSON.parse(fs.readFileSync(path.join(root, 'native/apple/ChromaKit/Sources/ChromaKit/Resources/app-patches.json')));
-for (const { name, data } of own) {
+for (const { name, data, trim, showpiece } of own) {
+  need(typeof trim === 'number' && [undefined, true].includes(showpiece), `${name}: its trim is ${trim}, or showpiece is ${showpiece}, not true or left out`);
   need(name && data.patchName === name && !shipped.some(p => p.name === name), `${name}: its patchName is ${data.patchName}, or the web has one of that name`);
-  need(ONLY_IN_APP.some(key => key in data) || data.voiceMappings?.some(m => Object.values(m).some(t => APPS_TRAITS.includes(t))), `${name} plays nothing that only the app can: it belongs in the web's list`);
+  need(ONLY_IN_APP.some(key => key in data) || data.voiceCount > 16 || data.isDroneEnabled || data.isDroneSequencerEnabled || data.voiceMappings?.some(m => Object.values(m).some(t => APPS_TRAITS.includes(t))), `${name} plays nothing that only the app can: it belongs in the web's list`);
   for (const [key, v] of Object.entries(data)) {
     const p = params.find(p => p.key === key);
     if (ONLY_IN_APP.includes(key)) need(choices[key] ? choices[key].includes(v) : p.count > 1 ? v.length === p.count && v.every(on => typeof on === 'boolean') : typeof v === (/Synced$|^playOn/.test(key) ? 'boolean' : 'number') && +v >= p.min && +v <= p.max, `${name}: ${key} can't be ${v}`);
+    // The web opens more points than it has with its most (above), so that this one is held to the engine's.
+    else if (key === 'voiceCount') need(Number.isInteger(v) && v >= p.min && v <= p.max, `${name}: it can't have ${v} points`);
     else if (key === 'voiceMappings') need(v.length === 16 && v.every(m => Object.keys(m).length === 9 && Object.entries(m).every(([part, t]) => params.some(p => p.key === `voiceMappings.${part}`) && listed('TRAIT_NAMES').includes(t))), `${name}: the engine doesn't know what its voices follow`);
     else need(fields[key] && JSON.stringify(fields[key](v)) === JSON.stringify(v), `${name}: the saved format reads another ${key} than ${JSON.stringify(v)}`);
   }
@@ -100,7 +104,7 @@ const webPaths = JSON.parse(fs.readFileSync(SCAN_FILE)), ownPaths = JSON.parse(f
 for (const p of ownPaths) need(Object.keys(p).join() === 'name,about,kind,x,y' && Object.values(p).every(v => typeof v === 'string' && v) && kinds.has(p.kind), `the scan path ${p.name} lacks a part or has a kind of its own`);
 for (const part of ['name', 'x']) { const all = [...webPaths, ...ownPaths].map(p => part === 'x' ? `${p.x} | ${p.y}` : p.name); need(new Set(all).size === all.length || part === 'x' && new Set(all.slice(webPaths.length)).size === ownPaths.length, `two scan paths have the same ${part === 'x' ? 'formulas' : 'name'}`); }
 console.log(`paths       ${webPaths.length} from the web, ${ownPaths.length} that only the app has`);
-console.log(`own         ${own.length} patches that only the app has`);
+console.log(`own         ${own.length} patches that only the app has, ${own.filter(p => p.showpiece).length} of them showpieces`);
 console.log(`parameters  ${params.length}, choices in ${Object.keys(choices).length + 9}`);
 
 const app = path.join(root, 'native/apple/App'), swift = fs.readdirSync(app).filter(f => f.endsWith('.swift')).map(f => fs.readFileSync(path.join(app, f), 'utf8')).join('\n');
