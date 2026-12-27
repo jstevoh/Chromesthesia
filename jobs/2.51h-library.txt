@@ -1,0 +1,53 @@
+Chromesthesia 2.51h: the person's own patches and the last sound, in Kotlin
+Size: about 190 lines, and a test that is there already.
+
+GOAL
+  What the app keeps on the phone: the patches a person saved, the stars, and the sound it was left on. Port from
+  native/apple/ChromaKit/Sources/ChromaKit/ :
+    Library.swift     all but the cloud: no Cloud, no sync with other devices. The files stay the same, so that they can go from one to the other.
+    LastSound.swift   all, with Engine.device
+
+WHERE YOU ARE
+  A clone of the public repository chromesthesia, on a branch of your own. No npm install: this job needs none.
+  The rules for every job stand at the end of this brief, with the line that sets Java up. Read them first, then the two Swift files and
+  jobs/tests/LibraryTest.kt: the test is the interface and is right by definition.
+
+FILES YOU MAY TOUCH, all under native/android/kit/src
+  main/kotlin/org/omnibrains/chromesthesia/kit/Library.kt      new
+  main/kotlin/org/omnibrains/chromesthesia/kit/LastSound.kt    new, and `var Engine.device: Map<String, Double>` as an extension
+  test/kotlin/org/omnibrains/chromesthesia/kit/LibraryTest.kt  new: a copy of jobs/tests/LibraryTest.kt, byte for byte (cp, change nothing)
+  Nothing else. In particular not: jobs/, scripts/, package.json, other parts of the kit, native/core/, native/apple/, plan/.
+
+THE SHAPE
+  class Library(folder: File, now: () -> Double = { System.currentTimeMillis() / 1000.0 })
+    patches: List<Patch>, stars: Set<String>, nextName: String
+    save(patch, name): Saved(saved, replaced)   saveBeside, rename, putBack: Patch   delete(patch)   setStar(on, id)
+    Library.Full and Library.Disk are exceptions whose message is what the person reads, word for word the Swift's.
+    Library.MOST = 200, Library.MOST_MARKS = 400
+  class LastSound(patch, sound, device) with data(): ByteArray, and LastSound.read(ByteArray): LastSound?
+
+WHAT IS THERE ALREADY
+  Patch.kt has Patch, Patch.shipped, and load, sound and isMoved for an engine. PatchFile.kt has clean, fromJson, data and hasSafeDepth.
+  PatchFormat.kt has the version and deviceKeys. Write none of it twice.
+
+WHAT GOES WRONG EASILY
+  - A file is written whole or not at all: write "<id>.json.new" beside it, then Files.move with ATOMIC_MOVE and REPLACE_EXISTING; when that fails, take the
+    .new away. What could not be written is not in `patches` either.
+  - The name of a file is the id, and an id is a UUID as `UUID.toString().uppercase()` writes it, nothing else: a file whose id is another, or
+    a path, is left alone. java.util.UUID.fromString takes "1-1-1-1-1"; compare what it gives, in capitals, with what was there.
+  - A file from outside goes through hasSafeDepth before it is parsed: 100,000 brackets must not end the app. Kotlin's JSON reader also takes bare words
+    as strings and "1f" as a number; see how PatchFile.kt guards against both, and use that.
+  - A deleted patch leaves a mark ("deleted": true) in its file. A patch of a newer version is not shown and never deleted.
+  - "about" is "Saved " and the day and time as the phone's language writes them, java.time with FormatStyle.MEDIUM and SHORT.
+  - Two patches are the same sound when their fields are equal, and 90 is 90.0 there as in Swift.
+  - `changed` is seconds with a fraction, never written as 1.7668E9 with digits lost: write it from a Double and read it back equal.
+  - Close every Engine that you make.
+
+PROVE IT
+  (cd native/android && ./gradlew :kit:test --tests '*LibraryTest*' --console=plain 2>&1 | grep -E "PASSED|FAILED|BUILD")
+  must end with "BUILD SUCCESSFUL"; give the ten tests' results from native/android/kit/build/test-results/test/TEST-*LibraryTest.xml, its first
+  <testsuite line, quoted: tests="10" skipped="0" failures="0" errors="0".
+  Then the whole  (cd native/android && ./gradlew -q :kit:test)  must end without a word, exit status 0, and
+  npm run check:android-kit  must read as it did before you began.
+
+Rules, when to stop, and how to hand back: below.
