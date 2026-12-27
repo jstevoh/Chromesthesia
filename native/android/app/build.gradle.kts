@@ -55,5 +55,7 @@ tasks.withType<Test>().configureEach {
   dependsOn(":kit:engine")
   testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; events("passed", "failed"); showStackTraces = true }
   systemProperty("java.library.path", project(":kit").layout.buildDirectory.dir("native").get().asFile.path)
+  // Robolectric fetches Android itself when a test first asks for it: settings.gradle.kts says why not from Maven Central.
+  if (System.getenv("CI") != null) systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
   systemProperty("pictures", layout.buildDirectory.dir("pictures").get().asFile.path)
 }

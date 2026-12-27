@@ -1,11 +1,15 @@
 package org.omnibrains.chromesthesia
 
+import android.content.ContentResolver
 import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.ColorSpace
+import android.graphics.ImageDecoder
 import android.graphics.Paint
 import android.graphics.Rect
+import android.net.Uri
 import org.omnibrains.chromesthesia.kit.Engine
 import java.nio.ByteBuffer
 
@@ -25,7 +29,11 @@ class Picture(val image: Bitmap) {
     engine.setPicture(rgba.array(), WIDTH, HEIGHT)
   }
 
-  data class Demo(val file: String, val name: String)
+  /** What can be played, by its name. */
+  sealed interface Scene { val name: String }
+  data class Demo(val file: String, override val name: String) : Scene
+  /** The person's own, or one that was made. */
+  class Photo(override val name: String, val image: Bitmap) : Scene
 
   companion object {
     /** The size the web app scans at, whatever the picture's. */
@@ -34,7 +42,22 @@ class Picture(val image: Bitmap) {
 
     /** Those the app brings, drawn by the web app's own code: `file` is there upright and wide. */
     val demos = listOf(Demo("lake", "Lake at Dusk"), Demo("rose-window", "Rose Window"), Demo("night-city", "Night City"), Demo("meadow", "Meadow"), Demo("aurora", "Aurora"))
-    fun ours(assets: AssetManager, demo: Demo, tall: Boolean) =
-      Picture(assets.open("${demo.file}-${if (tall) "tall" else "wide"}.jpg").use { BitmapFactory.decodeStream(it) })
+    fun of(assets: AssetManager, scene: Scene, tall: Boolean) = Picture(when (scene) {
+      is Demo -> assets.open("${scene.file}-${if (tall) "tall" else "wide"}.jpg").use { BitmapFactory.decodeStream(it) }
+      is Photo -> scene.image
+    })
+
+    /** A photo of the phone's, turned the way it was taken and no larger than a 4K film needs. Takes a moment, so not on the main thread. */
+    fun photo(resolver: ContentResolver, at: Uri): Photo {
+      val image = ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, at)) { decoder, info, _ ->
+        // The engine reads its pixels, which it can't in the graphics chip's own memory.
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
+        val by = MOST.toFloat() / maxOf(info.size.width, info.size.height)
+        if (by < 1) decoder.setTargetSize((info.size.width * by).toInt().coerceAtLeast(1), (info.size.height * by).toInt().coerceAtLeast(1))
+      }
+      return Photo("Your photo", image)
+    }
+    private const val MOST = 3840
   }
 }

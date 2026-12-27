@@ -34,8 +34,8 @@ fun Stage(modifier: Modifier = Modifier) = BoxWithConstraints(modifier.fillMaxSi
   val assets = LocalContext.current.assets
   val shape = maxWidth / maxHeight
   val isTall = shape < 1
-  val demo = synth.demo
-  val picture = remember(demo, isTall) { Picture.ours(assets, demo, isTall) }
+  val scene = synth.scene
+  val picture = remember(scene, isTall) { Picture.of(assets, scene, isTall) }
   LaunchedEffect(picture, shape) { picture.giveTo(synth.engine, shape) }
 
   // A score is always read whole, from side to side: there is no scan to move.
@@ -55,7 +55,7 @@ fun Stage(modifier: Modifier = Modifier) = BoxWithConstraints(modifier.fillMaxSi
   Image(
     remember(picture) { picture.image.asImageBitmap() }, contentDescription = null, contentScale = ContentScale.Crop,
     modifier = Modifier.fillMaxSize().then(touch).testTag("stage").semantics {
-      contentDescription = "Picture: ${demo.name}. " + if (synth.mode == "score") "Read as a score, from side to side" else "Drag to move the scan, pinch to size it"
+      contentDescription = "Picture: ${scene.name}. " + if (synth.mode == "score") "Read as a score, from side to side" else "Drag to move the scan, pinch to size it"
     },
   )
   val shade by animateFloatAsState(if (synth.isPlaying) 0f else 0.25f, label = "shade")

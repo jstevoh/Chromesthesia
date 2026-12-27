@@ -24,7 +24,7 @@ class MannersTest {
   private val app = ApplicationProvider.getApplicationContext<Application>()
   private val audio = shadowOf(app.getSystemService(AudioManager::class.java))
   private val synth = silentSynth()
-  private fun wait(seconds: Long) = ShadowLooper.idleMainLooper(seconds, TimeUnit.SECONDS)
+  private fun pass(seconds: Long) = ShadowLooper.idleMainLooper(seconds, TimeUnit.SECONDS)
 
   @Test fun itAsksForTheSpeakersAndGivesThemBack() {
     synth.play()
@@ -39,7 +39,7 @@ class MannersTest {
     assertEquals("Stop", said.actions.single().title)
     synth.stop()
     assertTrue("the last notes were cut", synth.silent.isOn)
-    wait(3)
+    pass(3)
     assertFalse(synth.silent.isOn)
     assertNotNull(audio.lastAbandonedAudioFocusRequest)
     assertEquals(PlayingService::class.java.name, shadowOf(app).nextStoppedService.component!!.className)
@@ -71,7 +71,7 @@ class MannersTest {
   @Test fun pulledHeadphonesStopIt() {
     synth.play()
     app.sendBroadcast(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
-    wait(0)
+    pass(0)
     assertFalse(synth.isPlaying || synth.silent.isOn)
     // And nobody listens any more once it is quiet.
     assertTrue(shadowOf(app).registeredReceivers.none { it.intentFilter.hasAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY) })
@@ -81,7 +81,7 @@ class MannersTest {
     synth.play()
     synth.stop()
     synth.play()
-    wait(5)
+    pass(5)
     assertTrue(synth.isPlaying && synth.silent.isOn)
   }
 }

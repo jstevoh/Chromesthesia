@@ -1,5 +1,8 @@
 package org.omnibrains.chromesthesia
 
+import android.app.Application
+import android.graphics.Bitmap
+import android.net.Uri
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.doubleClick
@@ -11,6 +14,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeDown
+import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -19,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 
 @RunWith(OnThisMachine::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -90,9 +95,28 @@ class MainScreenTest {
     screen.setContent { MainScreen(synth) }
     screen.onNodeWithTag("picture").performClick()
     screen.onNodeWithText("Night City").performClick()
-    assertEquals("night-city", synth.demo.file)
+    assertEquals("night-city", (synth.scene as Picture.Demo).file)
     play(synth)
     screen.picture("android-4-night-city")
+  }
+
+  @Test fun aPhotoIsTurnedAsItWasTakenAndPlayed() {
+    // Red above blue, as a file on the phone.
+    val file = File(ApplicationProvider.getApplicationContext<Application>().cacheDir, "photo.png")
+    Bitmap.createBitmap(60, 40, Bitmap.Config.ARGB_8888).apply { for (y in 0..<40) for (x in 0..<60) setPixel(x, y, if (y < 20) android.graphics.Color.RED else android.graphics.Color.BLUE) }.also { image -> file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+    val synth = silentSynth()
+    synth["soundMode"] = 3.0
+    screen.setContent { MainScreen(synth) }
+    synth.open(Uri.fromFile(file))
+    screen.waitUntil(10_000) { !synth.isOpening }
+    assertEquals(null, synth.trouble)
+    screen.waitForIdle()
+    assertEquals("Your photo", synth.scene.name)
+    assertEquals("its two colors", 2, synth.colors.size)
+    synth.open(Uri.fromFile(File("/nowhere.png")))
+    screen.waitUntil(10_000) { !synth.isOpening }
+    assertEquals("That picture could not be opened.", synth.trouble)
+    assertEquals("the one before stays", "Your photo", synth.scene.name)
   }
 
   @Test @Config(qualifiers = "w1280dp-h800dp-240dpi") fun aTabletHasTheControlsBesideThePicture() {

@@ -1,6 +1,9 @@
 package org.omnibrains.chromesthesia
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -163,25 +166,28 @@ private fun PlayButton(modifier: Modifier, size: Int = 52) {
   ) { Icon(if (synth.isPlaying) Signs.stop else Signs.play, contentDescription = null, tint = Color.White) }
 }
 
-/** Which picture is played. The person's own photos come with 2.51j, the camera and videos with 2.51k. */
+/** Which picture is played. The camera and videos come with 2.51k. */
 @Composable
 private fun PictureMenu(modifier: Modifier) {
   val synth = LocalSynth.current
   var isOpen by remember { mutableStateOf(false) }
+  // Android's own chooser shows the photos and hands over the one that was touched, so the app needs no permission to see them all.
+  val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(synth::open) }
   Box(modifier) {
     Row(
       Modifier.testTag("picture").clip(CircleShape).clickable(role = Role.DropdownList) { isOpen = true }.semantics(mergeDescendants = true) { contentDescription = "Picture" }.heightIn(min = 48.dp).padding(horizontal = 12.dp),
       Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
     ) {
       Icon(Signs.picture, contentDescription = null, tint = Color.White)
-      Text(synth.demo.name, Modifier.weight(1f, fill = false), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Text(if (synth.isOpening) "Opening…" else synth.scene.name, Modifier.weight(1f, fill = false), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
       Icon(Signs.choose, contentDescription = null, Modifier.size(18.dp), tint = Ink.lilac)
     }
     DropdownMenu(isOpen, onDismissRequest = { isOpen = false }, containerColor = Ink.row) {
+      DropdownMenuItem({ Text("Choose a photo") }, onClick = { isOpen = false; photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
       Text("Pictures to try", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = Ink.quiet, style = MaterialTheme.typography.titleSmall)
       for (demo in Picture.demos) DropdownMenuItem(
         { Text(demo.name) }, onClick = { isOpen = false; synth.show(demo) },
-        trailingIcon = { if (demo == synth.demo) Icon(Signs.chosen, contentDescription = "Chosen", tint = Ink.lilac) },
+        trailingIcon = { if (demo == synth.scene) Icon(Signs.chosen, contentDescription = "Chosen", tint = Ink.lilac) },
       )
     }
   }

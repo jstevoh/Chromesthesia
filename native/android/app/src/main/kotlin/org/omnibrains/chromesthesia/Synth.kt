@@ -1,6 +1,7 @@
 package org.omnibrains.chromesthesia
 
 import android.app.Application
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -8,9 +9,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.omnibrains.chromesthesia.kit.EffectSlot
 import org.omnibrains.chromesthesia.kit.Engine
 import org.omnibrains.chromesthesia.kit.Parameter
@@ -56,7 +60,7 @@ class Synth(app: Application, output: (Engine) -> Output) : AndroidViewModel(app
     if (trouble != null) return manners.end()
     engine.setPlaying(true)
     isPlaying = true
-    PlayingService.begin(getApplication(), demo.name, ::stop)
+    PlayingService.begin(getApplication(), scene.name, ::stop)
   }
 
   /** Lets the last notes ring out, then gives the speakers back, which saves the battery. */
@@ -103,7 +107,7 @@ class Synth(app: Application, output: (Engine) -> Output) : AndroidViewModel(app
   /** The engine has changed its own steps, as it does in Generative mode. */
   fun followSteps() { changes++ }
   /** The picture's main colors, as the engine found them. */
-  val colors get() = run { changes; demo; engine.colors() }
+  val colors get() = run { changes; scene; engine.colors() }
 
   /** The two paths as typed, also one that doesn't work yet: `formulaTrouble` says why, and the one before plays on. */
   val formulas = mutableStateListOf("", "")
@@ -122,9 +126,28 @@ class Synth(app: Application, output: (Engine) -> Output) : AndroidViewModel(app
   /** Whether the points sound at all, or only the drone. */
   val playsPoints get() = isOn("isSynthMatrixEnabled")
 
-  var demo by mutableStateOf(Picture.demos.first())
+  var scene by mutableStateOf<Picture.Scene>(Picture.demos.first())
     private set
-  fun show(next: Picture.Demo) { demo = next }
+  /** A photo is being read. */
+  var isOpening by mutableStateOf(false)
+    private set
+  private var opening: Job? = null
+
+  fun show(next: Picture.Scene) {
+    opening?.cancel()
+    isOpening = false
+    scene = next
+  }
+  /** One of the phone's. A later choice overtakes it. */
+  fun open(photo: Uri) {
+    opening?.cancel()
+    isOpening = true
+    opening = viewModelScope.launch {
+      val read = runCatching { withContext(Dispatchers.IO) { Picture.photo(getApplication<Application>().contentResolver, photo) } }
+      ensureActive()
+      read.onSuccess(::show).onFailure { isOpening = false; trouble = "That picture could not be opened." }
+    }
+  }
 
   override fun onCleared() {
     rest()

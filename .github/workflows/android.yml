@@ -32,16 +32,7 @@ jobs:
           key: gradle-${{ hashFiles('native/android/**/*.gradle.kts') }}
           restore-keys: gradle-
       - name: Build
-        run: |
-          set -o pipefail
-          build() { ./gradlew --console=plain :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleDebugUnitTest :app:lintDebug 2>&1 | tee "$RUNNER_TEMP/build.log"; }
-          # Maven Central turns GitHub's machines away at times. What came already is kept, so a second try asks for the rest only.
-          for wait in 20 60 120; do
-            build && exit 0
-            grep -q 'status code 429' "$RUNNER_TEMP/build.log" || exit 1
-            sleep $wait
-          done
-          build
+        run: ./gradlew --console=plain :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleDebugUnitTest :app:lintDebug
       # Without a phone: Android's own drawing on the machine's Java, with the real engine. Seconds each, so most tests are these.
       - name: Test the screens
         run: ./gradlew --console=plain :app:testDebugUnitTest
