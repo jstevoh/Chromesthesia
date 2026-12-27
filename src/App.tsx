@@ -67,9 +67,8 @@ import { startMediaCapture } from './audio/mediaCapture';
 import { every, isBouncing, FRAME } from './bounce/offlineClock';
 import { useBounce } from './bounce/useBounce';
 import { liveValue } from './live/liveValue';
-import { StepButton, SampledColours, Playhead, RecordingClock } from './live/LiveParts';
-import { BouncePanel, BounceProgress } from './bounce/BouncePanel';
-import RecordingFormatPicker from './components/RecordingFormatPicker';
+import { StepButton, Playhead, RecordingClock } from './live/LiveParts';
+import { BounceProgress } from './bounce/BouncePanel';
 import { useMedia } from './lib/useMedia';
 import { watchHeaderHeight } from './lib/headerHeight';
 import { useMidi } from './midi/useMidi';
@@ -83,7 +82,9 @@ import { TapToPlay, FirstHints } from './firstRun/FirstRun';
 import { NoteNames, type ScanPoint } from './legend/NoteNames';
 import { ConsentCard } from './consent/ConsentCard';
 import { UpdateCard } from './pwa/UpdateCard';
-import { InstallRow } from './pwa/InstallRow';
+import { Guide } from './panels/Guide';
+import { RecordingSettings } from './panels/RecordingSettings';
+import { VisualEngine } from './panels/VisualEngine';
 import { SoundLegend, useLegend } from './legend/SoundLegend';
 import {
   trackMediaLoaded,
@@ -114,10 +115,8 @@ import {
   Settings2, 
   Waves, 
   Activity,
-  Info,
   Sparkles,
   Music,
-  Video,
   Camera,
   Zap,
   Wind,
@@ -125,15 +124,11 @@ import {
   Layers,
   ChevronDown,
   BookOpen,
-  Cpu,
   Circle,
   Sliders,
   Square,
-  X,
   XCircle,
   Eye,
-  Palette,
-  Link2,
   Target,
   Clock,
   RefreshCw,
@@ -2985,94 +2980,7 @@ export default function App() {
 
       {/* Footer Info */}
       <div className="relative z-20">
-        <AnimatePresence>
-          {showManual && (
-            <motion.div role="region" aria-label="Guide" tabIndex={-1}
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              className="overflow-hidden w-full glass-dark border-t border-white/10"
-            >
-              <PanelKeys onClose={() => setShowManual(false)} />
-              <div className="guide max-w-7xl mx-auto p-8 relative">
-                <button aria-label="Close the guide" 
-                  onClick={() => setShowManual(false)}
-                  className="absolute top-8 right-8 w-10 h-10 flex items-center justify-center bg-white/5 hover:bg-white/10 rounded-full transition-colors text-white/40 hover:text-white"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-                <div className="flex items-center gap-4 mb-12">
-                  <div className="w-12 h-12 bg-synth-accent rounded-2xl flex items-center justify-center shadow-lg shadow-synth-accent/20">
-                    <BookOpen className="text-white w-6 h-6" />
-                  </div>
-                  <div>
-                    <h2 className="text-3xl font-black uppercase tracking-tighter text-white">Synesthchroming for beginners</h2>
-                    <p className="text-[10px] text-synth-accent uppercase tracking-[0.4em] font-bold">Comprehensive Guide & Operational Manual</p>
-                  </div>
-                </div>
-
-                <InstallRow />
-
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-                  <div className="glass-dark rounded-3xl p-8 space-y-4 border border-white/5">
-                    <div className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center">
-                      <Play className="w-5 h-5 text-synth-accent" />
-                    </div>
-                    <h3 className="text-lg font-black uppercase tracking-tighter text-white">Getting Started</h3>
-                    <p className="text-xs text-white/70 leading-relaxed font-medium">
-                      Load an image, video, or activate your webcam to provide visual input. Press the **Play** button to engage the scanning engine. Use the **Master Mixer** to balance the levels between the Optical Synth, Drone Unit, and Poly Sequencer.
-                    </p>
-                  </div>
-
-                  <div className="glass-dark rounded-3xl p-8 space-y-4 border border-white/5">
-                    <div className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center">
-                      <Cpu className="w-5 h-5 text-emerald-400" />
-                    </div>
-                    <h3 className="text-lg font-black uppercase tracking-tighter text-white">Core Modules</h3>
-                    <p className="text-xs text-white/70 leading-relaxed font-medium">
-                      **Optical Synth**: Translates pixels into 1 to 16 voices (Picture to Sound in the Optical panel picks how: by color or by height). **Drone Unit**: Generates evolving atmospheric textures. **Poly Sequencer**: Creates rhythmic patterns and melodies synced to the global BPM.
-                    </p>
-                  </div>
-
-                  <div className="glass-dark rounded-3xl p-8 space-y-4 border border-white/5">
-                    <div className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center">
-                      <Zap className="w-5 h-5 text-yellow-400" />
-                    </div>
-                    <h3 className="text-lg font-black uppercase tracking-tighter text-white">Evolution Engine</h3>
-                    <p className="text-xs text-white/70 leading-relaxed font-medium">
-                      Engage the **Evolution** controls to add organic mutation to your patches. When **Link All Evolution** is active, all modules synchronize their generative behavior to the Visuals Evolution settings for a cohesive sonic journey.
-                    </p>
-                  </div>
-
-                  <div className="glass-dark rounded-3xl p-8 space-y-4 border border-white/5">
-                    <div className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center">
-                      <Sparkles className="w-5 h-5 text-purple-400" />
-                    </div>
-                    <h3 className="text-lg font-black uppercase tracking-tighter text-white">Tips & Tricks</h3>
-                    <ul className="space-y-3">
-                      <li className="flex flex-col gap-1">
-                        <span className="text-[10px] text-synth-accent font-black uppercase tracking-widest">High Contrast</span>
-                        <p className="text-[10px] text-white/50 leading-tight">Use images with strong light/dark areas for dramatic rhythmic patterns.</p>
-                      </li>
-                      <li className="flex flex-col gap-1">
-                        <span className="text-[10px] text-synth-accent font-black uppercase tracking-widest">AI Synergy</span>
-                        <p className="text-[10px] text-white/50 leading-tight">Use "I'm Feeling Lucky" to generate a random hallucinogenic image and patch — no AI needed.</p>
-                      </li>
-                      <li className="flex flex-col gap-1">
-                        <span className="text-[10px] text-synth-accent font-black uppercase tracking-widest">MIDI</span>
-                        <p className="text-[10px] text-white/50 leading-tight">Connect it in the Mixer: the picture plays your DAW, and your knobs and keys play the picture.</p>
-                      </li>
-                      <li className="flex flex-col gap-1">
-                        <span className="text-[10px] text-synth-accent font-black uppercase tracking-widest">Spectral Sculpting</span>
-                        <p className="text-[10px] text-white/50 leading-tight">Adjust Scan Speed and Scale to find the "sweet spot" for each visual.</p>
-                      </li>
-                    </ul>
-                  </div>
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <Guide showManual={showManual} setShowManual={setShowManual} />
         <footer
           className="app-footer p-8 flex justify-between items-center text-[10px] text-white/40 uppercase tracking-[0.3em] font-black border-t border-white/10 bg-[#0f172a]/80 backdrop-blur-xl relative"
         >
@@ -4618,398 +4526,53 @@ export default function App() {
       </AnimatePresence>
 
       {/* Visuals Settings Panel */}
-      <AnimatePresence>
-        {showVisualsModule && (
-          <motion.div role="dialog" aria-label="Visual engine" tabIndex={-1}
-            initial={{ opacity: 0, x: 400 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 400 }}
-            className={`menu-panel fixed top-0 right-0 bottom-0 sm:top-[calc(var(--header-h,0px)+8px)] sm:right-4 sm:bottom-4 w-full sm:w-[480px] lg:w-[500px] max-w-full bg-[#0f172a] sm:squircle p-4 sm:p-5 z-50 shadow-2xl flex flex-col border-l sm:border border-white/10 text-white ${isPerformanceMode ? 'sm:w-[260px] lg:w-[260px] !p-4' : ''}`}
-            style={getPerfOffset(4)}
-          >
-            <PanelKeys onClose={() => setShowVisualsModule(false)} />
-            <div className={`flex justify-between items-center gap-2 ${isPerformanceMode ? 'mb-3' : 'mb-4 @sm:mb-5'}`}>
-              <div className="flex items-center gap-3 @sm:gap-4 min-w-0">
-                <div className={`${isPerformanceMode ? 'w-8 h-8' : 'w-10 h-10'} bg-emerald-500 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-500/20`}>
-                  <Sparkles className={`text-white ${isPerformanceMode ? 'w-4 h-4' : 'w-6 h-6'}`} />
-                </div>
-                <div>
-                  <h2 className={`${isPerformanceMode ? 'text-sm' : 'text-xl @sm:text-2xl'} font-black uppercase tracking-tighter text-white`}>Visual Engine</h2>
-                  <p className="text-[10px] text-emerald-400 uppercase tracking-[0.3em] font-bold">Scanning Visualization</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3 shrink-0">
-                <button role="switch" aria-checked={isVisualsEnabled} aria-label="Scan overlay" 
-                  onClick={() => setIsVisualsEnabled(!isVisualsEnabled)}
-                  className={`menu-switch w-11 h-6 shrink-0 rounded-full relative transition-colors ${isVisualsEnabled ? 'bg-emerald-500' : 'bg-white/10'}`}
-                >
-                  <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${isVisualsEnabled ? 'left-6' : 'left-1'}`} />
-                </button>
-                <button aria-label="Close the visuals panel" onClick={() => setShowVisualsModule(false)} className="text-white/40 hover:text-white p-2 transition-colors">✕</button>
-              </div>
-            </div>
-            
-            <div className={`flex-1 overflow-y-auto pr-2 @sm:pr-4 custom-scrollbar ${isPerformanceMode ? 'space-y-4' : 'space-y-5 @sm:space-y-6'}`}>
-              {/* Active Mode Indicator */}
-              <section className={`bg-white/5 rounded-3xl border border-white/10 ${isPerformanceMode ? 'p-4' : 'p-6'}`}>
-                <div className={`flex items-center justify-between ${isPerformanceMode ? 'mb-4' : 'mb-6'}`}>
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-white/40">Active Mode</span>
-                  <span className="text-[10px] font-black uppercase tracking-widest text-white flex items-center gap-2">
-                    <div className={`w-2 h-2 rounded-full animate-pulse ${visualColorMode === 'auto' ? 'bg-emerald-500 shadow-[0_0_10px_#10b981]' : 'bg-emerald-500 shadow-[0_0_10px_#10b981]'}`} />
-                    {visualColorMode === 'auto' ? 'Auto' : 'Preset'}
-                  </span>
-                </div>
-                
-                <div className="grid grid-cols-2 gap-2 p-1 bg-white/5 rounded-2xl border border-white/10">
-                  {([
-                    { id: 'preset', label: 'Preset' },
-                    { id: 'auto', label: 'Auto' }
-                  ] as const).map((mode) => (
-                    <button aria-pressed={visualColorMode === mode.id}
-                      key={mode.id}
-                      onClick={() => setVisualColorMode(mode.id)}
-                      className={`py-2 rounded-xl transition-all text-[10px] font-black uppercase tracking-widest ${
-                        visualColorMode === mode.id 
-                          ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20' 
-                          : 'text-white/40 hover:text-white/60'
-                      }`}
-                    >
-                      {mode.label}
-                    </button>
-                  ))}
-                </div>
-              </section>
- 
-              {/* Preset Palettes */}
-              {visualColorMode === 'preset' && (
-                <section className={isPerformanceMode ? 'space-y-4' : 'space-y-6'}>
-                  <div className="flex items-center justify-between">
-                    <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] font-black">Palettes</label>
-                    <Palette className="w-3 h-3 text-white/20" />
-                  </div>
-                  <div className={`grid gap-4 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2'}`}>
-                    {VISUAL_PALETTES.map((p) => (
-                      <button aria-pressed={visualPaletteName === p.name}
-                        key={p.name}
-                        onClick={() => {
-                          setVisualPalette(p.colors);
-                          setVisualPaletteName(p.name);
-                          setVisualColorMode('preset');
-                        }}
-                        className={`rounded-2xl border flex flex-col gap-3 transition-all group relative overflow-hidden ${isPerformanceMode ? 'p-3' : 'p-4'} ${
-                          visualPaletteName === p.name
-                            ? 'bg-white/10 border-white/30 shadow-lg'
-                            : 'bg-white/5 border-white/5 hover:border-white/10'
-                        }`}
-                      >
-                        <span className={`text-[10px] font-black uppercase tracking-widest transition-colors ${
-                          visualPaletteName === p.name ? 'text-white' : 'text-white/40 group-hover:text-white/60'
-                        }`}>{p.name}</span>
-                        <div className="flex h-2 w-full rounded-full overflow-hidden shadow-inner">
-                          {p.colors.map((c, i) => (
-                            <div key={i} className="flex-1" style={{ backgroundColor: c }} />
-                          ))}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              {/* Auto Palette Preview */}
-              {visualColorMode === 'auto' && (
-                <section className={isPerformanceMode ? 'space-y-4' : 'space-y-6'}>
-                  <div className="flex items-center justify-between">
-                    <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] font-black">Sampled Colors</label>
-                    <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  </div>
-                  <div className={`bg-white/5 rounded-3xl border border-white/10 ${isPerformanceMode ? 'p-4' : 'p-6'}`}>
-                    <div className="flex h-8 w-full rounded-xl overflow-hidden shadow-2xl border border-white/10">
-                      <SampledColours palette={autoPalette} />
-                    </div>
-                    <p className="text-[10px] text-white/30 uppercase font-bold tracking-widest mt-4 text-center">Colors extracted from background</p>
-                  </div>
-                </section>
-              )}
-
-              {/* Evolution Controls */}
-              <section className={isPerformanceMode ? 'space-y-4' : 'space-y-6'}>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="w-3 h-3 text-emerald-400" />
-                    <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] font-black">Visual Evolution</label>
-                  </div>
-                  <button aria-label={`Visual evolution: ${isVisualsEvolving ? 'Active' : 'Static'}`} aria-pressed={isVisualsEvolving} 
-                    onClick={() => setIsVisualsEvolving(!isVisualsEvolving)}
-                    className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest transition-all ${isVisualsEvolving ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20' : 'bg-white/10 text-white/40 border border-white/10'}`}
-                  >
-                    {isVisualsEvolving ? 'Active' : 'Static'}
-                  </button>
-                </div>
-                
-                <div className={`bg-white/5 rounded-3xl border border-white/10 ${isPerformanceMode ? 'p-4' : 'p-6'} space-y-6`}>
-                  <div className="space-y-4">
-                    <div className="flex justify-between text-[10px] font-black uppercase tracking-widest">
-                      <span>Evolution Rate</span>
-                      <span className="text-emerald-400">{(visualsEvolutionAmount * 100).toFixed(0)}%</span>
-                    </div>
-                    <input aria-label="Visual evolution rate" 
-                      type="range" min="0" max="1" step="0.01" value={visualsEvolutionAmount}
-                      onChange={(e) => setVisualsEvolutionAmount(parseFloat(e.target.value))}
-                      className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-emerald-500"
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between pt-4 border-t border-white/5">
-                    <div className="flex items-center gap-2">
-                      <Link2 className="w-3 h-3 text-white/40" />
-                      <span className="text-[10px] font-black uppercase tracking-widest text-white/40">Link All Modules</span>
-                    </div>
-                    <button role="switch" aria-checked={isEvolutionLinked} aria-label="Link all evolution" 
-                      onClick={() => setIsEvolutionLinked(!isEvolutionLinked)}
-                      className={`menu-switch w-11 h-6 shrink-0 rounded-full relative transition-colors ${isEvolutionLinked ? 'bg-emerald-500' : 'bg-white/10'}`}
-                    >
-                      <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${isEvolutionLinked ? 'left-6' : 'left-1'}`} />
-                    </button>
-                  </div>
-                </div>
-              </section>
-
-              {/* Background Filters */}
-              <section className={isPerformanceMode ? 'space-y-4' : 'space-y-6'}>
-                <div className="flex items-center justify-between">
-                  <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] font-black">Filters</label>
-                  <span className="text-[10px] text-white/20 uppercase tracking-widest font-black">Post-Process</span>
-                </div>
-                <div className={`grid gap-3 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2'}`}>
-                  {BACKGROUND_FILTERS.map((filter) => (
-                    <button aria-pressed={visualBackgroundFilter === filter.id}
-                      key={filter.id}
-                      onClick={() => setVisualBackgroundFilter(filter.id)}
-                      className={`py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border ${
-                        visualBackgroundFilter === filter.id 
-                          ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg' 
-                          : 'bg-white/5 text-white/40 border-transparent hover:border-white/10'
-                      }`}
-                    >
-                      {filter.label}
-                    </button>
-                  ))}
-                </div>
-              </section>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <VisualEngine
+        showVisualsModule={showVisualsModule}
+        setShowVisualsModule={setShowVisualsModule}
+        isPerformanceMode={isPerformanceMode}
+        getPerfOffset={getPerfOffset}
+        isVisualsEnabled={isVisualsEnabled}
+        setIsVisualsEnabled={setIsVisualsEnabled}
+        visualColorMode={visualColorMode}
+        setVisualColorMode={setVisualColorMode}
+        visualPaletteName={visualPaletteName}
+        setVisualPaletteName={setVisualPaletteName}
+        setVisualPalette={setVisualPalette}
+        autoPalette={autoPalette}
+        isVisualsEvolving={isVisualsEvolving}
+        setIsVisualsEvolving={setIsVisualsEvolving}
+        visualsEvolutionAmount={visualsEvolutionAmount}
+        setVisualsEvolutionAmount={setVisualsEvolutionAmount}
+        isEvolutionLinked={isEvolutionLinked}
+        setIsEvolutionLinked={setIsEvolutionLinked}
+        visualBackgroundFilter={visualBackgroundFilter}
+        setVisualBackgroundFilter={setVisualBackgroundFilter}
+      />
 
       {/* Recording Settings Panel */}
-      <AnimatePresence>
-        {showRecordingSettings && (
-          <motion.div role="dialog" aria-label="Recording settings" tabIndex={-1}
-            initial={{ opacity: 0, scale: 0.95, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 10 }}
-            className="menu-panel menu-popover fixed top-[calc(var(--header-h,72px)+8px)] right-4 left-4 sm:left-auto sm:w-80 max-h-[calc(100dvh-var(--header-h,72px)-24px)] bg-[#0f172a]/95 backdrop-blur-xl rounded-2xl shadow-2xl border border-white/10 z-50 overflow-hidden flex flex-col"
-          >
-            <PanelKeys onClose={() => setShowRecordingSettings(false)} />
-            <div className="p-4 border-b border-white/10 bg-white/5 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Video className="w-4 h-4 text-emerald-400" />
-                <h2 className="text-xs font-black uppercase tracking-widest text-white">Recording Settings</h2>
-              </div>
-              <button aria-label="Close recording settings" 
-                onClick={() => setShowRecordingSettings(false)}
-                className="p-1 hover:bg-white/10 rounded-full transition-colors"
-              >
-                <X className="w-3.5 h-3.5 text-white/40" />
-              </button>
-            </div>
-            
-            <div className="p-4 space-y-4 overflow-y-auto flex-1">
-              {/* Mode Selection */}
-              <div className="space-y-2">
-                <label className="text-[10px] font-bold uppercase tracking-widest text-white/40">Output Mode</label>
-                <div className="grid grid-cols-3 gap-1 p-1 bg-white/5 rounded-lg border border-white/10">
-                  {([
-                    { id: 'audio', label: 'Audio', icon: Music },
-                    { id: 'video', label: 'Video', icon: Video },
-                    { id: 'both', label: 'Both', icon: Layers }
-                  ] as const).map((mode) => (
-                    <button aria-pressed={recordingMode === mode.id}
-                      key={mode.id}
-                      onClick={() => setRecordingMode(mode.id)}
-                      className={`flex flex-col items-center gap-1 py-2 rounded-md transition-all ${
-                        recordingMode === mode.id 
-                          ? 'bg-emerald-500 text-white shadow-lg' 
-                          : 'text-white/40 hover:text-white/60'
-                      }`}
-                    >
-                      <mode.icon className="w-3.5 h-3.5" />
-                      <span className="text-[10px] font-bold uppercase">{mode.label}</span>
-                    </button>
-                  ))}
-                </div>
-                {recordingMode === 'video' && (
-                  <p className="text-[11px] text-amber-200 leading-relaxed">The picture only, with no sound. Pick Both to record the two together.</p>
-                )}
-              </div>
-
-              {/* Format Selection */}
-              <RecordingFormatPicker
-                title={recordingMode === 'audio' ? 'Audio Format' : 'Video Format'}
-                formats={recordingFormats}
-                value={recordingMode === 'audio' ? audioFormat : videoFormat}
-                onChange={recordingMode === 'audio' ? setAudioFormat : setVideoFormat}
-              />
-              {recordingProblem && (
-                <p role="alert" className="text-[11px] text-amber-200 leading-relaxed">{recordingProblem}</p>
-              )}
-
-              {/* Capture Mode */}
-              {(recordingMode === 'video' || recordingMode === 'both') && (
-                <div className="space-y-2">
-                  <label className="text-[10px] font-bold uppercase tracking-widest text-white/40">Capture</label>
-                  <div className="grid grid-cols-2 gap-1 p-1 bg-white/5 rounded-lg border border-white/10">
-                    {([
-                      { id: 'visualization', label: 'Visuals Only' },
-                      { id: 'full', label: 'Full Interface' }
-                    ] as const).map((mode) => (
-                      <button aria-pressed={recordingCapture === mode.id}
-                        key={mode.id}
-                        onClick={() => setRecordingCapture(mode.id)}
-                        className={`flex flex-col items-center gap-1 py-2 rounded-md transition-all ${
-                          recordingCapture === mode.id
-                            ? 'bg-emerald-500 text-white shadow-lg'
-                            : 'text-white/40 hover:text-white/60'
-                        }`}
-                      >
-                        <span className="text-[10px] font-bold uppercase">{mode.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                  {recordingCapture === 'full' && (
-                    <p className="text-[10px] text-white/40 italic">Your browser will ask you to select a tab or window to capture.</p>
-                  )}
-                </div>
-              )}
-
-              {/* Resolution */}
-              {(recordingMode === 'video' || recordingMode === 'both') && (
-                <div className="space-y-2">
-                  <label className="text-[10px] font-bold uppercase tracking-widest text-white/40">Resolution — Landscape</label>
-                  <div className="grid grid-cols-4 gap-1 p-1 bg-white/5 rounded-lg border border-white/10">
-                    {([
-                      { id: '720p', label: '720p' },
-                      { id: '1080p', label: '1080p' },
-                      { id: '1440p', label: '1440p' },
-                      { id: '4k', label: '4K' }
-                    ] as const).map((res) => (
-                      <button aria-pressed={recordingResolution === res.id}
-                        key={res.id}
-                        onClick={() => setRecordingResolution(res.id)}
-                        className={`py-2 rounded-md transition-all text-[10px] font-bold uppercase ${
-                          recordingResolution === res.id
-                            ? 'bg-emerald-500 text-white shadow-lg'
-                            : 'text-white/40 hover:text-white/60'
-                        }`}
-                      >
-                        {res.label}
-                      </button>
-                    ))}
-                  </div>
-                  <label className="text-[10px] font-bold uppercase tracking-widest text-white/40">Resolution — Vertical (9:16)</label>
-                  <div className="grid grid-cols-2 gap-1 p-1 bg-white/5 rounded-lg border border-white/10">
-                    {([
-                      { id: '1080v', label: '1080×1920', desc: 'TikTok / Shorts' },
-                      { id: '1440v', label: '1440×2560', desc: 'High-Res Vertical' }
-                    ] as const).map((res) => (
-                      <button aria-pressed={recordingResolution === res.id}
-                        key={res.id}
-                        onClick={() => setRecordingResolution(res.id)}
-                        className={`py-2 rounded-md transition-all ${
-                          recordingResolution === res.id
-                            ? 'bg-emerald-500 text-white shadow-lg'
-                            : 'text-white/40 hover:text-white/60'
-                        }`}
-                      >
-                        <span className="text-[10px] font-bold uppercase block">{res.label}</span>
-                        <span className="text-[10px] opacity-60 block">{res.desc}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Quality Selection: a WAV has no bit rate to choose */}
-              {recordingFormat?.mimeType !== null && <div className="space-y-2">
-                <label className="text-[10px] font-bold uppercase tracking-widest text-white/40">Quality Profile</label>
-                <div className="space-y-1">
-                  {([
-                    { id: 'studio', label: 'Studio', audio: '510kbps Audio', video: '15Mbps Video' },
-                    { id: 'high', label: 'High (YouTube/TikTok)', audio: '320kbps Audio', video: '8Mbps Video' },
-                    { id: 'medium', label: 'Medium / Standard', audio: '192kbps Audio', video: '4Mbps Video' },
-                    { id: 'low', label: 'Low / Mobile', audio: '96kbps Audio', video: '1.5Mbps Video' }
-                  ] as const).map((q) => (
-                    <button aria-pressed={recordingQuality === q.id}
-                      key={q.id}
-                      onClick={() => setRecordingQuality(q.id)}
-                      className={`w-full text-left p-2 rounded-lg border transition-all ${
-                        recordingQuality === q.id
-                          ? 'bg-emerald-500 border-emerald-500 text-white shadow-lg shadow-emerald-500/20'
-                          : 'border-transparent hover:bg-white/5 text-white/40'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className={`text-[10px] font-bold uppercase ${recordingQuality === q.id ? 'text-white' : 'text-white/60'}`}>
-                          {q.label}
-                        </span>
-                        {recordingQuality === q.id && <div className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
-                      </div>
-                      <p className="text-[10px] text-white/40 mt-0.5">{{ audio: q.audio, video: q.video, both: `${q.audio} | ${q.video}` }[recordingMode]}</p>
-                    </button>
-                  ))}
-                </div>
-              </div>}
-
-              <BouncePanel
-                state={bounce.state}
-                onBounce={bounce.bounce}
-                isVideo={mediaType === 'video'}
-                isRecording={isRecording}
-              />
-
-              {/* Social Platform Tips */}
-              <div className="p-3 bg-emerald-500/10 rounded-xl border border-emerald-500/20">
-                <div className="flex items-center gap-2 mb-1.5">
-                  <Info className="w-3 h-3 text-emerald-400" />
-                  <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Compatibility Tip</span>
-                </div>
-                <p className="text-[10px] text-white/60 leading-relaxed">
-                  {recordingMode === 'audio' ? (
-                    <><b>WAV</b> opens everywhere and suits editing or a DAW. The smaller formats are for sharing.</>
-                  ) : (
-                    <>For <b>QuickTime Player</b>, <b>TikTok</b>, and <b>Instagram</b>, use <b>MP4 (H.264)</b>.
-                    YouTube handles <b>WebM</b> perfectly.
-                    {!recordingFormats.some(f => f.id === 'mp4') && <><br /><span className="opacity-60 italic">This browser can't make MP4; Chrome, Edge and Safari can.</span></>}</>
-                  )}
-                </p>
-              </div>
-            </div>
-            
-            <div className="p-4 bg-black/5 flex gap-2">
-              <button 
-                onClick={() => {
-                  setShowRecordingSettings(false);
-                  startRecording();
-                }}
-                className="flex-1 bg-emerald-500 text-white py-2 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-emerald-600 transition-colors"
-              >
-                Start Recording
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <RecordingSettings
+        showRecordingSettings={showRecordingSettings}
+        setShowRecordingSettings={setShowRecordingSettings}
+        recordingMode={recordingMode}
+        setRecordingMode={setRecordingMode}
+        recordingFormats={recordingFormats}
+        audioFormat={audioFormat}
+        setAudioFormat={setAudioFormat}
+        videoFormat={videoFormat}
+        setVideoFormat={setVideoFormat}
+        recordingProblem={recordingProblem}
+        recordingCapture={recordingCapture}
+        setRecordingCapture={setRecordingCapture}
+        recordingResolution={recordingResolution}
+        setRecordingResolution={setRecordingResolution}
+        recordingFormat={recordingFormat}
+        recordingQuality={recordingQuality}
+        setRecordingQuality={setRecordingQuality}
+        bounce={bounce}
+        mediaType={mediaType}
+        isRecording={isRecording}
+        startRecording={startRecording}
+      />
 
       <BounceProgress state={bounce.state} progress={bounce.progress} onCancel={bounce.cancel} />
 
