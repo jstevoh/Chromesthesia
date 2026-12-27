@@ -53,7 +53,7 @@ rule(checks.jobs.share.concurrency?.queue === 'max' && /matrix\.share\.n/.test(c
 
 // The list in ready.mjs holds only as long as nothing that builds or checks the app reads those files.
 const files = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean), beside = files.filter(besideTheApp);
-const readers = files.filter(f => /^scripts\/(native[-/]|testflight-check|deploy-check|patch-app|live-headers)/.test(f) && f.endsWith('.mjs') || /^native\/.*\.(swift|sh|pbxproj|cpp|hpp|h|txt)$/.test(f) || /workflows\/(apple|testflight)/.test(f)).map(f => [f, fs.readFileSync(path.join(root, f), 'utf8')]);
+const readers = files.filter(f => /^scripts\/(native[-/]|testflight-check|deploy-check|patch-app|live-headers)/.test(f) && f.endsWith('.mjs') || /^native\/.*\.(swift|sh|pbxproj|cpp|hpp|h|txt)$/.test(f) || /workflows\/(apple|testflight|store-media)/.test(f)).map(f => [f, fs.readFileSync(path.join(root, f), 'utf8')]);
 // Not in a comment, and not as the end of a longer name. A screen of the app may link to a page: it opens
 // the live address in the browser and never has the file. Only there, and only in a whole https address.
 const names = (reader, text, file) => text.split('\n').some(l => !/^\s*(\/\/|\*|\/\*|#)/.test(l)

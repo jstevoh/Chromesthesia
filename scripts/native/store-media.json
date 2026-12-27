@@ -1,0 +1,14 @@
+{
+  "version": "1.0",
+  "branch": "claude/project-thread-2r0usu",
+  "media": [
+    {
+      "file": "store-media/preview-iphone-886x1920.mp4",
+      "sha256": "660b89906ef64bccd4fc0c2728e4a2edb356e69daffdec65aa93217afd735efd",
+      "width": 886,
+      "height": 1920,
+      "system": "IOS",
+      "group": "IPHONE_DYNAMIC_ISLAND_LARGE_PROFILE"
+    }
+  ]
+}
