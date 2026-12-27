@@ -44,7 +44,8 @@ data class MidiTarget(
     val travel = knob.coerceIn(0.0, 1.0)
     val raw = if (log) min * (max / min).pow(travel) else min + (max - min) * travel
     val low = if (min > 0.0 && by > min) by else min
-    val stepped = (floor(raw / by + 0.5) * by).coerceIn(low, max)
+    // Not coerceIn, which throws when a larger step is past the highest value.
+    val stepped = maxOf(low, minOf(max, floor(raw / by + 0.5) * by))
     return floor(stepped * 1e6 + 0.5) / 1e6
   }
 

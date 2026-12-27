@@ -27,6 +27,7 @@ class MidiControlTest {
     val scanSpeed = MidiTable.web.targets.first { it.id == "scanSpeed" }
     assertEquals(0.25, scanSpeed.value(0.0, largerStep = 0.25))
     assertEquals(0.1, scanSpeed.value(0.0))
+    assertEquals(1000.0, scanSpeed.value(1.0, largerStep = 1000.0)) // as in Swift, no exception
   }
 
   @Test
