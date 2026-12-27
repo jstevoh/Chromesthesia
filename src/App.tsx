@@ -5,7 +5,7 @@
  */
 
 import React, { useState, useRef, useEffect, useCallback, ChangeEvent, useMemo } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { AnimatePresence } from 'motion/react';
 import { keyIsTaken } from './a11y/keys';
 import { ScanFormula } from './lib/scanFormula';
 import ScanningVisuals from './components/ScanningVisuals';
@@ -30,7 +30,6 @@ import {
 } from './lib/choices';
 import { applyFields, readSaved, SETTINGS, PATCH, type Patch, type Settings } from './patch/patchFormat';
 import { useLinkedPatch } from './patch/useLinkedPatch';
-import { LinkNote } from './patch/LinkNote';
 import { type OpenedPatch } from './patch/patchFile';
 import { PATCH_KEY, SETTINGS_KEY, readStored, useAutosave } from './patch/deviceStore';
 import { BACKGROUND_FILTERS, backgroundFilterCss, type BackgroundFilterId } from './lib/backgroundFilters';
@@ -57,7 +56,6 @@ import { startMediaCapture } from './audio/mediaCapture';
 import { every, isBouncing, FRAME } from './bounce/offlineClock';
 import { useBounce } from './bounce/useBounce';
 import { liveValue } from './live/liveValue';
-import { Playhead, RecordingClock } from './live/LiveParts';
 import { BounceProgress } from './bounce/BouncePanel';
 import { useMedia } from './lib/useMedia';
 import { watchHeaderHeight } from './lib/headerHeight';
@@ -66,10 +64,10 @@ import { whileHidden } from './midi/whileHidden';
 import type { Demo } from './demos/demos';
 import { FIRST_LIGHT, FIRST_LIGHT_COMPANIONS, FIRST_LIGHT_PALETTE } from './firstRun/firstLight';
 import { useFirstRun } from './firstRun/useFirstRun';
-import { TapToPlay, FirstHints } from './firstRun/FirstRun';
 import { NoteNames, type ScanPoint } from './legend/NoteNames';
-import { ConsentCard } from './consent/ConsentCard';
-import { UpdateCard } from './pwa/UpdateCard';
+import { Header } from './panels/Header';
+import { MediaBar } from './panels/MediaBar';
+import { Footer } from './panels/Footer';
 import { Guide } from './panels/Guide';
 import { Mixer } from './panels/Mixer';
 import { RecordingSettings } from './panels/RecordingSettings';
@@ -81,9 +79,7 @@ import { SoundLegend, useLegend } from './legend/SoundLegend';
 import {
   trackMediaLoaded,
   trackFeelingLucky,
-  trackPlaybackStart,
   trackPlaybackStop,
-  trackPanelOpen,
   trackPatchApplied,
   trackDronePatchApplied,
   trackSeqPresetApplied,
@@ -93,24 +89,6 @@ import {
   trackWebcamActivated,
   trackSessionConfig,
 } from './lib/analytics';
-import {
-  Play, 
-  RotateCcw, 
-  Volume2, 
-  VolumeX, 
-  Settings2, 
-  Activity,
-  Sparkles,
-  Zap,
-  Layers,
-  BookOpen,
-  Circle,
-  Sliders,
-  Square,
-  XCircle,
-  Eye,
-  LibraryBig,
-} from 'lucide-react';
 // --- Constants & Types ---
 
 const SCAN_SPEED = 0.02; // Time increment per frame
@@ -2543,410 +2521,79 @@ export default function App() {
         </div>
 
       {/* Header */}
-      <header
-        className="app-header px-4 py-2 flex flex-col lg:flex-row justify-between items-center gap-3 border-b border-white/10 bg-[#0f172a]/80 backdrop-blur-xl z-20 relative"
-      >
-        <div className="flex items-center gap-3 w-full lg:w-auto justify-between lg:justify-start">
-          <div className="flex items-center gap-2.5">
-            <img src="/icon.svg" alt="" width={36} height={36} className="w-9 h-9 shrink-0" />
-            <div>
-              <h1 className="text-lg font-black tracking-tighter uppercase text-white leading-none">Chromesthesia</h1>
-              <p className="text-[10px] text-white/40 uppercase tracking-[0.4em] font-bold mt-0.5">Optical Synthesizer</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-center lg:justify-end gap-2 sm:gap-3 w-full lg:w-auto">
-          {/* Streamlined Global Bar */}
-          <div className="transport flex items-center gap-1 bg-white/5 p-1 rounded-xl border border-white/10 shadow-inner">
-            <div className="flex items-center gap-1.5 px-1.5">
-              <button 
-                onClick={async () => {
-                  await initAudio();
-                  if (!isPlaying) {
-                    trackPlaybackStart({ synthMatrix: true, drone: isDroneEnabled, sequencer: isSequencerEnabled });
-                  } else {
-                    trackPlaybackStop();
-                  }
-                  setIsPlaying(!isPlaying);
-                }}
-                className={`w-8 h-8 rounded-full flex items-center justify-center transition-all duration-300 ${
-                  isPlaying
-                    ? 'bg-pedal-accent text-white shadow-[0_0_12px_rgba(255,59,48,0.4)]'
-                    : 'bg-white/10 text-white/20 hover:bg-white/20'
-                }`}
-                title={isPlaying ? "Stop" : "Play"}
-              >
-                {isPlaying ? <Square className="w-3.5 h-3.5" /> : <Play className="w-4 h-4" />}
-              </button>
-
-              <button 
-                onClick={handleReset}
-                className="w-7 h-7 flex items-center justify-center hover:bg-white/5 rounded-full transition-colors text-white/20 hover:text-white"
-                title="Reset Optical Synth"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
-
-              <div className="flex items-center bg-white/5 rounded-full border border-white/10 p-0.5">
-                <button
-                  onClick={() => isRecording ? stopRecording() : startRecording()}
-                  className={`w-7 h-7 flex items-center justify-center rounded-full transition-all ${
-                    isRecording
-                      ? 'bg-red-500 text-white shadow-lg animate-pulse'
-                      : 'hover:bg-white/5 text-white/20 hover:text-red-500'
-                  }`}
-                  title={isRecording ? "Stop Recording" : "Start Recording"}
-                >
-                  <Circle className={`w-3.5 h-3.5 ${isRecording ? 'fill-current' : ''}`} />
-                </button>
-                {isRecording && (
-                  <RecordingClock seconds={recordingElapsed} format={formatRecordingTime} />
-                )}
-                <div className="w-px h-3 bg-white/10 mx-0.5" />
-                <button aria-expanded={showRecordingSettings}
-                  onClick={() => { if (!showRecordingSettings) trackPanelOpen('recording'); setShowRecordingSettings(!showRecordingSettings); }}
-                  className={`w-7 h-7 flex items-center justify-center rounded-full transition-all ${
-                    showRecordingSettings
-                      ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20'
-                      : 'hover:bg-white/5 text-white/20 hover:text-white'
-                  }`}
-                  title="Recording Settings"
-                >
-                  <Settings2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-
-            <div className="w-px h-5 bg-white/10" />
-
-            <div className="flex items-center gap-2 px-2">
-              <button aria-label="Mute" aria-pressed={isMuted || volume === 0} 
-                onClick={() => setIsMuted(!isMuted)} 
-                className="text-white/40 hover:text-white transition-colors flex items-center justify-center h-7 w-7"
-              >
-                {isMuted || volume === 0 ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-              </button>
-              <div className="flex items-center h-7">
-                <input aria-label="Master volume" 
-                  type="range" 
-                  min="0" 
-                  max="1" 
-                  step="0.01" 
-                  value={volume} 
-                  onChange={(e) => setVolume(parseFloat(e.target.value))}
-                  className="w-14 sm:w-16 h-1 bg-white/10 rounded-lg appearance-none cursor-pointer accent-emerald-500"
-                />
-              </div>
-            </div>
-
-            <div className="w-px h-5 bg-white/10" />
-
-            <div className="hidden xl:flex items-center px-1.5">
-              <div className="w-20 h-5 relative bg-white/5 rounded-md overflow-hidden border border-white/10">
-                <canvas ref={visualizerCanvasRef} id="visualizer" width="80" height="20" className="w-full h-full opacity-50" />
-              </div>
-            </div>
-
-            <div className="w-px h-5 bg-white/10" />
-
-            <div className="phase flex flex-col items-end px-2 min-w-[44px] justify-center h-7">
-              <span className="text-[10px] font-mono text-white/20 uppercase tracking-widest font-bold leading-none mb-0.5">Phase</span>
-              <span ref={phaseRef} className="text-[10px] font-mono font-medium tabular-nums text-white leading-none">
-                {Math.floor(scanTime)}
-              </span>
-            </div>
-          </div>
-
-          {/* Streamlined Module Toggles */}
-          <div data-keep-clear className="tabs flex items-center gap-1 bg-white/5 p-1 rounded-xl border border-white/10">
-            {/* First, so a phone shows it without scrolling the bar */}
-            <button aria-expanded={browsing !== null} title="Browse presets"
-              onClick={() => { if (browsing === null) { trackPanelOpen('presets'); browse(lastTabRef.current); } else setBrowsing(null); }}
-              className={`tab flex items-center gap-1.5 px-2.5 py-2 rounded-lg transition-colors ${browsing !== null ? 'bg-emerald-500 text-white' : 'text-white/40 hover:bg-white/10'}`}
-            >
-              <LibraryBig className="tab-icon w-3 h-3 opacity-70 hidden lg:block" />
-              <span className="text-[10px] font-black uppercase tracking-widest">Presets</span>
-            </button>
-            {/* Synth Matrix */}
-            <div data-on={isSynthMatrixEnabled || undefined} className={`tab flex items-center rounded-lg transition-all duration-300 overflow-hidden ${
-              showSettings 
-                ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20' 
-                : 'bg-transparent text-white/40'
-            }`}>
-              <button aria-pressed={isSynthMatrixEnabled} 
-                onClick={async () => {
-                  const nextState = !isSynthMatrixEnabled;
-                  setIsSynthMatrixEnabled(nextState);
-                  if (nextState && !isPlaying) {
-                    await initAudio();
-                    setIsPlaying(true);
-                  }
-                }}
-                className={`tab-power px-2 py-2 hover:bg-white/10 transition-colors border-r ${showSettings ? 'border-white/10' : 'border-white/5'}`}
-                title="Toggle Optical Synth"
-              >
-                <div className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${isSynthMatrixEnabled ? 'bg-white animate-pulse' : 'bg-white/20'}`} />
-              </button>
-              <button aria-expanded={showSettings} 
-                onClick={() => { if (!showSettings) { makeRoom(); trackPanelOpen('settings'); } setShowSettings(!showSettings); }}
-                className="px-2.5 py-2 flex items-center gap-1.5 hover:bg-white/10 transition-colors"
-                title="Optical Settings"
-              >
-                <Settings2 className="w-3 h-3 opacity-70" />
-                <span className="text-[10px] font-black uppercase tracking-widest">Optical</span>
-              </button>
-            </div>
-
-            {/* Drone Unit */}
-            <div data-on={isDroneEnabled || undefined} className={`tab flex items-center rounded-lg transition-all duration-300 overflow-hidden ${
-              showDroneModule 
-                ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20' 
-                : 'bg-transparent text-white/40'
-            }`}>
-              <button aria-pressed={isDroneEnabled} 
-                onClick={async () => {
-                  const nextState = !isDroneEnabled;
-                  setIsDroneEnabled(nextState);
-                  // When disabling drone, also stop the sequencer
-                  if (!nextState) setIsDroneSequencerEnabled(false);
-                  if (nextState && !isPlaying) {
-                    await initAudio();
-                    setIsPlaying(true);
-                  }
-                }}
-                className={`tab-power px-2 py-2 hover:bg-white/10 transition-colors border-r ${showDroneModule ? 'border-white/10' : 'border-white/5'}`}
-                title="Toggle Drone"
-              >
-                <div className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${isDroneEnabled ? 'bg-white animate-pulse' : 'bg-white/20'}`} />
-              </button>
-              <button aria-expanded={showDroneModule} 
-                onClick={() => { if (!showDroneModule) { makeRoom(); trackPanelOpen('drone'); } setShowDroneModule(!showDroneModule); }}
-                className="px-2.5 py-2 flex items-center gap-1.5 hover:bg-white/10 transition-colors"
-                title="Drone Settings"
-              >
-                <Layers className="w-3 h-3 opacity-70" />
-                <span className="text-[10px] font-black uppercase tracking-widest">Drone</span>
-              </button>
-            </div>
-
-            {/* Drone Seq */}
-            <div data-on={isDroneSequencerEnabled || undefined} className={`tab flex items-center rounded-lg transition-all duration-300 overflow-hidden ${
-              showSequencerModule 
-                ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20' 
-                : 'bg-transparent text-white/40'
-            }`}>
-              <button aria-pressed={isDroneSequencerEnabled} 
-                onClick={async () => {
-                  const nextState = !isDroneSequencerEnabled;
-                  setIsDroneSequencerEnabled(nextState);
-                  if (nextState && !isPlaying) {
-                    await initAudio();
-                    setIsPlaying(true);
-                  }
-                }}
-                className={`tab-power px-2 py-2 hover:bg-white/10 transition-colors border-r ${showSequencerModule ? 'border-white/10' : 'border-white/5'}`}
-                title="Toggle Sequencer"
-              >
-                <div className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${isDroneSequencerEnabled ? 'bg-white animate-pulse' : 'bg-white/20'}`} />
-              </button>
-              <button aria-expanded={showSequencerModule} 
-                onClick={() => { if (!showSequencerModule) { makeRoom(); trackPanelOpen('sequencer'); } setShowSequencerModule(!showSequencerModule); }}
-                className="px-2.5 py-2 flex items-center gap-1.5 hover:bg-white/10 transition-colors"
-                title="Sequencer Settings"
-              >
-                <Zap className="w-3 h-3 opacity-70" />
-                <span className="text-[10px] font-black uppercase tracking-widest">Seq</span>
-              </button>
-            </div>
-
-            {/* Visuals Settings */}
-            <div className={`tab flex items-center rounded-lg transition-all duration-300 overflow-hidden ${
-              showVisualsModule
-                ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20'
-                : 'bg-transparent text-white/40'
-            }`}>
-              <button
-                onClick={() => setIsVisualsEnabled(!isVisualsEnabled)}
-                className={`tab-power px-2 py-2 hover:bg-white/10 transition-colors border-r ${showVisualsModule ? 'border-white/10' : 'border-white/5'}`}
-                title={isVisualsEnabled ? 'Hide Scan Overlay' : 'Show Scan Overlay'}
-              >
-                <Eye className={`w-3 h-3 transition-all duration-300 ${isVisualsEnabled ? 'opacity-100' : 'opacity-30'}`} />
-              </button>
-              <button aria-expanded={showVisualsModule}
-                onClick={() => { if (!showVisualsModule) { makeRoom(); trackPanelOpen('visuals'); } setShowVisualsModule(!showVisualsModule); }}
-                className="px-2.5 py-2 flex items-center gap-1.5 hover:bg-white/10 transition-colors"
-                title="Visual Settings"
-              >
-                <Sparkles className="w-3 h-3 opacity-70" />
-                <span className="text-[10px] font-black uppercase tracking-widest">Visuals</span>
-              </button>
-            </div>
-
-            <div className="w-px h-5 bg-white/10 mx-0.5" />
-
-            {/* Performance Mode */}
-            <motion.button 
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              onClick={() => {
-                setIsPerfLayoutChosen(true);
-                setShowSettings(true);
-                setShowDroneModule(true);
-                setShowSequencerModule(true);
-                setShowVisualsModule(true);
-                setShowMixer(true);
-              }}
-              className="hidden min-[1366px]:flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all duration-300 bg-white/5 text-white/40 hover:bg-white/10"
-            >
-              <Activity className="w-3 h-3" />
-              <span className="text-[10px] font-black uppercase tracking-widest">Perf</span>
-            </motion.button>
-
-            {isPerformanceMode && (
-              <motion.button
-                initial={{ opacity: 0, scale: 0.8 }}
-                animate={{ opacity: 1, scale: 1 }}
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={closeAllPanels}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 text-white/40 hover:bg-white/10 hover:text-white transition-all duration-300"
-                title="Close All Panels"
-              >
-                <XCircle className="w-3 h-3" />
-                <span className="text-[10px] font-black uppercase tracking-widest">Close All</span>
-              </motion.button>
-            )}
-
-            {/* Mixer */}
-            <motion.button aria-expanded={showMixer} 
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              onClick={() => { if (!showMixer) { makeRoom(); trackPanelOpen('mixer'); } setShowMixer(!showMixer); }}
-              className={`tab flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all duration-300 ${
-                showMixer 
-                  ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20' 
-                  : 'bg-white/10 text-white/40 hover:bg-white/20'
-              }`}
-            >
-              <Sliders className="w-3 h-3" />
-              <span className="text-[10px] font-black uppercase tracking-widest">Mixer</span>
-            </motion.button>
-          </div>
-        </div>
-      </header>
+      <Header
+        initAudio={initAudio}
+        isPlaying={isPlaying}
+        isDroneEnabled={isDroneEnabled}
+        isSequencerEnabled={isSequencerEnabled}
+        setIsPlaying={setIsPlaying}
+        handleReset={handleReset}
+        isRecording={isRecording}
+        stopRecording={stopRecording}
+        startRecording={startRecording}
+        recordingElapsed={recordingElapsed}
+        formatRecordingTime={formatRecordingTime}
+        showRecordingSettings={showRecordingSettings}
+        setShowRecordingSettings={setShowRecordingSettings}
+        isMuted={isMuted}
+        volume={volume}
+        setIsMuted={setIsMuted}
+        setVolume={setVolume}
+        visualizerCanvasRef={visualizerCanvasRef}
+        phaseRef={phaseRef}
+        scanTime={scanTime}
+        browsing={browsing}
+        browse={browse}
+        lastTabRef={lastTabRef}
+        setBrowsing={setBrowsing}
+        isSynthMatrixEnabled={isSynthMatrixEnabled}
+        showSettings={showSettings}
+        setIsSynthMatrixEnabled={setIsSynthMatrixEnabled}
+        makeRoom={makeRoom}
+        setShowSettings={setShowSettings}
+        showDroneModule={showDroneModule}
+        setIsDroneEnabled={setIsDroneEnabled}
+        setIsDroneSequencerEnabled={setIsDroneSequencerEnabled}
+        setShowDroneModule={setShowDroneModule}
+        isDroneSequencerEnabled={isDroneSequencerEnabled}
+        showSequencerModule={showSequencerModule}
+        setShowSequencerModule={setShowSequencerModule}
+        showVisualsModule={showVisualsModule}
+        setIsVisualsEnabled={setIsVisualsEnabled}
+        isVisualsEnabled={isVisualsEnabled}
+        setShowVisualsModule={setShowVisualsModule}
+        setIsPerfLayoutChosen={setIsPerfLayoutChosen}
+        setShowMixer={setShowMixer}
+        isPerformanceMode={isPerformanceMode}
+        closeAllPanels={closeAllPanels}
+        showMixer={showMixer}
+      />
 
       {/* Main Content */}
-      <main
-        className="flex-1 relative flex flex-col items-center justify-center p-4 z-10 overflow-hidden pointer-events-none"
-      >
-        <AnimatePresence mode="wait">
-          {(!image && !videoUrl && !isWebcamActive) ? null : (
-            <div className="loop-bar absolute inset-0 px-3 flex flex-col items-center justify-end pb-3 sm:pb-12">
-              {/* Video Scrubber */}
-              {mediaType === 'video' && videoUrl && (
-                <motion.div 
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="pointer-events-auto sm:mb-6 w-full max-w-2xl bg-black/75 p-4 sm:p-6 rounded-3xl border border-white/10"
-                >
-                  <div className="flex flex-col gap-4">
-                    <div className="flex justify-between items-center text-[10px] text-white/80 uppercase tracking-widest">
-                      <div className="flex items-center gap-4">
-                        <span><span className="not-phone">Video </span>Loop<span className="not-phone"> Range</span></span>
-                        <button aria-pressed={isVideoAudioRouted} aria-label={`Route Audio to Effects: ${isVideoAudioRouted ? 'ON' : 'OFF'}`}
-                          onClick={() => setIsVideoAudioRouted(!isVideoAudioRouted)}
-                          className={`px-2 py-0.5 rounded border transition-colors ${isVideoAudioRouted ? 'bg-synth-accent/20 border-synth-accent text-synth-accent' : 'border-white/10 hover:bg-white/5'}`}
-                        >
-                          <span className="not-phone">Route Audio to </span>Effects: {isVideoAudioRouted ? 'ON' : 'OFF'}
-                        </button>
-                      </div>
-                      <div className="flex items-center gap-4">
-                        <span className="font-mono whitespace-nowrap">
-                          {Math.round((videoRange[0] / 100) * videoDuration * 10) / 10}s - {Math.round((videoRange[1] / 100) * videoDuration * 10) / 10}s
-                        </span>
-                      </div>
-                    </div>
-                    
-                    <div className="relative h-6 flex items-center">
-                      {/* Track */}
-                      <div className="absolute inset-0 h-1 bg-white/20 rounded-full my-auto" />
-                      
-                      {/* Active Range */}
-                      <div 
-                        className="absolute h-1 bg-white/40 rounded-full my-auto"
-                        style={{ 
-                          left: `${videoRange[0]}%`, 
-                          width: `${videoRange[1] - videoRange[0]}%` 
-                        }}
-                      />
-                      
-                      {/* Playhead */}
-                      <Playhead time={videoCurrentTime} duration={videoDuration} />
-
-                      {/* Start Handle */}
-                      <input aria-label="Loop start, percent of the video" 
-                        type="range"
-                        min="0"
-                        max="100"
-                        value={videoRange[0]}
-                        onChange={(e) => {
-                          const val = Math.min(parseFloat(e.target.value), videoRange[1] - 1);
-                          setVideoRange([val, videoRange[1]]);
-                          if (videoRef.current) {
-                            videoRef.current.currentTime = (val / 100) * videoDuration;
-                          }
-                        }}
-                        className="loop-handle absolute inset-0 my-auto w-full z-20"
-                      />
-                      
-                      {/* End Handle */}
-                      <input aria-label="Loop end, percent of the video" 
-                        type="range"
-                        min="0"
-                        max="100"
-                        value={videoRange[1]}
-                        onChange={(e) => {
-                          const val = Math.max(parseFloat(e.target.value), videoRange[0] + 1);
-                          setVideoRange([videoRange[0], val]);
-                        }}
-                        className="loop-handle absolute inset-0 my-auto w-full z-20"
-                      />
-                    </div>
-                  </div>
-                </motion.div>
-              )}
-
-            </div>
-          )}
-        </AnimatePresence>
-        {(firstRun.showStart || linked.waiting) && (
-          <TapToPlay
-            onPlay={async () => {
-              await initAudio();
-              trackPlaybackStart({ synthMatrix: true, drone: isDroneEnabled, sequencer: isSequencerEnabled });
-              setIsPlaying(true);
-            }}
-          />
-        )}
-        {linked.news && <LinkNote news={linked.news} onClose={linked.dismiss} />}
-        {firstRun.showHints && (
-          <FirstHints
-            onClose={() => firstRun.closeHints('closed')}
-            onNoSound={() => setShowSoundCheck(true)}
-            onLucky={() => { firstRun.closeHints('lucky'); void handleFeelingLucky(); }}
-            onPick={() => { void initAudio(); }}
-            onFile={(e) => {
-              if (!e.target.files?.length) return;
-              firstRun.playWhenLoaded();
-              handleMediaUpload(e);
-              firstRun.closeHints('own_media');
-            }}
-          />
-        )}
-        {!firstRun.isFirstRun && !firstRun.showHints && !isPlaying && !isRecording && <UpdateCard />}
-        {!firstRun.isFirstRun && !firstRun.showHints && <ConsentCard />}
-      </main>
+      <MediaBar
+        image={image}
+        videoUrl={videoUrl}
+        isWebcamActive={isWebcamActive}
+        mediaType={mediaType}
+        isVideoAudioRouted={isVideoAudioRouted}
+        setIsVideoAudioRouted={setIsVideoAudioRouted}
+        videoRange={videoRange}
+        videoDuration={videoDuration}
+        videoCurrentTime={videoCurrentTime}
+        setVideoRange={setVideoRange}
+        videoRef={videoRef}
+        firstRun={firstRun}
+        linked={linked}
+        initAudio={initAudio}
+        isDroneEnabled={isDroneEnabled}
+        isSequencerEnabled={isSequencerEnabled}
+        setIsPlaying={setIsPlaying}
+        setShowSoundCheck={setShowSoundCheck}
+        handleFeelingLucky={handleFeelingLucky}
+        handleMediaUpload={handleMediaUpload}
+        isPlaying={isPlaying}
+        isRecording={isRecording}
+      />
       {isVisualsEnabled && isScannerHeard && (
         <SoundLegend
           legend={legend} hintsUp={firstRun.showHints} mappings={voiceMappings} enabled={voicesOn}
@@ -2958,45 +2605,13 @@ export default function App() {
       {/* Footer Info */}
       <div className="relative z-20">
         <Guide showManual={showManual} setShowManual={setShowManual} />
-        <footer
-          className="app-footer p-8 flex justify-between items-center text-[10px] text-white/40 uppercase tracking-[0.3em] font-black border-t border-white/10 bg-[#0f172a]/80 backdrop-blur-xl relative"
-        >
-          <div className="flex items-center gap-8">
-            <button aria-expanded={showManual} 
-              onClick={() => setShowManual(!showManual)}
-              className="flex items-center gap-2 hover:text-white transition-colors group"
-            >
-              <BookOpen className="w-3 h-3 group-hover:text-synth-accent transition-colors" />
-              <span><span className="only-phone">Guide</span><span className="not-phone">Synesthchroming for beginners</span></span>
-            </button>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={handleFeelingLucky}
-                disabled={isGeneratingArt}
-                aria-label={isGeneratingArt ? undefined : "I'm Feeling Lucky"}
-                className="flex items-center gap-2 px-4 py-2 rounded-full transition-all group shadow-sm active:scale-95 border border-white/10 hover:shadow-md disabled:opacity-60 disabled:cursor-not-allowed bg-white/5 text-white hover:bg-white/10"
-              >
-                <Sparkles className={`w-4 h-4 transition-transform ${isGeneratingArt ? 'animate-spin' : 'group-hover:rotate-12'}`} />
-                <span className="font-black uppercase tracking-widest text-[10px]">
-                  {isGeneratingArt ? 'Generating…' : <><span className="not-phone">I'm Feeling </span>Lucky</>}
-                </span>
-              </button>
-            </div>
-            <a href="/privacy.html" target="_blank" rel="noopener" className="min-h-11 -my-2 flex items-center hover:text-white transition-colors">Privacy</a>
-            <button type="button" aria-haspopup="dialog" onClick={() => setShowSoundCheck(true)} className="min-h-11 -my-2 flex items-center uppercase tracking-[inherit] whitespace-nowrap hover:text-white transition-colors">No sound?</button>
-          </div>
-          <div className="flex items-center gap-8">
-            <button
-              onClick={handleFeelingLucky}
-              disabled={isGeneratingArt}
-              className="text-white/20 font-bold hover:text-synth-accent transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              {isGeneratingArt ? 'Generating…' : 'Powered by Math and Rainbows'}
-            </button>
-            <span>Chromesthesia v2.5</span>
-            <span>Optical Scanning Synthesizer</span>
-          </div>
-        </footer>
+        <Footer
+          showManual={showManual}
+          setShowManual={setShowManual}
+          handleFeelingLucky={handleFeelingLucky}
+          isGeneratingArt={isGeneratingArt}
+          setShowSoundCheck={setShowSoundCheck}
+        />
       </div>
 
       {showSoundCheck && (
