@@ -1,11 +1,13 @@
 #!/bin/bash
 # Films the takes of the App Store's preview video (roadmap 2.06) in an iPhone's simulator, into film/:
-#   ./store-film.sh [name of the simulator]
+#   ./store-film.sh [name of the simulator] [a clip for the camera's shot]
 # scripts/native/store-film.mjs then cuts them. Needs a Mac that keeps up: GitHub's does not. The App/StoreFilm.swift
 # in the app plays each take; it is played twice, once for the picture and once for the sound.
 set -euo pipefail
-cd "$(dirname "$0")"
 name=${1:-iPhone 18 Pro Max}
+clip=()
+if [ -n "${2:-}" ]; then clip=(-storeFilmClip "$(realpath "$2")"); fi
+cd "$(dirname "$0")"
 app=org.omnibrains.chromesthesia
 id=$(xcrun simctl list devices available -j | jq -r --arg d "$name" '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name == $d)] | last | .udid // empty')
 if [ -z "$id" ]; then echo "no simulator called $name" >&2; exit 1; fi
@@ -32,7 +34,7 @@ play() { # take, its log, more arguments
   local take=$1 log=$2; shift 2
   xcrun simctl terminate "$id" $app 2> /dev/null || true
   : > "$log"
-  xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" "$id" $app --first-visit --no-recordings-yet -hasPlayed YES -storeFilm "$take" "$@" > /dev/null
+  xcrun simctl launch --terminate-running-process --stdout="$PWD/$log" "$id" $app --first-visit --no-recordings-yet -hasPlayed YES -storeFilm "$take" ${clip[@]+"${clip[@]}"} "$@" > /dev/null
 }
 
 play 1 film/warm.log; await film/warm.log '^store film ends' 120 # the first launch is slow, and is not kept

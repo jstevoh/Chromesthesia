@@ -1,5 +1,6 @@
 // Cuts the App Store's preview video (roadmap 2.06) from the takes of native/apple/store-film.sh:
-//   node scripts/native/store-film.mjs <folder of takes> <film.mp4>
+//   node scripts/native/store-film.mjs <folder of takes> <film.mp4> [--camera]
+// --camera: the second take has a clip in the camera's place, and says so.
 // Then it measures what Apple asks for: 886 x 1920, H.264, at most 30 frames a second, 15 to 30 s, stereo AAC.
 // https://developer.apple.com/help/app-store-connect/reference/app-information/app-preview-specifications/
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -16,7 +17,7 @@ const TAKES = [{ take: 1, from: 0.8, length: 6.3 }, { take: 2, from: 1, length: 
 const CAPTIONS = [
   [0, 3, 'Points of light move across a picture'],
   [3, 5.9, 'Whatever color they’re on is a note'],
-  [6.3, 11.9, 'Play a photo, a video or your camera'],
+  [6.3, 11.9, process.argv.includes('--camera') ? 'Point your camera at something' : 'Play a photo, a video or your camera'],
   [12.4, 16.7, `${count(['patches', 'app-patches'])} patches to start from`],
   [17, 23.4, `${count(['scan-paths', 'app-scan-paths'])} paths, or type your own`],
   [23.8, 26.8, 'Try it on your own photos'],

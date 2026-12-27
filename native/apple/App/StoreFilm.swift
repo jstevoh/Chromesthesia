@@ -10,6 +10,8 @@ import SwiftUI
 enum StoreFilm: Int {
   case city = 1, video, sounds
 
+  static let clip = UserDefaults.standard.string(forKey: "storeFilmClip").map { URL(filePath: $0) }
+
   static func roll(_ synth: Synth, _ recorder: Recorder, open: (MainView.Sheet?, SoundControls.Page) -> Void) async {
     guard let take = StoreFilm(rawValue: UserDefaults.standard.integer(forKey: "storeFilm")) else { return }
     let keepsSound = UserDefaults.standard.bool(forKey: "storeFilmSound")
@@ -17,8 +19,13 @@ enum StoreFilm: Int {
     switch take {
     case .city: show("Night City", "Storm of Harps", synth)
     case .video:
-      load("Lantern Harp", synth)
-      guard let koi = Picture.films.first(where: { $0.id == "koi" }), let picture = try? await Picture.film(koi) else { return fail("the video did not open") }
+      // A simulator has no camera, so a clip that a phone filmed stands where its picture would (`-storeFilmClip`). The
+      // points and the sound take it as they take the camera's frames. Without a clip it is one of our videos.
+      var picture: Picture?
+      if let clip { picture = (try? await Movie([clip])).map { Picture(name: "Camera", live: $0) } }
+      else if let koi = Picture.films.first(where: { $0.id == "koi" }) { picture = try? await Picture.film(koi) }
+      guard let picture else { return fail("the video did not open") }
+      load(clip == nil ? "Lantern Harp" : "Rain on Neon", synth)
       synth.show(picture)
     case .sounds: show("Rose Window", "Storm of Harps", synth)
     }
