@@ -500,6 +500,29 @@ final class PlayTests: XCTestCase {
     wait(for: [expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: isOn)], timeout: 60)
   }
 
+  /// The trial: how often a switch misses a tap, and how often a press as long as a finger's.
+  func testCountsTaps() {
+    app.buttons["play"].tap()
+    if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
+    app.buttons["Drone"].tap()
+    let isOn = app.switches["isDroneEnabled"].firstMatch
+    XCTAssertTrue(isOn.waitForExistence(timeout: 60))
+    let end = isOn.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5))
+    var tries = ["tap": 0, "press": 0], missed = ["tap": 0, "press": 0], told = ""
+    let until = Date().addingTimeInterval(400)
+    while Date() < until {
+      for way in ["tap", "press"] {
+        let before = isOn.value as? String
+        if way == "tap" { end.tap() } else { end.press(forDuration: 0.1) }
+        var turned = false
+        for _ in 0..<4 where !turned { usleep(500_000); turned = isOn.value as? String != before }
+        tries[way]! += 1
+        if !turned { missed[way]! += 1; told += " \(way) at \(Date().formatted(date: .omitted, time: .standard))" }
+      }
+    }
+    measured("missed \(missed["tap"]!) of \(tries["tap"]!) taps and \(missed["press"]!) of \(tries["press"]!) presses:\(told)")
+  }
+
   func testReadsThePictureAsAScore() {
     app.buttons["play"].tap()
     if !app.sliders["volume"].exists { app.buttons["sound"].tap() }

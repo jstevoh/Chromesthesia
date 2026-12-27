@@ -1,0 +1,29 @@
+name: Tap trial
+# For one run only: how often a switch misses a tap on the iPhone. Not for main.
+on:
+  push:
+    branches: [claude/project-thread-knlx6s]
+    paths: ['.github/workflows/tap-trial.yml']
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: native/apple
+jobs:
+  taps:
+    concurrency: { group: mac-1, queue: max }
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo mdutil -a -i off
+      - run: set -o pipefail; xcodebuild build-for-testing -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) -quiet
+        timeout-minutes: 15
+      - name: Count
+        timeout-minutes: 40
+        run: |
+          sed -i '' -e 's/-only-testing:"\$only"/-only-testing:UITests\/PlayTests\/testCountsTaps -test-iterations 3/' use-app.sh
+          grep -n 'test-iterations 3' use-app.sh
+          ./use-app.sh iPhone || true
+          awk '/touch\]/ { match($0, /late -?[0-9]+/); print $2, $6, $7, $8, $9, $10, $11, $12, $14, $15 }' iPhone-touches.txt | cut -c1-120
+          cat iPhone-busy.txt
