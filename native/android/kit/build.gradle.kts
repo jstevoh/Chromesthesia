@@ -6,7 +6,8 @@ plugins {
 }
 
 dependencies {
-  implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+  // A patch's fields are JSON, and the app reads and gives them.
+  api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
   testImplementation(kotlin("test"))
 }
 

@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.omnibrains.chromesthesia.kit.Drone
 import org.omnibrains.chromesthesia.kit.EffectSlot
@@ -162,7 +163,7 @@ class Synth(app: Application, output: (Engine) -> Output, ports: (Context) -> Mi
   private fun begin(next: Patch) {
     patch = next
     drone = next.drone
-    Look.of(next.fields)?.let { look = it }
+    Look.of(JsonObject(next.fields))?.let { look = it }
     sequence = next.sequence
     voiceNames = Patch.voiceNames(next.fields)
     engine.load(next)
