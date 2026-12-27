@@ -142,6 +142,9 @@ class RecordTest {
     val bare = art.draw(Shot(1.0, emptyList(), null, shot.style, shot.scene, shot.filter), 1.0).copy(android.graphics.Bitmap.Config.ARGB_8888, false)
     val plays = art.draw(shot, 1.0).copy(android.graphics.Bitmap.Config.ARGB_8888, false)
     save(plays, "android-13-film")
+    val began = System.nanoTime()
+    repeat(60) { art.draw(shot, 1.0 + it / 30.0) }
+    println("a film's picture takes ${(System.nanoTime() - began) / 60_000_000} ms to draw")
     fun away(x: Int, y: Int, a: android.graphics.Bitmap, b: android.graphics.Bitmap) = listOf(16, 8, 0).sumOf { abs((a.getPixel(x, y) shr it and 0xFF) - (b.getPixel(x, y) shr it and 0xFF)) }
     val changed = shot.points.count { away((it.x * 1080).toInt().coerceIn(0, 1079), (it.y * 1920).toInt().coerceIn(0, 1919), bare, plays) > 30 }
     assertTrue("$changed of ${shot.points.size} points are drawn", changed >= shot.points.size - 2) // one may stand on something as white as itself

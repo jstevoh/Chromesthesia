@@ -22,7 +22,7 @@ adb logcat -c
 echo "installed after $SECONDS s"
 # Of a test that hangs, too, what the phone wrote is worth more than the rest of the job's hour.
 timeout 600 adb shell am instrument -w -r $id.test/androidx.test.runner.AndroidJUnitRunner | tee "$to/tests.txt" | grep -vE '^INSTRUMENTATION_STATUS: (id|current|numtests)=' || true
-adb logcat -d -s System.out:I | tail -20
+adb logcat -d -s System.out:I film:I | tail -20
 adb pull /sdcard/Android/data/$id/files/together.mp4 "$to/android-film-file.mp4" > /dev/null || true
 grep -q '^OK (' "$to/tests.txt" || { adb logcat -d -t 300 '*:W'; adb logcat -d | grep -iE 'camera|CXCP|System.out' | tail -150; exit 1; }
 adb pull /sdcard/Android/data/$id/files/film.png "$to/android-film.png" > /dev/null

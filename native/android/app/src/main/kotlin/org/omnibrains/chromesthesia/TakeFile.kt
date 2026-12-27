@@ -44,6 +44,8 @@ internal class FilmFile(file: File, private val rate: Int, width: Int, height: I
   private val info = MediaCodec.BufferInfo()
   private var isMuxing = false
   private var samples = 0L
+  /** Packets of sound the encoder has given, each of `PACKET` samples. */
+  private var packets = 0L
   private var last: Double? = null
   private var shown: Bitmap? = null
   /** Pictures in it, for the tests. */
@@ -73,7 +75,10 @@ internal class FilmFile(file: File, private val rate: Int, width: Int, height: I
       throw IOException("This phone can’t make such a video.", e)
     }
   }
-  private fun maker(format: MediaFormat) = Maker(MediaCodec.createEncoderByType(format.getString(MediaFormat.KEY_MIME)!!)).also {
+  /** Android's own encoder for sound, whose delay is known, or else the phone's. */
+  private fun encoder(kind: String) = if (kind != MediaFormat.MIMETYPE_AUDIO_AAC) MediaCodec.createEncoderByType(kind) else
+    try { MediaCodec.createByCodecName("c2.android.aac.encoder") } catch (_: Exception) { MediaCodec.createEncoderByType(kind) }
+  private fun maker(format: MediaFormat) = Maker(encoder(format.getString(MediaFormat.KEY_MIME)!!)).also {
     makers += it
     it.codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
   }
@@ -84,7 +89,11 @@ internal class FilmFile(file: File, private val rate: Int, width: Int, height: I
       val at = place()
       val to = this.sound.codec.getInputBuffer(at)!!.order(ByteOrder.nativeOrder()).asShortBuffer()
       val now = minOf(count - done, to.capacity() / 2)
-      for (nth in done * 2..<(done + now) * 2) to.put((sound[nth].coerceIn(-1f, 1f) * 32_767).toInt().toShort())
+      for (nth in done * 2..<(done + now) * 2) {
+        // It begins in the middle of a sound, and its first packet is played without the one before: up from nothing, over that packet.
+        val up = ((samples + nth / 2 - done) / PACKET.toFloat()).coerceAtMost(1f)
+        to.put((sound[nth].coerceIn(-1f, 1f) * up * 32_767).toInt().toShort())
+      }
       this.sound.codec.queueInputBuffer(at, 0, now * 4, samples * 1_000_000 / rate, 0)
       samples += now
       done += now
@@ -133,13 +142,25 @@ internal class FilmFile(file: File, private val rate: Int, width: Int, height: I
         // The encoder's own description of itself, which the track has already.
         if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0 && info.size > 0) {
           val bytes = one.codec.getOutputBuffer(at)!!.apply { position(info.offset); limit(info.offset + info.size) }
-          if (isMuxing) muxer.writeSampleData(one.track, bytes, info)
+          if (one === sound && !timed()) Unit
+          else if (isMuxing) muxer.writeSampleData(one.track, bytes, info)
           else one.early += ByteBuffer.allocateDirect(info.size).put(bytes).apply { flip() } to MediaCodec.BufferInfo().also { it.set(0, info.size, info.presentationTimeUs, info.flags) }
         }
         one.codec.releaseOutputBuffer(at, false)
         if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) one.isOver = true
       }
     }
+  }
+
+  /**
+   * Gives the packet of sound in `info` its place in the film; false for one that is not in it. AAC begins with two packets from before the
+   * sound, and Android writes nothing in the file that says so: a tone at 1.000 s was heard at 1.043 s in ffmpeg and at 1.061 s on Android, whose
+   * encoder also gives a packet the time of the block it was fed with, not its own.
+   */
+  private fun timed(): Boolean {
+    val at = packets++ * PACKET - PRIMING
+    info.presentationTimeUs = at * 1_000_000 / rate
+    return at in 0..<samples
   }
 
   override fun close() {
@@ -163,5 +184,11 @@ internal class FilmFile(file: File, private val rate: Int, width: Int, height: I
     muxer.release()
   }
 
-  private companion object { const val PATIENCE = 10_000_000_000L }
+  private companion object {
+    const val PATIENCE = 10_000_000_000L
+    /** Samples in a packet of AAC. */
+    const val PACKET = 1024L
+    /** Samples that Android's encoder gives before the first that it was given. */
+    const val PRIMING = 2 * PACKET
+  }
 }

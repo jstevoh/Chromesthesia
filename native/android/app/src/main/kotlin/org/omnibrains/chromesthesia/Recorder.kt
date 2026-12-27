@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.MediaStore
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -238,6 +239,8 @@ class Recorder(private val app: Application, private val synth: Synth, private v
     val film = plan?.let { FilmFile(file, rate, it.width, it.height, it.pictureRate) }
     val take = film ?: SoundFile(file, rate)
     val began = System.nanoTime()
+    var drawing = 0L
+    var filming = 0L
     try {
       engine.setPlaying(true)
       for (nth in 0..<blocks) {
@@ -247,13 +250,21 @@ class Recorder(private val app: Application, private val synth: Synth, private v
         if (nth == blocks - 1) fade(both, block, over = rate * 3 / 100)
         take.hear(both, block)
         val at = nth.toDouble() / FilmPlan.FRAMES_PER_SECOND
-        if (film != null) film.show(picture(at)!!, at)
+        if (film != null) {
+          val asked = System.nanoTime()
+          val drawn = picture(at)!!
+          val shown = System.nanoTime()
+          film.show(drawn, at)
+          drawing += shown - asked
+          filming += System.nanoTime() - shown
+        }
         if (nth % FilmPlan.FRAMES_PER_SECOND == 0) {
           val part = nth.toDouble() / blocks
           done = part
           if (nth > 0) this@Recorder.left = (System.nanoTime() - began) / 1e9 / part * (1 - part)
         }
       }
+      if (film != null) Log.i("film", "${plan.width} x ${plan.height}: ${(System.nanoTime() - began) / 1_000_000 / blocks} ms a picture, ${drawing / 1_000_000 / blocks} to draw it, ${filming / 1_000_000 / blocks} to give it to the encoder")
     } finally { take.close() }
   }
 

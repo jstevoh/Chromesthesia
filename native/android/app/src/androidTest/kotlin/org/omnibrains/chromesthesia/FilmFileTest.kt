@@ -49,8 +49,8 @@ class FilmFileTest {
 
     val (heard, long) = sound(file)
     println("the tone begins at $heard s and the picture at 1 s; the sound is $long s long")
-    assertEquals(1.0, heard, 0.03)
-    assertEquals(2.0, long, 0.06)
+    assertEquals(1.0, heard, 0.01)
+    assertEquals(2.0, long, 0.03)
   }
 
   private fun <T> track(file: File, kind: String, ask: (MediaExtractor) -> T): T {
