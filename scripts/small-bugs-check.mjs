@@ -369,17 +369,28 @@ const parts = {
   async still(name) {
     const { ctx, pg, press, title } = await open(name);
     // Whatever changes how the backdrop or the page's middle is drawn, by CSS or by script.
+    // By the page's own clock, which stands while no frame is drawn. A busy machine drew 2 in 2.5 s once,
+    // and an animation begins only when it has been drawn: nothing had moved yet, and nothing could have.
     const moving = (pg) => pg.evaluate(async () => {
       const look = () => [...document.querySelectorAll('.bg-psychedelic, main')].map((e) => { const s = getComputedStyle(e); return [s.transform, s.filter, s.backgroundPosition, s.scale].join(); });
-      const a = look(); await new Promise((r) => setTimeout(r, 2500)); const b = look();
+      const frame = () => new Promise((r) => requestAnimationFrame(r)), late = performance.now() + 30000;
+      const until = async (so) => { while (!so()) { if (performance.now() > late) throw new Error('the page drew too few frames in 30 s to see what moves'); await frame(); } };
+      const layers = () => document.getAnimations().filter((e) => e.effect.target.matches('.bg-psychedelic, main'));
+      await frame(); await until(() => !layers().some((e) => e.pending));
+      const a = look(), from = document.timeline.currentTime; await until(() => document.timeline.currentTime >= from + 2500); const b = look();
       return `${a.filter((v, i) => v !== b[i]).length} of ${a.length}`;
     });
+    // The backdrop turns once the picture is gone, so a Reset that leaves the picture is a fault of its own.
+    const reset = async (pg, press, title) => {
+      await press(title('Reset Optical Synth'));
+      await pg.waitForSelector('[data-still]', { state: 'detached', timeout: 10000 }).catch(() => { throw new Error('the picture is still there 10 s after Reset'); });
+    };
     const picture = await moving(pg);
-    await press(title('Reset Optical Synth')); await pg.waitForTimeout(500);
+    await reset(pg, press, title);
     const empty = await moving(pg);
     await ctx.close();
     const calm = await open(name, { reducedMotion: 'reduce' });
-    await calm.press(calm.title('Reset Optical Synth')); await calm.pg.waitForTimeout(500);
+    await reset(calm.pg, calm.press, calm.title);
     const less = await moving(calm.pg);
     await calm.ctx.close();
     ok(picture.startsWith('0 '), `still ${name}: ${picture} layers move behind a picture`);
