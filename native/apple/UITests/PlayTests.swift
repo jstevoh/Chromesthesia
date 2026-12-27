@@ -193,12 +193,20 @@ final class PlayTests: XCTestCase {
     let moves = expectation(for: moving, evaluatedWith: pace)
     wait(for: [moves], timeout: 15)
     waitForSound()
-    pace.tap() // counts from here: the first moment after Play is not what is measured
-    sleep(1)
-    let first = pace.label
-    sleep(4)
-    let told = pace.label
-    measured("video pace: \(first) | \(told)")
+    var first = "", told = ""
+    // A Mac at GitHub without time to spare decodes too late, and the system then leaves out every picture up to the next
+    // whole one, 2 s on in this clip: the screen stands still too, and there is nothing newer to play. (Main's app did it as
+    // well, 2026-12-27.) So it is measured again, but only when the app asked for a frame all along and none came. One that it
+    // was late to ask for fails at once, and so does a video that never runs.
+    for _ in 1...4 {
+      pace.tap() // counts from here: the first moment after Play is not what is measured
+      sleep(1)
+      first = pace.label
+      sleep(4)
+      told = pace.label
+      measured("video pace: \(first) | \(told)")
+      if number("behind", in: told) < 0.25 || number("unasked", in: told) > 0.2 || number("refused", in: told) > 0 { break }
+    }
     keep("7-video")
     XCTAssertLessThan(number("behind", in: told), 0.25, "the points play an old frame: \(told)")
     let drawn = number("drawn", in: told) - number("drawn", in: first)
@@ -434,14 +442,13 @@ final class PlayTests: XCTestCase {
     let list = app.collectionViews.firstMatch, isOn = app.switches["Hear edges and texture"].firstMatch, filter = app.descendants(matching: .any)["voiceMappings.cutoff"].firstMatch
     XCTAssertTrue(reach(isOn, in: list) { list.swipeUp(velocity: .slow) }, "the switch is out of reach")
     XCTAssertEqual(isOn.value as? String, "0")
-    isOn.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() // the switch's own end of the row
-    wait(for: [expectation(for: NSPredicate(format: "value == '1'"), evaluatedWith: isOn)], timeout: 60)
+    turn(isOn, to: "1")
     XCTAssertTrue(reach(filter, in: list) { list.swipeUp(velocity: .slow) }, "the filter's menu is out of reach")
     XCTAssertTrue("\(filter.label) \(filter.value ?? "")".contains("Edges"), "the filter follows something else: \(filter.label) \(filter.value ?? "")")
     keep("17-edges-and-texture")
     let onMotion = app.switches["Play on motion"].firstMatch, needed = app.sliders["motionAmount"]
     XCTAssertTrue(reach(onMotion, in: list) { list.swipeUp(velocity: .slow) }, "the switch for motion is out of reach")
-    onMotion.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+    turn(onMotion, to: "1")
     XCTAssertTrue(reach(needed, in: list) { list.swipeUp(velocity: .slow) }, "no slider for how much must move")
     XCTAssertEqual(needed.value as? String, "5 %")
     keep("24-motion")
@@ -496,31 +503,7 @@ final class PlayTests: XCTestCase {
     keep("14-drone-voices")
 
     XCTAssertTrue(reach(isOn, in: list) { list.swipeDown(velocity: .slow) }, "the drone's switch is out of reach")
-    isOn.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() // the switch's own end of the row
-    wait(for: [expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: isOn)], timeout: 60)
-  }
-
-  /// The trial: how often a switch misses a tap, and how often a press as long as a finger's.
-  func testCountsTaps() {
-    app.buttons["play"].tap()
-    if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
-    app.buttons["Drone"].tap()
-    let isOn = app.switches["isDroneEnabled"].firstMatch
-    XCTAssertTrue(isOn.waitForExistence(timeout: 60))
-    let end = isOn.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5))
-    var tries = ["tap": 0, "press": 0], missed = ["tap": 0, "press": 0], told = ""
-    let until = Date().addingTimeInterval(400)
-    while Date() < until {
-      for way in ["tap", "press"] {
-        let before = isOn.value as? String
-        if way == "tap" { end.tap() } else { end.press(forDuration: 0.1) }
-        var turned = false
-        for _ in 0..<4 where !turned { usleep(500_000); turned = isOn.value as? String != before }
-        tries[way]! += 1
-        if !turned { missed[way]! += 1; told += " \(way) at \(Date().formatted(date: .omitted, time: .standard))" }
-      }
-    }
-    measured("missed \(missed["tap"]!) of \(tries["tap"]!) taps and \(missed["press"]!) of \(tries["press"]!) presses:\(told)")
+    turn(isOn, to: "0")
   }
 
   func testReadsThePictureAsAScore() {
@@ -641,6 +624,31 @@ final class PlayTests: XCTestCase {
     XCTAssertTrue(isOn.waitForExistence(timeout: 60), "no drone page")
     XCTAssertEqual(isOn.value as? String, "1", "the drone was forgotten")
     keep("15-as-it-was-left")
+  }
+
+  /// Turns a switch by its own end of the row, with a touch as long as a finger's. On a Mac without time to spare the
+  /// simulator loses a touch now and then, or hands the app its beginning and end at once, and the system's switch takes
+  /// one of a few ms for none (2026-12-27: of 244 touches 2 never came and 5 did nothing, 4 of these under 30 ms). Such a
+  /// one is no trial of the app, and is made again. A whole touch that turns nothing fails.
+  private func turn(_ one: XCUIElement, to value: String) {
+    let end = one.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5))
+    let file = "/tmp/chromesthesia-touch-\(ProcessInfo.processInfo.environment["SIMULATOR_UDID"] ?? "")"
+    func touch() -> (ended: Int, long: Int) {
+      let two = ((try? String(contentsOfFile: file, encoding: .utf8)) ?? "").split(separator: " ").compactMap { Int($0) }
+      return two.count == 2 ? (two[0], two[1]) : (0, 0)
+    }
+    for _ in 1...4 {
+      let before = touch()
+      end.press(forDuration: 0.1)
+      var now = touch()
+      for _ in 0..<20 where now.ended == before.ended { usleep(500_000); now = touch() }
+      let isWhole = now.ended != before.ended && now.long >= 60
+      let turned = expectation(for: NSPredicate(format: "value == %@", value), evaluatedWith: one)
+      if XCTWaiter.wait(for: [turned], timeout: isWhole ? 60 : 10) == .completed { return }
+      measured("a touch on \(one) did nothing: \(now.ended == before.ended ? "it never came" : "the app saw it for \(now.long) ms")")
+      if isWhole { return XCTFail("\(one) did not turn") }
+    }
+    XCTFail("no whole touch came to \(one)")
   }
 
   /// Swipes until all of an element is in sight and the list stands still. A row half under the

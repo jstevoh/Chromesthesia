@@ -48,13 +48,11 @@ struct MainView: View {
           }
         }
         .overlay(alignment: .bottom) {
-          OneGlass {
-            VStack(spacing: 8) {
-              if visit.stage == .hints { FirstHints(choosePhoto: { wish = .photo }, showPatches: { sheet = .patches }, surprise: { wish = .surprise }, close: { withAnimation { visit.end() } }) }
-              ShowBar { sheet = .screens }
-              LiveBar()
-              Transport(isBroad: broad >= 680, wish: $wish, showPatches: { sheet = .patches }, showRecordings: { sheet = .record }, showSound: showSound, showLook: showLook, showScreens: { sheet = .screens }, showAbout: { showsAbout = true })
-            }
+          VStack(spacing: 8) {
+            if visit.stage == .hints { FirstHints(choosePhoto: { wish = .photo }, showPatches: { sheet = .patches }, surprise: { wish = .surprise }, close: { withAnimation { visit.end() } }) }
+            ShowBar { sheet = .screens }
+            LiveBar()
+            Transport(isBroad: broad >= 680, wish: $wish, showPatches: { sheet = .patches }, showRecordings: { sheet = .record }, showSound: showSound, showLook: showLook, showScreens: { sheet = .screens }, showAbout: { showsAbout = true })
           }
           .modifier(KeepsClear(name: "bars"))
           .padding(.horizontal, 12).padding(.bottom, 8)
@@ -155,15 +153,6 @@ private struct Transport: View {
     .padding(.horizontal, isBroad ? 12 : 0).padding(.vertical, isBroad ? 8 : 0)
     .modifier(Glass(isOn: isBroad))
     .frame(maxWidth: isBroad ? 660 : 560)
-  }
-}
-
-/// Bars of glass that lie together, drawn as one. Each alone looks at the picture under it for itself, which over a video is
-/// work for every frame. With no spacing they keep their own shapes.
-struct OneGlass<Content: View>: View {
-  @ViewBuilder let content: Content
-  var body: some View {
-    if #available(iOS 26, macOS 26, *) { GlassEffectContainer(spacing: 0) { content } } else { content }
   }
 }
 

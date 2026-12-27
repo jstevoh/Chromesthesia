@@ -265,6 +265,9 @@ public final class Movie: LivePicture {
     public var looks = 0, new = 0, refused = 0, read = 0
     /// The slowest reading, in ms, and the most sound that played on an old frame, in s.
     public var slowest = 0.0, behind = 0.0
+    /// The longest time in which the system was not asked for a new frame, in s. An old frame that isn't explained by this
+    /// is one the system had nothing newer for: a decoder that is late leaves out all up to the next whole picture.
+    public var unasked = 0.0
   }
   public var pace: Pace { feed.measured() }
   /// For the checks: how the system hands over its sound. `ahead` is of the last sample of each piece.

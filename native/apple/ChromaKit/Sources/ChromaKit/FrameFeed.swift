@@ -35,7 +35,7 @@ final class FrameFeed: @unchecked Sendable { // everything below `queue` is used
   private var turn = CGImagePropertyOrientation.up
   private var shape = 1.0, isPlaying = false, isSeen = true
   private var frame: Frame?
-  private var isNew = false, shownAt = 0.0, soundAt = 0.0
+  private var isNew = false, shownAt = 0.0, soundAt = 0.0, askedAt = 0.0
   private var played: (@Sendable () -> Double)?
   private var pace = Movie.Pace()
 
@@ -90,8 +90,10 @@ final class FrameFeed: @unchecked Sendable { // everything below `queue` is used
 
   private func look() {
     guard let output, isSeen else { return }
-    let now = output.itemTime(forHostTime: CACurrentMediaTime())
+    let moment = CACurrentMediaTime(), now = output.itemTime(forHostTime: moment)
     guard now.isNumeric else { return }
+    if pace.looks > 0 { pace.unasked = max(pace.unasked, moment - askedAt) }
+    askedAt = moment
     pace.looks += 1
     if isPlaying && now.seconds >= shownAt {
       let sound = played.map { $0() - soundAt } ?? .infinity
