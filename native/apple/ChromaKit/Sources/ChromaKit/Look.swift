@@ -145,7 +145,7 @@ public struct Look: Equatable, Sendable {
     struct Named: Decodable { let name: String, colours: [String] }
     let start: [String], palettes: [Named], demos: [Named], filters: [PictureFilter]
     static let web: File = {
-      guard let url = Bundle.module.url(forResource: "look", withExtension: "json"), let data = try? Data(contentsOf: url), let file = try? JSONDecoder().decode(File.self, from: data), !file.filters.isEmpty
+      guard let url = kitFiles.url(forResource: "look", withExtension: "json"), let data = try? Data(contentsOf: url), let file = try? JSONDecoder().decode(File.self, from: data), !file.filters.isEmpty
       else { preconditionFailure("the app is missing look.json") }
       return file
     }()
