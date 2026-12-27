@@ -26,7 +26,7 @@ constexpr const char *CALL_NAMES[] = {
   "chroma_send_clock", "chroma_render", "chroma_read_colours", "chroma_render_at",
   "chroma_send_midi", "chroma_take_midi", "chroma_read", "chroma_loop",
   "chroma_step", "chroma_play_step", "chroma_playhead", "chroma_meter",
-  "chroma_shrink", "chroma_expose",
+  "chroma_shrink", "chroma_expose", "chroma_trace",
 };
 
 enum CallId {
@@ -40,7 +40,7 @@ enum CallId {
   C_send_clock, C_render, C_read_colours, C_render_at,
   C_send_midi, C_take_midi, C_read, C_loop,
   C_step, C_play_step, C_playhead, C_meter,
-  C_shrink, C_expose,
+  C_shrink, C_expose, C_trace,
   C_COUNT
 };
 
@@ -228,6 +228,13 @@ void sendFormula(State &st, Rng &rng, bool checkOnly = false) {
   if (checkOnly) {
     (void)chroma_is_formula(text);
     st.hit(C_is_formula);
+    // The app draws a path of anyone's with this. The list is as long as asked for and no longer, for the checker to see an end overrun.
+    std::vector<double> times(static_cast<size_t>(rng.pick(0, 40)));
+    for (double &t : times) t = rng.chance(0.05) ? 1e300 : rng.real(-10, 1000);
+    const int points = rng.pick(1, CHROMA_POINTS);
+    std::vector<double> places(times.size() * static_cast<size_t>(points));
+    (void)chroma_trace(text, times.data(), static_cast<int>(times.size()), points, rng.real(1, 4000), rng.real(1, 4000), places.data());
+    st.hit(C_trace);
     return;
   }
   char why[128]{};

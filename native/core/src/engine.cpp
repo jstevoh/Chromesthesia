@@ -506,6 +506,15 @@ bool chroma_is_formula(const char *text) {
   } catch (const std::exception &) { return false; }
 }
 
+bool chroma_trace(const char *text, const double *times, int time_count, int points, double width, double height, double *out) {
+  try {
+    const Formula f = ScanFormula::tried(text);
+    for (int k = 0; k < time_count; k++)
+      for (int i = 0; i < points; i++) *out++ = f.at(times[k], i, ScanFormula::POINTS, width, height);
+    return true;
+  } catch (const std::exception &) { return false; }
+}
+
 bool chroma_set_formula(ChromaEngine *e, int axis, const char *text, char *why, size_t why_size) {
   const auto tell = [&](const char *what) { if (why && why_size) { std::strncpy(why, what, why_size - 1); why[why_size - 1] = '\0'; } };
   tell("");

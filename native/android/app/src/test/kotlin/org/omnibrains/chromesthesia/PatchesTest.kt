@@ -21,6 +21,7 @@ import org.omnibrains.chromesthesia.kit.Engine
 import org.omnibrains.chromesthesia.kit.Parameter
 import org.omnibrains.chromesthesia.kit.Patch
 import org.omnibrains.chromesthesia.kit.StepSequence
+import org.omnibrains.chromesthesia.kit.inOrder
 import org.omnibrains.chromesthesia.kit.load
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -53,11 +54,14 @@ class PatchesTest {
     val synth = silentSynth()
     screen.setContent { MainScreen(synth) }
     screen.picture("android-15-sound-bar")
+    // In the order of the list, where the ones to start with stand first.
+    val at = Patch.inOrder.indexOfFirst { it.name == "First Light" }
     screen.onNodeWithTag("patch-next").performClick()
-    assertEquals(Patch.shipped[1].name, synth.patch.name)
+    assertEquals(Patch.inOrder[at + 1].name, synth.patch.name)
+    synth.load(Patch.inOrder[0])
     screen.onNodeWithTag("patch-before").performClick()
-    screen.onNodeWithTag("patch-before").performClick()
-    assertEquals(Patch.shipped.last().name, synth.patch.name)
+    assertEquals(Patch.inOrder.last().name, synth.patch.name)
+    synth.load(Patch.shipped[0])
     screen.onNodeWithTag("patch-changed", useUnmergedTree = true).assertDoesNotExist()
     synth["bpm"] = 61.5
     screen.waitForIdle()

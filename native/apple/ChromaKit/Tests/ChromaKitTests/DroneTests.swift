@@ -83,6 +83,38 @@ private func most(_ sound: [Float]) -> Float { sound.reduce(0) { max($0, abs($1)
   #expect(saved.keepingDrone(of: sound).drone == nil)
 }
 
+@Test func aShippedPatchWithADroneOfItsOwnBringsItAlong() throws {
+  let engine = Engine(sampleRate: 48000), first = Patch.shipped[0], tide = try shipped("Slow Tide")
+  func value(_ key: String) -> Double { engine[.named(key)] }
+  func isOn(_ patch: Patch, _ key: String) -> Bool { patch.fields[key] as? Bool ?? false }
+  let whole = Patch.shipped.filter { isOn($0, "isDroneEnabled") || isOn($0, "isDroneSequencerEnabled") }
+  #expect(whole.count >= 10)
+  for patch in whole {
+    engine.load(first)
+    engine.play(tide, after: nil)
+    engine[.named("droneSpread")] = 0.77
+    let next = patch.keepingDrone(of: engine.sound(of: first).named(after: tide))
+    engine.load(next)
+    #expect(next.drone == nil && !engine.isMoved(from: next), "\(patch.name)")
+    #expect(value("droneSpread") != 0.77, "\(patch.name)")
+    #expect(value("droneTrim") == 0, "\(patch.name)")
+    for key in Patch.droneSwitches {
+      let sounds = value(key) == 1
+      #expect(sounds == isOn(patch, key), "\(patch.name) \(key)")
+    }
+    // The next one is the scanner's alone again, and one tap brings this drone back.
+    let kept = first.keepingDrone(of: engine.sound(of: next))
+    engine.load(kept)
+    #expect(value("isDroneEnabled") == 0, "\(patch.name)")
+    #expect(value("isDroneSequencerEnabled") == 0, "\(patch.name)")
+    #expect(!engine.isMoved(from: kept), "\(patch.name)")
+    if let level = kept.fields["droneMasterVolume"] as? Double {
+      let own: Double = patch.fields["droneMasterVolume"] as? Double ?? Parameter.named("droneMasterVolume").usual
+      #expect(level == own, "\(patch.name)")
+    }
+  }
+}
+
 @Test func everyDroneControlIsHeard() throws {
   // An LFO and a Rack voice beside three plain ones, so that nothing here rests.
   func start(_ engine: Engine) {

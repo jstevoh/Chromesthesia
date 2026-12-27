@@ -148,6 +148,14 @@ class PatchFile private constructor(
       is JsonPrimitive -> element.isString || element.isJsonBoolean() || jsonNumber.matches(element.content)
     }
 
+    /** Whether every number in it is one: "-1e999" is read as minus infinity, and neither the web nor Apple could write that again. */
+    internal fun canBeWritten(value: JsonElement): Boolean = when (value) {
+      is JsonObject -> value.values.all(::canBeWritten)
+      is JsonArray -> value.all(::canBeWritten)
+      is JsonNull -> true
+      is JsonPrimitive -> value.isString || value.isJsonBoolean() || value.asJsonNumber() != null
+    }
+
     internal fun fromJson(json: JsonElement?): PatchFile {
       val format = PatchFormat.web
       val file = json as? JsonObject ?: throw Problem.Exception(Problem.NOT_A_PATCH)
@@ -159,7 +167,7 @@ class PatchFile private constructor(
       val known = PatchFormat.ownKeys + format.order
       val kept = linkedMapOf<String, JsonElement>()
       for ((key, value) in given) {
-        if (key !in known) continue
+        if (key !in known || !canBeWritten(value)) continue
         val keep = when {
           value is JsonNull -> key in format.nullable
           key in format.start -> isFormula(value)

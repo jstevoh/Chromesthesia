@@ -2761,6 +2761,8 @@ tests, the Mac app opened, and the app used on an iPhone and an iPad simulator, 
 Macs are few: on 2026-12-23 four of six arm64 jobs waited 20 to 38 minutes and never got
 one, so one job does it all. That Mac is an Intel one: slower, but it comes at once, where Apple
 silicon often never came.
+Since 2026-12-27 the iPhone and iPad tests run on Apple silicon, changed after red runs: on Intel the iPad's video stood
+still for 2 s in 3 of 5 full runs, cause unknown. On an M4, an M1 and an M1's simulator it never did (plan/2.85.md).
 Two UI tests failed now and then
 on both kinds and were made to act as a person does. Choosing a patch swiped while the list still
 opened (never missed in 16 tries on a MacBook Air); it now waits for the list, and asks that the

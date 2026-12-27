@@ -11,13 +11,18 @@ private const val COLOR = "Color patches, only in the app"
 private const val MOTION = "Motion and texture patches, only in the app"
 private const val FREE = "Classic patches, free-flowing"
 private const val STEPS = "Classic patches, in steps"
-private val groupOrder = listOf(LANDSCAPE, SCORE, COLOR, MOTION) +
+/** The ones made to be heard first (2.87). */
+private const val START = "Start here"
+private val groupOrder = listOf(START, LANDSCAPE, SCORE, COLOR, MOTION) +
   instruments.map { "Rack patches, ${it.second}" } +
   listOf(FREE, STEPS)
 private val combiningMarks = Regex("\\p{M}+")
 
 /** Where a patch stands in the browser, matching src/browser/catalogue.ts and Catalogue.swift. */
-val Patch.group: String
+val Patch.group: String get() = if (isShowpiece) START else kind
+
+/** The heading for what it plays. One to start with is still found by it: who types "rack" wants all of them. */
+private val Patch.kind: String
   get() = when {
     fields["soundMode"]?.asJsonString() == "landscape" -> LANDSCAPE
     fields["soundMode"]?.asJsonString() == "score" -> SCORE
@@ -44,11 +49,14 @@ val Patch.plays: String
 
 /** Every word typed, anywhere in the name, description, heading, or instruments, ignoring case and accents. */
 fun Patch.matches(search: String): Boolean {
-  val text = folded("$name $about $group $plays")
+  val text = folded("$name $about $group $kind $plays")
   return words(search).all { folded(it) in text }
 }
 
-/** Patches under their headings: the app's own, then the web's in its order. */
+/** The shipped ones as the browser lists them, to step through. */
+val Patch.Companion.inOrder: List<Patch> by lazy { Patch.grouped(Patch.shipped).flatMap { it.second } }
+
+/** Patches under their headings: the ones to start with, the app's own, then the web's in its order. */
 fun Patch.Companion.grouped(patches: List<Patch>): List<Pair<String, List<Patch>>> {
   val all = patches.groupBy { it.group }
   return groupOrder.mapNotNull { heading -> all[heading]?.let { heading to it } }

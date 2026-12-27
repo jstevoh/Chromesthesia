@@ -33,12 +33,14 @@ import org.omnibrains.chromesthesia.kit.PatchFile
 import org.omnibrains.chromesthesia.kit.PointArt
 import org.omnibrains.chromesthesia.kit.PointStyle
 import org.omnibrains.chromesthesia.kit.RGB
+import org.omnibrains.chromesthesia.kit.ScanPath
 import org.omnibrains.chromesthesia.kit.ScanPoint
 import org.omnibrains.chromesthesia.kit.StepSequence
 import org.omnibrains.chromesthesia.kit.choose
 import org.omnibrains.chromesthesia.kit.colourCircle
 import org.omnibrains.chromesthesia.kit.device
 import org.omnibrains.chromesthesia.kit.drone
+import org.omnibrains.chromesthesia.kit.inOrder
 import org.omnibrains.chromesthesia.kit.isMoved
 import org.omnibrains.chromesthesia.kit.keepingDrone
 import org.omnibrains.chromesthesia.kit.legend
@@ -146,9 +148,18 @@ class Synth(app: Application, output: (Engine) -> Output, ports: (Context) -> Mi
   val formulaTrouble = mutableStateListOf<String?>(null, null)
   fun setFormula(axis: Engine.Axis, text: String) {
     formulas[axis.ordinal] = text
-    formulaTrouble[axis.ordinal] = engine.setFormula(axis, text)
-    if (formulaTrouble[axis.ordinal] == null) paths[axis] = text
+    val spelled = ScanPath.spelled(text)
+    formulaTrouble[axis.ordinal] = engine.setFormula(axis, spelled)
+    if (formulaTrouble[axis.ordinal] == null) paths[axis] = spelled
   }
+  /** The same two as the engine reads them: `cos(t)` is typed, and `Math.cos(t)` is what every patch says. */
+  val path: List<String> get() = formulas.map(ScanPath::spelled)
+  /** Moves the points along another path. */
+  fun play(path: List<String>) { for (axis in Engine.Axis.entries) setFormula(axis, path[axis.ordinal]) }
+  /** The patch's own, as it was opened. */
+  fun patchFormula(axis: Engine.Axis) = patch.formula(axis)
+  /** The person's own paths, and the maker. */
+  val book = PathBook(app)
 
   // The patch
 
@@ -224,9 +235,9 @@ class Synth(app: Application, output: (Engine) -> Output, ports: (Context) -> Mi
     keptAt = changes
     LastSound(patch, sound, engine.device).keep(getApplication())
   }
-  /** The next of the shipped, or the one before. */
+  /** The next in the order of the list, the person's own first, or the one before. */
   fun step(by: Int) {
-    val all = Patch.shipped
+    val all = yours + Patch.inOrder
     load(all[(all.indexOfFirst { it.id == patch.id }.coerceAtLeast(0) + by).mod(all.size)])
   }
 
@@ -242,7 +253,7 @@ class Synth(app: Application, output: (Engine) -> Output, ports: (Context) -> Mi
   /** Whether a control has moved since the patch was loaded or saved. The look doesn't count: it changes with the picture too, and a patch is first of all a sound. */
   val isMoved: Boolean get() {
     changes
-    return engine.isMoved(patch) || drone != patch.drone || sequence != patch.sequence || Engine.Axis.entries.any { formulas[it.ordinal] != patch.formula(it) }
+    return engine.isMoved(patch) || drone != patch.drone || sequence != patch.sequence || Engine.Axis.entries.any { path[it.ordinal] != ScanPath.spelled(patch.formula(it)) }
   }
 
   fun play(next: Drone) {

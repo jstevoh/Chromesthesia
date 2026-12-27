@@ -131,6 +131,9 @@ int main(int argc, char **argv) {
     }
   }
   (void)chroma_is_formula("(t * 500) % w");
+  const double when = 1;
+  double places[4]{};
+  (void)chroma_trace("(t * 500) % w", &when, 1, 4, 320, 180, places);
 
   ChromaEngine *engine = chroma_create(sampleRate);
   ChromaInput *inputSame = chroma_input_create(engine, sampleRate);

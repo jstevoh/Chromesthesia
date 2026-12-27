@@ -33,6 +33,15 @@ extension LastSound {
   }
 }
 
+extension PathShelf {
+  /// This device's.
+  static func own() -> PathShelf { (try? Data(contentsOf: place("Scan Paths.json"))).map(PathShelf.init(data:)) ?? PathShelf() }
+  func keep() throws {
+    try FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
+    try data().write(to: URL.applicationSupportDirectory.appending(path: "Scan Paths.json"), options: .atomic)
+  }
+}
+
 /// Where the app keeps something. The UI tests' first visit finds nothing there.
 private func place(_ name: String) -> URL {
   let url = URL.applicationSupportDirectory.appending(path: name)

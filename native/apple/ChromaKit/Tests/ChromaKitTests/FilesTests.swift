@@ -222,9 +222,20 @@ private func moveEveryControl(of engine: Engine, rack: Bool) -> Int {
 @Test func standsUnderTheWebsHeadings() {
   let groups = Patch.grouped(Patch.shipped)
   #expect(groups.flatMap(\.patches).count == Patch.shipped.count)
-  #expect(groups.map(\.group) == ["Landscape patches, only in the app", "Score patches, only in the app", "Color patches, only in the app", "Motion and texture patches, only in the app", "Rack patches, Fold", "Rack patches, Ladder", "Rack patches, String", "Rack patches, Bell", "Classic patches, free-flowing", "Classic patches, in steps"])
-  #expect(Patch.shipped.filter { $0.matches("harp rack") }.map(\.name) == ["Wind Harp"])
+  #expect(groups.map(\.group) == ["Start here", "Landscape patches, only in the app", "Score patches, only in the app", "Color patches, only in the app", "Motion and texture patches, only in the app", "Rack patches, Fold", "Rack patches, Ladder", "Rack patches, String", "Rack patches, Bell", "Classic patches, free-flowing", "Classic patches, in steps"])
+  #expect(Patch.shipped.filter { $0.matches("harp rack") }.map(\.name) == ["Wind Harp", "Storm of Harps"])
   #expect(Patch.shipped.allSatisfy { $0.matches("  ") } && !Patch.shipped.contains { $0.matches("zzz") })
+}
+
+/// The sounds made to be heard first stand above everything, in the order they are written in, and Next goes
+/// through them in the order of the browser.
+@Test func theShowpiecesStandFirst() {
+  let some = [Patch(name: "Plain", fields: [:]), Patch(name: "Second", isShowpiece: true, fields: ["soundMode": "score"]), Patch(name: "First", isShowpiece: true, fields: [:])]
+  let groups = Patch.grouped(some)
+  #expect(groups.first?.group == "Start here" && groups.first?.patches.map(\.name) == ["Second", "First"])
+  #expect(groups.count == 2 && groups.last?.patches.map(\.name) == ["Plain"])
+  #expect(Patch.inOrder.count == Patch.shipped.count && Set(Patch.inOrder.map(\.id)).count == Patch.shipped.count)
+  #expect(Patch.inOrder.prefix(Patch.shipped.filter(\.isShowpiece).count).allSatisfy { $0.isShowpiece })
 }
 
 /// The app opens on the sound it was left on: every number, whichever patch and drone, the volume

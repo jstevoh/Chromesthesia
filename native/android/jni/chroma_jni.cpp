@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <jni.h>
 #include <string>
+#include <vector>
 
 #define CORE(type, name) extern "C" JNIEXPORT type JNICALL Java_org_omnibrains_chromesthesia_kit_Core_##name
 static ChromaEngine *at(jlong engine) { return reinterpret_cast<ChromaEngine *>(engine); }
@@ -53,6 +54,17 @@ CORE(jstring, setFormula)(JNIEnv *env, jobject, jlong e, jint axis, jstring form
 CORE(jboolean, isFormula)(JNIEnv *env, jobject, jstring formula) {
   const Letters given(env, formula);
   return given.chars && chroma_is_formula(given.chars);
+}
+/// times * points places on one axis, point 0 of the first time first. Null for a formula that can't be used.
+CORE(jdoubleArray, trace)(JNIEnv *env, jobject, jstring formula, jdoubleArray times, jint points, jdouble width, jdouble height) {
+  const Letters given(env, formula);
+  if (!given.chars) return nullptr;
+  std::vector<double> when(env->GetArrayLength(times)), out(when.size() * points);
+  env->GetDoubleArrayRegion(times, 0, jsize(when.size()), when.data());
+  if (!chroma_trace(given.chars, when.data(), int(when.size()), points, width, height, out.data())) return nullptr;
+  jdoubleArray to = env->NewDoubleArray(jsize(out.size()));
+  if (to) env->SetDoubleArrayRegion(to, 0, jsize(out.size()), out.data());
+  return to;
 }
 
 /// Engine.kt has looked at the size.

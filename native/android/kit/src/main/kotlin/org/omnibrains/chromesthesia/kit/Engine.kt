@@ -19,6 +19,7 @@ internal object Core {
   external fun end(engine: Long, fresh: Boolean)
   external fun setFormula(engine: Long, axis: Int, formula: String): String?
   external fun isFormula(formula: String): Boolean
+  external fun trace(formula: String, times: DoubleArray, points: Int, width: Double, height: Double): DoubleArray?
   external fun setPicture(engine: Long, rgba: ByteArray, width: Int, height: Int)
   external fun setFrame(engine: Long, rgba: ByteBuffer, width: Int, height: Int, seconds: Double)
   external fun read(engine: Long, points: FloatArray): Int

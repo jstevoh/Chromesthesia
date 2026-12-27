@@ -15,6 +15,8 @@ class Patch(
   val name: String,
   val about: String = "",
   trim: Double? = null,
+  /** One of those that show what the app can do, which stand first in the browser. */
+  val isShowpiece: Boolean = false,
   fields: Map<String, JsonElement>,
 ) {
   /** A shipped patch's id is its name; one that a person saved has one of its own. */
@@ -61,6 +63,7 @@ class Patch(
         name = name,
         about = one["description"]?.asJsonString().orEmpty(),
         trim = one["trim"]?.asJsonNumber() ?: 0.0,
+        isShowpiece = one["showpiece"]?.asJsonBoolean() == true,
         fields = data,
       )
     }

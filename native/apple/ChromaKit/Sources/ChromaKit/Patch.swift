@@ -10,13 +10,16 @@ public struct Patch: Identifiable, @unchecked Sendable { // `fields` is JSON, ma
   /// What brings it to the level of the other patches, in dB (src/audio/levels.ts). A saved
   /// patch has that of the shipped one it was made from, whose name is in its `patchName`.
   public let trim: Double
+  /// One of those that show what the app can do, which stand first in the browser.
+  public let isShowpiece: Bool
   public let fields: [String: Any]
 
-  public init(id: String? = nil, name: String, about: String = "", trim: Double? = nil, fields: [String: Any]) {
+  public init(id: String? = nil, name: String, about: String = "", trim: Double? = nil, isShowpiece: Bool = false, fields: [String: Any]) {
     self.id = id ?? name
     self.name = name
     self.about = about
     self.trim = trim ?? Self.trim(in: fields)
+    self.isShowpiece = isShowpiece
     self.fields = fields
   }
 
@@ -42,7 +45,7 @@ public struct Patch: Identifiable, @unchecked Sendable { // `fields` is JSON, ma
   static let own = patches(in: "app-patches")
   private static func patches(in file: String) -> [Patch] { contents(of: file).compactMap { one in
     guard let name = one["name"] as? String, let fields = one["data"] as? [String: Any] else { return nil }
-    return Patch(name: name, about: one["description"] as? String ?? "", trim: (one["trim"] as? NSNumber)?.doubleValue ?? 0, fields: fields)
+    return Patch(name: name, about: one["description"] as? String ?? "", trim: (one["trim"] as? NSNumber)?.doubleValue ?? 0, isShowpiece: one["showpiece"] as? Bool ?? false, fields: fields)
   } }
 }
 

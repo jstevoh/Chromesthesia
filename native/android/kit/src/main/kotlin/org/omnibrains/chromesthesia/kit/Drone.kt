@@ -97,10 +97,11 @@ fun Patch.named(after: Drone): Patch {
 
 /**
  * A shipped patch is the scanner's alone: it turns the drone and its sequencer off while keeping
- * their settings, so one tap brings them back. A saved or opened patch keeps its own drone.
+ * their settings, so one tap brings them back. A saved or opened patch keeps its own drone, and so does a
+ * showpiece, whose drums and bass are half of the piece.
  */
 fun Patch.keepingDrone(of: Patch): Patch {
-  if (Patch.shipped.none { it.id == id }) return this
+  if (Patch.shipped.none { it.id == id } || fields.keys.any(::isDrones)) return this
   val drones = of.fields.filter { (key, _) -> isDrones(key) && key !in droneSwitches }
   return Patch(id = id, name = name, about = about, trim = trim, fields = fields + drones)
 }

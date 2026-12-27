@@ -79,18 +79,25 @@ internal fun SoundBar(show: () -> Unit) {
   ) {
     SignButton(Signs.back, "The sound before", Modifier.testTag("patch-before")) { synth.step(-1) }
     Row(
-      Modifier.weight(1f).testTag("patch").clip(CircleShape).clickable(role = Role.Button, onClick = show).semantics(mergeDescendants = true) { contentDescription = "Sound" }.heightIn(min = 48.dp).padding(horizontal = 8.dp),
+      Modifier.weight(1f).testTag("patch").clip(CircleShape).clickable(role = Role.Button, onClick = show).semantics(mergeDescendants = true) { contentDescription = "Sound: ${synth.patch.name}${if (synth.isMoved) ", changed" else ""}" }.heightIn(min = 48.dp).padding(horizontal = 8.dp),
       Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
     ) {
       Icon(Signs.note, contentDescription = null, tint = Ink.lilac)
       Column(Modifier.weight(1f, fill = false)) {
         Text(synth.patch.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (synth.isMoved) Text("Changed", Modifier.testTag("patch-changed"), color = Ink.quiet, style = MaterialTheme.typography.labelSmall)
+        if (synth.isMoved) Text("Changed, not saved", Modifier.testTag("patch-changed"), color = Ink.quiet, maxLines = 1, style = MaterialTheme.typography.labelSmall)
+        else Text("Choose a sound", color = Ink.quiet, maxLines = 1, style = MaterialTheme.typography.labelSmall)
       }
       Icon(Signs.choose, contentDescription = null, tint = Ink.lilac)
     }
-    if (synth.isMoved) TextButton({ saves = true }, Modifier.testTag("patch-save")) { Text("Save") }
     SignButton(Signs.next, "The next sound", Modifier.testTag("patch-next")) { synth.step(1) }
+    // It stands out once there is something to lose.
+    Box(
+      Modifier.testTag("patch-save").clip(CircleShape).clickable(role = Role.Button) { saves = true }.semantics(mergeDescendants = true) { contentDescription = "Save this sound" }.heightIn(min = 48.dp).padding(horizontal = 4.dp),
+      contentAlignment = Alignment.Center,
+    ) {
+      Text("Save", Modifier.background(if (synth.isMoved) Ink.play else Color.White.copy(alpha = 0.16f), CircleShape).padding(horizontal = 14.dp, vertical = 8.dp), color = Color.White, style = MaterialTheme.typography.labelLarge)
+    }
   }
 }
 
@@ -272,7 +279,7 @@ private fun SaveDialog(close: () -> Unit, say: (Told) -> Unit) {
 
 /** One line to type. What stands there when it is empty is what an empty one means. */
 @Composable
-private fun NameDialog(title: String, about: String?, start: String, empty: String, does: String, close: () -> Unit, act: (String) -> Unit) {
+internal fun NameDialog(title: String, about: String?, start: String, empty: String, does: String, close: () -> Unit, act: (String) -> Unit) {
   var typed by rememberSaveable { mutableStateOf(start) }
   fun go() { close(); act(typed) }
   AlertDialog(

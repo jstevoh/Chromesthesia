@@ -48,7 +48,8 @@ final class RecordTests: XCTestCase {
     keep("9-video-maker")
     app.buttons["export"].tap()
     // Ten seconds of 1080 by 1920; a Mac without a graphics chip encodes them slower than they play.
-    let export = app.buttons.matching(NSPredicate(format: "identifier == 'take' AND label CONTAINS '0:10'")).firstMatch
+    // Not the recording: on a slow Mac that was ten seconds long too, and the test went on while the export was still made.
+    let export = app.buttons.matching(NSPredicate(format: "identifier == 'take' AND label CONTAINS '0:10' AND label != %@", first)).firstMatch
     wait(export, "no export of ten seconds in the list", "exists == true", 180)
     keep("9-recordings")
     // The newest is the first. On an iPad mini the recording lies below the sheet's edge, where a list makes no row.

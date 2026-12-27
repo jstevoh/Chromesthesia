@@ -44,6 +44,8 @@
 //          {"ask":"names", the same,"clear":[[x,y,w,h]...]}            -> for each step, [[name,[x,y,w,h]]...]; a letter is 7 wide
 //   patches {"ask":"shipped"}                                          -> [[heading,[[name, the Rack instruments it plays, trim]...]]...]
 //          {"ask":"search","text"}                                     -> the shipped patches it finds, in their order
+//          {"ask":"path","maker":{"shape","width","height","detail","spread","wobble","backwards"}} -> the two formulas of the scan path it makes
+//          {"ask":"spelled","text"}                                    -> a formula as the engine reads it: "cos(pi)" is "Math.cos(Math.PI)"
 //          {"ask":"play","patch","saved","steps":[{"drone": id} or {"sequence": name} or {"set": key,"voice","to"} or {"isDroneOn"} or {"patch": name}...]}
 //                         -> {"numbers": {key: every place's} for each of the engine's that isn't as a plain patch leaves it,"drone": id or null,
 //                            "sequence": name or null,"isMoved"}, and with "saved" also "changed": the settings that the patch as it would be

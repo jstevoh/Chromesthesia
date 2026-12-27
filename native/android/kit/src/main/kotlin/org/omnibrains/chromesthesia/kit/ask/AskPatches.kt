@@ -22,6 +22,8 @@ import org.omnibrains.chromesthesia.kit.Drone
 import org.omnibrains.chromesthesia.kit.Engine
 import org.omnibrains.chromesthesia.kit.Parameter
 import org.omnibrains.chromesthesia.kit.Patch
+import org.omnibrains.chromesthesia.kit.PathMaker
+import org.omnibrains.chromesthesia.kit.ScanPath
 import org.omnibrains.chromesthesia.kit.StepSequence
 import org.omnibrains.chromesthesia.kit.asJsonBoolean
 import org.omnibrains.chromesthesia.kit.asJsonNumber
@@ -78,6 +80,8 @@ internal fun askPatches(question: JsonObject): JsonElement = when (question.getV
     }
   }
   "play" -> play(question)
+  "path" -> JsonArray(PathMaker.of(question.getValue("maker"))!!.formulas.map(::JsonPrimitive))
+  "spelled" -> JsonPrimitive(ScanPath.spelled(question.getValue("text").jsonPrimitive.content))
   else -> fault("no such question")
 }
 

@@ -60,6 +60,8 @@ private func look(_ q: Json) -> Any {
 private func patches(_ q: Json, plain: Engine) throws -> Any {
   switch q["ask"] as! String {
   case "shipped": return Patch.grouped(Patch.shipped).map { group, all in [group, all.map { [$0.name, $0.plays, $0.trim] as [Any] }] as [Any] }
+  case "path": return try JSONDecoder().decode(PathMaker.self, from: JSONSerialization.data(withJSONObject: q["maker"]!)).formulas
+  case "spelled": return ScanPath.spelled(q["text"] as! String)
   case "search": return Patch.shipped.filter { $0.matches(q["text"] as! String) }.map(\.name)
   case "play":
     // The app's own order: the engine first, then the patch gets the name of what plays.
@@ -166,6 +168,14 @@ private func questions() -> (look: [Json], patches: [Json]) {
     if nth % 4 == 2 { steps.append(["patch": names[nth * 5 % names.count]]) }
     play(names[nth * 13 % names.count], steps, saved: nth % 2 == 0)
   }
+  for shape in PathMaker.Shape.allCases {
+    for detail in Set([shape.detail?.range.lowerBound ?? 1, shape.detail?.range.upperBound ?? 5, 4, 6]).sorted() {
+      for backwards in [false, true] {
+        kept.append(["ask": "path", "maker": ["shape": shape.rawValue, "width": chance() * 1.2, "height": chance(), "detail": detail, "spread": chance(), "wobble": backwards ? chance() : 0, "backwards": backwards]])
+      }
+    }
+  }
+  for text in ["w/2 + cos(t + i)*w*0.4", "sin(2*pi*t) + PI + π*2 + api", "Math.cos(t) + Math.PI", "atan2(1, t) + atanh(0.5) + sinh(1) + log10(9)", "max(1,min(t, 2))*xcos(3)", ""] { kept.append(["ask": "spelled", "text": text]) }
   return (seen, kept)
 }
 

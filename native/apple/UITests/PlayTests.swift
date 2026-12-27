@@ -107,6 +107,7 @@ final class PlayTests: XCTestCase {
     XCTAssertTrue(close.waitForExistence(timeout: 20), "no hints came")
     XCTAssertTrue(app.buttons["Stop"].exists, "the tap did not play")
     XCTAssertFalse(start.exists)
+    XCTAssertTrue(app.buttons["hint-sound"].exists, "nothing says that there are other sounds")
     XCTAssertLessThanOrEqual(app.buttons["hint-surprise"].frame.maxY, app.buttons["play"].frame.minY, "the hints lie over the bar")
     keep("19-hints")
     close.tap()
@@ -142,11 +143,13 @@ final class PlayTests: XCTestCase {
   func testChoosesAPatchAndAPicture() {
     app.buttons["play"].tap()
     app.buttons["patches"].tap()
-    let patch = app.staticTexts["Crystal Lattice"] // the eighth: far enough to scroll, and each swipe takes seconds in a simulator
+    let patch = app.staticTexts["Crystal Lattice"] // in the group after First Light's: far enough to scroll, and each swipe takes seconds in a simulator
     // The list first: asked while it still opens, the row is out of reach, and a needless swipe follows.
     XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 20), "the list did not open")
     let inReach = expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: app.buttons["Done"])
     wait(for: [inReach], timeout: 20)
+    // It opens at the sound playing now. At times it stayed at the top, some 40 rows above (2026-12-27).
+    XCTAssertTrue(opensAtTheSound(), "the list did not open at the sound playing now")
     // Three rows at a time, held at the end so that the list stops there. A swipe over the whole iPad once took
     // it from the first patches past the eighth, and every swipe after that went further away.
     for _ in 0..<12 where !patch.isHittable {
@@ -167,6 +170,11 @@ final class PlayTests: XCTestCase {
     city.tap()
     sleep(2)
     keep("4-another-picture")
+  }
+
+  private func opensAtTheSound() -> Bool {
+    let row = app.collectionViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'First Light' AND selected == true")).firstMatch
+    return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: row)], timeout: 15) == .completed
   }
 
   func testPlaysAVideo() throws {
@@ -317,6 +325,67 @@ final class PlayTests: XCTestCase {
     }
   }
 
+  /// Another path from the list, then one of the person's own: made, saved, found and deleted.
+  func testMovesThePointsAlongAnotherPath() {
+    app.buttons["play"].tap()
+    if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
+    XCTAssertTrue(app.sliders["volume"].waitForExistence(timeout: 60), "the controls did not open")
+    app.buttons["Scan"].tap()
+    let make = app.buttons["make-path"], rose = app.buttons["path-Rose Petals"], mine = app.buttons["path-My Loop"]
+    XCTAssertTrue(make.waitForExistence(timeout: 60), "the paths did not open")
+    keep("27-paths")
+    reach(rose)
+    rose.tap()
+    wait(for: [expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: rose)], timeout: 60)
+    keep("28-another-path")
+
+    reach(make)
+    make.tap()
+    XCTAssertTrue(app.descendants(matching: .any)["path-shape"].firstMatch.waitForExistence(timeout: 60), "the maker has no controls")
+    let wobble = app.sliders["path-Wobble"]
+    reach(wobble)
+    let before = wobble.value as? String
+    drag(wobble, from: 0)
+    XCTAssertNotEqual(wobble.value as? String, before)
+    keep("29-make-a-path")
+    reach(app.buttons["save-path"])
+    app.buttons["save-path"].tap()
+    let field = app.alerts.textFields.firstMatch
+    XCTAssertTrue(field.waitForExistence(timeout: 20), "nothing asked for a name")
+    field.typeText("My Loop")
+    app.alerts.buttons["Save"].tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 60), "the keyboard stayed")
+    reach(mine)
+    XCTAssertTrue(mine.isSelected, "the saved path is not the one that plays")
+    keep("30-my-path")
+    reach(app.buttons["delete-path"])
+    app.buttons["delete-path"].tap()
+    XCTAssertTrue(app.buttons["delete-path"].waitForNonExistence(timeout: 60), "the path was not deleted")
+    XCTAssertFalse(mine.exists, "the deleted path is still there")
+
+    let write = app.buttons["write-path"], across = app.descendants(matching: .any)["formula-x"].firstMatch
+    reach(write)
+    write.tap()
+    XCTAssertTrue(across.waitForExistence(timeout: 60), "the equations did not open")
+    reach(across)
+    across.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.85)).tap()
+    across.typeText("+cos(t)")
+    let typed = expectation(for: NSPredicate(format: "value CONTAINS '+cos(t)'"), evaluatedWith: across)
+    XCTAssertEqual(XCTWaiter.wait(for: [typed], timeout: 20), .completed, "what was typed did not stay: \(across.value ?? "")")
+    keep("31-write-a-path")
+    // The maker's sliders are open above it. They used to close at the first letter, and the list jumped.
+    let screen = app.frame, keys = app.keyboards.firstMatch.frame
+    XCTAssertTrue(across.frame.maxY > screen.minY + 100 && across.frame.maxY <= (keys.isEmpty ? screen.maxY : keys.minY), "the end of the equation being typed is out of sight: \(across.frame), the keyboard \(keys)")
+    XCTAssertFalse(app.staticTexts["formula-trouble"].exists, "cos(t) is not understood")
+  }
+  /// Scrolls the controls to it, down and then up again. The rows are made as they come near.
+  private func reach(_ element: XCUIElement) {
+    let list = app.collectionViews.firstMatch
+    for _ in 0..<8 where !element.isHittable { list.swipeUp(velocity: .slow) }
+    for _ in 0..<12 where !element.isHittable { list.swipeDown(velocity: .slow) }
+    XCTAssertTrue(element.isHittable, "\(element) is out of reach")
+  }
+
   func testPlaysALandscape() {
     app.buttons["play"].tap()
     if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
@@ -372,14 +441,13 @@ final class PlayTests: XCTestCase {
     let list = app.collectionViews.firstMatch, isOn = app.switches["Hear edges and texture"].firstMatch, filter = app.descendants(matching: .any)["voiceMappings.cutoff"].firstMatch
     XCTAssertTrue(reach(isOn, in: list) { list.swipeUp(velocity: .slow) }, "the switch is out of reach")
     XCTAssertEqual(isOn.value as? String, "0")
-    isOn.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() // the switch's own end of the row
-    wait(for: [expectation(for: NSPredicate(format: "value == '1'"), evaluatedWith: isOn)], timeout: 60)
+    turn(isOn, to: "1")
     XCTAssertTrue(reach(filter, in: list) { list.swipeUp(velocity: .slow) }, "the filter's menu is out of reach")
     XCTAssertTrue("\(filter.label) \(filter.value ?? "")".contains("Edges"), "the filter follows something else: \(filter.label) \(filter.value ?? "")")
     keep("17-edges-and-texture")
     let onMotion = app.switches["Play on motion"].firstMatch, needed = app.sliders["motionAmount"]
     XCTAssertTrue(reach(onMotion, in: list) { list.swipeUp(velocity: .slow) }, "the switch for motion is out of reach")
-    onMotion.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+    turn(onMotion, to: "1")
     XCTAssertTrue(reach(needed, in: list) { list.swipeUp(velocity: .slow) }, "no slider for how much must move")
     XCTAssertEqual(needed.value as? String, "5 %")
     keep("24-motion")
@@ -434,8 +502,7 @@ final class PlayTests: XCTestCase {
     keep("14-drone-voices")
 
     XCTAssertTrue(reach(isOn, in: list) { list.swipeDown(velocity: .slow) }, "the drone's switch is out of reach")
-    isOn.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap() // the switch's own end of the row
-    wait(for: [expectation(for: NSPredicate(format: "value == '0'"), evaluatedWith: isOn)], timeout: 60)
+    turn(isOn, to: "0")
   }
 
   func testReadsThePictureAsAScore() {
@@ -556,6 +623,31 @@ final class PlayTests: XCTestCase {
     XCTAssertTrue(isOn.waitForExistence(timeout: 60), "no drone page")
     XCTAssertEqual(isOn.value as? String, "1", "the drone was forgotten")
     keep("15-as-it-was-left")
+  }
+
+  /// Turns a switch by its own end of the row, with a touch as long as a finger's. On a Mac without time to spare the
+  /// simulator loses a touch now and then, or hands the app its beginning and end at once, and the system's switch takes
+  /// one of a few ms for none (2026-12-27: of 244 touches 2 never came and 5 did nothing, 4 of these under 30 ms). Such a
+  /// one is no trial of the app, and is made again. A whole touch that turns nothing fails.
+  private func turn(_ one: XCUIElement, to value: String) {
+    let end = one.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5))
+    let file = "/tmp/chromesthesia-touch-\(ProcessInfo.processInfo.environment["SIMULATOR_UDID"] ?? "")"
+    func touch() -> (ended: Int, long: Int) {
+      let two = ((try? String(contentsOfFile: file, encoding: .utf8)) ?? "").split(separator: " ").compactMap { Int($0) }
+      return two.count == 2 ? (two[0], two[1]) : (0, 0)
+    }
+    for _ in 1...3 {
+      let before = touch()
+      end.press(forDuration: 0.1)
+      var now = touch()
+      for _ in 0..<20 where now.ended == before.ended { usleep(500_000); now = touch() }
+      let isWhole = now.ended != before.ended && now.long >= 60
+      let turned = expectation(for: NSPredicate(format: "value == %@", value), evaluatedWith: one)
+      if XCTWaiter.wait(for: [turned], timeout: isWhole ? 60 : 10) == .completed { return }
+      measured("a touch on \(one) did nothing: \(now.ended == before.ended ? "it never came" : "the app saw it for \(now.long) ms")")
+      if isWhole { return XCTFail("\(one) did not turn") }
+    }
+    XCTFail("no whole touch came to \(one)")
   }
 
   /// Swipes until all of an element is in sight and the list stands still. A row half under the

@@ -65,6 +65,7 @@
     "check:native-drone": "node scripts/native-drone-check.mjs",
     "check:native-plate": "node scripts/native-plate-check.mjs",
     "check:native-plugin": "node scripts/native-plugin-check.mjs",
+    "check:native-showpieces": "node scripts/native-showpieces-check.mjs",
     "check:native-score": "node scripts/native-score-check.mjs",
     "check:native-landscape": "node scripts/native-landscape-check.mjs",
     "check:native-motion": "node scripts/native-motion-check.mjs",

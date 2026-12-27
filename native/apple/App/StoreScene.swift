@@ -19,15 +19,15 @@ enum StoreScene: Int {
     case .drone: if let drone = Drone.shipped.first { synth.play(drone); synth.isDroneOn.wrappedValue = true }
     }
     let sheet: MainView.Sheet? = switch scene { case .play, .score: nil; case .browser: .patches; case .record: .record; default: .sound }
-    let page: SoundControls.Page = switch scene { case .drone: .drone; default: .sound }
+    let page: SoundControls.Page = switch scene { case .drone: .drone; case .path: .scan; default: .sound }
     open(sheet, page)
     if scene == .record { // after its sheet is open, which grows on an iPhone when a film is done
       try? await Task.sleep(for: .seconds(2))
       recorder.export(seconds: 5, recorder.plan(for: .tiktok, seconds: 5, in4K: false))
     }
     while scene == .record, recorder.takes.isEmpty, recorder.trouble == nil { try? await Task.sleep(for: .seconds(0.5)) }
-    // The formulas are the last on their page, whose rows are made as they come near, and a finished film is the last on its own.
-    for _ in 0..<6 where scene == .path || scene == .record { try? await Task.sleep(for: .seconds(1)); scrollDown() }
+    // A finished film is the last on its page, whose rows are made as they come near.
+    for _ in 0..<6 where scene == .record { try? await Task.sleep(for: .seconds(1)); scrollDown() }
     #if os(macOS)
     try? await Task.sleep(for: .seconds(4))
     NSApp.activate()

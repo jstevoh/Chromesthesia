@@ -4,9 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,11 +14,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import org.omnibrains.chromesthesia.kit.Engine
 import org.omnibrains.chromesthesia.kit.Parameter
 import kotlin.math.roundToInt
 
@@ -33,7 +26,7 @@ private val modes = mapOf(
   "colour" to ("Color" to "Each main color of the picture is an instrument, in its own octave. Black is silent."),
 )
 
-/** The scanner: the first page of the controls. The names are the web app's. */
+/** What the points play: the first page of the controls. How they move is on ScanPage. The names are the web app's. */
 @Composable
 fun SoundPage() {
   val synth = LocalSynth.current
@@ -83,14 +76,6 @@ fun SoundPage() {
     Dial("Attack", "adsr.attack", 0.0..1.0, Said.seconds)
     Dial("Release", "adsr.release", 0.0..4.0, Said.seconds)
   }
-  Section("Scan") {
-    Dial("Speed", "scanSpeed", 0.0..5.0, Said.times)
-    Dial("Size", "scanScale", 0.1..3.0, Said.times)
-    Toggle("On the beat", "isSequencerEnabled")
-    Dial("Tempo", "bpm", 40.0..240.0, Said.beats)
-    Formula("Across (x)", Engine.Axis.X)
-    Formula("Down (y)", Engine.Axis.Y)
-  }
 }
 
 /** What in the picture sets one part of the sound, in the web's words and three of the apps' own. */
@@ -114,19 +99,4 @@ private fun Points() {
       modifier = Modifier.testTag("voiceCount").semantics { contentDescription = "Points"; stateDescription = "$count" },
     )
   }
-}
-
-/** One of the two formulas that lead the points. One that doesn't work says why, and the one before plays on. */
-@Composable
-private fun Formula(name: String, axis: Engine.Axis) {
-  val synth = LocalSynth.current
-  val trouble = synth.formulaTrouble[axis.ordinal]
-  OutlinedTextField(
-    synth.formulas[axis.ordinal], { synth.setFormula(axis, it) },
-    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("formula.${axis.name}"),
-    label = { Text(name) }, isError = trouble != null, supportingText = trouble?.let { { Text(it) } },
-    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-    // No capitals and no corrections: "sin" is not the start of a sentence.
-    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
-  )
 }

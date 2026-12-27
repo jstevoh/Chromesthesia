@@ -73,7 +73,7 @@ import androidx.compose.ui.unit.dp
 
 /** The pages of the controls. A new panel is a line here, and a file of its own. */
 private val pages: List<Pair<String, @Composable () -> Unit>> = listOf(
-  "Sound" to { SoundPage() }, "Effects" to { EffectsPage() }, "Drone" to { DronePage() }, "Steps" to { StepsPage() }, "Look" to { LookPage() }, "MIDI" to { MidiPage() },
+  "Sound" to { SoundPage() }, "Scan" to { ScanPage() }, "Effects" to { EffectsPage() }, "Drone" to { DronePage() }, "Steps" to { StepsPage() }, "Look" to { LookPage() }, "MIDI" to { MidiPage() },
 )
 
 /** The picture fills the screen. On a phone the controls rise over its lower half; with more room they stay open beside it. */
@@ -102,7 +102,7 @@ internal fun MainScreen(synth: Synth) = Dressed {
             if (synth.isPlaying && synth.playsPoints) LegendView(legend ?: !isLow, Modifier.keptClear("legend")) { legend = it }
           }
           Column(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(horizontal = 12.dp, vertical = 8.dp).keptClear("bar"), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
-            if (synth.visit.stage == FirstVisit.Stage.HINTS) FirstHints(Modifier, choosePhoto, { synth.surprise(withSound = true) }, synth.visit::end)
+            if (synth.visit.stage == FirstVisit.Stage.HINTS) FirstHints(Modifier, choosePhoto, { showsPatches = true }, { synth.surprise(withSound = true) }, synth.visit::end)
             MovieBar()
             SoundBar { showsPatches = true }
             Transport(Modifier, choosePhoto, showAbout = { showsAbout = true }, showRecord = { showsRecord = true }) { showsControls = !showsControls }
@@ -204,7 +204,7 @@ private fun PictureMenu(modifier: Modifier, choosePhoto: () -> Unit, showAbout: 
   }
   Box(modifier) {
     Row(
-      Modifier.testTag("picture").clip(CircleShape).clickable(role = Role.DropdownList) { isOpen = true }.semantics(mergeDescendants = true) { contentDescription = "Picture" }.heightIn(min = 48.dp).padding(horizontal = 12.dp),
+      Modifier.testTag("picture").clip(CircleShape).clickable(role = Role.DropdownList) { isOpen = true }.semantics(mergeDescendants = true) { contentDescription = "Picture: ${synth.scene.name}" }.heightIn(min = 48.dp).padding(horizontal = 12.dp),
       Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
     ) {
       Icon(Signs.picture, contentDescription = null, tint = Color.White)

@@ -39,6 +39,7 @@ class VisitTest {
     screen.onNodeWithTag("tap-to-play").assertDoesNotExist()
     screen.onNodeWithTag("hints").assertIsDisplayed()
     screen.picture("android-02-hints")
+    screen.onNodeWithTag("hint-sound").assertIsDisplayed()
     screen.onNodeWithTag("hints-close").performClick()
     screen.mainClock.advanceTimeBy(600)
     screen.onNodeWithTag("hints").assertDoesNotExist()

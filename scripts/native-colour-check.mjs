@@ -284,7 +284,7 @@ const cases = {
     return `${ones.length} patches: ${middle.toFixed(1)} dB louder at the median, half of them from ${more[more.length >> 2].toFixed(1)} to ${more[(3 * more.length) >> 2].toFixed(1)}`;
   },
   patches() {
-    const own = JSON.parse(fs.readFileSync(new URL('../native/apple/ChromaKit/Sources/ChromaKit/Resources/app-patches.json', import.meta.url))).filter(p => p.data.soundMode === 'colour'), out = [];
+    const own = JSON.parse(fs.readFileSync(new URL('../native/apple/ChromaKit/Sources/ChromaKit/Resources/app-patches.json', import.meta.url))).filter(p => p.data.soundMode === 'colour' && !p.showpiece), out = [];
     need(own.length === 3, `${own.length} patches play colours`);
     // A checked card, so that every point meets every colour.
     const names = ['navy', 'red', 'green', 'blue', 'violet', 'yellow'], card = paint((x, y) => PAINTS[names[(Math.floor(x / 24) + 2 * Math.floor(y / 24)) % 6]]);

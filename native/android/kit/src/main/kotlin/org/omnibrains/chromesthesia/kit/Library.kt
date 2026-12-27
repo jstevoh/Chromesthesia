@@ -40,6 +40,7 @@ class Library(private val folder: File, private val now: () -> Double = { System
     folder.mkdirs()
     for (file in folder.listFiles().orEmpty()) {
       val json = try { PatchFile.json(file.readBytes()) } catch (_: IOException) { null } as? JsonObject ?: continue
+      if (!PatchFile.canBeWritten(json)) continue
       if (file.name == STARS) for ((id, star) in json) {
         val its = star as? JsonObject ?: continue
         starred[id] = Star(isOn = (its["on"] as? JsonPrimitive)?.content == "true", changed = changed(its))

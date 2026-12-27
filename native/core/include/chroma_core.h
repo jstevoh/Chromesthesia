@@ -81,6 +81,10 @@ void chroma_end(ChromaEngine *engine, bool fresh);
 bool chroma_set_formula(ChromaEngine *engine, int axis, const char *text, char *why, size_t why_size);
 // The same question with no engine, which takes 50 ms to make.
 bool chroma_is_formula(const char *text);
+// Where one axis of a path is at each of `times`, for a picture of the path that nothing plays:
+// `points` places a time, point 0 first, into `out`, which holds times * points of them. Not kept
+// inside the picture, as the scanner does. False, and `out` untouched, for a formula that can't be used.
+bool chroma_trace(const char *text, const double *times, int time_count, int points, double width, double height, double *out);
 
 // The picture under the points: RGBA, 8 bits each, rows from the top, no padding. Copied.
 void chroma_set_picture(ChromaEngine *engine, const uint8_t *rgba, int width, int height);

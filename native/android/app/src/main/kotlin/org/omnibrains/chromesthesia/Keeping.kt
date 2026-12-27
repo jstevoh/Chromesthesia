@@ -30,12 +30,15 @@ private fun lastSoundFile(app: Context) = File(app.filesDir, "Last Sound.json")
 internal fun ownLastSound(app: Context): LastSound? = try { lastSoundFile(app).takeIf(File::exists)?.readBytes()?.let(LastSound::read) } catch (_: IOException) { null }
 /** If it can't be written, the app opens on the one before. */
 internal fun LastSound.keep(app: Context) {
-  val file = lastSoundFile(app)
-  val new = File(file.path + ".new")
+  try { lastSoundFile(app).replace(data()) } catch (_: IOException) {}
+}
+/** Puts this in the file's place in one step: what was there stays whole if it can't be written. */
+internal fun File.replace(data: ByteArray) {
+  val new = File("$path.new")
   try {
-    new.writeBytes(data())
-    Files.move(new.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-  } catch (_: IOException) { new.delete() }
+    new.writeBytes(data)
+    Files.move(new.toPath(), toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+  } catch (e: IOException) { new.delete(); throw e }
 }
 
 /** The way to another app, for a patch: as a link, or as a file with or without its picture. */
