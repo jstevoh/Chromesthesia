@@ -1,0 +1,28 @@
+name: Repeat a test
+# The label `repeat video` on a pull request: testPlaysAVideo ten times on the iPad, each time with the app started anew.
+# It failed by chance on an Intel Mac (plan/2.85.md), so one green run says little.
+on:
+  pull_request:
+    types: [labeled]
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: native/apple
+jobs:
+  video:
+    name: video ten times
+    if: github.event.label.name == 'repeat video'
+    concurrency: { group: mac-1, queue: max } # apple.yml says why
+    runs-on: macos-26 # as apple-simulators.yml
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo mdutil -a -i off
+      - name: Build for the simulator
+        timeout-minutes: 12
+        run: set -o pipefail; xcodebuild build-for-testing -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=$(uname -m) -quiet
+      - name: Play it
+        timeout-minutes: 50
+        env: { REPEAT: '10' }
+        run: ./use-app.sh iPad PlayTests/testPlaysAVideo

@@ -4,6 +4,7 @@
 set -euo pipefail
 kind=$1
 only=UITests${2:+/$2}
+# REPEAT=10 runs them that many times, each with the app started anew; one that fails fails all.
 wanted=$kind
 if [ "$kind" = iPad ]; then wanted="iPad mini"; fi # the fewest pixels to draw without a graphics chip
 id=$(xcrun simctl list devices available -j | jq -r --arg d "$wanted" '[.devices | to_entries | sort_by(.key | capture("iOS-(?<a>[0-9]+)-(?<b>[0-9]+)") // {a:"0",b:"0"} | [(.a|tonumber), (.b|tonumber)]) | reverse | .[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith($d))][0].udid')
@@ -39,7 +40,7 @@ trap 'kill $watching 2>/dev/null || true' EXIT
 use() {
   failed=0
   rm -rf "$kind.xcresult"
-  xcodebuild test-without-building -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination "id=$id" -derivedDataPath build -resultBundlePath "$kind.xcresult" -only-testing:"$only" -test-timeouts-enabled YES -default-test-execution-time-allowance 480 -maximum-test-execution-time-allowance 480 -quiet || failed=$?
+  xcodebuild test-without-building -project Chromesthesia.xcodeproj -scheme Chromesthesia -destination "id=$id" -derivedDataPath build -resultBundlePath "$kind.xcresult" -only-testing:"$only" ${REPEAT:+-test-iterations "$REPEAT"} -test-timeouts-enabled YES -default-test-execution-time-allowance 480 -maximum-test-execution-time-allowance 480 -quiet || failed=$?
   # Tests of ours that ran, whatever came of them.
   ran=$(xcrun xcresulttool get test-results tests --path "$kind.xcresult" | jq '[.. | objects | select(.nodeType? == "Test Case" and (.name | startswith("test")))] | length' || echo 0)
 }
