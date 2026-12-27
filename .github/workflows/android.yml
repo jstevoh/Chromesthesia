@@ -60,10 +60,13 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           sudo apt-get install -y -qq imagemagick > /dev/null
-          for picture in "$RUNNER_TEMP"/pictures/*.png app/build/pictures/*.png; do
+          for picture in "$RUNNER_TEMP"/pictures/*.png app/build/pictures/*.png "$RUNNER_TEMP"/pictures/*.mp4; do
             [ -f "$picture" ] || continue
-            name=$(basename "$picture" .png)
-            convert "$picture" -resize 1600x1600\> -quality 70 "$RUNNER_TEMP/$name.jpg"
+            name=$(basename "${picture%.*}")
+            case $picture in # a film goes as it is: other players than Android's have to play it too
+              *.mp4) cp "$picture" "$RUNNER_TEMP/$name.jpg" ;;
+              *) convert "$picture" -resize 1600x1600\> -quality 70 "$RUNNER_TEMP/$name.jpg" ;;
+            esac
             echo "picture $name of $(stat -c %s "$RUNNER_TEMP/$name.jpg") bytes"
             base64 -w 4000 "$RUNNER_TEMP/$name.jpg" | sed "s/^/picture $name /"
             echo

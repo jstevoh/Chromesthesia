@@ -22,7 +22,8 @@ import kotlin.math.sin
 @RunWith(AndroidJUnit4::class)
 class FilmFileTest {
   @Test fun soundAndPictureBeginTogether() {
-    val file = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "together.mp4")
+    val file = File(InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null), "together.mp4") // kept: emulator.sh takes it, for other players to judge
+    val began = System.nanoTime()
     val rate = 48_000
     val block = rate / 30
     val film = FilmFile(file, rate, 1080, 1920, 12_000_000)
@@ -33,6 +34,7 @@ class FilmFileTest {
       film.show(picture, nth / 30.0)
     }
     film.close()
+    println("2 s of film made in ${(System.nanoTime() - began) / 1_000_000} ms")
 
     val (frames, times) = track(file, "video/") { read -> generateSequence { read.sampleTime.takeIf { it >= 0 }?.also { read.advance() } }.toList().let { it.size to it } }
     assertEquals(60, frames)
@@ -49,7 +51,6 @@ class FilmFileTest {
     println("the tone begins at $heard s and the picture at 1 s; the sound is $long s long")
     assertEquals(1.0, heard, 0.03)
     assertEquals(2.0, long, 0.06)
-    file.delete()
   }
 
   private fun <T> track(file: File, kind: String, ask: (MediaExtractor) -> T): T {

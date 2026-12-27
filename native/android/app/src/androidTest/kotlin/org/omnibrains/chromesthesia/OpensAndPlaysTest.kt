@@ -83,7 +83,7 @@ class OpensAndPlaysTest {
         val asked = System.nanoTime()
         make()
         while (onMain { synth.recorder.run { isBusy || takes.size == before } }) {
-          assertTrue("$what: 90 s, and still not there", System.nanoTime() - asked < 90_000_000_000)
+          assertTrue("$what: 180 s, and only ${onMain { synth.recorder.done }} of it is there", System.nanoTime() - asked < 180_000_000_000)
           assertEquals(what, null, onMain { synth.recorder.trouble })
           Thread.sleep(200)
         }
@@ -106,7 +106,7 @@ class OpensAndPlaysTest {
       val middle = List(200) { shown.getPixel(shown.width * (it % 20 + 1) / 22, shown.height * (it / 20 + 1) / 12) }
       assertTrue("the film is black", middle.count { android.graphics.Color.luminance(it) > 0.02f } > 50)
       onMain { synth.show(Picture.demos.first()) }
-      val made = film("a film without waiting") { onMain { synth.recorder.export(10, org.omnibrains.chromesthesia.kit.FilmPlan.of(org.omnibrains.chromesthesia.kit.FilmPlace.TIKTOK, 10)) } }
+      val made = film("a film without waiting") { onMain { synth.recorder.export(10, org.omnibrains.chromesthesia.kit.FilmPlan(540, 960, 10, 4_000_000) /* the emulator encodes by hand, on the machine's own processor */) } }
       assertEquals(10.0, made.seconds, 0.1)
       assertEquals(300, pictures(made.file))
 
