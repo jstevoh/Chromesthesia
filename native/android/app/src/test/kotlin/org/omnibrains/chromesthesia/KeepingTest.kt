@@ -48,10 +48,10 @@ class KeepingTest {
   @Test fun aSoundIsSavedRenamedDeletedAndBroughtBack() {
     val synth = silentSynth()
     screen.setContent { MainScreen(synth) }
-    screen.onNodeWithTag("patch-changed").assertDoesNotExist()
+    screen.onNodeWithTag("patch-changed", useUnmergedTree = true).assertDoesNotExist()
     synth["bpm"] = 77.0
     screen.waitForIdle()
-    screen.onNodeWithTag("patch-changed").assertExists()
+    screen.onNodeWithTag("patch-changed", useUnmergedTree = true).assertExists()
     tap("patch-save") // in the bar
     screen.onNodeWithTag("name").performTextInput("Night Drive")
     tap("name-done")

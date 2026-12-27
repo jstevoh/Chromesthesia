@@ -47,4 +47,11 @@ timeout 60 adb shell am start -W -n $id/.MainActivity; sleep 3
 adb shell input tap $((${size%x*} / 2)) $((${size#*x} * 45 / 100)); sleep 5 # Tap to play
 adb exec-out screencap -p > "$to/android-release.png"
 adb shell pidof $id > /dev/null || { adb logcat -d -t 200 '*:W'; echo "the release version ended itself"; exit 1; }
-adb shell dumpsys audio | grep -E "u/pid:$(adb shell dumpsys package $id | grep -oE 'appId=[0-9]+' | head -1 | cut -d= -f2)/.*state:started" || { adb shell dumpsys audio | grep -i 'state:' | tail; echo "the release version is silent"; exit 1; }
+# Once, it was asked before the speakers had begun, and a moment later they were there: so it is asked for up to 10 s.
+its=$(adb shell dumpsys package $id | grep -oE 'appId=[0-9]+' | head -1 | cut -d= -f2)
+for _ in $(seq 10); do
+  adb shell dumpsys audio > "$to/audio.txt"
+  grep -E "u/pid:$its/.*state:started" "$to/audio.txt" && exit 0
+  sleep 1
+done
+grep -i 'state:' "$to/audio.txt" | tail; echo "the release version ($its) is silent"; exit 1
