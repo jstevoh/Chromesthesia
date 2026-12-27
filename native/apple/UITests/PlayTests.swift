@@ -143,11 +143,13 @@ final class PlayTests: XCTestCase {
   func testChoosesAPatchAndAPicture() {
     app.buttons["play"].tap()
     app.buttons["patches"].tap()
-    let patch = app.staticTexts["Crystal Lattice"] // the eighth: far enough to scroll, and each swipe takes seconds in a simulator
+    let patch = app.staticTexts["Crystal Lattice"] // in the group after First Light's: far enough to scroll, and each swipe takes seconds in a simulator
     // The list first: asked while it still opens, the row is out of reach, and a needless swipe follows.
     XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 20), "the list did not open")
     let inReach = expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: app.buttons["Done"])
     wait(for: [inReach], timeout: 20)
+    // It opens at the sound playing now. At times it stayed at the top, some 40 rows above (2026-12-27).
+    XCTAssertTrue(opensAtTheSound(), "the list did not open at the sound playing now")
     // Three rows at a time, held at the end so that the list stops there. A swipe over the whole iPad once took
     // it from the first patches past the eighth, and every swipe after that went further away.
     for _ in 0..<12 where !patch.isHittable {
@@ -168,6 +170,11 @@ final class PlayTests: XCTestCase {
     city.tap()
     sleep(2)
     keep("4-another-picture")
+  }
+
+  private func opensAtTheSound() -> Bool {
+    let row = app.collectionViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'First Light' AND selected == true")).firstMatch
+    return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: row)], timeout: 15) == .completed
   }
 
   func testPlaysAVideo() throws {
