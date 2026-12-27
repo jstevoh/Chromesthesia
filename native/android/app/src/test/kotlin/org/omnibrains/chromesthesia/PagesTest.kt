@@ -19,6 +19,7 @@ import org.omnibrains.chromesthesia.Line.Segments
 import org.omnibrains.chromesthesia.Line.Toggle
 import org.omnibrains.chromesthesia.kit.EffectSlot
 import org.robolectric.annotation.Config
+import kotlin.math.roundToInt
 
 /** The other pages of the controls, line for line as in EffectControls.swift, DroneControls.swift, SequencerControls.swift and RackVoices.swift. */
 @RunWith(OnThisMachine::class)
@@ -190,8 +191,9 @@ class PagesTest {
     synth["colourCount"] = 3.0
     val colors = synth.colors
     assertEquals(3, colors.size)
+    colors.forEach { assertEquals("a third of the picture", 1 / 3.0, it.share, 0.02) }
     screen.showPage(synth) { ColorControls() }
-    fun swatches() = synth.colors.indices.reversed().map { place -> Toggle("${colors[place].instrument}, 33 % of the picture", "colourOn", place) }
+    fun swatches() = synth.colors.indices.reversed().map { place -> Toggle("${colors[place].instrument}, ${(colors[place].share * 100).roundToInt()} % of the picture", "colourOn", place) }
     screen.prove(synth, swatches() + listOf(Own("colourCount"), Dial("Octaves between colors", "colourSpread", 0.0..2.0, "0.0", "2.0"), percent("Picture in the tone", "colourTone")))
     screen.onNodeWithContentDescription("Colors: 2").performClick()
     screen.waitForIdle()

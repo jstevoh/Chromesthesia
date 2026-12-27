@@ -1,5 +1,7 @@
 package org.omnibrains.chromesthesia
 
+import org.robolectric.Shadows.shadowOf
+import android.os.Looper
 import android.app.Application
 import android.graphics.Bitmap
 import android.net.Uri
@@ -108,13 +110,13 @@ class MainScreenTest {
     synth["soundMode"] = 3.0
     screen.setContent { MainScreen(synth) }
     synth.open(Uri.fromFile(file))
-    screen.waitUntil(10_000) { !synth.isOpening }
+    screen.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); !synth.isOpening }
     assertEquals(null, synth.trouble)
     screen.waitForIdle()
     assertEquals("Your photo", synth.scene.name)
     assertEquals("its two colors", 2, synth.colors.size)
     synth.open(Uri.fromFile(File("/nowhere.png")))
-    screen.waitUntil(10_000) { !synth.isOpening }
+    screen.waitUntil(10_000) { shadowOf(Looper.getMainLooper()).idle(); !synth.isOpening }
     assertEquals("That picture could not be opened.", synth.trouble)
     assertEquals("the one before stays", "Your photo", synth.scene.name)
   }

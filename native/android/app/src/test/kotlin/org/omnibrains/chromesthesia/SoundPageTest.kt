@@ -69,7 +69,9 @@ class SoundPageTest {
     screen.onNodeWithTag("soundMode").performClick()
     screen.onNodeWithText("Score").performClick()
     assertEquals("score", synth.mode)
-    screen.prove(synth, listOf(Own("soundMode"), Dial("Volume", "volume", 0.0..1.0, "0 %", "100 %")))
+    // The score's own are tried in PagesTest. None of the points' (their number, paths, voices) may be left.
+    val own = listOf("scoreTime", "scoreSynced", "scoreDirection", "scoreDetail", "triggerThreshold", "scoreFade", "scoreWidth", "scoreLow", "scoreOctaves", "scoreRows", "isScaleLocked", "scaleName", "rootNoteIndex")
+    screen.prove(synth, listOf(Own("soundMode")) + own.map(::Own) + listOf(Dial("Volume", "volume", 0.0..1.0, "0 %", "100 %")))
   }
 
   @Test fun aWrongFormulaSaysWhyAndTheLastOnePlaysOn() {
