@@ -43,6 +43,7 @@ class Synth(app: Application, output: (Engine) -> Output, ports: (Context) -> Mi
 
   val engine = Engine(48_000.0)
   val speakers = output(engine)
+  val visit = FirstVisit(app)
   var isPlaying by mutableStateOf(false)
     private set
   /** Something for the person to read: why there is no sound, or what couldn't be opened. */
@@ -65,6 +66,7 @@ class Synth(app: Application, output: (Engine) -> Output, ports: (Context) -> Mi
     if (trouble != null) return manners.end()
     engine.setPlaying(true)
     isPlaying = true
+    visit.played()
     drifting?.cancel()
     drifting = viewModelScope.launch { while (true) { delay((Look.DRIFT_SECONDS * 1000).toLong()); if (look.drifts) driftOn() } }
     PlayingService.begin(getApplication(), scene.name, ::stop)

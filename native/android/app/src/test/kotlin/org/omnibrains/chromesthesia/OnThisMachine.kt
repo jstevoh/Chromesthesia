@@ -66,7 +66,11 @@ class PretendPorts : MidiPorts {
 }
 
 /** The app's state with the real engine and speakers that a test turns by hand. */
-fun silentSynth(ports: PretendPorts = PretendPorts()) = Synth(ApplicationProvider.getApplicationContext<Application>(), ::SilentOutput) { ports }
+fun silentSynth(ports: PretendPorts = PretendPorts(), isFirstVisit: Boolean = false): Synth {
+  val app = ApplicationProvider.getApplicationContext<Application>()
+  if (!isFirstVisit) app.getSharedPreferences("visit", android.content.Context.MODE_PRIVATE).edit().putBoolean("hasPlayed", true).commit()
+  return Synth(app, ::SilentOutput) { ports }
+}
 val Synth.silent get() = speakers as SilentOutput
 
 /** What the screen shows, to app/build/pictures: GitHub prints it, and people look at it. */

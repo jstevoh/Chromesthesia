@@ -84,19 +84,28 @@ internal fun MainScreen(synth: Synth) = Dressed {
       var showsControls by rememberSaveable(isWide) { mutableStateOf(isWide) }
       var page by rememberSaveable { mutableIntStateOf(0) }
       // Until the person opens or closes it, the screen's height decides.
+      var showsAbout by rememberSaveable { mutableStateOf(false) }
+      // Android's own chooser shows the photos and hands over the one that was touched, so the app needs no permission to see them all.
+      val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(synth::open) }
+      val choosePhoto = { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
       var legend by rememberSaveable { mutableStateOf<Boolean?>(null) }
       Row {
         Box(Modifier.weight(1f).fillMaxHeight()) {
           Stage()
+          if (synth.visit.stage == FirstVisit.Stage.START && !synth.isPlaying && synth.scene == Picture.demos[0]) TapToPlay()
           Column(Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(12.dp), Arrangement.spacedBy(8.dp)) {
             Trouble()
             if (synth.isPlaying && synth.playsPoints) LegendView(legend ?: !isLow, Modifier.keptClear("legend")) { legend = it }
           }
-          Transport(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(horizontal = 12.dp, vertical = 8.dp).keptClear("bar")) { showsControls = !showsControls }
+          Column(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(horizontal = 12.dp, vertical = 8.dp).keptClear("bar"), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
+            if (synth.visit.stage == FirstVisit.Stage.HINTS) FirstHints(Modifier, choosePhoto, synth.visit::end)
+            Transport(Modifier, choosePhoto, showAbout = { showsAbout = true }) { showsControls = !showsControls }
+          }
         }
         if (isWide && showsControls) Column(Modifier.width(390.dp).fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End))) { Pages(page) { page = it } }
       }
       if (!isWide) Sheet(showsControls, Modifier.align(Alignment.BottomCenter), close = { showsControls = false }) { Pages(page) { page = it } }
+      if (showsAbout) About { showsAbout = false }
     }
   }
 }
@@ -149,12 +158,12 @@ private const val FULL = 0.92f
 
 /** Play, the picture and the controls. The sound's own bar comes above it with the patches (2.51h). */
 @Composable
-private fun Transport(modifier: Modifier, showControls: () -> Unit) = Row(
+private fun Transport(modifier: Modifier, choosePhoto: () -> Unit, showAbout: () -> Unit, showControls: () -> Unit) = Row(
   modifier.widthIn(max = 560.dp).fillMaxWidth().background(Ink.bar, CircleShape).border(1.dp, Ink.line, CircleShape).padding(8.dp),
   Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
 ) {
   PlayButton(Modifier.testTag("play"))
-  PictureMenu(Modifier.weight(1f))
+  PictureMenu(Modifier.weight(1f), choosePhoto, showAbout)
   SignButton(Signs.controls, "Controls", Modifier.testTag("sound"), press = showControls)
 }
 
@@ -171,11 +180,9 @@ private fun PlayButton(modifier: Modifier, size: Int = 52) {
 
 /** Which picture is played. */
 @Composable
-private fun PictureMenu(modifier: Modifier) {
+private fun PictureMenu(modifier: Modifier, choosePhoto: () -> Unit, showAbout: () -> Unit) {
   val synth = LocalSynth.current
   var isOpen by remember { mutableStateOf(false) }
-  // Android's own chooser shows the photos and hands over the one that was touched, so the app needs no permission to see them all.
-  val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(synth::open) }
   val context = LocalContext.current
   val cameras = remember { listOf(PackageManager.FEATURE_CAMERA, PackageManager.FEATURE_CAMERA_FRONT).map(context.packageManager::hasSystemFeature) }
   // Asks the first time, and answers at once when the person has said yes before.
@@ -192,7 +199,7 @@ private fun PictureMenu(modifier: Modifier) {
       Icon(Signs.choose, contentDescription = null, Modifier.size(18.dp), tint = Ink.lilac)
     }
     DropdownMenu(isOpen, onDismissRequest = { isOpen = false }, containerColor = Ink.row) {
-      DropdownMenuItem({ Text("Choose a photo or video") }, onClick = { isOpen = false; photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) })
+      DropdownMenuItem({ Text("Choose a photo or video") }, onClick = { isOpen = false; choosePhoto() })
       val camera = synth.scene as? Picture.Camera
       if (camera != null && cameras.all { it }) DropdownMenuItem({ Text("Turn the camera around") }, onClick = { isOpen = false; synth.show(Picture.Camera(!camera.facesPerson)) })
       if (camera == null && cameras.any { it }) DropdownMenuItem({ Text("Use the camera") }, onClick = { isOpen = false; leave.launch(Manifest.permission.CAMERA) })
@@ -203,6 +210,7 @@ private fun PictureMenu(modifier: Modifier) {
           trailingIcon = { if (one == synth.scene) Icon(Signs.chosen, contentDescription = "Chosen", tint = Ink.lilac) },
         )
       }
+      DropdownMenuItem({ Text("About Chromesthesia") }, onClick = { isOpen = false; showAbout() })
     }
   }
 }
