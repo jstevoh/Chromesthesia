@@ -24,6 +24,7 @@ android {
   externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
   buildFeatures { compose = true; prefab = true }
   compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+  testOptions { unitTests.isIncludeAndroidResources = true }
   // The pictures are the Apple app's, where they lie.
   sourceSets["main"].assets.directories.add("../../apple/App/Pictures")
 }
@@ -37,7 +38,21 @@ dependencies {
   implementation("androidx.compose.material3:material3")
   implementation("androidx.activity:activity-compose:1.13.1")
   implementation("com.google.oboe:oboe:1.11.2")
+  testImplementation("junit:junit:4.13.2")
+  testImplementation("org.robolectric:robolectric:4.18.1")
+  testImplementation(platform("androidx.compose:compose-bom:2026.12.00"))
+  testImplementation("androidx.compose.ui:ui-test-junit4")
+  testImplementation("androidx.test:core:1.7.0")
+  testImplementation("androidx.test.ext:junit:1.3.0")
+  debugImplementation("androidx.compose.ui:ui-test-manifest")
   androidTestImplementation("androidx.test:runner:1.7.0")
   androidTestImplementation("androidx.test:core:1.7.0")
   androidTestImplementation("androidx.test.ext:junit:1.3.0")
+}
+
+// The tests of the screens play the real engine: the kit's, built for this machine.
+tasks.withType<Test>().configureEach {
+  dependsOn(":kit:engine")
+  systemProperty("java.library.path", project(":kit").layout.buildDirectory.dir("native").get().asFile.path)
+  systemProperty("pictures", layout.buildDirectory.dir("pictures").get().asFile.path)
 }

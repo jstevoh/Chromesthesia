@@ -30,6 +30,9 @@ jobs:
           restore-keys: gradle-
       - name: Build
         run: ./gradlew --console=plain :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
+      # Without a phone: Android's own drawing on the machine's Java, with the real engine. Seconds each, so most tests are these.
+      - name: Test the screens
+        run: ./gradlew --console=plain :app:testDebugUnitTest
       - name: Every library is laid out for pages of 16 KB
         run: |
           tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
@@ -45,7 +48,9 @@ jobs:
       - name: Print the pictures
         if: ${{ !cancelled() }}
         run: |
-          for picture in "$RUNNER_TEMP"/pictures/*.png; do
+          sudo apt-get install -y -qq imagemagick > /dev/null
+          for picture in "$RUNNER_TEMP"/pictures/*.png app/build/pictures/*.png; do
+            [ -f "$picture" ] || continue
             name=$(basename "$picture" .png)
             convert "$picture" -resize 1600x1600\> -quality 70 "$RUNNER_TEMP/$name.jpg"
             echo "picture $name of $(stat -c %s "$RUNNER_TEMP/$name.jpg") bytes"

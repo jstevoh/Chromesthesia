@@ -12,9 +12,12 @@ import kotlinx.coroutines.launch
 import org.omnibrains.chromesthesia.kit.Engine
 
 /** What the screens show and change: the engine, the speakers and the picture. It outlives a screen that is made anew. */
-class Synth(app: Application) : AndroidViewModel(app) {
+class Synth(app: Application, output: (Engine) -> Output) : AndroidViewModel(app) {
+  /** The one Android makes for the screen. */
+  constructor(app: Application) : this(app, ::Speakers)
+
   val engine = Engine(48_000.0)
-  val speakers = Speakers(engine)
+  val speakers = output(engine)
   var isPlaying by mutableStateOf(false)
     private set
   /** Why there is no sound, in the system's words. */

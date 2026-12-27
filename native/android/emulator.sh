@@ -4,12 +4,16 @@
 set -euo pipefail
 to=$1; mkdir -p "$to"
 sdk=$ANDROID_HOME; tools=$sdk/cmdline-tools/latest/bin; image="system-images;android-36;google_apis;x86_64"; id=org.omnibrains.chromesthesia
+# Google's two tools look for the phone in different places unless they are told.
+export ANDROID_USER_HOME=$HOME/.android ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p "$ANDROID_AVD_HOME"
 sudo chmod 666 /dev/kvm # or every step of the phone's processor is played by hand
 "$tools/sdkmanager" --install emulator platform-tools "$image" < /dev/null > /dev/null
 echo no | "$tools/avdmanager" create avd --force -n phone -k "$image" -d pixel_7 > /dev/null
 "$sdk/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > "$to/emulator.log" 2>&1 &
+phone=$!
 trap 'adb emu kill > /dev/null 2>&1 || true; tail -5 "$to/emulator.log"' EXIT
 export PATH="$sdk/platform-tools:$PATH"
+sleep 5; kill -0 $phone # it says at once when it can't start
 timeout 300 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done'
 echo "booted after $SECONDS s"
 adb install -r app/build/outputs/apk/debug/app-debug.apk

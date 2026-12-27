@@ -44,7 +44,7 @@ class MainActivity : ComponentActivity() {
 
 /** The frame's own: the picture, the points on it, and Play. The real one is part f of plan/2.51.md. */
 @Composable
-private fun MainScreen(synth: Synth) = BoxWithConstraints(Modifier.fillMaxSize()) {
+internal fun MainScreen(synth: Synth) = BoxWithConstraints(Modifier.fillMaxSize()) {
   val assets = LocalContext.current.assets
   val shape = maxWidth / maxHeight
   val picture = remember(shape < 1) { Picture.ours(assets, "aurora", tall = shape < 1) }
