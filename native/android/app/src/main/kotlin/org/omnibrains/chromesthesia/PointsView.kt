@@ -42,7 +42,7 @@ import org.omnibrains.chromesthesia.kit.RGB
  * own rate while it plays, and nothing else is drawn again with it.
  */
 @Composable
-internal fun Points() {
+internal fun PointsView() {
   val synth = LocalSynth.current
   var frame by remember { mutableLongStateOf(0) }
   // Someone who turned Android's animations off gets points that stand still between four looks a second.

@@ -38,7 +38,7 @@ object Ink {
 @Composable
 fun Dressed(content: @Composable () -> Unit) = MaterialTheme(
   colorScheme = darkColorScheme(
-    primary = Ink.lilac, onPrimary = Ink.panel, secondary = Ink.lilac, secondaryContainer = Ink.play, onSecondaryContainer = Color.White,
+    primary = Ink.lilac, onPrimary = Ink.panel, secondary = Ink.lilac, secondaryContainer = Color(0.27f, 0.25f, 0.35f), onSecondaryContainer = Color.White,
     background = Ink.panel, surface = Ink.panel, surfaceContainer = Ink.row, surfaceContainerHigh = Ink.row, surfaceContainerHighest = Color(0.21f, 0.195f, 0.27f),
     onBackground = Color.White, onSurface = Color.White, onSurfaceVariant = Ink.quiet, error = Color(1f, 0.70f, 0.35f),
   ),

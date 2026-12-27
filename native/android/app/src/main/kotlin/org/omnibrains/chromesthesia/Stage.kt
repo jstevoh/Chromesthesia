@@ -61,5 +61,5 @@ fun Stage(modifier: Modifier = Modifier) = BoxWithConstraints(modifier.fillMaxSi
   })
   val shade by animateFloatAsState(if (synth.isPlaying) 0f else 0.25f, label = "shade")
   Canvas(Modifier.fillMaxSize()) { drawRect(Color.Black, alpha = shade) }
-  Points()
+  PointsView()
 }
