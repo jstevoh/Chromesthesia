@@ -11,6 +11,8 @@
 //   rings     a key let go of has its own release, one held by the pedal stays, one struck again starts again
 //   steps     the scanner's and the drone sequencer's steps against the song's sixteenths, with a changing
 //             tempo, a start between two of them, a cycle, and swing
+//   switched  a sequencer switched on, or put in time, while the song goes on without it, and a song that jumps
+//             again and again: it plays on, on the song's sixteenths where the song leads
 //   place     bar 3 of a song is the same whether it was played from bar 1 or from bar 3
 //   score     score mode sounds only with a key, which its lowest note goes to, and reads where the song is
 //   buffers   asked for 64, 471 or 4096 samples at a time: the same samples, keys and song included
@@ -25,7 +27,7 @@ import { apart, db, rms, spectra } from './native/compare.mjs';
 
 const SR = 48000, { keyFromNotes } = load('midi/keys.ts'), { SCALES } = load('lib/perceptual.ts');
 const fails = [], need = (ok, what) => { if (!ok) fails.push(what); };
-const tool = buildEngine();
+const tool = buildEngine({ asserts: true });
 
 // Something at every place, bright enough for every gate, that is different all over.
 const W = 320, H = 180, picture = path.join(work, 'picture.rgba');
@@ -187,6 +189,30 @@ for (const [name, pieces] of Object.entries(songs)) {
   need(near(at[0], 0.07, 0.001) && at.slice(1).every((t, i) => near(t, 0.25 + 0.125 * i, 0.001)), `a key between two steps plays at ${at.slice(0, 3).map(t => t.toFixed(3))}`);
   const free = play([`host ${KEYS} 1 1`, ...STEPPED, 'watch', 'song 150 0 0', run(0.07), ...on(60), run(1)], 16).scans.map(([t]) => t / SR);
   need(free.every((t, i) => near(t, 0.07 + 0.1 * i, 0.001)) && free.length === 10, `with the song standing, a key's steps are at ${free.slice(0, 3).map(t => t.toFixed(3))}`);
+}
+
+// ---------- switched ----------
+{
+  /** What a score plays, or null when the engine falls over. */
+  const lives = (lines, block) => { try { return play(lines, block); } catch { return null; } };
+  // Sync goes on 1.9 s into a song that is at beat 3 or at bar 200.
+  const FREE = [...SEQ, ...set({ droneSequencerSyncToGlobal: 0 })], ON = Math.round(1.9 * SR), worst = [];
+  const joins = (from, block) => { const pieces = [[137.3, from, 1.9], [137.3, from + 1.9 * 137.3 / 60, 2]], [before, after] = pieces.map(p => song([p]).lines); return [lives([`host ${SONG} 1 1`, ...FREE, 'watch', ...before, ...set({ droneSequencerSyncToGlobal: 1 }), ...after], block), song(pieces).due.filter(([at]) => at > ON)]; };
+  for (const from of [3.1, 800]) {
+    const [s, due] = joins(from, 16), found = s?.steps.filter(([at]) => at > ON + 16) ?? [], off = late(found, due);
+    worst.push(off ?? Infinity);
+    need(off !== null && off < 0.4 && found.every(([, step], i) => step === due[i][1]), `Sync switched on at beat ${from}: ${s ? `${found.length} steps for ${due.length}, ${off?.toFixed(2)} ms off` : 'the engine falls over'}`);
+  }
+  const large = [471, 4096].filter(block => !joins(800, block)[0]);
+  need(!large.length, `Sync switched on in buffers of ${large}: the engine falls over`);
+  console.log(`switched  Sync on while it plays: at most ${Math.max(...worst).toFixed(2)} ms off the song from there on`);
+  // The steps go on beside a song that does not lead, at every moment between two scans.
+  const moments = Array.from({ length: 16 }, (_, k) => 48000 + 50 * k), fell = moments.filter(at => !lives([`host ${ALWAYS} 0 0`, ...PLAIN, `run ${at}`, ...set({ isSequencerEnabled: 1 }), 'run 24000']));
+  need(!fell.length, `the scanner's steps switched on beside a song: the engine falls over at ${fell.length} of ${moments.length} moments`);
+  // A song that is moved again and again within the 10 ms that a scan looks ahead.
+  const jumps = [2, 3, 4, 6].map(times => lives([`host ${ALWAYS} 0 1`, ...PLAIN, 'song 120 0 1', 'run 20000', ...Array.from({ length: times }, (_, k) => [`song 120 ${100 * (k + 1)} 1`, 'run 17']).flat(), 'run 5000'], 512));
+  need(jumps.every(j => j && most(j.x) > 0.01 && j.x.every(Number.isFinite)), `a song that jumps again and again: ${jumps.map(j => (j ? most(j.x).toFixed(3) : 'falls over'))}`);
+  console.log(`switched  the scanner's steps on at ${moments.length - fell.length} of ${moments.length} moments, a song that jumps ${jumps.filter(Boolean).length} of ${jumps.length} times: it plays on`);
 }
 
 // ---------- place ----------

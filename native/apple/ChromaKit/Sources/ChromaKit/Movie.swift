@@ -30,9 +30,12 @@ public final class Movie: LivePicture {
   /// One file: a scene may have a wide and a tall one.
   struct Clip: Sendable {
     private(set) var asset: AVURLAsset
-    let turn: CGImagePropertyOrientation, shape: Double, seconds: Double
+    let turn: CGImagePropertyOrientation, transform: CGAffineTransform, shape: Double, seconds: Double
     /// The tracks with its sound, if it has any.
     let sounds: [CMPersistentTrackID]
+    /// The picture's track and those, to lay out in a line, and which part of the file each fills. Only read.
+    private struct Tracks: @unchecked Sendable { let all: [(track: AVAssetTrack, from: CMTime, to: CMTime)] }
+    private var tracks: Tracks
 
     init(_ url: URL) async throws {
       asset = AVURLAsset(url: url)
@@ -48,16 +51,46 @@ public final class Movie: LivePicture {
       else { throw problem }
       log.notice("opened a video")
       turn = CGImagePropertyOrientation(transform)
+      self.transform = transform
       shape = turn.isOnItsSide ? size.height / size.width : size.width / size.height
       seconds = length.seconds
-      var sounds: [CMPersistentTrackID] = []
-      for track in (try? await asset.loadTracks(withMediaType: .audio)) ?? [] where (try? await track.load(.isEnabled)) ?? true { sounds.append(track.trackID) }
+      var sounds: [CMPersistentTrackID] = [], tracks: [(track: AVAssetTrack, from: CMTime, to: CMTime)] = []
+      func keep(_ track: AVAssetTrack) async { if let part = try? await track.load(.timeRange) { tracks.append((track, part.start, part.end)) } }
+      await keep(track)
+      for track in (try? await asset.loadTracks(withMediaType: .audio)) ?? [] where (try? await track.load(.isEnabled)) ?? true {
+        sounds.append(track.trackID)
+        await keep(track)
+      }
       self.sounds = sounds
+      self.tracks = Tracks(all: tracks)
     }
-    /// The same file, from the system's service as it is now. What was read of it still holds.
+    /// The file laid out in a line that goes round, and its sounds there. Nil when the system won't: then the file is played.
+    func laid(_ line: LoopLine) -> (asset: AVComposition, sounds: [CMPersistentTrackID])? {
+      guard line.rounds > 0, tracks.all.count == 1 + sounds.count else { return nil }
+      func time(_ ticks: Int) -> CMTime { CMTime(value: CMTimeValue(ticks), timescale: CMTimeScale(LoopLine.ticks)) }
+      let made = AVMutableComposition()
+      var ids: [CMPersistentTrackID] = []
+      for (nth, (track, begins, ends)) in tracks.all.enumerated() {
+        guard let copy = made.addMutableTrack(withMediaType: nth == 0 ? .video : .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { return nil }
+        if nth == 0 { copy.preferredTransform = transform } else { ids.append(copy.trackID) }
+        var at = 0
+        for piece in line.pieces {
+          // A sound may begin later than the picture or end sooner: silence there, and the next piece at its own place.
+          let from = max(time(piece.lowerBound), begins), to = min(time(piece.upperBound), ends)
+          if from < to {
+            do { try copy.insertTimeRange(CMTimeRange(start: from, end: to), of: track, at: time(at) + from - time(piece.lowerBound)) } catch { return nil }
+          }
+          at += piece.count
+        }
+      }
+      return (made, ids)
+    }
+    /// The same file, from the system's service as it is now. What was read of it still holds, but its tracks are the old
+    /// service's: it is played as it is from here on, and jumps at the end of a round.
     func again() -> Clip {
       var clip = self
       clip.asset = AVURLAsset(url: asset.url)
+      clip.tracks = Tracks(all: [])
       return clip
     }
     /// How much of it shows in a view of this shape.
@@ -82,6 +115,10 @@ public final class Movie: LivePicture {
   @ObservationIgnored public var shape = 1.0 { didSet { if shape != oldValue { chooseClip(); feed.fill(shape) } } }
   @ObservationIgnored private var clips: [Clip]
   @ObservationIgnored private var showing: Int?
+  /// How the player's item is laid out. The loop may have changed since.
+  @ObservationIgnored private var line: LoopLine
+  /// Where it is now, by the player.
+  public var place: Double { line.place(at: player.currentTime().seconds) }
   /// What the files need while they play, such as leave to read them. Let go with the movie.
   @ObservationIgnored private let keeping: AnyObject?
   @ObservationIgnored private let feed = FrameFeed()
@@ -120,6 +157,7 @@ public final class Movie: LivePicture {
     self.length = length
     self.keeping = keeping
     loop = 0...length
+    line = LoopLine(0...length, of: length, rounds: 0)
   }
   private static func newPlayer() -> AVPlayer {
     let player = AVPlayer()
@@ -204,8 +242,9 @@ public final class Movie: LivePicture {
     guard !isSeeking, let to = wanted else { return }
     wanted = nil
     isSeeking = true
+    let moment = CMTime(seconds: line.moment(of: to), preferredTimescale: CMTimeScale(LoopLine.ticks))
     Task { [player] in
-      _ = await player.seek(to: CMTime(seconds: to, preferredTimescale: 6000), toleranceBefore: .zero, toleranceAfter: .zero)
+      _ = await player.seek(to: moment, toleranceBefore: .zero, toleranceAfter: .zero)
       guard player === self.player else { return }
       isSeeking = false
       landedAt = CACurrentMediaTime()
@@ -265,39 +304,61 @@ public final class Movie: LivePicture {
 
   private func chooseClip() {
     guard let best = best(for: shape), best != showing else { return }
-    let item = AVPlayerItem(asset: clips[best].asset)
+    let isFirst = showing == nil
+    show(best)
+    if !isFirst { go(to: seconds) } // the phone was turned: the other drawing of the same moment
+  }
+  /// Plays a file, laid out for the loop as it is now.
+  private func show(_ best: Int) {
+    let wished = LoopLine(loop, of: clips[best].seconds), laid = clips[best].laid(wished)
+    line = laid == nil ? LoopLine(loop, of: clips[best].seconds, rounds: 0) : wished
+    let item = AVPlayerItem(asset: laid?.asset ?? clips[best].asset)
     let output = AVPlayerItemVideoOutput(outputSettings: Self.plainColours)
     item.add(output)
     sound?.end()
     sound = engine.map { VideoSound(engine: $0, output: output) }
-    item.audioMix = sound?.mix(for: clips[best].sounds)
+    item.audioMix = sound?.mix(for: laid?.sounds ?? clips[best].sounds)
     if item.audioMix == nil { sound = nil }
     setLevel()
     feed.take(from: output, turn: clips[best].turn)
-    let isFirst = showing == nil
     showing = best
     player.replaceCurrentItem(with: item)
-    if !isFirst { go(to: seconds) } // the phone was turned: the other drawing of the same moment
+  }
+
+  /// The loop was changed since the video was laid out.
+  private var isOutOfLine: Bool { line.rounds > 0 && line.loop != loop }
+  private func layAnew(at place: Double) {
+    guard let showing else { return }
+    show(showing)
+    go(to: place)
   }
 
   /// Keeps the slider and the loop.
   private func follow() {
-    let now = player.currentTime(), clock = CACurrentMediaTime()
+    let moment = player.currentTime(), now = line.place(at: moment.seconds), clock = CACurrentMediaTime()
     // A player that the system has let go of says it stands at 0.
-    guard !isSeeking, wanted == nil, now.isNumeric, player.currentItem?.status == .readyToPlay else { return }
+    guard !isSeeking, wanted == nil, moment.isNumeric, player.currentItem?.status == .readyToPlay else { return }
     // Ten times a second is enough for the slider, and each time its bar is drawn again.
-    if abs(seconds - now.seconds) >= 0.1 || (player.rate == 0 && seconds != now.seconds) { seconds = now.seconds }
-    guard player.rate > 0 else { onTheWay = nil; round = nil; return }
-    if let round, clock - landedAt >= 0.1 { look(at: round, now.seconds, clock) }
+    if abs(seconds - now) >= 0.1 || (player.rate == 0 && seconds != now) { seconds = now }
+    guard player.rate > 0 else {
+      (onTheWay, round) = (nil, nil)
+      if isOutOfLine { layAnew(at: now) } // now, so that Play finds it ready
+      return
+    }
+    if let round, clock - landedAt >= 0.1 { look(at: round, now, clock) }
     guard !isSeeking else { return }
-    if now.seconds >= loop.upperBound - 0.02 {
+    if isOutOfLine {
+      // It plays on in the old line until that would go wrong.
+      guard now < loop.lowerBound - 0.1 || now >= min(line.loop.upperBound, loop.upperBound) - 0.02 else { return }
+      layAnew(at: now < loop.lowerBound || now >= loop.upperBound - 0.02 ? loop.lowerBound : now)
+    } else if line.rounds > 0 ? moment.seconds >= line.over - 0.02 : now >= loop.upperBound - 0.02 {
       // A screen that hung just now tells of the end late. It goes on where it would have been by now, or it
       // would fall behind the sound each time.
       goRound(past: onTheWay.map { $0.place + clock - $0.at - loop.upperBound } ?? 0, clock)
-    } else if now.seconds < loop.lowerBound - 0.1 {
+    } else if now < loop.lowerBound - 0.1 {
       go(to: loop.lowerBound)
     } else {
-      onTheWay = (now.seconds, clock)
+      onTheWay = (now, clock)
     }
   }
 

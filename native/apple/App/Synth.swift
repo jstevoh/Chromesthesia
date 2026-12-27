@@ -55,6 +55,17 @@ final class Synth {
     drawnAt = time
     return true
   }
+  /// What the points are drawn from.
+  func scan() -> Scan {
+    #if DEBUG
+    if let held { return held }
+    #endif
+    return engine.scan()
+  }
+  #if DEBUG
+  /// A moment that stands still, for the App Store's pictures (StoreScene.swift).
+  @ObservationIgnored var held: Scan?
+  #endif
   /// Counts changes to the engine's numbers, so that the controls showing them follow.
   private var changes = 0 { didSet { onChange() } }
   /// How many of them are in the file the app opens on next time.

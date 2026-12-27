@@ -137,6 +137,7 @@ struct ChromaEngine {
   // sequencer play next, and whether a key struck between two of them is played at once.
   bool wasOpen = false, wasLed = false, early = false;
   int64_t sixteenth = 0, seqSixteenth = 0;
+  bool wasSeqLed = false; // the drone sequencer kept to the song
   bool wasLeading = false; // the engine's own tempo has a place in a song, for others to follow
   ClockOut clockOut;
   uint32_t heardCalls = 0;
@@ -301,10 +302,11 @@ struct ChromaEngine {
     std::optional<Sequencer::Lead> lead; // from a host
     const bool led = wasLed && now.on(CHROMA_SEQ_SYNCED);
     if (led) {
-      if (starts || !sequencer.running()) seqSixteenth = nextSixteenth();
+      if (starts || !wasSeqLed || !sequencer.running()) seqSixteenth = nextSixteenth(); // while Sync was off, the song went on without it
       const double swing = seqSixteenth & 1 ? std::min(0.9, now.get(CHROMA_SEQ_SWING)) : 0;
       lead = {host.sampleOf((static_cast<double>(seqSixteenth) + swing) / 4, rate), static_cast<int>(seqSixteenth & (CHROMA_STEPS - 1))};
     } else if (starts) lead = {static_cast<double>(clock), 0};
+    wasSeqLed = led;
     sequencer.set(now, play, scannerSteps ? std::optional(nextStep) : std::nullopt, clock, lead);
     if (led && sequencer.stepped()) seqSixteenth++;
     uint64_t asked = taps.exchange(0, std::memory_order_relaxed);
@@ -326,6 +328,7 @@ struct ChromaEngine {
     const bool starts = open && (struck || jumped || !wasOpen || (leads && !wasLed));
     if (wasOpen && (!open || struck)) { scanner.letGo(clock); midi.allOff(heardAt(static_cast<double>(clock))); }
     if (wasOpen && !open) hush();
+    if (leads && (jumped || !wasLed)) sixteenth = nextSixteenth(); // before a key is held, too
     wasOpen = open; wasLed = leads;
     if (!starts) return false;
     scansFrom = clock; scans = 0; wasStepping = false; early = false;
@@ -385,7 +388,7 @@ struct ChromaEngine {
       else { scansFrom = clock; scans = 0; }
     }
     sequence(play, stepping && scanning, starts);
-    const Sample wake = sequencer.running() ? sequencer.wake() : clock + BLOCK;
+    const Sample wake = sequencer.running() ? std::max(clock + 1, sequencer.wake()) : clock + BLOCK;
     if (stepping) {
       const double length = 60 * rate / (now.get(CHROMA_BPM) * 4.0);
       // Synced, there is one grid: the scanner's steps are the drone sequencer's, with its swing.

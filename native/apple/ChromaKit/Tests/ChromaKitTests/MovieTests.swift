@@ -58,7 +58,7 @@ private func apart(_ a: Pixels, _ b: Pixels) -> Int {
   var pixels: [(Pixels, at: Double)] = []
   /// Notes each frame, and where the movie is once the main thread knows of it.
   func listen(to movie: Movie, filling shape: Double) {
-    movie.start(filling: shape) { pixels in Task { @MainActor in self.pixels.append((pixels, at: movie.player.currentTime().seconds)) } }
+    movie.start(filling: shape) { pixels in Task { @MainActor in self.pixels.append((pixels, at: movie.place)) } }
   }
   func wait(_ seconds: Double = 10, until done: (Heard) -> Bool) async throws {
     let end = ContinuousClock.now + .seconds(seconds)
@@ -189,31 +189,35 @@ private func isLike(_ a: RGB, _ b: RGB) -> Bool { abs(Int(a.r) - Int(b.r)) < 40 
 
 /// The screen can hang just as a video comes to its end. The video goes round late then, but not to its
 /// start: to where it would have been, or it falls behind the sound each time.
-@Test(.timeLimit(.minutes(1))) @MainActor func aLateLoopLosesNoTime() async throws {
-  let url = try await video([red, red, red, red], [blue, blue, blue, blue])
+/// With a sound of its own the player has more to do for a jump than without.
+@Test(.timeLimit(.minutes(1)), arguments: [false, true]) @MainActor func aLateLoopLosesNoTime(hasSound: Bool) async throws {
+  let url = hasSound ? try await videoWithATone() : try await video([red, red, red, red], [blue, blue, blue, blue])
   defer { try? FileManager.default.removeItem(at: url) }
   let movie = try await Movie([url]), heard = Heard()
+  #expect(movie.hasSound == hasSound)
   movie.isMuted = true
+  movie.sounds(through: Engine(sampleRate: 48000))
   heard.listen(to: movie, filling: 16.0 / 9)
   defer { movie.end() }
   try await heard.wait { !$0.pixels.isEmpty }
   movie.follow(playing: true, seen: true)
-  func place() -> Double { movie.player.currentTime().seconds }
+  func place() -> Double { movie.place }
+  let end = movie.length
   func hang(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
   var lost: [Double] = [], later: [Double] = []
   for stall in [0, 0.3, 0.5] {
-    try await heard.wait { _ in place() > 0.8 && place() < 1.6 }
+    try await heard.wait { _ in place() > end - 1.2 && place() < end - 0.4 }
     let (began, from) = (CACurrentMediaTime(), place())
-    try await heard.wait { _ in place() > 1.85 }
+    try await heard.wait { _ in place() > end - 0.15 }
     if stall > 0 { hang(stall) }
-    try await heard.wait { _ in place() < 1.6 }
+    try await heard.wait { _ in place() < end - 0.4 }
     try await Task.sleep(for: .seconds(0.3))
     func behind() -> Double { (CACurrentMediaTime() - began - place() + from).remainder(dividingBy: movie.length) }
     lost.append(behind())
     try await Task.sleep(for: .seconds(0.2)) // a jump that took far too long is made up for by then
     later.append(behind())
   }
-  print("seconds lost at the end of a video, the screen hanging for 0, 0.3 and 0.5 s: \(lost), and 0.2 s later: \(later)")
+  print("seconds lost at the end of a video with\(hasSound ? "" : "out") sound, the screen hanging for 0, 0.3 and 0.5 s: \(lost), and 0.2 s later: \(later)")
   // What it would have lost without allowing for the jump is the two together.
   print("seconds each jump took, allowed and beyond: \(movie.rounds.map { ($0.allowed, $0.lost, $0.isSecondTry ? "second try" : "") })")
   #expect(lost.allSatisfy { abs($0) < 0.1 }, "seconds lost: \(lost)")
@@ -297,7 +301,7 @@ private func quarters(of art: FilmArt) throws -> [RGB] {
     if n == 5 { movie.follow(playing: true, seen: true) }
     recording.hear(sound, at: began + Double(n) / 10)
     try await Task.sleep(for: .seconds(max(0, began + Double(n + 1) / 10 - Recording.now)))
-    if turned == nil, movie.player.currentTime().seconds >= 1 { turned = Recording.now - began }
+    if turned == nil, movie.place >= 1 { turned = Recording.now - began }
   }
   movie.film(nil)
   let film = try await recording.finish(), blueAt = try #require(turned, "the video did not play")

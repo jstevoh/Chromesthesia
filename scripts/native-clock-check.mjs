@@ -9,6 +9,7 @@
 //   sent      the engine's own clock: Start, a pulse 24 times a beat with every step on a sixth one, also when the
 //             tempo is moved or the sequencer swings, Stop, and the same whatever the host's buffers
 //   passed    a second engine that hears the first one's clock plays the same steps at the same moments
+//   switched  the sequencer's Sync goes on while another's clock, or its own, leads: its steps are the song's from there on
 //   off       with nobody's clock to follow, and with the clock turned off again, the sound is the app's own
 //   score     score mode reads the picture where the song is, another's or its own
 //   heard     the first beat's pulse is dated for the moment its sound comes out, the limiter's look-ahead included
@@ -19,7 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { buildEngine, work } from './native/engine.mjs';
 
-const tool = buildEngine(), fails = [], need = (ok, what) => { if (!ok) fails.push(what); };
+const tool = buildEngine({ asserts: true }), fails = [], need = (ok, what) => { if (!ok) fails.push(what); };
 let seed = 7;
 const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
 const START = 250, GOES_ON = 251, STOP = 252, POSITION = 242, PULSE = 248;
@@ -147,6 +148,15 @@ for (const [name, patch, swing] of [['scanner', STEPS, 0], ['sequencer', SEQ, 0]
   console.log(`passed      ${pairs.length} steps, ${pairs.filter(p => p[1]).length} the same; at most ${ms(o)} ms apart, and ${ms(most(pairs.map(p => p[0])))} in the second after the tempo leaps`);
   need(pairs.every(p => p[1]) && o < 3 && most(pairs.map(p => p[0])) < 60, `another engine on this one's clock: ${pairs.filter(p => !p[1]).length} other steps, ${ms(o)} ms apart`);
   need(cable.length > 300, 'too short a clock to follow');
+}
+for (const swing of [0, 0.4]) {
+  const FREE = [...SEQ, ...set({ droneSequencerSyncToGlobal: 0, droneSequencerSwing: swing })];
+  let h = null;
+  try { h = play(['clock 0 1', ...FREE, ...set({ bpm: 133 }), 'watch', 'play', run(3.03), ...set({ droneSequencerSyncToGlobal: 1 }), run(3)], 16); } catch { /* it fell over */ }
+  const every = swing ? 12 : 6, beats = h ? said(h.midi).filter(m => m[1] === PULSE).map(m => m[0]).filter((_, k) => k % every === 0).filter(t => t > 3.031) : [];
+  const steps = h ? h.steps.filter(([at, step]) => at / SR > 3.031 && !(swing && step & 1)).map(([at]) => at / SR) : [], o = apart(steps, beats);
+  console.log(`switched    Sync on at 3.03 s${swing ? ', swinging' : ''}: ${h ? `${steps.length} steps at most ${ms(o)} ms from their pulses` : 'THE ENGINE FALLS OVER'}`);
+  need(h && o < 0.4, `Sync switched on while it plays: ${h ? `${steps.length} steps for ${beats.length}, ${ms(o)} ms off` : 'the engine falls over'}`);
 }
 {
   const free = play([...PLAIN, 'play', run(3)], 512), follows = play(['clock 1 0', ...PLAIN, 'play', run(3)], 512), again = play(['clock 1 1', 'clock 0 0', ...STEPS, 'play', run(3)], 512), own = play([...STEPS, 'play', run(3)], 512);

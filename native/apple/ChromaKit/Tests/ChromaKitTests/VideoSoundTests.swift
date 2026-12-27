@@ -125,7 +125,7 @@ func passages(of mark: Double, in looks: [Sighting]) -> [Double] {
   // a good while sooner on GitHub's Macs.
   var places: [Sighting] = []
   while places.last.map({ $0.clock - places[0].clock < 8 }) ?? true {
-    if movie.player.rate > 0, !places.isEmpty || movie.player.currentTime().seconds > 0 { places.append((CACurrentMediaTime(), movie.player.currentTime().seconds)) }
+    if movie.player.rate > 0, !places.isEmpty || movie.place > 0 { places.append((CACurrentMediaTime(), movie.place)) }
     try await Task.sleep(for: .milliseconds(4))
     try #require(speakers.now < 25, "in 25 s the video played \(places.count) looks long; \(movie.pieces)")
   }
@@ -137,6 +137,9 @@ func passages(of mark: Double, in looks: [Sighting]) -> [Double] {
   let starts = passages(of: 1, in: places), longest = zip(places, places.dropFirst()).map { $1.clock - $0.clock }.max() ?? 0
   print("a video was looked at \(places.count) times, at most \(longest) s apart, and came to 1 s at \(starts.map { $0 - places[0].clock }) s")
   #expect(starts.count >= 2, "the picture came to 1 s \(starts.count) times")
+  let around = zip(starts, starts.dropFirst()).map { $1 - $0 - movie.length }
+  print("seconds a round takes longer than its video: \(around)")
+  #expect(around.allSatisfy { abs($0) < 0.1 }, "\(around)")
   let first = speakers.clock(0)
   let late = starts.map { start in speakers.tone(after: max(0, start - first - 0.5)).map { $0 - (start - first) } ?? .infinity }
   print("seconds a video's sound is behind its picture: \(late)")
@@ -150,7 +153,7 @@ func passages(of mark: Double, in looks: [Sighting]) -> [Double] {
   }
 
   // Muted, and on again.
-  func inTheTone() async throws { while !(1.2..<1.6).contains(movie.player.currentTime().seconds) { try await Task.sleep(for: .milliseconds(5)) } }
+  func inTheTone() async throws { while !(1.2..<1.6).contains(movie.place) { try await Task.sleep(for: .milliseconds(5)) } }
   try await inTheTone()
   movie.isMuted = true
   try await Task.sleep(for: .seconds(0.6))

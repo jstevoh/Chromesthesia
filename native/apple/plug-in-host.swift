@@ -1,5 +1,6 @@
 // A host of a few lines, for plug-in.sh: it finds the plug-in in the system's list, as Logic does, runs it in a process of
 // its own, holds a key, moves the controls, opens its window wide and narrow, and leaves a picture of each in the folder it is given.
+// With a name after the folder it only makes the App Store's picture of the plug-in, called that (store-pictures.sh).
 import AVFoundation
 import AppKit
 import CoreAudioKit
@@ -70,9 +71,33 @@ func quickNumbers(_ kind: AudioComponentDescription) async throws -> (rounds: In
   return (rounds, wrong)
 }
 
+@MainActor func forTheStore(_ name: String) async throws {
+  let unit = try await AUAudioUnit.instantiate(with: kind, options: .loadOutOfProcess)
+  try unit.allocateRenderResources()
+  let view: NSViewController? = await withCheckedContinuation { done in unit.requestViewController { done.resume(returning: $0) } }
+  guard let view else { return said("it has a window", false) }
+  let size = NSRect(x: 60, y: 60, width: 1180, height: 730), window = NSWindow(contentRect: size, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+  window.title = "Chromesthesia"
+  window.appearance = NSAppearance(named: .darkAqua)
+  let room = NSView(frame: NSRect(origin: .zero, size: size.size))
+  window.contentView = room
+  view.view.frame = room.bounds
+  view.view.autoresizingMask = [.width, .height]
+  room.addSubview(view.view)
+  NSApplication.shared.activate(ignoringOtherApps: true)
+  window.makeKeyAndOrderFront(nil)
+  try await Task.sleep(for: .seconds(3))
+  // It moves only as sound is asked of it, and so stands still for the picture with its notes sounding.
+  var at = 0.0
+  unit.scheduleMIDIEventBlock?(AUEventSampleTimeImmediate, 0, 3, [0x90, 57, 100])
+  for _ in 0..<8 { _ = try most(unit, from: &at) }
+  try await picture(of: window, name)
+}
+
+func code(_ s: String) -> OSType { s.utf8.reduce(0) { $0 << 8 | OSType($1) } }
+let kind = AudioComponentDescription(componentType: code("aumu"), componentSubType: code("Chrm"), componentManufacturer: code("OmBr"), componentFlags: 0, componentFlagsMask: 0)
+
 @MainActor func use() async throws {
-  func code(_ s: String) -> OSType { s.utf8.reduce(0) { $0 << 8 | OSType($1) } }
-  let kind = AudioComponentDescription(componentType: code("aumu"), componentSubType: code("Chrm"), componentManufacturer: code("OmBr"), componentFlags: 0, componentFlagsMask: 0)
   let found = AVAudioUnitComponentManager.shared().components(matching: kind)
   said("in the system's list: \(found.map { "\($0.manufacturerName): \($0.name) \($0.versionString)" })", found.count == 1)
   let unit = try await AUAudioUnit.instantiate(with: kind, options: .loadOutOfProcess)
@@ -135,7 +160,7 @@ func quickNumbers(_ kind: AudioComponentDescription) async throws -> (rounds: In
 let app = NSApplication.shared
 app.setActivationPolicy(.regular)
 Task { @MainActor in
-  do { try await use() } catch { said("\(error)", false) }
+  do { if CommandLine.arguments.count > 2 { try await forTheStore(CommandLine.arguments[2]) } else { try await use() } } catch { said("\(error)", false) }
   exit(Told.isGood ? 0 : 1)
 }
 Task { @MainActor in

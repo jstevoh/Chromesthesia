@@ -49,6 +49,8 @@ jobs:
       # One test at a time: beside the patches' two minutes of sound on every core, a video's frames came
       # 0.23 s late, and how late they come is what its test measures. A film is recorded in real time too.
       # Which test is in which step goes by its file's name, and the first of them takes all the others don't.
+      # On 2026-12-26 a Mac stopped whole in "the sound and the rest", past the step's own limit and with no log:
+      # so that one is in four now. The step GitHub shows as running is all such a Mac leaves behind.
       # `time -l` says how much memory each needed ("maximum resident set size").
       - name: Build the kit
         id: kit
@@ -56,8 +58,20 @@ jobs:
         run: swift build --build-tests --package-path ChromaKit
       - name: Test the sound and the rest
         if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
-        timeout-minutes: 10 # takes 4 to 6
-        run: /usr/bin/time -l swift test --skip-build --package-path ChromaKit --no-parallel --skip '/(Movie|VideoSound|Recording|Film)\w*\.swift'
+        timeout-minutes: 10 # takes 2 to 4
+        run: /usr/bin/time -l swift test --skip-build --package-path ChromaKit --no-parallel --skip '/(Movie|VideoSound|Recording|Film|Drone|Sequencer|MIDI|Look|Legend|Show|Art|Unit|Inside)\w*\.swift'
+      - name: Test drones and the sequencer
+        if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
+        timeout-minutes: 6 # takes 1 to 3
+        run: /usr/bin/time -l swift test --skip-build --package-path ChromaKit --no-parallel --filter '/(Drone|Sequencer)\w*\.swift'
+      - name: Test MIDI and pictures
+        if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
+        timeout-minutes: 5 # takes less than 1
+        run: /usr/bin/time -l swift test --skip-build --package-path ChromaKit --no-parallel --filter '/(MIDI|Look|Legend|Show|Art)\w*\.swift'
+      - name: Test the plug-in
+        if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
+        timeout-minutes: 6 # takes 1 to 2
+        run: /usr/bin/time -l swift test --skip-build --package-path ChromaKit --no-parallel --filter '/(Unit|Inside)\w*\.swift'
       - name: Test videos
         if: ${{ !cancelled() && steps.kit.outcome == 'success' }}
         timeout-minutes: 5 # takes 1

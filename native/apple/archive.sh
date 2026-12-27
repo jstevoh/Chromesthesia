@@ -30,9 +30,17 @@ codesign -d --entitlements - --xml "$app" > "$out/asks.plist" 2>/dev/null
 rule 'app' "$(said CFBundleIdentifier)" org.omnibrains.chromesthesia
 rule 'build number' "$(said CFBundleVersion)" "$build"
 rule 'no question about encryption' "$(said ITSAppUsesNonExemptEncryption)" false
-# The plug-in (roadmap 2.50) is built with every release, and goes into the app with version 1.1: take
-# EXCLUDED_SOURCE_FILE_NAMES out of the app's Release settings and turn this rule round.
-rule 'plug-ins inside' "$(ls "$inside/PlugIns" 2> /dev/null | tr '\n' ' ')" ''
+# The plug-in (roadmap 2.50). Apple refuses an app whose plug-in has another version, or no privacy manifest of its own.
+rule 'plug-ins inside' "$(ls "$inside/PlugIns" 2> /dev/null | xargs)" ChromesthesiaPlugIn.appex
+plug=$inside/PlugIns/ChromesthesiaPlugIn.appex
+if [ "$system" == macOS ]; then plug=$plug/Contents; fi
+tells() { /usr/libexec/PlistBuddy -c "Print :$1" "$plug/Info.plist" 2>&1; }
+rule 'plug-in' "$(tells CFBundleIdentifier)" org.omnibrains.chromesthesia.plugin
+rule "plug-in's version" "$(tells CFBundleShortVersionString), $(tells CFBundleVersion)" "$(said CFBundleShortVersionString), $build"
+rule 'plug-in for a host' "$(tells NSExtension:NSExtensionPointIdentifier)" com.apple.AudioUnit-UI
+rule "plug-in's name in a song" "$(tells NSExtension:NSExtensionAttributes:AudioComponents:0:type) $(tells NSExtension:NSExtensionAttributes:AudioComponents:0:subtype) $(tells NSExtension:NSExtensionAttributes:AudioComponents:0:manufacturer)" 'aumu Chrm OmBr'
+# The engine's asserts would end the app, or the host the plug-in plays in; Package.swift takes them out of a release.
+rule "files with the engine's asserts in them" "$(grep -rlF '!full()' "$app" | wc -l | xargs)" 0
 if [ "$system" == macOS ]; then
   # What the Mac App Store asks for beside that: the sandbox, a category, and both kinds of Mac for macOS 15.
   rule 'for every Mac' "$(lipo -archs "$inside/MacOS/Chromesthesia" | tr ' ' '\n' | sort | xargs)" 'arm64 x86_64'
@@ -44,12 +52,18 @@ if [ "$system" == macOS ]; then
   rule 'iCloud' "$(asks com.apple.developer.ubiquity-kvstore-identifier)" "$team.org.omnibrains.chromesthesia"
   rule 'privacy manifest' "$(manifest "$inside/Resources")" 'as in App'
   rule 'icon' "$(said CFBundleIconName)" AppIcon
+  codesign -d --entitlements - --xml "$inside/PlugIns/ChromesthesiaPlugIn.appex" > "$out/asks.plist" 2>/dev/null
+  rule "plug-in's sandbox" "$(asks com.apple.security.app-sandbox)" true
+  rule 'plug-in for every Mac' "$(lipo -archs "$plug/MacOS/ChromesthesiaPlugIn" | tr ' ' '\n' | sort | xargs)" 'arm64 x86_64'
+  rule "plug-in's privacy manifest" "$(manifest "$plug/Resources")" 'as in App'
   exit $bad
 fi
 rule 'plays in the background' "$(said UIBackgroundModes:0)" audio
 rule 'for iPhones' "$(lipo -archs "$app/Chromesthesia")" arm64
 rule 'iCloud' "$(asks com.apple.developer.ubiquity-kvstore-identifier)" "$team.org.omnibrains.chromesthesia"
 rule 'privacy manifest' "$(manifest "$app")" 'as in App'
+rule "plug-in's privacy manifest" "$(manifest "$plug")" 'as in App'
+rule 'plug-in for iPhones' "$(lipo -archs "$plug/ChromesthesiaPlugIn")" arm64
 rule 'a scene for a projector' "$(said UIApplicationSceneManifest:UIApplicationSupportsMultipleScenes)" true
 rule 'icon' "$(said CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName)" AppIcon
 exit $bad

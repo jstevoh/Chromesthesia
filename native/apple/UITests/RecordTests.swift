@@ -48,9 +48,13 @@ final class RecordTests: XCTestCase {
     keep("9-video-maker")
     app.buttons["export"].tap()
     // Ten seconds of 1080 by 1920; a Mac without a graphics chip encodes them slower than they play.
-    wait(takes.element(boundBy: 1), "the export is not in the list", "exists == true", 180)
-    XCTAssertTrue((0..<2).contains { takes.element(boundBy: $0).label.contains("0:10") }, "the export is not ten seconds long")
+    let export = app.buttons.matching(NSPredicate(format: "identifier == 'take' AND label CONTAINS '0:10'")).firstMatch
+    wait(export, "no export of ten seconds in the list", "exists == true", 180)
     keep("9-recordings")
+    // The newest is the first. On an iPad mini the recording lies below the sheet's edge, where a list makes no row.
+    let list = app.collectionViews.containing(.button, identifier: "take").firstMatch
+    for _ in 0..<4 where takes.count < 2 { list.scroll(by: 0.3, inTheMargin: true) }
+    XCTAssertEqual(takes.count, 2, "the recording is no longer in the list")
   }
 
   /// A video is offered both ways too, and made without playing it.
