@@ -10,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.test.espresso.IdlingPolicies
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -25,7 +24,7 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [35], qualifiers = "w412dp-h915dp-420dpi")
 class DialogTrial {
   @get:Rule val screen = createComposeRule()
-  @Before fun soon() = IdlingPolicies.setMasterPolicyTimeout(6, TimeUnit.SECONDS)
+  @Before fun soon() { Class.forName("androidx.test.espresso.IdlingPolicies").getMethod("setMasterPolicyTimeout", Long::class.javaPrimitiveType, TimeUnit::class.java).invoke(null, 6L, TimeUnit.SECONDS) }
   private fun rests(name: String, byHand: Boolean = false, content: @Composable () -> Unit) {
     if (byHand) screen.mainClock.autoAdvance = false
     val how = try { screen.setContent(content); screen.waitForIdle(); "rests" } catch (e: Throwable) { "NO: ${e.javaClass.simpleName}" }
