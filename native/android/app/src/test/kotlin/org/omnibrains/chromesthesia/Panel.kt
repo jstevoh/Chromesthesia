@@ -12,8 +12,10 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -39,6 +41,8 @@ sealed interface Line {
   class Toggle(val name: String, override val key: String, override val nth: Int? = null) : Line
   /** `some` are choices as they are named, by their numbers; `all` is how many there are. */
   class Choice(val name: String, override val key: String, val some: Map<Int, String>, override val nth: Int? = null, val all: Int = Parameter.named(key).choices.size) : Line
+  /** All in sight; `names` by the engine's numbers from `first` on. */
+  class Segments(val name: String, override val key: String, val names: List<String>, val first: Int = 0) : Line { override val nth get() = null }
   /** On the page, and tried by a test of its own. */
   class Own(val tag: String) : Line { override val key get() = tag; override val nth get() = null }
 }
@@ -58,6 +62,7 @@ fun ComposeContentTestRule.prove(synth: Synth, lines: List<Line>) {
     is Line.Dial -> dial(synth, line)
     is Line.Toggle -> toggle(synth, line)
     is Line.Choice -> choice(synth, line)
+    is Line.Segments -> segments(synth, line)
     is Line.Own -> {}
   }
 }
@@ -106,6 +111,14 @@ private fun ComposeContentTestRule.toggle(synth: Synth, line: Line.Toggle) {
   moves(synth, line, if (was) 1.0 else 0.0) { control(line).performClick(); waitForIdle() }
 }
 
+private fun ComposeContentTestRule.segments(synth: Synth, line: Line.Segments) {
+  control(line).isCalled(line.name)
+  val was = synth[line.key].toInt() - line.first
+  for (at in line.names.indices.filter { it != was } + was) moves(synth, line, (line.first + at).toDouble()) {
+    onNodeWithContentDescription("${line.name}: ${line.names[at]}").performClick(); waitForIdle()
+  }
+}
+
 private fun ComposeContentTestRule.choice(synth: Synth, line: Line.Choice) {
   control(line).isCalled(line.name)
   val was = synth[line.key, line.nth].toInt()
@@ -118,4 +131,12 @@ private fun ComposeContentTestRule.choice(synth: Synth, line: Line.Choice) {
     moves(synth, line, at.toDouble()) { items[at].performScrollTo().performClick(); waitForIdle() }
     line.some[at]?.let { assertEquals("choice $at of ${line.key}", it, control(line).says()) }
   }
+}
+
+/** Opens a menu and takes one of its choices. */
+fun ComposeContentTestRule.take(tag: String, choice: String) {
+  onNodeWithTag(tag).performScrollTo().performClick()
+  waitForIdle()
+  onNode(hasText(choice) and hasAnyAncestor(isPopup())).performScrollTo().performClick()
+  waitForIdle()
 }

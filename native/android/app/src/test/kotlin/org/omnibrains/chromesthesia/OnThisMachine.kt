@@ -8,7 +8,19 @@ import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import org.omnibrains.chromesthesia.kit.Engine
+import org.junit.runners.model.FrameworkMethod
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.internal.bytecode.InstrumentationConfiguration
 import java.io.File
+
+/**
+ * Robolectric loads the app's classes anew for each kind of phone it plays. The kit's stay as they are, because Java takes
+ * the engine's library once only, and so do those that the kit's own functions speak of.
+ */
+class OnThisMachine(test: Class<*>) : RobolectricTestRunner(test) {
+  override fun createClassLoaderConfig(method: FrameworkMethod): InstrumentationConfiguration =
+    InstrumentationConfiguration.Builder(super.createClassLoaderConfig(method)).doNotAcquirePackage("org.omnibrains.chromesthesia.kit.").doNotAcquirePackage("kotlinx.serialization.").doNotAcquirePackage("kotlin.").build()
+}
 
 /** Speakers for a machine that has none: `play` takes the sound out of the engine, as fast as it can be made. */
 class SilentOutput(private val engine: Engine) : Output {

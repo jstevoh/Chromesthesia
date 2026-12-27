@@ -17,6 +17,9 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -74,6 +77,10 @@ fun interface Said {
     val times = Said { text("%.2f×", it) }
     val beats = Said { "${it.roundToInt()} BPM" }
     val plain = Said { text("%.1f", it) }
+    /** The nearest note, with its octave: 440 Hz is A4, and 60 is C4. */
+    fun note(midi: Int) = noteNames[midi.mod(12)] + (midi.floorDiv(12) - 1)
+    val note = Said { note(it.roundToInt()) }
+    val pitch = Said { text("%.1f Hz, ", it) + note((69 + 12 * log2(it / 440)).roundToInt()) }
     /** The output's filter, as the engine reads it (master.cpp). */
     val cutoff = Said { if (it >= 0.99) "Open" else "${(200 * 100.0.pow(it)).roundToInt()} Hz" }
     /** A number and what it counts: "%.1f semitones". */
@@ -92,6 +99,8 @@ fun Dial(
   owner: String = "",
   /** Goes by octaves, not by hertz: as much of the slider for 50 to 100 as for 1000 to 2000. */
   byEar: Boolean = false,
+  /** Stops at whole numbers only. */
+  isWhole: Boolean = false,
 ) {
   val synth = LocalSynth.current
   val value = synth[key, nth]
@@ -111,6 +120,7 @@ fun Dial(
           at <= place(range.start) -> range.start
           at >= place(range.endInclusive) -> range.endInclusive
           byEar -> 2.0.pow(at.toDouble())
+          isWhole -> at.roundToInt().toDouble()
           else -> at.toDouble()
         }
       },
@@ -145,11 +155,11 @@ fun Choice(name: String, key: String, nth: Int? = null, about: String? = null, w
   Choice(name, names, synth[key, nth].toInt(), Modifier.testTag(tag(key, nth)), about) { synth[key, nth] = it.toDouble() }
 }
 
-/** A menu for anything. `about` is a line on what is chosen. Nothing is chosen at -1. */
+/** A menu for anything. `about` is a line on what is chosen. At -1 nothing is chosen, and it says `none`. */
 @Composable
-fun Choice(name: String, names: List<String>, chosen: Int, modifier: Modifier = Modifier, about: String? = null, choose: (Int) -> Unit) {
+fun Choice(name: String, names: List<String>, chosen: Int, modifier: Modifier = Modifier, about: String? = null, none: String = "None", choose: (Int) -> Unit) {
   var isOpen by remember { mutableStateOf(false) }
-  val shown = names.getOrElse(chosen) { "None" }
+  val shown = names.getOrElse(chosen) { none }
   Box {
     Row(
       modifier.fillMaxWidth().clickable(role = Role.DropdownList) { isOpen = true }.semantics(mergeDescendants = true) { stateDescription = shown }.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -174,6 +184,34 @@ fun Choice(name: String, names: List<String>, chosen: Int, modifier: Modifier = 
     }
   }
 }
+
+/** A few choices side by side, all in sight. Its parts are found by "$tag.0", "$tag.1" and so on. */
+@Composable
+fun Segments(name: String, names: List<String>, chosen: Int, tag: String, choose: (Int) -> Unit) =
+  Row(Modifier.fillMaxWidth().testTag(tag).semantics { contentDescription = name }.padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+    Text(name, Modifier.clearAndSetSemantics {}, color = Color.White)
+    SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
+      names.forEachIndexed { at, it ->
+        SegmentedButton(
+          at == chosen, { choose(at) }, SegmentedButtonDefaults.itemShape(at, names.size), icon = {},
+          colors = SegmentedButtonDefaults.colors(activeContainerColor = Ink.play, activeContentColor = Color.White, inactiveContainerColor = Color.Transparent, inactiveContentColor = Color.White),
+          modifier = Modifier.semantics { contentDescription = "$name: $it" },
+        ) { Text(it, maxLines = 1) }
+      }
+    }
+  }
+@Composable
+fun Segments(name: String, key: String, names: List<String>, first: Int = 0) {
+  val synth = LocalSynth.current
+  Segments(name, names, synth[key].toInt() - first, key) { synth[key] = (it + first).toDouble() }
+}
+
+/** Something to press among the controls. */
+@Composable
+fun Action(name: String, tag: String, isOn: Boolean = true, press: () -> Unit) =
+  Row(Modifier.fillMaxWidth().testTag(tag).clickable(isOn, role = Role.Button, onClick = press).heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(name, color = if (isOn) Ink.lilac else Ink.quiet.copy(alpha = 0.6f))
+  }
 
 /** The twelve notes, for a menu. */
 val noteNames: List<String> = NOTE_NAMES.toList()

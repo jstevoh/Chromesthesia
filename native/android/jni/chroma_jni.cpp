@@ -70,6 +70,31 @@ CORE(jint, read)(JNIEnv *env, jobject, jlong e, jfloatArray to) {
   env->SetFloatArrayRegion(to, 0, CHROMA_POINTS * 4, all);
   return sounding;
 }
+/// In landscape mode, x and y in turn of the loop that is a point's wave. Returns how many places it wrote.
+CORE(jint, loop)(JNIEnv *env, jobject, jlong e, jint point, jfloatArray xy) {
+  jfloat *to = env->GetFloatArrayElements(xy, nullptr);
+  if (!to) return 0;
+  const int count = chroma_loop(at(e), point, to, env->GetArrayLength(xy) / 2);
+  env->ReleaseFloatArrayElements(xy, to, 0);
+  return count;
+}
+CORE(jdouble, playhead)(JNIEnv *, jobject, jlong e) { return chroma_playhead(at(e)); }
+/// Red, green and blue as the picture has them and the share of it, for each of its main colors.
+CORE(jfloatArray, colors)(JNIEnv *env, jobject, jlong e) {
+  ChromaColour colours[CHROMA_COLOURS];
+  const int count = chroma_read_colours(at(e), colours);
+  jfloat all[CHROMA_COLOURS * 4];
+  for (int k = 0; k < count; k++) { all[k * 4] = colours[k].red; all[k * 4 + 1] = colours[k].green; all[k * 4 + 2] = colours[k].blue; all[k * 4 + 3] = colours[k].share; }
+  jfloatArray to = env->NewFloatArray(count * 4);
+  if (to) env->SetFloatArrayRegion(to, 0, count * 4, all);
+  return to;
+}
+CORE(jstring, instrument)(JNIEnv *env, jobject, jlong e, jint nth) {
+  ChromaColour colours[CHROMA_COLOURS];
+  return nth >= 0 && nth < chroma_read_colours(at(e), colours) ? text(env, colours[nth].instrument) : nullptr;
+}
+CORE(jint, step)(JNIEnv *, jobject, jlong e) { return chroma_step(at(e)); }
+CORE(void, playStep)(JNIEnv *, jobject, jlong e, jint voice, jint step) { chroma_play_step(at(e), voice, step); }
 CORE(jfloat, peak)(JNIEnv *, jobject, jlong e) { float peak = 0, reduction = 0; chroma_meter(at(e), &peak, &reduction); return peak; }
 CORE(void, setPlaying)(JNIEnv *, jobject, jlong e, jboolean playing) { chroma_set_playing(at(e), playing); }
 CORE(void, render)(JNIEnv *env, jobject, jlong e, jfloatArray left, jfloatArray right, jint frames) {

@@ -19,6 +19,12 @@ internal object Core {
   external fun isFormula(formula: String): Boolean
   external fun setPicture(engine: Long, rgba: ByteArray, width: Int, height: Int)
   external fun read(engine: Long, points: FloatArray): Int
+  external fun loop(engine: Long, point: Int, xy: FloatArray): Int
+  external fun playhead(engine: Long): Double
+  external fun colors(engine: Long): FloatArray
+  external fun instrument(engine: Long, nth: Int): String?
+  external fun step(engine: Long): Int
+  external fun playStep(engine: Long, voice: Int, step: Int)
   external fun peak(engine: Long): Float
   external fun setPlaying(engine: Long, playing: Boolean)
   external fun render(engine: Long, left: FloatArray, right: FloatArray, frames: Int)
@@ -74,6 +80,9 @@ class Parameter private constructor(
   }
 }
 
+/** One of the picture's main colors, 0 to 1 each; `share` is how much of the picture it is. */
+data class PictureColor(val red: Double, val green: Double, val blue: Double, val share: Double, val instrument: String)
+
 /** The sound engine. `render` belongs to one thread, everything else to one other: chroma_core.h says more. */
 class Engine(val sampleRate: Double) : AutoCloseable {
   enum class Axis { X, Y }
@@ -107,6 +116,21 @@ class Engine(val sampleRate: Double) : AutoCloseable {
     require(points.size >= Parameter.POINTS * 4) { "${points.size} is too short" }
     return Core.read(open, points)
   }
+  /** In landscape mode, the loop over the picture that is a point's wave: x and y in turn, 0 to 1. Empty in the others. */
+  fun loop(point: Int, places: Int = 128): FloatArray = FloatArray(2 * places).let { it.copyOf(2 * Core.loop(open, point, it)) }
+  /** In score mode, where the picture is read, 0 to 1 across it; null when it isn't. */
+  val playhead: Double? get() = Core.playhead(open).takeIf { it >= 0 }
+
+  /** The picture's main colors, from low to high: as many as `colourCount` asks for, or fewer. */
+  fun colors(): List<PictureColor> = Core.colors(open).toList().chunked(4).mapIndexed { nth, (red, green, blue, share) ->
+    PictureColor(red / 255.0, green / 255.0, blue / 255.0, share.toDouble(), Core.instrument(open, nth).orEmpty())
+  }
+
+  /** The step the drone sequencer played last, 0 to 15, or null before its first. */
+  val step: Int? get() = Core.step(open).takeIf { it >= 0 }
+  /** Plays one step of one of the sequencer's voices now, on or not, while the engine plays. */
+  fun playStep(step: Int, voice: Int) = Core.playStep(open, voice, step)
+
   /** The loudest sample since the last call, 0 to 1. */
   fun peak(): Float = Core.peak(open)
 

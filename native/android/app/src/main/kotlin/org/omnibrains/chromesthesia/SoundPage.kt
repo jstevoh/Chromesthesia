@@ -1,9 +1,11 @@
 package org.omnibrains.chromesthesia
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -39,6 +41,7 @@ fun SoundPage() {
   Section(footer = modes[mode]?.second) {
     Choice("Sound mode", "soundMode", words = Parameter.named("soundMode").choices.map { modes[it]?.first ?: it })
   }
+  when (mode) { "landscape" -> LandscapeControls(); "score" -> ScoreControls(); "colour" -> ColorControls() }
   // A score has sines of its own, and no points.
   if (mode == "score") return Section("Sound") { Dial("Volume", "volume", 0.0..1.0, Said.percent) }
   Section("Sound") {
@@ -102,7 +105,7 @@ private fun Points() {
   val limits = Parameter.named("voiceCount")
   val count = synth["voiceCount"].roundToInt()
   Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-    androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
+    Row(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
       Text("Points", Modifier.weight(1f), color = Color.White)
       Text("$count", color = Ink.quiet)
     }
@@ -122,7 +125,7 @@ private fun Formula(name: String, axis: Engine.Axis) {
     synth.formulas[axis.ordinal], { synth.setFormula(axis, it) },
     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("formula.${axis.name}"),
     label = { Text(name) }, isError = trouble != null, supportingText = trouble?.let { { Text(it) } },
-    textStyle = androidx.compose.material3.MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
     // No capitals and no corrections: "sin" is not the start of a sentence.
     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii),
   )

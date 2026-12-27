@@ -53,6 +53,7 @@ dependencies {
 // The tests of the screens play the real engine: the kit's, built for this machine.
 tasks.withType<Test>().configureEach {
   dependsOn(":kit:engine")
+  testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; events("passed", "failed"); showStackTraces = true }
   systemProperty("java.library.path", project(":kit").layout.buildDirectory.dir("native").get().asFile.path)
   systemProperty("pictures", layout.buildDirectory.dir("pictures").get().asFile.path)
 }

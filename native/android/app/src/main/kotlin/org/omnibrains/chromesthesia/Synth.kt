@@ -11,8 +11,10 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.omnibrains.chromesthesia.kit.EffectSlot
 import org.omnibrains.chromesthesia.kit.Engine
 import org.omnibrains.chromesthesia.kit.Parameter
+import org.omnibrains.chromesthesia.kit.choose
 import org.omnibrains.chromesthesia.kit.colourCircle
 import org.omnibrains.chromesthesia.kit.legend
 
@@ -77,6 +79,20 @@ class Synth(app: Application, output: (Engine) -> Output) : AndroidViewModel(app
   fun turn(key: String, on: Boolean, nth: Int? = null) = set(key, nth, if (on) 1.0 else 0.0)
   /** What is chosen, by its name in a patch. */
   fun chosen(key: String, nth: Int? = null) = Parameter.named(key).choices.getOrElse(get(key, nth).toInt()) { "" }
+
+  /** Another effect in a slot, its sliders where they usually are. */
+  fun choose(effect: Int, slot: EffectSlot) { engine.choose(effect, slot); changes++ }
+  /** The drone, or off with its sequencer. */
+  fun turnDrone(on: Boolean) {
+    engine.together { for (key in if (on) listOf("isDroneEnabled") else listOf("isDroneEnabled", "isDroneSequencerEnabled")) engine[Parameter.named(key)] = if (on) 1.0 else 0.0 }
+    changes++
+  }
+  /** What the sequencer's four voices are called; a patch names them (2.51f). */
+  val voiceNames = List(4) { "Voice ${it + 1}" }
+  /** The engine has changed its own steps, as it does in Generative mode. */
+  fun followSteps() { changes++ }
+  /** The picture's main colors, as the engine found them. */
+  val colors get() = run { changes; demo; engine.colors() }
 
   /** The two paths as typed, also one that doesn't work yet: `formulaTrouble` says why, and the one before plays on. */
   val formulas = mutableStateListOf("", "")

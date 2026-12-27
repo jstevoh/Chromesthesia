@@ -65,7 +65,7 @@ import androidx.compose.ui.unit.dp
 
 /** The pages of the controls. A new panel is a line here, and a file of its own. */
 private val pages: List<Pair<String, @Composable () -> Unit>> = listOf(
-  "Sound" to { SoundPage() },
+  "Sound" to { SoundPage() }, "Effects" to { EffectsPage() }, "Drone" to { DronePage() }, "Steps" to { StepsPage() },
 )
 
 /** The picture fills the screen. On a phone the controls rise over its lower half; with more room they stay open beside it. */

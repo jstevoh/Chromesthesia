@@ -6,7 +6,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
-import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -20,7 +19,7 @@ import org.omnibrains.chromesthesia.Line.Toggle
 import org.robolectric.annotation.Config
 
 /** SoundControls.swift, line for line. */
-@RunWith(AndroidJUnit4::class)
+@RunWith(OnThisMachine::class)
 @Config(sdk = [35])
 class SoundPageTest {
   @get:Rule val screen = createComposeRule()
