@@ -18,5 +18,5 @@ jobs:
       - uses: actions/checkout@v7
       - run: sudo mdutil -a -i off; sysctl -n machdep.cpu.brand_string hw.ncpu
       - run: swift build --package-path native/apple/ChromaKit --build-tests 2>&1 | tail -30
-      - run: swift test --package-path native/apple/ChromaKit --skip-build --no-parallel --filter freezes 2>&1 | grep -E "FREEZE|error|passed|failed"
-        env: { FREEZE_CLIP: '${{ github.workspace }}/src/demos/clips/koi-tall.mp4', FREEZE_HOGS: '0,4,16' }
+      - run: swift test --package-path native/apple/ChromaKit --skip-build --no-parallel --filter stalls 2>&1 | grep -E "STALL|error|passed|failed"
+        env: { STALL_CLIP: '${{ github.workspace }}/src/demos/clips/koi-tall.mp4' }

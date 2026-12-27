@@ -54,3 +54,52 @@ private final class Hogs: @unchecked Sendable {
     }
   }
 }
+
+@discardableResult private func shell(_ line: String) -> String {
+  let it = Process(), out = Pipe()
+  it.executableURL = URL(filePath: "/bin/bash"); it.arguments = ["-c", line]; it.standardOutput = out; it.standardError = out
+  try? it.run()
+  let said = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+  it.waitUntilExit()
+  return said
+}
+/// The system's decoder held up for a moment, as a starved machine does it: how long does the picture stand still?
+@MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["STALL_CLIP"] != nil)) func stalls() async throws {
+  let clip = URL(filePath: try #require(ProcessInfo.processInfo.environment["STALL_CLIP"]))
+  let clips = [("as shipped", clip), ("every 12", try await again(clip, every: 12))]
+  func open(_ url: URL) async throws -> Movie {
+    let movie = try await Movie([url])
+    movie.start(filling: 0.6) { _ in }
+    movie.follow(playing: true, seen: true)
+    try await Task.sleep(for: .seconds(3))
+    return movie
+  }
+  let first = try await open(clip)
+  print(shell("ps -Axo pid,%cpu,comm | grep -iE 'decoder|mediaplay|coremedia|mediaserver|videotoolbox' | grep -v grep").split(separator: "\n").map { "STALL runs: \($0)" }.joined(separator: "\n"))
+  first.end()
+  for (who, held) in [("nobody", 0.5), ("VTDecoderXPC", 0.3), ("VTDecoderXPC", 0.7), ("mediaplaybackd", 0.3), ("mediaplaybackd", 0.7)] {
+    if who != "nobody", shell("pgrep \(who)").isEmpty { print("STALL no \(who)"); continue }
+    for (name, url) in clips {
+      for helps in [false, true] {
+        Movie.helps = helps
+        let movie = try await open(url)
+        var stood: [String] = [], slip: [String] = []
+        for _ in 0..<8 {
+          Task.detached { shell("sudo -n pkill -STOP \(who); sleep \(held); sudo -n pkill -CONT \(who)") }
+          let begin = CACurrentMediaTime(), place = movie.player.currentTime().seconds
+          var last = movie.feed.lastNew, longest = 0.0
+          while CACurrentMediaTime() < begin + 3.3 {
+            try await Task.sleep(for: .milliseconds(5))
+            let new = movie.feed.lastNew
+            longest = max(longest, max(new, CACurrentMediaTime()) - last)
+            last = new
+          }
+          let went = movie.player.currentTime().seconds - place
+          stood.append(String(format: "%.2f", longest)); slip.append(String(format: "%.2f", went - (CACurrentMediaTime() - begin)))
+        }
+        print("STALL \(who) held \(held) s, \(name), helped \(helps) \(movie.helped)x: stood \(stood.joined(separator: " ")) s; clock slipped \(slip.joined(separator: " "))")
+        movie.end()
+      }
+    }
+  }
+}

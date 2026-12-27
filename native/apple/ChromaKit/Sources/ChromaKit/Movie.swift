@@ -121,7 +121,7 @@ public final class Movie: LivePicture {
   public var place: Double { line.place(at: player.currentTime().seconds) }
   /// What the files need while they play, such as leave to read them. Let go with the movie.
   @ObservationIgnored private let keeping: AnyObject?
-  @ObservationIgnored private let feed = FrameFeed()
+  @ObservationIgnored let feed = FrameFeed()
   /// Where its sound goes: into an engine, or straight to the speakers when there is none.
   @ObservationIgnored private var engine: Engine?
   @ObservationIgnored private var sound: VideoSound?
