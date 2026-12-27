@@ -99,7 +99,7 @@ class VideoSoundTest {
       // A film of it that is made without playing it: the same places, and the colors it was made with.
       onMain { movie.isMuted = false; synth.recorder.export(6, FilmPlan(360, 640, 6, 1_000_000)) }
       val asked = System.nanoTime()
-      while (onMain { synth.recorder.isBusy }) { assertTrue("60 s", System.nanoTime() - asked < 60_000_000_000); Thread.sleep(100) }
+      while (onMain { synth.recorder.run { isBusy || takes.isEmpty() && trouble == null } }) { assertTrue("60 s", System.nanoTime() - asked < 60_000_000_000); Thread.sleep(100) }
       assertEquals(null, onMain { synth.recorder.trouble })
       val made = onMain { synth.recorder.takes.first() }.file
       val begins = SoundTrack { it.setDataSource(made.path) }.use { track ->
