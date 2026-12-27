@@ -8,6 +8,7 @@ import kotlin.concurrent.thread
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.min
 
 /**
  * A video's own sound for the engine, which plays it with the rest: through the master bus, the limiter and, when asked, the
@@ -35,6 +36,9 @@ internal class VideoSound(
     private set
   @Volatile var restarts = 0
     private set
+  /** Seconds a sample needs from the engine's input to the ear: through the master bus, and on through the phone. */
+  @Volatile var way = 0.0
+    private set
 
   /** The picture went somewhere else. */
   fun jump() { jumps++ }
@@ -59,6 +63,10 @@ internal class VideoSound(
   private fun seconds() = System.nanoTime() / 1e9
   private fun now(loop: MovieLoop): Double? = clock?.let { it.place + seconds() - it.at }?.let { if (it >= loop.to) it - loop.length else it }
 
+  private fun measure() { way = engine.busDelay + (output.start?.let { it + output.played - seconds() } ?: 0.0).coerceIn(0.0, 1.0) }
+  /** So long before a piece's end is seen it is read: what the loop asks for, and the way on top, or with headphones by radio every piece came too late. */
+  private fun lead(loop: MovieLoop) = min(loop.lead + way, loop.length * 0.4)
+
   private fun read(track: SoundTrack) {
     fun goTo(place: Double) {
       track.seek(place)
@@ -71,9 +79,9 @@ internal class VideoSound(
       val now = now(loop)
       if (now == null) { Thread.sleep(5); continue }
       val ahead = loop.until(next, now)
-      if (seen != jumps) { seen = jumps; goTo(now); restarts++; continue }
+      if (seen != jumps) { seen = jumps; measure(); goTo(now); restarts++; continue }
       if (ahead < -LATE) { goTo(now + LATE / 2); restarts++; continue } // this phone could not keep up
-      if (ahead > loop.lead) { Thread.sleep(5); continue }
+      if (ahead > lead(loop)) { Thread.sleep(5); continue }
       if (isRound) goTo(loop.from)
       if (track.next(wait = 5_000)) give(track, loop)
       // The sound may end sooner than the picture. The rest of the round is silent.
@@ -91,7 +99,7 @@ internal class VideoSound(
       if (first > 0) { piece.left.copyInto(piece.left, 0, first, last); piece.right.copyInto(piece.right, 0, first, last) }
       val now = now(loop) ?: run { seen = -1; return } // it was stopped this moment
       // It has to leave the engine sooner than it is heard, by the way from there to the ear.
-      val way = output.start?.let { it + output.played - seconds() } ?: 0.0
+      measure()
       input?.write(piece.left, piece.right, last - first, loop.until(end, now) - way, isFresh || abs(piece.at + first / rate - next) > 0.002)
       pieces++
       isFresh = false

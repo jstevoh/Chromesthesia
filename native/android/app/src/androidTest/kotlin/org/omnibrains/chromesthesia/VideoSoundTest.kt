@@ -83,7 +83,7 @@ class VideoSoundTest {
       Thread.sleep(500)
       val (tones, places) = listen(10.0)
       val passed = passages(1.0, places)
-      println("the picture came to 1 s at ${passed.map { it - places[0].at }}, the tone began at ${tones.map { it - places[0].at }}; ${movie.sound!!.pieces} pieces, ${movie.sound!!.restarts} restarts")
+      println("the picture came to 1 s at ${passed.map { it - places[0].at }}, the tone began at ${tones.map { it - places[0].at }}; ${movie.sound!!.pieces} pieces, ${movie.sound!!.restarts} restarts, ${movie.sound!!.way} s from the engine to the ear")
       val inTime = passed.dropLast(1)
       assertTrue("$passed", inTime.size >= 2)
       val late = inTime.map { at -> tones.map { it - at }.minByOrNull { abs(it) } ?: 99.0 }
