@@ -8,11 +8,13 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.ByteArrayOutputStream
+import java.math.BigDecimal
+import java.math.MathContext
+import java.math.RoundingMode
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 import java.util.Base64
-import java.util.Locale
 import java.util.zip.DataFormatException
 import java.util.zip.Deflater
 import java.util.zip.Inflater
@@ -121,12 +123,26 @@ class PatchFile private constructor(
 
     private fun parseFileText(text: String): PatchFile {
       if (!hasSafeDepth(text)) throw Problem.Exception(Problem.NOT_A_PATCH)
-      val parsed = try {
-        Json.parseToJsonElement(text)
-      } catch (_: SerializationException) {
-        throw Problem.Exception(Problem.NOT_A_PATCH)
-      }
-      return fromJson(parsed)
+      return fromJson(parsed(text) ?: throw Problem.Exception(Problem.NOT_A_PATCH))
+    }
+
+    /**
+     * JSON as the web and Apple read it, or null. The library's own reader takes any bare word for a value, and
+     * Kotlin then takes "1f" and "0x1p3" for numbers: saved again, they made a file that the web can't open.
+     */
+    private fun parsed(text: String): JsonElement? = try {
+      Json.parseToJsonElement(text).takeIf(::isStrict)
+    } catch (_: SerializationException) {
+      null
+    }
+
+    private val jsonNumber = Regex("-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?")
+
+    private fun isStrict(element: JsonElement): Boolean = when (element) {
+      is JsonObject -> element.values.all(::isStrict)
+      is JsonArray -> element.all(::isStrict)
+      is JsonNull -> true
+      is JsonPrimitive -> element.isString || element.isJsonBoolean() || jsonNumber.matches(element.content)
     }
 
     internal fun fromJson(json: JsonElement?): PatchFile {
@@ -188,11 +204,7 @@ class PatchFile private constructor(
       val jsonBytes = unpacked(packed) ?: throw Problem.Exception(Problem.DAMAGED_LINK)
       val jsonText = decodeUtf8(jsonBytes) ?: throw Problem.Exception(Problem.DAMAGED_LINK)
       if (!hasSafeDepth(jsonText)) throw Problem.Exception(Problem.DAMAGED_LINK)
-      val all = try {
-        Json.parseToJsonElement(jsonText) as? JsonArray
-      } catch (_: SerializationException) {
-        null
-      } ?: throw Problem.Exception(Problem.DAMAGED_LINK)
+      val all = parsed(jsonText) as? JsonArray ?: throw Problem.Exception(Problem.DAMAGED_LINK)
       if (all.isEmpty()) throw Problem.Exception(Problem.DAMAGED_LINK)
 
       val format = PatchFormat.web
@@ -299,10 +311,13 @@ class PatchFile private constructor(
       return JsonObject(group)
     }
 
-    /** Six significant digits, matching the web's links: evolution leaves seventeen. */
+    /**
+     * Six significant digits, matching the web's links: evolution leaves seventeen. From the number's exact value, as
+     * JavaScript does it: Java's "%.6g" rounds the shortest way to write it, and so 0.1234565 the other way.
+     */
     private fun sixDigits(value: Double): JsonElement {
       if (!value.isFinite()) return JsonNull
-      val rounded = String.format(Locale.ROOT, "%.6g", value).toDouble()
+      val rounded = BigDecimal(value).round(MathContext(6, RoundingMode.HALF_UP)).toDouble()
       val normalized = if (rounded == 0.0) 0.0 else rounded
       return if (normalized == floor(normalized) && normalized >= Long.MIN_VALUE.toDouble() && normalized < Long.MAX_VALUE.toDouble()) {
         JsonPrimitive(normalized.toLong())

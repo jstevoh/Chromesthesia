@@ -132,4 +132,31 @@ class PatchFileTest {
     val raw = String(assertNotNull(PatchFile.unpacked(Base64.getUrlDecoder().decode(link.substringAfter("#patch=1.").dropLast(1)))))
     assertTrue(!raw.contains("-0"))
   }
+
+  @Test
+  fun refusesWhatOnlyALooseReaderTakesForJson() {
+    for (odd in listOf("1f", "0x1p3", "01", "1.", ".5", "+1", "foo", "NaN", "True")) {
+      assertProblem(PatchFile.Problem.NOT_A_PATCH) {
+        PatchFile.fromText("""{"app":"chromesthesia","version":1,"name":"x","data":{"bpm":90,"visualsEvolutionAmount":$odd}}""")
+      }
+      val packed = rawDeflate("""["x",$odd]""".encodeToByteArray())
+      assertProblem(PatchFile.Problem.DAMAGED_LINK) {
+        PatchFile.fromLink("#patch=1.${Base64.getUrlEncoder().withoutPadding().encodeToString(packed)}z")
+      }
+    }
+    for (fine in listOf("-0.5", "1e-3", "0", "12.50E+1")) {
+      val file = PatchFile.fromText("""{"app":"chromesthesia","version":1,"name":"x","data":{"visualsEvolutionAmount":$fine}}""")
+      assertEquals(0, file.leftOut)
+    }
+  }
+
+  /** What `Number(v.toPrecision(6))` gives on the web. */
+  @Test
+  fun roundsInLinksAsTheWebDoes() {
+    val web = mapOf(0.1234565 to 0.123456, -0.1234565 to -0.123456, 0.3000005 to 0.300001, 2.0000005 to 2.0, 100000.5 to 100001.0, 1.23456789e-7 to 1.23457e-7)
+    for ((value, rounded) in web) {
+      val link = assertNotNull(PatchFile.fromPatch("Round", mapOf("visualsEvolutionAmount" to JsonPrimitive(value))).link())
+      assertEquals(rounded, PatchFile.fromLink(link).fields.getValue("visualsEvolutionAmount").asJsonNumber(), "$value")
+    }
+  }
 }
