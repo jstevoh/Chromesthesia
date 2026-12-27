@@ -193,20 +193,12 @@ final class PlayTests: XCTestCase {
     let moves = expectation(for: moving, evaluatedWith: pace)
     wait(for: [moves], timeout: 15)
     waitForSound()
-    var first = "", told = ""
-    // A Mac at GitHub without time to spare decodes too late, and the system then leaves out every picture up to the next
-    // whole one, 2 s on in this clip: the screen stands still too, and there is nothing newer to play. (Main's app did it as
-    // well, 2026-12-27.) So it is measured again, but only when the app asked for a frame all along and none came. One that it
-    // was late to ask for fails at once, and so does a video that never runs.
-    for _ in 1...4 {
-      pace.tap() // counts from here: the first moment after Play is not what is measured
-      sleep(1)
-      first = pace.label
-      sleep(4)
-      told = pace.label
-      measured("video pace: \(first) | \(told)")
-      if number("behind", in: told) < 0.25 || number("unasked", in: told) > 0.2 || number("refused", in: told) > 0 { break }
-    }
+    pace.tap() // counts from here: the first moment after Play is not what is measured
+    sleep(1)
+    let first = pace.label
+    sleep(4)
+    let told = pace.label
+    measured("video pace: \(first) | \(told)")
     keep("7-video")
     XCTAssertLessThan(number("behind", in: told), 0.25, "the points play an old frame: \(told)")
     let drawn = number("drawn", in: told) - number("drawn", in: first)
@@ -637,7 +629,7 @@ final class PlayTests: XCTestCase {
       let two = ((try? String(contentsOfFile: file, encoding: .utf8)) ?? "").split(separator: " ").compactMap { Int($0) }
       return two.count == 2 ? (two[0], two[1]) : (0, 0)
     }
-    for _ in 1...4 {
+    for _ in 1...3 {
       let before = touch()
       end.press(forDuration: 0.1)
       var now = touch()

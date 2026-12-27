@@ -142,6 +142,11 @@ public final class Movie: LivePicture {
   /// The jump that was just made, until it is looked at.
   @ObservationIgnored private var round: Round?
   @ObservationIgnored private var landedAt = 0.0
+  /// When a picture that stood still was last helped on, and how long to leave it alone after that.
+  @ObservationIgnored private var helpedAt = 0.0, restsFor = 1.0, stoodAt = 0.0
+  /// For the checks.
+  @ObservationIgnored private(set) var helped = 0
+  static var helps = true
   /// What a jump takes on this device: at first what it mostly was at GitHub, then learned.
   @ObservationIgnored private var jumpTakes = 0.03
   /// The last jumps, for the checks.
@@ -344,7 +349,7 @@ public final class Movie: LivePicture {
     // Ten times a second is enough for the slider, and each time its bar is drawn again.
     if abs(seconds - now) >= 0.1 || (player.rate == 0 && seconds != now) { seconds = now }
     guard player.rate > 0 else {
-      (onTheWay, round) = (nil, nil)
+      (onTheWay, round, stoodAt) = (nil, nil, clock)
       if isOutOfLine { layAnew(at: now) } // now, so that Play finds it ready
       return
     }
@@ -362,7 +367,20 @@ public final class Movie: LivePicture {
       go(to: loop.lowerBound)
     } else {
       onTheWay = (now, clock)
+      if Self.helps { helpOn(clock) }
     }
+  }
+
+  /// A decoder that was late once leaves out everything up to the file's next whole picture, which may be seconds away, and
+  /// the picture stands still till then. Sent to where it is, it starts from the whole picture before and is there sooner.
+  /// A video whose picture really stands still is asked less and less often.
+  private func helpOn(_ clock: Double) {
+    let last = feed.lastNew
+    if last > helpedAt + 0.5 { restsFor = 1 }
+    guard round == nil, last > 0, clock - max(last, landedAt, stoodAt) > 0.25, clock - helpedAt > restsFor else { return }
+    (helpedAt, restsFor) = (clock, min(60, restsFor * 2))
+    helped += 1
+    jump(to: line.place(at: player.currentTime().seconds) + jumpTakes)
   }
 
   /// To where it is `past` the loop's end, and further by what the jump itself takes.
