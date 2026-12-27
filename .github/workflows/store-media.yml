@@ -1,0 +1,50 @@
+name: Store media
+# Puts the preview video and the pictures on the App Store's draft page (PLAN 41). Started by hand:
+# Actions > Store media > Run workflow. `look` only says what is there; `put` adds what is missing.
+# It cannot submit the app for review, nor remove anything.
+#
+# It uses the same key as testflight.yml, under the same rules, which are explained there; `check:testflight` holds both.
+on:
+  workflow_dispatch:
+    inputs:
+      do: { description: What to do, type: choice, options: [look, put], default: look }
+permissions:
+  contents: read
+  actions: read # to read the environment's rule
+concurrency:
+  group: store-media
+  cancel-in-progress: false
+jobs:
+  media:
+    if: github.ref == 'refs/heads/main'
+    environment: testflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      MEDIA: ${{ github.workspace }}/media
+    steps:
+      # By its commit: a tag can be moved to other code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Only main can reach the key
+        run: node scripts/native/app-store.mjs guard
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: What is on the page
+        run: node scripts/native/store-media.mjs look
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY: ${{ secrets.ASC_KEY }}
+      - name: Take the approved files
+        if: inputs.do == 'put'
+        run: node scripts/native/store-media.mjs fetch "$MEDIA"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Put them on the page
+        if: inputs.do == 'put'
+        run: node scripts/native/store-media.mjs put "$MEDIA"
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY: ${{ secrets.ASC_KEY }}
