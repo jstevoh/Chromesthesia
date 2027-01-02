@@ -3236,6 +3236,11 @@ the app fill it with a picture, a video, a filter and black, and measures the wa
 First seen there on 2026-12-25: the window is 1920 by 1080 of 1920 by 1080, the points read a shape of 1.78 (before, the app's own 1.13) and stand
 on the same colours on both screens, black is 0 0 0, and the keyboard stays with the app.
 
+**By MIDI (2.71).** A pad, a key or a pedal can turn the screen black, leave out the points, or bring the next picture or sound: `StagePads`,
+learned on the MIDI page like a knob, none at first. It acts once for each press, also for a pedal that slides from 0 to 127, and the press that
+taught it does nothing yet. What a pad has, a knob or the key's keyboard doesn't. The next video opens before the picture changes, so the wall never
+goes empty; a second press meanwhile goes one further. Checks: `StagePadsTests` (also on Linux), and `ProjectorTests` with another app that presses the pad.
+
 *Not tried:* a real projector or television, AirPlay, an iPad with windows on its second screen, a cable pulled out at a show, how late a real wall is.
 
 **VJ software (2.72).** Nothing was added.

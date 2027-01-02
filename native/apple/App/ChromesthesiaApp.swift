@@ -11,7 +11,7 @@ struct ChromesthesiaApp: App {
   @State private var synth: Synth
   @State private var recorder: Recorder
   @Environment(\.scenePhase) private var phase
-  @State private var library = Library.own()
+  @State private var library: Library
   @State private var showsAbout = false
   @State private var midi: Midi
 
@@ -19,10 +19,11 @@ struct ChromesthesiaApp: App {
     #if DEBUG && os(iOS)
     TouchLog.start()
     #endif
-    let synth = Synth()
+    let synth = Synth(), library = Library.own()
     _synth = State(initialValue: synth)
+    _library = State(initialValue: library)
     _recorder = State(initialValue: Recorder(synth))
-    _midi = State(initialValue: Midi(synth))
+    _midi = State(initialValue: Midi(synth, library))
     #if os(iOS)
     ProjectorFinder.synth = synth
     #else

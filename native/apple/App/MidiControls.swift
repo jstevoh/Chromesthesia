@@ -48,6 +48,13 @@ struct MidiControls: View {
     } header: { Text("Keyboard") } footer: { hint("One key is the root. Hold a chord for its scale.") }
 
     Section {
+      ForEach(StagePads.Action.allCases, id: \.self) { action in
+        Learner(name: action.name, title: "Pad for \(action.name)", has: midi.pad(for: action), isLearning: midi.isLearning(action), asking: "Press it", id: "pad-\(action.rawValue)", note: midi.note(on: action)) { midi.learn(action) } free: { midi.free(action) }
+      }
+    } header: { Text("On stage") } footer: { hint("For a projector or TV, by a pad, a key or a pedal. Press a button here, then the pad. That key no longer sets the key.") }
+    .onDisappear { midi.stopLearning() }
+
+    Section {
       ForEach(MIDITarget.all) { Knob(target: $0) }
       Button("Back to the usual knobs") { midi.useUsualKnobs() }.foregroundStyle(Color.lilac)
     } header: { Text("Knobs") } footer: { hint(inHint) }
@@ -71,30 +78,51 @@ struct MidiControls: View {
   }
 }
 
+private extension StagePads.Action {
+  var name: String {
+    switch self {
+    case .black: "Black on the screen"
+    case .points: "Points on the screen"
+    case .picture: "Next picture"
+    case .patch: "Next sound"
+    }
+  }
+}
+
 private struct Knob: View {
   @Environment(Midi.self) private var midi
   let target: MIDITarget
 
   var body: some View {
-    let knob = midi.knob(for: target), isLearning = midi.isLearning(target)
+    Learner(name: target.name, title: "Knob for \(target.name)", has: midi.knob(for: target).map { "CC \($0)" }, isLearning: midi.isLearning(target), asking: "Move it", id: "knob-\(target.id)", note: midi.note(on: target)) { midi.learn(target) } free: { midi.free(target) }
+  }
+}
+
+/// A line with what moves something, a button to choose that, and one to let go of it.
+private struct Learner: View {
+  let name, title: String, has: String?, isLearning: Bool, asking, id: String
+  var note: (text: String, isAsking: Bool)?
+  let learn: () -> Void, free: () -> Void
+
+  var body: some View {
     HStack(spacing: 4) {
       VStack(alignment: .leading, spacing: 2) {
-        Text(target.name)
-        if let note = midi.note(on: target) { Text(note.text).font(.caption).foregroundStyle(note.isAsking ? Color.orange : .secondary) }
+        Text(name)
+        if let note { Text(note.text).font(.caption).foregroundStyle(note.isAsking ? Color.orange : .secondary) }
       }
       Spacer()
-      Button { midi.learn(target) } label: {
-        Text(isLearning ? "Move it" : knob.map { "CC \($0)" } ?? "Learn").font(.callout.monospacedDigit())
+      Button(action: learn) {
+        Text(isLearning ? asking : has ?? "Learn").font(.callout.monospacedDigit())
           .padding(.horizontal, 12).padding(.vertical, 5)
-          .foregroundStyle(isLearning ? Color.black : knob == nil ? .white : .lilac)
+          .foregroundStyle(isLearning ? Color.black : has == nil ? .white : .lilac)
           .background(isLearning ? Color.orange : .white.opacity(0.1), in: Capsule())
           .frame(minHeight: 44).contentShape(Rectangle())
       }
-      .accessibilityLabel("Knob for \(target.name)").accessibilityValue(isLearning ? "Move it" : knob.map { "CC \($0)" } ?? "None")
-      .accessibilityIdentifier("knob-\(target.id)")
-      if knob != nil {
-        Button { midi.free(target) } label: { Image(systemName: "xmark").font(.caption).foregroundStyle(.secondary).frame(width: 36, height: 44).contentShape(Rectangle()) }
-          .accessibilityLabel("Free \(target.name)")
+      .accessibilityLabel(title).accessibilityValue(isLearning ? asking : has ?? "None")
+      .accessibilityIdentifier(id)
+      if has != nil {
+        Button(action: free) { Image(systemName: "xmark").font(.caption).foregroundStyle(.secondary).frame(width: 36, height: 44).contentShape(Rectangle()) }
+          .accessibilityLabel("Free \(name)")
       }
     }
     .buttonStyle(.plain)
