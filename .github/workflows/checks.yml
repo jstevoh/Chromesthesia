@@ -105,6 +105,7 @@ jobs:
           name: results-${{ matrix.share.n }}
           path: results-${{ matrix.share.n }}.json
           retention-days: 1
+          overwrite: true # a share that runs again: else both results stay, and `checks` counted the old one
   # Runs when a share failed too: GitHub counts a skipped job as passed.
   checks:
     needs: [build, share]

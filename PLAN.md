@@ -3057,7 +3057,7 @@ The iPhone's goes first; the Mac's is tried even when that fails, so that one ru
 role, which can do anything in the account. So: the key is in a GitHub environment that only
 `main` may use, which shuts out pull requests, forks and every other branch, whatever their
 workflows say; the job reads that rule first and stops when it is missing or wider; it starts
-only by hand; only `scripts/native/app-store.mjs` ever holds the key, and the build itself runs
+only by hand; only `scripts/native/app-store.mjs` (and `store-media.mjs`, section 41) ever holds the key, and the build itself runs
 without it. The log is public as well, so names, addresses and the team id are taken out of what
 Apple's tools say, and neither the build nor its log is kept as a download.
 `check:testflight` tries each rule on a workflow with that mistake planted in it, and runs the
@@ -3118,6 +3118,14 @@ Change the words there, not here. Nothing has gone to Apple.
   screen, so the final Mac pictures come from running the script on one that has.
   Each device is a job of its own, about half an hour of a Mac, and `store iPhone-large`, `store iPhone-medium`, `store iPad` or `store Mac` takes one alone. The label `store captions` makes the captions again on the
   screens taken last, in two minutes and without a Mac: for a changed word or size. Take the label off before setting it again.
+- **How they get onto the page:** `.github/workflows/store-media.yml`, started by hand from `main`: `look` says what the draft
+  page holds, `put` adds what is missing. `scripts/native/store-media.json` lists each file with its size and place, in the page's order.
+  The files come from a commit it names that never was on `main` (so that `main` stays small), each held by its hash, or from an artifact of
+  `store-pictures.yml`, held by the artifact's. It uses the key of section 40 under the same
+  rules. It never submits, removes or replaces: when a place holds something it did not put there, it stops and says what.
+  Apple's older calls for this are marked deprecated, so it uses the App Asset Library (their API 4.6.1, read 2026-12-27).
+  In it: the iPhone's preview video, 27 seconds, and seven pictures a device, 1 and 3 to 8, all approved by the owner on 2026-12-27. The video has been on the draft
+  page since that day: the first run at Apple took it.
 
 Found while checking the app against Apple's rules: no privacy manifest (2.63) and no privacy link in the app (2.56), both since done, no
 support page, and a privacy page that spoke only of the website (2.64). The two pages are done:
