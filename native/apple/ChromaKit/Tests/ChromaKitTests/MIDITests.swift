@@ -94,7 +94,7 @@ private func play(_ engine: Engine, heard: Double, _ each: (Int) -> Void = { _ i
   let name = "ChromaKit clock \(UInt32.random(in: 0...UInt32.max))", heard = Mutex<[UInt8]>([])
   let app = MIDIPorts(name: name), other = MIDIPorts(name: "\(name), other"), leads = Engine(sampleRate: 48000), follows = Engine(sampleRate: 48000)
   other.onMessage = { m in if m.from == name, m.status >= 0xf0 { heard.withLock { $0.append(m.status) } } }
-  app.refusals = 2 // the system doesn't answer at first, as on a device that has just started: asked once, there was no MIDI until the next launch
+  app.refusals = 2 // it comes 3 s after the other, which has to be told of it
   app.open(); other.open()
   defer { app.close(); other.close() }
   func until(_ what: String, _ done: () -> Bool) async throws {
