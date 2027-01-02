@@ -21,11 +21,14 @@ enum OpeningCheck {
     if let key { NSApp.sendEvent(key) }
     try? await Task.sleep(for: .seconds(1))
     let opening = "opening: a key \(synth.formulas == before ? "leaves the path alone" : "changes the path to \(synth.formulas)"); the keyboard is on \(holder); scrolled \(scrolled)"
+    let was = window.frame
     for width in [760.0, 900, 1180, 1440] {
       window.setContentSize(NSSize(width: width, height: 640))
       try? await Task.sleep(for: .seconds(1))
       say(tabs(in: window))
     }
+    // As it was: the system keeps it for the next launch, and the widest reached onto the second screen that is tried then.
+    window.setFrame(was, display: true)
     for patch in [Patch.inOrder.first, Patch.inOrder[Patch.inOrder.count / 2], Patch.inOrder.last].compactMap({ $0 }) {
       synth.load(patch)
       list(true)
