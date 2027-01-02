@@ -4,7 +4,7 @@
  * Build: 2026-03-28-v2
  */
 
-import React, { useState, useRef, useEffect, useCallback, ChangeEvent, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { keyIsTaken } from './a11y/keys';
 import { ScanFormula } from './lib/scanFormula';
@@ -23,7 +23,7 @@ import { buildDrone, type Drone, type DroneSettings } from './audio/drone';
 import { DRONE_DEFAULTS, defaultDroneVoices, defaultSequencerVoices } from './audio/droneDefaults';
 import { buildMasterBus, type MasterBus } from './audio/masterBus';
 import { CEILING_DB_DEFAULT, LOUDNESS_CONTOUR_DEFAULT, type LfoTarget } from './audio/headroom';
-import { SCALES, evolveBaseFreq, evolveFreqRange, type PitchMode, type ColourMode } from './lib/perceptual';
+import { SCALES, type PitchMode, type ColourMode } from './lib/perceptual';
 import {
   type CharacterEffect, type MovementEffect, type DiffusionEffect, type TextureEffect,
   type EffectParams, type WaveOption, type ImageTrait, type SoundParam,
@@ -32,18 +32,20 @@ import { applyFields, readSaved, SETTINGS, PATCH, type Patch, type Settings } fr
 import { useLinkedPatch } from './patch/useLinkedPatch';
 import { type OpenedPatch } from './patch/patchFile';
 import { PATCH_KEY, SETTINGS_KEY, readStored, useAutosave } from './patch/deviceStore';
-import { BACKGROUND_FILTERS, backgroundFilterCss, type BackgroundFilterId } from './lib/backgroundFilters';
+import { backgroundFilterCss, type BackgroundFilterId } from './lib/backgroundFilters';
 import { generateProceduralArt } from './art/generated';
 import { START_PALETTE, VISUAL_PALETTES } from './lib/palettes';
-import { buildSequencer, mutateStep, type Sequencer } from './audio/sequencer';
-import { StepScheduler, startTicker, swungStepDuration } from './lib/stepScheduler';
+import { buildSequencer, type Sequencer } from './audio/sequencer';
+import { useSequencerLoop } from './audio/useSequencerLoop';
+import { useOutputMeter } from './audio/useOutputMeter';
+import { StepScheduler, startTicker } from './lib/stepScheduler';
 import { buildScanner, type Scanner } from './audio/scanner';
 import { buildEffects, type Effects } from './audio/effectChain';
 import { ScannerClock, type ScannerStep } from './audio/scannerClock';
-import { createAudioContext, openCamera, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
+import { createAudioContext, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
 import { SoundCheck } from './components/SoundCheck';
 import { routeVideoSound } from './audio/videoSound';
-import { pointsRect, viewfinder } from './lib/shownPart';
+import { viewfinder } from './lib/shownPart';
 import { AFTER_RESET, scannerTrim, droneTrim } from './audio/levels';
 import { useObjectUrlCleanup } from './lib/useObjectUrlCleanup';
 import { useReleaseOnUnmount } from './crash/useReleaseOnUnmount';
@@ -51,7 +53,8 @@ import Backdrop from './components/Backdrop';
 import { audioFormats, videoFormats, pickFormat, downloadRecording } from './audio/recordingFormats';
 import { type Capture } from './audio/wavCapture';
 import { useRecording } from './recording/useRecording';
-import { every, isBouncing, FRAME } from './bounce/offlineClock';
+import { useCompositing } from './recording/useCompositing';
+import { isBouncing, FRAME } from './bounce/offlineClock';
 import { useBounce } from './bounce/useBounce';
 import { liveValue } from './live/liveValue';
 import { BounceProgress } from './bounce/BouncePanel';
@@ -59,7 +62,8 @@ import { useMedia } from './lib/useMedia';
 import { watchHeaderHeight } from './lib/headerHeight';
 import { useMidi } from './midi/useMidi';
 import { useScanLoop } from './scan/useScanLoop';
-import type { Demo } from './demos/demos';
+import { useEvolution } from './evolve/useEvolution';
+import { useMediaSource } from './media/useMediaSource';
 import { FIRST_LIGHT, FIRST_LIGHT_COMPANIONS, FIRST_LIGHT_PALETTE } from './firstRun/firstLight';
 import { useFirstRun } from './firstRun/useFirstRun';
 import { NoteNames, type ScanPoint } from './legend/NoteNames';
@@ -82,7 +86,6 @@ import {
   trackDronePatchApplied,
   trackSeqPresetApplied,
   trackBounce,
-  trackWebcamActivated,
   trackSessionConfig,
 } from './lib/analytics';
 // --- Constants & Types ---
@@ -1022,173 +1025,39 @@ export default function App() {
 
   // getAmountLabel removed — replaced by per-param labels from EFFECT_PARAMS
 
-  const toggleWebcam = async () => {
-    if (isWebcamActive) {
-      if (webcamStreamRef.current) {
-        webcamStreamRef.current.getTracks().forEach(track => track.stop());
-        webcamStreamRef.current = null;
-      }
-      setIsWebcamActive(false);
-      setIsWebcamReady(false);
-      setMediaType('image');
-      setIsLoaded(false);
-    } else {
-      // Start the audio inside the click: after the camera prompt the gesture is gone.
-      void initAudio();
-      try {
-        const stream = await openCamera({ video: true, audio: false });
-        webcamStreamRef.current = stream;
+  const { toggleWebcam, handleMediaUpload, showDemo } = useMediaSource({
+    isWebcamActive,
+    webcamStreamRef,
+    setIsWebcamActive,
+    setIsWebcamReady,
+    setMediaType,
+    setIsLoaded,
+    initAudio,
+    setIsPlaying,
+    samplingCtxRef,
+    webcamVideoRef,
+    setVideoUrl,
+    setImage,
+    setVideoRange,
+    setScanTime,
+    scanTimeRef,
+    applyPatch,
+    setVisualPalette,
+    setIsSynthMatrixEnabled,
+    setShowSettings,
+  });
 
-        // Don't clear existing media yet — keep it visible as underlay
-        // until the webcam video fires onPlaying, then we clear it
-        setMediaType('video'); // Treat webcam as video for sampling
-        setIsWebcamActive(true);
-        setIsWebcamReady(false); // Will be set true when video produces frames
-        trackWebcamActivated();
-        setIsLoaded(true);
-        setIsPlaying(true);
-        // Invalidate cached canvas context since media source is changing
-        samplingCtxRef.current = null;
-      } catch (err) {
-        console.error("Error accessing webcam:", err);
-        alert("Could not access webcam. Please check permissions.");
-      }
-    }
-  };
-
-  // Sync webcam stream to video element
-  useEffect(() => {
-    if (isWebcamActive && webcamStreamRef.current && webcamVideoRef.current) {
-      webcamVideoRef.current.srcObject = webcamStreamRef.current;
-      webcamVideoRef.current.play().catch(err => console.error("Webcam play error:", err));
-    }
-  }, [isWebcamActive]);
-
-  // Handle Media Upload
-  const handleMediaUpload = (e: ChangeEvent<HTMLInputElement>) => {
-    // Start the audio here, while the gesture may still count (PLAN 8).
-    void initAudio();
-    if (isWebcamActive) {
-      toggleWebcam();
-    }
-    const file = e.target.files?.[0];
-    if (file) {
-      const isVideo = file.type.startsWith('video/');
-      // An address for the file, not its contents as text (PLAN 10).
-      const result = URL.createObjectURL(file);
-      if (isVideo) {
-        setVideoUrl(result);
-        setImage(null);
-        setMediaType('video');
-      } else {
-        setImage(result);
-        setVideoUrl(null);
-        setMediaType('image');
-      }
-      setVideoRange([0, 100]);
-      setScanTime(0);
-      scanTimeRef.current = 0;
-      // A video waits for Play (1.58); a picture is played at once if the player is on.
-      if (isVideo) setIsPlaying(false);
-      setIsLoaded(true);
-      trackMediaLoaded(isVideo ? 'video' : 'image', 'upload');
-    }
-  };
-
-  // One of the pictures or videos the app ships with (src/demos), and the patch made for it.
-  const showDemo = (demo: Demo, url: string) => {
-    if (isWebcamActive) void toggleWebcam();
-    setImage(demo.clip ? null : url);
-    setVideoUrl(demo.clip ? url : null);
-    setMediaType(demo.clip ? 'video' : 'image');
-    setVideoRange([0, 100]);
-    applyPatch(PATCHES.findIndex(p => p.name === demo.patch));
-    setVisualPalette(demo.palette);
-    setScanTime(0);
-    scanTimeRef.current = 0;
-    setIsLoaded(true);
-    setIsSynthMatrixEnabled(true);
-    setIsPlaying(true);
-    // The panel covers a phone's whole screen; step aside to show the picture.
-    if (window.innerWidth < 640) setShowSettings(false);
-    trackMediaLoaded(demo.clip ? 'video' : 'image', 'demo');
-  };
-
-  // Recording Compositing Loop — throttled to target FPS to avoid GPU overload
-  useEffect(() => {
-    if (!isRecording) return;
-
-    const isFullCapture = recordingCapture === 'full';
-
-    // For full-interface capture, getDisplayMedia handles everything — no compositing needed
-    if (isFullCapture) return;
-
-    // For visualization-only: composite onto the recording canvas
-    if (!canvasRef.current) return;
-    const recordingCanvas = canvasRef.current;
-    const ctx = recordingCanvas.getContext('2d');
-    if (!ctx) return;
-
-    // Enable high-quality upscaling and configure context
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-
-    let animationFrameId: number;
-    const targetFPS = 30;
-    const frameInterval = 1000 / targetFPS;
-    let lastFrameTime = 0;
-
-    const draw = (timestamp: number) => {
-      animationFrameId = requestAnimationFrame(draw);
-
-      // Throttle to target FPS
-      const elapsed = timestamp - lastFrameTime;
-      if (elapsed < frameInterval) return;
-      lastFrameTime = timestamp - (elapsed % frameInterval);
-
-      const cw = recordingCanvas.width;
-      const ch = recordingCanvas.height;
-
-      ctx.fillStyle = 'black';
-      ctx.fillRect(0, 0, cw, ch);
-
-      // Draw media source — use object-fit cover style for vertical recordings
-      let source: HTMLImageElement | HTMLVideoElement | null = null;
-      let srcW = 0, srcH = 0;
-      let points = { x: 0, y: 0, w: cw, h: ch };
-      if (mediaType === 'image' && imageRef.current) {
-        source = imageRef.current;
-        srcW = imageRef.current.naturalWidth || imageRef.current.width;
-        srcH = imageRef.current.naturalHeight || imageRef.current.height;
-      } else if (mediaType === 'video' && videoRef.current) {
-        source = videoRef.current;
-        srcW = videoRef.current.videoWidth || videoRef.current.width;
-        srcH = videoRef.current.videoHeight || videoRef.current.height;
-      } else if (isWebcamActive && webcamVideoRef.current) {
-        source = webcamVideoRef.current;
-        srcW = webcamVideoRef.current.videoWidth || webcamVideoRef.current.width;
-        srcH = webcamVideoRef.current.videoHeight || webcamVideoRef.current.height;
-      }
-
-      if (source && srcW > 0 && srcH > 0) {
-        // Cover-fit: fill canvas while maintaining aspect ratio
-        const scale = Math.max(cw / srcW, ch / srcH);
-        const drawW = srcW * scale;
-        const drawH = srcH * scale;
-        const offsetX = (cw - drawW) / 2;
-        const offsetY = (ch - drawH) / 2;
-        ctx.drawImage(source, offsetX, offsetY, drawW, drawH);
-        points = pointsRect(source, srcW, srcH, { x: offsetX, y: offsetY, w: drawW, h: drawH });
-      }
-
-      // Overlay scan visuals
-      if (visualsCanvasRef.current) {
-        ctx.drawImage(visualsCanvasRef.current, points.x, points.y, points.w, points.h);
-      }
-    };
-    animationFrameId = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(animationFrameId);
-  }, [isRecording, mediaType, recordingCapture, isWebcamActive]);
+  useCompositing({
+    isRecording,
+    recordingCapture,
+    canvasRef,
+    mediaType,
+    imageRef,
+    videoRef,
+    isWebcamActive,
+    webcamVideoRef,
+    visualsCanvasRef,
+  });
 
   // Resolution presets
   const getRecordingDimensions = (res: typeof recordingResolution) => {
@@ -1732,170 +1601,60 @@ export default function App() {
     sequencerRef.current?.setRack(droneSequencerVoices.map(v => v.type), seqRack);
   }, [droneSequencerVoices, seqRack, isPlaying]);
 
-  // Drone Sequencer Loop
-  useEffect(() => {
-    if (!isPlaying || !isDroneSequencerEnabled || !sequencerRef.current) {
-      if (audioContextRef.current) sequencerRef.current?.stop(audioContextRef.current.currentTime);
-      droneSequencerSchedulerRef.current?.stop();
-      return;
-    }
+  useSequencerLoop({
+    isPlaying,
+    isDroneSequencerEnabled,
+    sequencerRef,
+    audioContextRef,
+    droneSequencerSchedulerRef,
+    effectiveBpm,
+    droneSequencerSwing,
+    droneSequencerLastStepRef,
+    isSequencerGenerative,
+    setDroneSequencerVoices,
+    sequencerMutationRate,
+    droneSequencerVoicesRefState,
+    stepSettings,
+    droneSequencerSyncToGlobal,
+    scannerClock,
+    currentDroneStep,
+    droneSequencerBpm,
+    droneSequencerLinkToMatrix,
+    scaleName,
+    rootNoteIndex,
+    adjustedScale,
+    bpm,
+  });
 
-    // Steps run on the audio clock with a lookahead (src/lib/stepScheduler.ts, PLAN
-    // item 7): a Worker timer schedules each step about 100 ms ahead at its grid time,
-    // and the step grid's highlight follows from a queue in the animation frame.
-    const stepLength = (step: number) => swungStepDuration(effectiveBpm, droneSequencerSwing, step);
-    const uiQueue: { step: number; time: number }[] = [];
-
-    const playSeqStep = (nextStep: number, audioNow: number) => {
-      droneSequencerLastStepRef.current = nextStep;
-      uiQueue.push({ step: nextStep, time: audioNow });
-      if (isSequencerGenerative) setDroneSequencerVoices(prev => mutateStep(prev, nextStep, sequencerMutationRate));
-      sequencerRef.current?.playStep(droneSequencerVoicesRefState.current, nextStep, audioNow, stepSettings());
-    };
-
-    // One scheduler for the sequencer's life, so a change of tempo, swing or scale
-    // carries on from the step already scheduled instead of restarting the grid.
-    let sched = droneSequencerSchedulerRef.current;
-    if (!sched) sched = droneSequencerSchedulerRef.current = new StepScheduler({ stepDuration: stepLength, onStep: playSeqStep });
-    sched.opts.stepDuration = stepLength;
-    sched.opts.onStep = playSeqStep;
-    const poll = () => {
-      // Read the context each time: a Reset makes a new one with its own clock.
-      const c = audioContextRef.current;
-      if (!c) return;
-      if (!sched!.running || sched!.clock !== c) {
-        sched!.clock = c;
-        // Synced, it joins the scanner's steps if they are already running.
-        const join = droneSequencerSyncToGlobal ? scannerClock.nextOn(c) : null;
-        sched!.start(c.currentTime, (droneSequencerLastStepRef.current + 1) % 16, join === null ? undefined : Math.max(0, join - c.currentTime));
-      }
-      try { sched!.poll(c.currentTime); } catch (err) { console.warn('Sequencer step', err); }
-    };
-    poll();
-    const stopTicker = startTicker(poll);
-
-    let animationFrameId: number;
-    const draw = () => {
-      let shown = -1;
-      const now = audioContextRef.current?.currentTime ?? 0;
-      while (uiQueue.length && uiQueue[0].time <= now) shown = uiQueue.shift()!.step;
-      if (shown >= 0 && !isBouncing()) currentDroneStep.set(shown);
-      animationFrameId = requestAnimationFrame(draw);
-    };
-    animationFrameId = requestAnimationFrame(draw);
-    return () => { stopTicker(); cancelAnimationFrame(animationFrameId); };
-  }, [isPlaying, isDroneSequencerEnabled, droneSequencerBpm, droneSequencerLinkToMatrix, scaleName, rootNoteIndex, adjustedScale, droneSequencerSwing, isSequencerGenerative, sequencerMutationRate, droneSequencerSyncToGlobal, bpm]);
-
-  // Optical Synth Evolution Effect
-  useEffect(() => {
-    if (!isEvolving || !isPlaying) return;
-
-    const stopEvolving = every(2500, () => {
-      // Modulate optical synth parameters — round to keep values clean
-      setScanSpeed(prev => {
-        const delta = (Math.random() - 0.5) * 0.05 * mutationAmount;
-        return Math.round(Math.max(0.01, Math.min(2, prev + delta)) * 10) / 10;
-      });
-
-      setBaseFreq(prev => evolveBaseFreq(prev, Math.random(), mutationAmount));
-      setFreqRange(prev => evolveFreqRange(prev, Math.random(), mutationAmount));
-
-      setCutoffMod(prev => {
-        const delta = (Math.random() - 0.5) * 500 * mutationAmount;
-        return Math.round(Math.max(0, Math.min(10000, prev + delta)));
-      });
-
-      setScanScale(prev => {
-        const delta = (Math.random() - 0.5) * 0.1 * mutationAmount;
-        return Math.round(Math.max(0.1, Math.min(5, prev + delta)) * 10) / 10;
-      });
-    });
-
-    return stopEvolving;
-  }, [isEvolving, isPlaying, mutationAmount]);
-
-  // Drone Evolution Effect
-  useEffect(() => {
-    if (!isDroneEvolving || !isPlaying) return;
-
-    const stopEvolving = every(2000, () => {
-      // Modulate drone parameters slightly — round to keep values clean
-      setDroneFilterCutoff(prev => {
-        const delta = (Math.random() - 0.5) * 100 * droneEvolutionAmount;
-        return Math.round(Math.max(100, Math.min(8000, prev + delta)));
-      });
-
-      setDroneSpread(prev => {
-        const delta = (Math.random() - 0.5) * 0.1 * droneEvolutionAmount;
-        return Math.round(Math.max(0, Math.min(1, prev + delta)) * 100) / 100;
-      });
-
-      setDroneLfoFreq(prev => {
-        const delta = (Math.random() - 0.5) * 0.2 * droneEvolutionAmount;
-        return Math.round(Math.max(0.01, Math.min(10, prev + delta)) * 10) / 10;
-      });
-
-      setDroneVoices(prev => prev.map(v => ({
-        ...v,
-        detune: Math.round(v.detune + (Math.random() - 0.5) * 4 * droneEvolutionAmount),
-        pan: Math.round(Math.max(-1, Math.min(1, v.pan + (Math.random() - 0.5) * 0.1 * droneEvolutionAmount)) * 100) / 100
-      })));
-    });
-
-    return stopEvolving;
-  }, [isDroneEvolving, isPlaying, droneEvolutionAmount]);
-
-  // Visuals Evolution Effect
-  useEffect(() => {
-    if (!isVisualsEvolving || !isPlaying) return;
-
-    const stopEvolving = every(3000, () => {
-      // Modulate visual parameters
-      if (visualColorMode === 'preset') {
-        setVisualPalette(prev => prev.map(color => {
-          // Subtle color shifting
-          const r = parseInt(color.slice(1, 3), 16);
-          const g = parseInt(color.slice(3, 5), 16);
-          const b = parseInt(color.slice(5, 7), 16);
-          
-          const shift = () => (Math.random() - 0.5) * 10 * visualsEvolutionAmount;
-          const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
-          
-          const newR = clamp(r + shift());
-          const newG = clamp(g + shift());
-          const newB = clamp(b + shift());
-          
-          return `#${newR.toString(16).padStart(2, '0')}${newG.toString(16).padStart(2, '0')}${newB.toString(16).padStart(2, '0')}`;
-        }));
-      }
-
-      setQuantizeAmount(prev => {
-        const delta = (Math.random() - 0.5) * 0.05 * visualsEvolutionAmount;
-        return Math.round(Math.max(0, Math.min(1, prev + delta)) * 100) / 100;
-      });
-
-      // Occasionally cycle background filter
-      if (Math.random() < 0.1 * visualsEvolutionAmount) {
-        setVisualBackgroundFilter(BACKGROUND_FILTERS[Math.floor(Math.random() * BACKGROUND_FILTERS.length)].id);
-      }
-    });
-
-    return stopEvolving;
-  }, [isVisualsEvolving, isPlaying, visualsEvolutionAmount, visualColorMode]);
-
-  // Linked Evolution Logic
-  useEffect(() => {
-    if (!isEvolutionLinked) return;
-    
-    // If linked, sync all evolution states and amounts to the visuals one
-    setIsEvolving(isVisualsEvolving);
-    setIsDroneEvolving(isVisualsEvolving);
-    setIsSequencerGenerative(isVisualsEvolving);
-    
-    setMutationAmount(visualsEvolutionAmount);
-    setDroneEvolutionAmount(visualsEvolutionAmount);
-    setSequencerMutationRate(visualsEvolutionAmount);
-  }, [isEvolutionLinked, isVisualsEvolving, visualsEvolutionAmount]);
+  useEvolution({
+    isEvolving,
+    isPlaying,
+    setScanSpeed,
+    mutationAmount,
+    setBaseFreq,
+    setFreqRange,
+    setCutoffMod,
+    setScanScale,
+    isDroneEvolving,
+    setDroneFilterCutoff,
+    droneEvolutionAmount,
+    setDroneSpread,
+    setDroneLfoFreq,
+    setDroneVoices,
+    isVisualsEvolving,
+    visualColorMode,
+    setVisualPalette,
+    visualsEvolutionAmount,
+    setQuantizeAmount,
+    setVisualBackgroundFilter,
+    isEvolutionLinked,
+    setIsEvolving,
+    setIsDroneEvolving,
+    setIsSequencerGenerative,
+    setMutationAmount,
+    setDroneEvolutionAmount,
+    setSequencerMutationRate,
+  });
 
   // Every video plays through the master bus; the toggle puts the scanner's effects first (PLAN 10)
   useEffect(() => {
@@ -1905,43 +1664,12 @@ export default function App() {
     return routeVideoSound(ctx, video, target, isVideoAudioRouted ? 1 / patchTrim : 1);
   }, [isVideoAudioRouted, patchTrim, videoUrl, mediaType, isWebcamActive, isLoaded]);
 
-  // Draw Visualizer
-  useEffect(() => {
-    const visualizerCanvas = visualizerCanvasRef.current;
-    if (!visualizerCanvas || !masterBusRef.current) return;
-
-    const ctx = visualizerCanvas.getContext('2d');
-    if (!ctx) return;
-
-    const bufferLength = masterBusRef.current.analyser.frequencyBinCount;
-    const dataArray = new Uint8Array(bufferLength);
-
-    let animationFrameId: number;
-    const draw = () => {
-      animationFrameId = requestAnimationFrame(draw);
-      if (!isPlaying) {
-        ctx.clearRect(0, 0, visualizerCanvas.width, visualizerCanvas.height);
-        return;
-      }
-      masterBusRef.current!.analyser.getByteFrequencyData(dataArray);
-
-      ctx.clearRect(0, 0, visualizerCanvas.width, visualizerCanvas.height);
-      const barWidth = (visualizerCanvas.width / bufferLength) * 2.5;
-      let x = 0;
-
-      for (let i = 0; i < bufferLength; i++) {
-        const barHeight = (dataArray[i] / 255) * visualizerCanvas.height;
-        ctx.fillStyle = `rgba(29, 29, 31, ${dataArray[i] / 255 * 0.5})`;
-        ctx.fillRect(x, visualizerCanvas.height - barHeight, barWidth, barHeight);
-        x += barWidth + 1;
-      }
-    };
-
-    draw();
-    return () => {
-      if (animationFrameId) cancelAnimationFrame(animationFrameId);
-    };
-  }, [isLoaded, isPlaying]);
+  useOutputMeter({
+    visualizerCanvasRef,
+    masterBusRef,
+    isPlaying,
+    isLoaded,
+  });
 
   // Keyboard Listeners
   useEffect(() => {
