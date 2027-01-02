@@ -15,7 +15,7 @@ android {
     minSdk = 29
     targetSdk = 36
     versionCode = 2
-    versionName = "0.1"
+    versionName = "1.0"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     // Phones, and the emulator on a PC. Android 10 phones with 32 bits only are few, and the engine wants the other kind.
     ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
