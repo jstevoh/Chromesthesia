@@ -161,7 +161,7 @@ final class MidiTests: XCTestCase {
     keep("19-midi-knobs")
     other.send(0xb0, 119, 119) // the app's sign to join a keyboard, which only an app can be on iOS (joinAKeyboard)
     let listening = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Late keyboard'")).firstMatch
-    for _ in 0..<12 where !listening.exists { list.swipeUp(velocity: .slow) }
+    for _ in 0..<16 where !listening.exists { list.swipeUp(velocity: .slow) }
     XCTAssertTrue(listening.waitForExistence(timeout: 60), "a keyboard joined while the app runs is not seen")
   }
 }

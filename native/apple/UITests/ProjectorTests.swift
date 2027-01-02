@@ -40,7 +40,7 @@ final class ProjectorTests: XCTestCase {
 
     // A pad on another device does the same, once it is learned (roadmap 2.71).
     let other = OtherApp(), end = Date(timeIntervalSinceNow: 60)
-    while !other.findsTheApp() { if Date() > end { return XCTFail("the other app doesn't see Chromesthesia") }; usleep(200_000) }
+    while !other.findsTheApp() { if Date() > end { return XCTFail("the other app doesn't see Chromesthesia (\(other.said))") }; RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2)) }
     if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
     XCTAssertTrue(app.buttons["MIDI"].waitForExistence(timeout: 60), "the controls did not open")
     app.buttons["MIDI"].tap()
