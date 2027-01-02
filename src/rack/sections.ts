@@ -26,7 +26,7 @@ export const RACK_DRONES = [
     { timbre: 0.45, tone: 0.45, decay: 1, hold: 1, body: 1, drift: 0.6, space: 0.55, size: 0.9, shimmer: 0.2, echo: 0, echoTime: 0.5, echoFeedback: 0.3 }),
   drone('Whole System', 'All four instruments at once, from a ladder bass up to bells.', 2600, [0.1, 1700], 0.03,
     [held('ladder', 61.74, 0.6, 0, 1), held('fold', 123.47, 0.5, -0.5, 2.5), held('string', 185, 0.55, 0.5, 3.5), held('bell', 493.88, 0.3, 0, 0.1)],
-    { timbre: 0.4, tone: 0.5, decay: 0.85, hold: 1, body: 0.6, drift: 0.8, space: 0.55, size: 0.85, shimmer: 0.25, echo: 0.1, echoTime: 0.65, echoFeedback: 0.4 }),
+    { timbre: 0.4, tone: 0.5, decay: 0.85, hold: 1, body: 0.6, drift: 0.8, space: 0.35, size: 0.85, shimmer: 0.25, echo: 0.1, echoTime: 0.65, echoFeedback: 0.4 }),
   drone('Wandering Voltage', 'Random voltages fold, brighten and drown each note in its own time.', 2200, [0.1, 1200], 0.03,
     [held('fold', 65.41, 0.5, 0, 1), held('ladder', 98, 0.42, -0.6, 2.5), held('fold', 155.56, 0.34, 0.6, 3.5), held('string', 233.08, 0.4, -0.3, 5)],
     { timbre: 0.45, tone: 0.45, decay: 0.8, hold: 1, body: 0.5, drift: 0.8, space: 0.5, size: 0.9, shimmer: 0.15, echo: 0.15, echoTime: 0.7, echoFeedback: 0.45,

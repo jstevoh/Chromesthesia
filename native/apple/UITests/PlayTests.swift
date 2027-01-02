@@ -330,6 +330,10 @@ final class PlayTests: XCTestCase {
     app.buttons["play"].tap()
     if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
     XCTAssertTrue(app.sliders["volume"].waitForExistence(timeout: 60), "the controls did not open")
+    // All six pages stand clear of the screen's edges.
+    let window = app.windows.firstMatch.frame, tabs = ["Sound", "Scan", "Effects", "Drone", "Steps", "MIDI"].map { app.buttons[$0].firstMatch.frame }
+    print("pages: from \(tabs.map(\.minX).min() ?? 0) to \(tabs.map(\.maxX).max() ?? 0) of \(window.width)")
+    XCTAssertTrue(tabs.allSatisfy { $0.minX >= window.minX + 8 && $0.maxX <= window.maxX - 8 && $0.width >= 40 }, "a page of the controls is cut off: \(tabs)")
     app.buttons["Scan"].tap()
     let make = app.buttons["make-path"], rose = app.buttons["path-Rose Petals"], mine = app.buttons["path-My Loop"]
     XCTAssertTrue(make.waitForExistence(timeout: 60), "the paths did not open")

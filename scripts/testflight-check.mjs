@@ -1,14 +1,14 @@
-// The upload to TestFlight (PLAN 40). First, who can reach the owner's App Store Connect key:
+// The upload to TestFlight (PLAN 40), and that of the store page's video and pictures (PLAN 41). First, who can reach the owner's App Store Connect key:
 // read from the workflows, and each rule tried on a workflow with that mistake planted in it.
-// Then the app's privacy manifest against its code, and app-store.mjs against stand-ins for Apple,
-// GitHub and xcodebuild, with a key of its own.
+// Then the app's privacy manifest against its code, and app-store.mjs and store-media.mjs against
+// stand-ins for Apple, GitHub and xcodebuild, with a key of its own.
 // Counts problems; none is a pass.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { parse } from 'yaml';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -19,17 +19,17 @@ const rule = (ok, text) => { console.log(`${ok ? 'ok  ' : 'FAIL'}  ${text}`); if
 const KEY = /secrets\s*(\.|\[\s*['"])\s*ASC_/i;
 const ANY_SECRETS = /toJSON\(\s*secrets\s*\)|secrets\s*\[\s*[^'"\s]/i;
 const RULES = {
-  'starts by hand only': (y) => y.on === 'workflow_dispatch',
+  'starts by hand only': (y) => y.on === 'workflow_dispatch' || Object.keys(y.on).join() === 'workflow_dispatch',
   'every job runs on main only, in the environment that holds the key': (y) => Object.values(y.jobs).every(j => j.if === "github.ref == 'refs/heads/main'" && j.environment === 'testflight'),
   'its GitHub token can only read': (y) => Object.values(y.permissions).every(v => v === 'read') && Object.values(y.jobs).every(j => !j.permissions),
   'looks at the environment\'s rule before anything holds the key': (y) => Object.values(y.jobs).every(j => {
     const guard = j.steps.findIndex(s => s.run === 'node scripts/native/app-store.mjs guard' && !('if' in s) && !('continue-on-error' in s));
     return guard >= 0 && j.steps.every((s, i) => i > guard || !KEY.test(JSON.stringify(s)));
   }),
-  'only app-store.mjs holds the key': (y) => !KEY.test(JSON.stringify({ ...y, jobs: Object.values(y.jobs).map(j => ({ ...j, steps: [] })) }))
-    && Object.values(y.jobs).flatMap(j => j.steps).every(s => !KEY.test(JSON.stringify(s)) || /^node scripts\/native\/app-store\.mjs (prepare|send "\$OUT(\/mac)?" "\$TEAM"|wait "\$BUILD" (IOS|MAC_OS))$/.test(s.run ?? '')),
+  'only our own scripts hold the key': (y) => !KEY.test(JSON.stringify({ ...y, jobs: Object.values(y.jobs).map(j => ({ ...j, steps: [] })) }))
+    && Object.values(y.jobs).flatMap(j => j.steps).every(s => !KEY.test(JSON.stringify(s)) || /^node scripts\/native\/app-store\.mjs (prepare|send "\$OUT(\/mac)?" "\$TEAM"|wait "\$BUILD" (IOS|MAC_OS))$|^node scripts\/native\/store-media\.mjs (look|put "\$MEDIA")$/.test(s.run ?? '')),
   // A step that runs after a failure would also run when `guard` stopped, with the key.
-  'no step runs after a failure unless Apple\'s place was ready': (y) => Object.values(y.jobs).flatMap(j => j.steps).every(s => !('if' in s) || /^\$\{\{ !cancelled\(\)( && steps\.\w+\.outcome == 'success')+ \}\}$/.test(s.if) && s.if.includes("steps.apple.outcome == 'success'")),
+  'no step runs after a failure unless Apple\'s place was ready': (y) => Object.values(y.jobs).flatMap(j => j.steps).every(s => !('if' in s) || s.if === "inputs.do == 'put'" || /^\$\{\{ !cancelled\(\)( && steps\.\w+\.outcome == 'success')+ \}\}$/.test(s.if) && s.if.includes("steps.apple.outcome == 'success'")),
   'other people\'s actions by commit, and none but checkout': (y) => Object.values(y.jobs).flatMap(j => j.steps).every(s => !s.uses || /^actions\/checkout@[0-9a-f]{40}$/.test(s.uses)),
   'keeps no build, log or key as a download': (y, src) => !/upload-artifact|actions\/cache/.test(src),
 };
@@ -43,13 +43,25 @@ const mistakes = {
   'every job runs on main only, in the environment that holds the key': swap('    environment: testflight\n', ''),
   'its GitHub token can only read': swap('contents: read', 'contents: write'),
   'looks at the environment\'s rule before anything holds the key': swap('app-store.mjs guard\n', 'app-store.mjs guard\n        if: false\n'),
-  'only app-store.mjs holds the key': swap('          TEAM: ${{ steps.apple.outputs.team }}\n', '          TEAM: ${{ steps.apple.outputs.team }}\n          K: ${{ secrets.ASC_KEY }}\n'),
+  'only our own scripts hold the key': swap('          TEAM: ${{ steps.apple.outputs.team }}\n', '          TEAM: ${{ steps.apple.outputs.team }}\n          K: ${{ secrets.ASC_KEY }}\n'),
   'no step runs after a failure unless Apple\'s place was ready': swap("!cancelled() && steps.apple.outcome == 'success' && steps.built", '!cancelled() && steps.built'),
   'other people\'s actions by commit, and none but checkout': swap('actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1', 'actions/checkout@v7'),
   'keeps no build, log or key as a download': `${flow}      - uses: actions/upload-artifact@v7\n`,
 };
 for (const [name, src] of Object.entries(mistakes)) rule(judge(src).includes(name), `a planted mistake is found: ${name}`);
-const others = fs.readdirSync(dir).filter(f => /\.ya?ml$/.test(f) && f !== 'testflight.yml');
+const mediaFlow = fs.readFileSync(path.join(dir, 'store-media.yml'), 'utf8');
+const wrongMedia = judge(mediaFlow);
+for (const name of Object.keys(RULES)) rule(!wrongMedia.includes(name), `store-media.yml: ${name}`);
+for (const [name, a, b] of [
+  ['starts by hand only', 'on:\n', 'on:\n  push:\n'],
+  ['only our own scripts hold the key', 'store-media.mjs put "$MEDIA"', 'store-media.mjs put "$MEDIA" && env'],
+  ['no step runs after a failure unless Apple\'s place was ready', "if: inputs.do == 'put'", "if: always() && inputs.do == 'put'"],
+]) rule(mediaFlow.includes(a) && judge(mediaFlow.replace(a, b)).includes(name), `a planted mistake is found in store-media.yml: ${name}`);
+// None of its calls submits the app or removes anything.
+const mediaCode = fs.readFileSync(path.join(root, 'scripts/native/store-media.mjs'), 'utf8');
+const harmful = src => /DELETE|['"`/]\w*(submission|release)s?\b/i.test(src.replace(/^\s*\/\/.*$/gm, '').replaceAll('PREPARE_FOR_SUBMISSION', ''));
+rule(!harmful(mediaCode) && [`method: 'DELETE'`, `apple('/v1/reviewSubmissions', {})`, `apple('/v1/appStoreVersionReleaseRequests/x', {}); a('/v1/appStoreVersionSubmissions')`].every(l => harmful(`${mediaCode}\n${l}`)), 'store-media.mjs has no call that submits or removes, and a planted one is found');
+const others = fs.readdirSync(dir).filter(f => /\.ya?ml$/.test(f) && !['testflight.yml', 'store-media.yml'].includes(f));
 rule(others.every(f => { const s = fs.readFileSync(path.join(dir, f), 'utf8'); return !KEY.test(s) && !ANY_SECRETS.test(s) && !/environment:\s*\S*testflight/.test(s); }),
   `the other ${others.length} workflows never name the key or its environment`);
 
@@ -100,23 +112,25 @@ echo 'error: "Apple Distribution: ${SECRET.name} (${SECRET.team})" is not valid 
 exit 70
 `, { mode: 0o755 });
 
-async function run(verb, { args = [], apple = () => ({ data: [] }), env = {} } = {}) {
+async function run(verb, { args = [], apple = () => ({ data: [] }), env = {}, script = 'app-store.mjs' } = {}) {
   const asked = [];
+  let at;
   const server = http.createServer(async (q, r) => {
-    let body = '';
-    for await (const c of q) body += c;
+    const pieces = [];
+    for await (const c of q) pieces.push(c);
+    const bytes = Buffer.concat(pieces), body = q.headers['content-type'] === 'application/json' && bytes.toString();
     const url = new URL(q.url, 'http://x');
     const [head, middle, sign] = (q.headers.authorization ?? '').replace('Bearer ', '').split('.');
     const signed = !!sign && crypto.verify('sha256', Buffer.from(`${head}.${middle}`), { key: pair.publicKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(sign, 'base64url'));
-    const a = { method: q.method, path: url.pathname, query: url.searchParams, body: body && JSON.parse(body), signed, claims: signed && JSON.parse(Buffer.from(middle, 'base64url')) };
+    const a = { method: q.method, path: url.pathname, query: url.searchParams, headers: q.headers, bytes, body: body && JSON.parse(body), signed, claims: signed && JSON.parse(Buffer.from(middle, 'base64url')) };
     asked.push(a);
-    const { status = 200, ...say } = apple(a, asked.filter(b => b.path === a.path && b.method === a.method).length);
-    r.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(say));
+    const { status = 200, raw, ...say } = apple(a, asked.filter(b => b.path === a.path && b.method === a.method).length);
+    r.writeHead(status, { 'content-type': 'application/json' }).end(raw ?? JSON.stringify(say).replaceAll('http://here', at));
   });
   await new Promise(done => server.listen(0, '127.0.0.1', done));
-  const at = `http://127.0.0.1:${server.address().port}`;
+  at = `http://127.0.0.1:${server.address().port}`;
   const seen = fs.mkdtempSync(path.join(tmp, 'seen-'));
-  const p = spawn('node', [path.join(root, 'scripts/native/app-store.mjs'), verb, ...args], {
+  const p = spawn('node', [path.join(root, 'scripts/native', script), verb, ...args], {
     env: { PATH: `${bin}:${process.env.PATH}`, ASC_URL: at, GITHUB_API_URL: at, GITHUB_REPOSITORY: 'o/r', GITHUB_TOKEN: 't', GITHUB_OUTPUT: path.join(seen, 'out'),
       RUNNER_TEMP: seen, SEEN: seen, ASC_PAUSE: '1', ASC_KEY: pem, ASC_KEY_ID: SECRET.keyId, ASC_ISSUER_ID: SECRET.issuer, ...env },
   });
@@ -200,6 +214,148 @@ rule((await run('wait', { args: ['7.1', 'IOS'], apple: builds(['PROCESSING']) })
 const two = a => (a.path === '/v1/builds' && a.query.get('filter[preReleaseVersion.platform]') !== 'IOS' ? { data: [{ attributes: { processingState: 'PROCESSING' } }] } : builds(['VALID'])(a, 1));
 rule((await run('wait', { args: ['7.1', 'IOS'], apple: two })).code === 0 && (await run('wait', { args: ['7.1', 'MAC_OS'], apple: two })).code === 1, 'wait: the Mac app is not taken for the iPhone app of the same number');
 rule((await run('wait', { args: ['7.1'], apple: two })).code === 1, 'wait, for no system: fails');
+
+// The page's video and pictures, against a stand-in that keeps what it is sent, as Apple's guides describe it
+// (App Store Connect API 4.6.1). The files are noise; the list is one of its own.
+const film = crypto.randomBytes(5000), shot = [crypto.randomBytes(700), crypto.randomBytes(800)];
+const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+const list = path.join(tmp, 'media.json'), folder = path.join(tmp, 'media');
+fs.mkdirSync(folder);
+[['film.mp4', film], ['one.png', shot[0]], ['two.png', shot[1]]].forEach(([f, b]) => fs.writeFileSync(path.join(folder, f), b));
+spawnSync('zip', ['-qj', path.join(tmp, 'a.zip'), path.join(folder, 'one.png'), path.join(folder, 'two.png')]);
+const zip = fs.readFileSync(path.join(tmp, 'a.zip'));
+const films = { system: 'IOS', place: 'BIG_DISPLAY', width: 886, height: 1920, files: { 'film.mp4': hash(film) } };
+const shots = { system: 'IOS', place: 'BIG', width: 1320, height: 2868, artifact: 7, sha256: hash(zip), files: ['one.png', 'two.png'] };
+const listed = (...sets) => { fs.writeFileSync(list, JSON.stringify({ version: '1.0', commit: 'c0ffee', media: sets })); };
+const refs = [['film.mp4', film], ['one.png', shot[0]], ['two.png', shot[1]]].map(([f, b]) => `${f} ${hash(b).slice(0, 12)}`);
+const UPLOAD_SECRET = 'upload-signature-9f8e7d';
+function shop({ state = 'PREPARE_FOR_SUBMISSION', standing = [], outcome = 'PREPARE_FOR_SUBMISSION', spec, lose = 0, shuffled = false } = {}) {
+  const assets = new Map(), got = new Map();
+  let on = standing.map((o, i) => ({ id: `old${i}`, ...o })), lost = lose;
+  const typeOf = p => (/videos/i.test(p) ? 'appAssetLibraryVideos' : 'appAssetLibraryImages');
+  const say = a => ({ type: a.type, id: a.id, attributes: { ...a.attributes, state: a.state, specId: a.specId, stateDetails: [{ code: 'BAD_FILM', description: SECRET.mail }] } });
+  const answer = a => {
+    const p = a.path, d = a.body?.data;
+    if (p === '/v1/apps') return { data: [{ id: 'a1' }] };
+    if (p === '/v1/apps/a1/appStoreVersions') return { data: [{ id: 'v1', attributes: { appVersionState: state } }] };
+    if (p === '/v1/appStoreVersions/v1/appStoreVersionLocalizations') return { data: [{ id: 'de', attributes: { locale: 'de-DE' } }, { id: 't1', attributes: { locale: 'en-US' } }] };
+    if (p === '/v1/apps/a1/assetLibrary') return { data: { id: 'l1' } };
+    if (p === '/v1/appAssetLibraryRefData') {
+      const size = (specId, w, h) => ({ specId, dimensions: { minWidth: w, maxWidth: w, minHeight: h, maxHeight: h } });
+      const limit = (placementType, maxCount) => ({ placementType, groupLimits: [{ groupIds: ['BIG'], maxCount }] });
+      const place = (placementTypeId, id) => ({ placementTypeId, specMappings: [{ placementGroupId: 'BIG', specs: [id] }] });
+      return { data: [{ attributes: {
+        features: [{ featureId: 'APP_STORE_VERSIONS', placementPolicies: [limit('APP_PREVIEW', 3), limit('APP_SCREENSHOT', 2)] }],
+        placementProfileGroups: [{ placementProfileGroupId: 'BIG', displayClassId: 'BIG_DISPLAY' }],
+        placementTypes: [place('APP_PREVIEW', 'sv'), place('APP_SCREENSHOT', 'si')],
+        videoSpecs: [size('sv', 886, 1920), size('other', 1200, 1600)], imageSpecs: [size('si', 1320, 2868)],
+      } }] };
+    }
+    if (p === '/v1/appStoreVersionLocalizations/t1/placements') {
+      return {
+        data: on.map(o => ({ id: o.id, attributes: { placementType: o.type, placementGroup: o.group, state: 'PARENT_PREPARE_FOR_SUBMISSION' }, relationships: { [o.type === 'APP_PREVIEW' ? 'video' : 'image']: { data: { type: 'x', id: o.asset ?? o.id } } } })),
+        included: on.map(o => ({ type: 'x', id: o.asset ?? o.id, attributes: { referenceName: o.name } })),
+      };
+    }
+    if (p.startsWith('/v1/appAssetLibraries/l1/')) return { data: [...assets.values()].filter(x => x.type === typeOf(p) && x.attributes.referenceName === a.query.get('filter[referenceName]')).map(say) };
+    if (/^\/v1\/appAssetLibrary(Videos|Images)$/.test(p) && a.method === 'POST') {
+      const id = `x${assets.size + 1}`, size = d.attributes.fileSize, half = Math.ceil(size / 2);
+      assets.set(id, { id, type: d.type, attributes: d.attributes, state: 'AWAITING_UPLOAD', polls: 0 });
+      const part = (offset, length) => ({ method: 'PUT', url: `http://here/up/${id}?sig=${UPLOAD_SECRET}`, offset, length, requestHeaders: [{ name: 'content-type', value: 'application/octet-stream' }] });
+      return { data: { id, type: d.type, attributes: { uploadOperations: [part(0, half), part(half, size - half)] } } };
+    }
+    if (p.startsWith('/up/')) {
+      if (lost-- > 0) return { status: 500, message: UPLOAD_SECRET };
+      const id = p.slice(4);
+      got.set(id, Buffer.concat([got.get(id) ?? Buffer.alloc(0), a.bytes]));
+      return {};
+    }
+    const x = assets.get(p.match(/^\/v1\/appAssetLibrary(?:Videos|Images)\/(x\d+)$/)?.[1]);
+    if (x && a.method === 'PATCH') {
+      if (got.get(x.id)?.length !== x.attributes.fileSize || d.attributes.uploaded !== true) return { status: 409 };
+      x.state = 'UPLOAD_COMPLETE';
+      return { data: say(x) };
+    }
+    if (x) {
+      if (x.state === 'UPLOAD_COMPLETE' && ++x.polls > 2) Object.assign(x, { state: outcome, specId: spec ?? (x.type === 'appAssetLibraryVideos' ? 'sv' : 'si') });
+      return { data: say(x) };
+    }
+    if (p === '/v1/appAssetLibraryPlacements' && a.method === 'POST') {
+      const asset = (d.relationships.video ?? d.relationships.image).data.id;
+      const o = { id: `p${asset}`, type: d.attributes.placementType, group: d.attributes.placementGroup, asset, name: assets.get(asset).attributes.referenceName };
+      on = shuffled ? [o, ...on] : [...on, o];
+      return { data: { id: o.id } };
+    }
+    if (p === '/v1/appAssetLibraryPlacementOrderingRequests') {
+      const ids = d.relationships.orderedPlacements.data.map(o => o.id);
+      on = [...on.filter(o => !ids.includes(o.id)), ...ids.map(id => on.find(o => o.id === id))];
+      return { data: {} };
+    }
+    return { status: 404 };
+  };
+  return { answer, got, on: () => on.map(o => o.name), reset: () => { on = []; } };
+}
+const stand = (verb, s, args = [folder]) => run(verb, { script: 'store-media.mjs', args: verb === 'look' ? [] : args, apple: s.answer, env: { STORE_MEDIA: list } });
+const wrote = x => x.asked.some(a => a.method !== 'GET');
+const quiet = x => !x.leaks.length && !x.log.includes(UPLOAD_SECRET);
+listed(films, shots);
+let s = shop();
+r = await stand('put', s);
+rule(r.code === 0 && s.on().join() === refs.join() && s.got.get('x1').equals(film) && s.got.get('x3').equals(shot[1]), `put, an empty page: ${s.on().length} of 3 files arrive whole, each in two parts, and stand on it in order`);
+rule(quiet(r) && r.asked.filter(a => a.path.startsWith('/up/')).every(a => !a.headers.authorization), 'put: prints no upload address, and sends our key to none');
+rule(r.asked.filter(a => a.method !== 'GET' && !a.path.startsWith('/up/')).every(a => a.signed && /^\/v1\/appAssetLibrary(Videos|Images|Placements)(\/x\d+)?$/.test(a.path)), 'put: changes only the library and what stands on the page');
+r = await stand('put', s);
+rule(r.code === 0 && !wrote(r) && s.on().length === 3, 'put, once more: changes nothing');
+r = await stand('look', s);
+rule(r.code === 0 && !wrote(r) && refs.every(n => r.log.includes(n)), 'look: says what is there, changes nothing');
+s.reset();
+r = await stand('put', s);
+rule(r.code === 0 && !r.asked.some(a => a.path.startsWith('/up/')) && s.on().length === 3, 'put, uploaded before but not on the page: places them without uploading again');
+s = shop({ shuffled: true });
+r = await stand('put', s);
+rule(r.code === 0 && s.on().filter(n => n.includes('png')).join() === refs.slice(1).join(), 'put, two pictures placed the wrong way round: sets them right');
+s = shop({ lose: 2 });
+rule((await stand('put', s)).code === 0 && s.got.get('x1').equals(film), 'put, a part that gets lost twice: sent again');
+for (const [text, options, said, writes] of [
+  ["someone else's video in our place", { standing: [{ type: 'APP_PREVIEW', group: 'BIG', name: 'by hand.mp4' }] }, /already holds by hand\.mp4/, false],
+  ['a version that waits for review', { state: 'WAITING_FOR_REVIEW' }, /not a draft at Apple \(WAITING_FOR_REVIEW\)/, false],
+  ['a version on sale', { state: 'READY_FOR_DISTRIBUTION' }, /not a draft/, false],
+  ['a film that Apple turns down', { outcome: 'FAILED' }, /turned film\.mp4 down: BAD_FILM/, true],
+  ['a film taken for another size', { spec: 'other' }, /another size/, true],
+  ['a part that never arrives', { lose: 99 }, /Part 1 of 2 of film\.mp4 did not arrive \(500\)/, true],
+]) {
+  s = shop(options); r = await stand('put', s);
+  rule(r.code === 1 && said.test(r.log) && (writes || !wrote(r)) && s.on().length === (options.standing?.length ?? 0) && quiet(r), `put, ${text}: stops${writes ? ', with nothing placed' : ' before it changes anything'}`);
+}
+s = shop({ standing: [{ type: 'APP_SCREENSHOT', group: 'SMALL', name: 'by hand.png' }] });
+rule((await stand('put', s)).code === 0 && s.on().join() === ['by hand.png', ...refs].join(), "put, someone else's picture in another place: left alone");
+for (const [text, files, said] of [
+  ['a size its place does not take', [{ ...films, width: 1200 }], /takes no 1200 x 1920/],
+  ['a place Apple does not know', [{ ...films, place: 'HUGE' }], /has 0 places called HUGE.*It has: BIG \(BIG_DISPLAY\)/],
+  ['another file than the approved one', [{ ...films, files: { 'film.mp4': '0'.repeat(64) } }], /not the file that was approved/],
+  ['more pictures than Apple takes', [films, { ...shots, files: ['one.png', 'two.png', 'one.png'] }], /takes 2 of this kind, and the list has 3/],
+]) {
+  listed(...files); r = await stand('put', shop());
+  rule(r.code === 1 && said.test(r.log) && !wrote(r), `put, ${text}: stops before it changes anything`);
+}
+const away = path.join(tmp, 'away');
+const github = ({ inCommit = film, artifact = zip } = {}) => ({ answer: a => ({
+  '/repos/o/r/contents/store-media/film.mp4': a.query.get('ref') === 'c0ffee' && inCommit && { raw: inCommit },
+  '/repos/o/r/actions/artifacts/7/zip': artifact && { raw: artifact },
+}[a.path] || { status: 404 }) });
+listed(films, shots);
+r = await stand('fetch', github(), [away]);
+rule(r.code === 0 && [['film.mp4', film], ['one.png', shot[0]], ['two.png', shot[1]]].every(([f, b]) => fs.readFileSync(path.join(away, f)).equals(b)), 'fetch: takes the approved files from their commit and artifact');
+for (const [text, given] of [['another file in the commit', { inCommit: shot[0] }], ['no file in the commit', { inCommit: null }], ['another artifact', { artifact: Buffer.concat([zip, Buffer.from('x')]) }], ['no artifact', { artifact: null }]]) {
+  rule((await stand('fetch', github(given), [away])).code === 1, `fetch, ${text}: stops`);
+}
+listed({ ...shots, files: ['one.png', 'three.png'] });
+rule((await stand('fetch', github(), [away])).code === 1, 'fetch, an artifact without one of its files: stops');
+const real = JSON.parse(fs.readFileSync(path.join(root, 'scripts/native/store-media.json'), 'utf8')).media;
+const HASH = /^[0-9a-f]{64}$/, named = o => (Array.isArray(o.files) ? o.files : Object.keys(o.files));
+rule(real.length > 0 && real.every(o => ['IOS', 'MAC_OS'].includes(o.system) && o.place && o.width > 0 && o.height > 0 && named(o).length && named(o).every(f => /^[\w.-]+\.(mp4|jpg|png)$/.test(f))
+  && (o.artifact ? HASH.test(o.sha256) && Array.isArray(o.files) : Object.values(o.files).every(h => HASH.test(h)))) && new Set(real.flatMap(named)).size === real.flatMap(named).length,
+`store-media.json: ${real.flatMap(named).length} files, each held by a hash, with its size and place`);
 fs.rmSync(tmp, { recursive: true });
 
 console.log(`\n${problems.length} problems`);

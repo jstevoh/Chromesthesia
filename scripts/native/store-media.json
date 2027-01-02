@@ -1,0 +1,27 @@
+{
+  "version": "1.0",
+  "commit": "8e8d9bc5e4b1664d12e714315b6445746c330989",
+  "media": [
+    { "system": "IOS", "place": "IPHONE_DYNAMIC_ISLAND_LARGE_DISPLAY", "width": 886, "height": 1920,
+      "files": { "preview-iphone-886x1920.mp4": "660b89906ef64bccd4fc0c2728e4a2edb356e69daffdec65aa93217afd735efd" } },
+    { "system": "IOS", "place": "IPHONE_DYNAMIC_ISLAND_LARGE_DISPLAY", "width": 1320, "height": 2868, "artifact": 17999297667,
+      "sha256": "b5aadecbe7709d527eceb83b1ef42f753935b91b86dd45c1775d39ef1bab8013",
+      "files": ["iPhone-large-1.jpg", "iPhone-large-3.jpg", "iPhone-large-4.jpg", "iPhone-large-5.jpg", "iPhone-large-6.jpg", "iPhone-large-7.jpg", "iPhone-large-8.jpg"] },
+    { "system": "IOS", "place": "IPHONE_DYNAMIC_ISLAND_MEDIUM_DISPLAY", "width": 1206, "height": 2622, "artifact": 17999538184,
+      "sha256": "0b09f8c2d8dadf55d5cfc9aa0e47f45da79782d64b31d8b3605cc66f50b59050",
+      "files": ["iPhone-medium-1.jpg", "iPhone-medium-3.jpg", "iPhone-medium-4.jpg", "iPhone-medium-5.jpg", "iPhone-medium-6.jpg", "iPhone-medium-7.jpg", "iPhone-medium-8.jpg"] },
+    { "system": "IOS", "place": "IPAD_13_DISPLAY", "width": 2752, "height": 2064, "artifact": 18000467631,
+      "sha256": "a6ac57d50900d81bd49c31ea660779f25ffd64d70de0bef121ed389433c36808",
+      "files": ["iPad-1.jpg", "iPad-3.jpg", "iPad-4.jpg", "iPad-5.jpg", "iPad-6.jpg", "iPad-7.jpg", "iPad-8.jpg"] },
+    { "system": "MAC_OS", "place": "MAC_PROFILE", "width": 2880, "height": 1800,
+      "files": {
+        "Mac-1.jpg": "758c4daccdbb1ee04390ff8d782a6e04c20ced90354ca5800dd260bbc3b588a0",
+        "Mac-3.jpg": "e9ebf325d30662476eb008563c42eda109c057f397f978a6c0444688253b380c",
+        "Mac-4.jpg": "862130848bb88c509a9fda837038a31b0f7e9ccd04688292513d30df17c7f009",
+        "Mac-5.jpg": "c6539c149ed289978fd136b4ec99b62d8afa0924224f87dab42d0807d781f918",
+        "Mac-6.jpg": "1c89c56c2bec9316187ceb9d7bff1f5fd1eed218bb2711b134e5f4f2a1512a34",
+        "Mac-7.jpg": "580d219048fefddb2a8830a5d6a4f056f3dd865040ff274f7f14d291d25844be",
+        "Mac-8.jpg": "35f5d94ecd573c2be6f53f01dc466e4c7f95a3b652135a71ea477dcbda607876"
+      } }
+  ]
+}

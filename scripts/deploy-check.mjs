@@ -70,6 +70,7 @@ rule(final && ['build', 'share'].every(n => [final.needs].flat().includes(n)) &&
   && final.steps.some(s => /check-shards\.mjs verify/.test(s.run ?? '')), 'checks.yml: the last job, `checks`, adds up every share');
 rule(share?.strategy?.['fail-fast'] === false && !share['continue-on-error'] && /needs\.build\.outputs/.test(JSON.stringify(share.strategy.matrix)),
   'checks.yml: the shares come from package.json, and one failure does not stop the others');
+rule(share?.steps.some(s => /upload-artifact@/.test(s.uses ?? '') && /^results-/.test(s.with?.name) && s.with.overwrite === true), 'checks.yml: a share that runs again replaces its first result');
 rule(Object.values(checks.jobs).every(j => j['runs-on'] === 'ubuntu-latest'), 'checks.yml: free standard machines only');
 rule(build?.steps.some(s => /upload-artifact@/.test(s.uses ?? '') && s.with?.name === 'dist')
   && share.steps.some(s => /download-artifact@/.test(s.uses ?? '') && s.with?.name === 'dist')

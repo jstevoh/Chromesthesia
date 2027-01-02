@@ -1,6 +1,7 @@
 import ChromaCore
 import CoreMIDI
 import Foundation
+import OSLog
 import Synchronization
 
 /// The clock that audio and MIDI are dated by, in seconds.
@@ -65,35 +66,106 @@ public final class MIDIPorts: @unchecked Sendable { // what changes is the queue
   private var waiting: [ChromaMidi] = [] // by date
   private var held: Set<UInt16> = [] // channel and note of those that sound where they were sent
   private var isClocking = false // Start was sent, and no Stop
+  private var isWanted = false, tries = 0
+  /// For the tests: so many times more the system's MIDI doesn't answer.
+  var refusals = 0
 
   public init(name: String) { self.name = name }
 
   public func open() {
     queue.async { [self] in
-      guard client == 0 else { return }
-      let made = MIDIClientCreateWithBlock(name as CFString, &client) { [weak self] _ in
-        guard let self else { return }
-        queue.async { self.look() }
+      guard !isWanted else { return }
+      isWanted = true
+      start()
+    }
+  }
+  /// The system's MIDI may not answer while the device is busy, as just after it started. So it is asked again, until it does.
+  private func start() {
+    guard isWanted else { return }
+    tries += 1
+    if client == 0 {
+      var made = OSStatus(-1)
+      if refusals > 0 { refusals -= 1 } else {
+        (made, client) = Self.onTheLoop { [name, weak self] in
+          var client = MIDIClientRef()
+          let made = MIDIClientCreateWithBlock(name as CFString, &client) { [weak self] _ in
+            guard let self else { return }
+            self.queue.async { self.look() }
+          }
+          return (made, client)
+        }
       }
       guard made == noErr else {
         client = 0
-        return tell { $0.trouble = "The system's MIDI did not answer (\(made))." }
+        tell { $0.trouble = "The system's MIDI did not answer (\(made))." }
+        return again("no client, \(made)")
       }
       MIDIInputPortCreateWithProtocol(client, "In" as CFString, ._1_0, &input) { [weak self] list, from in
         self?.receive(list, from: MIDIEndpointRef(UInt(bitPattern: from)))
       }
       MIDIOutputPortCreate(client, "Out" as CFString, &port)
-      // Without these two, devices still work.
-      MIDISourceCreateWithProtocol(client, name as CFString, ._1_0, &source)
-      MIDIDestinationCreateWithProtocol(client, name as CFString, ._1_0, &destination) { [weak self] list, _ in self?.receive(list, from: nil) }
-      for (end, side) in [(source, "out"), (destination, "in")] { MIDIObjectSetIntegerProperty(end, kMIDIPropertyUniqueID, Self.number(of: "\(name) \(side)")) }
-      look()
     }
+    // Without these two, devices still work.
+    if source == 0, MIDISourceCreateWithProtocol(client, name as CFString, ._1_0, &source) == noErr { MIDIObjectSetIntegerProperty(source, kMIDIPropertyUniqueID, Self.number(of: "\(name) out")) }
+    if destination == 0, MIDIDestinationCreateWithProtocol(client, name as CFString, ._1_0, &destination, { [weak self] list, _ in self?.receive(list, from: nil) }) == noErr {
+      MIDIObjectSetIntegerProperty(destination, kMIDIPropertyUniqueID, Self.number(of: "\(name) in"))
+    }
+    look()
+    if source == 0 || destination == 0 { again("other apps don't see it") } else { Self.log.notice("MIDI is there, asked \(self.tries) times") }
   }
+
+  /// The system tells of a device that comes or goes on the run loop of the thread that made the first client, and without one it
+  /// neither tells nor counts it: made on a queue, as it was, a keyboard joined later was never seen (measured on macOS 27.2.1).
+  /// Not the main thread's, because making a client can take seconds. One for the whole process, and for as long as it runs.
+  private static let loop: LoopOfItsOwn = {
+    let own = LoopOfItsOwn(), isThere = DispatchSemaphore(value: 0)
+    let thread = Thread {
+      own.loop = CFRunLoopGetCurrent()
+      RunLoop.current.add(NSMachPort(), forMode: .default) // or it would end at once
+      isThere.signal()
+      while true { CFRunLoopRun() }
+    }
+    thread.name = "MIDI"
+    thread.qualityOfService = .userInitiated
+    thread.start()
+    isThere.wait()
+    return own
+  }()
+  private final class LoopOfItsOwn: @unchecked Sendable { var loop: CFRunLoop? } // written once, before anyone reads it
+  private static func onTheLoop<T: Sendable>(_ make: @escaping @Sendable () -> T) -> T {
+    let answer = Answer<T>(), isDone = DispatchSemaphore(value: 0)
+    CFRunLoopPerformBlock(loop.loop, CFRunLoopMode.defaultMode.rawValue) {
+      answer.made = make()
+      isDone.signal()
+    }
+    CFRunLoopWakeUp(loop.loop)
+    isDone.wait()
+    return answer.made!
+  }
+  private final class Answer<T>: @unchecked Sendable { var made: T? } // written before the semaphore, read after it
+
+  private func again(_ why: String) {
+    Self.log.error("MIDI, asked \(self.tries) times: \(why, privacy: .public)")
+    queue.asyncAfter(deadline: .now() + Double(min(tries, 15))) { [weak self] in self?.start() }
+  }
+  private static let log = Logger(subsystem: "org.omnibrains.chromesthesia", category: "midi")
+
   /// The same at every launch, so that another app finds this one again in a song it saved.
   private static func number(of text: String) -> Int32 {
     Int32(bitPattern: text.utf8.reduce(2_166_136_261) { ($0 ^ UInt32($1)) &* 16_777_619 } & 0x7fff_ffff)
   }
+
+#if DEBUG
+  /// For the UI test: a keyboard is joined while the app runs. The test can't be one, because iOS lets only an app that plays in the
+  /// background have an end of its own.
+  public func joinAKeyboard() {
+    queue.async { [self] in
+      var keyboard = MIDIEndpointRef()
+      let made = MIDISourceCreateWithProtocol(client, "Late keyboard" as CFString, ._1_0, &keyboard)
+      Self.log.notice("a keyboard for the test: \(made)")
+    }
+  }
+#endif
 
   /// Ends every note, for when the app quits. Waits for that, but not for a system that doesn't answer.
   public func close() {
@@ -104,6 +176,9 @@ public final class MIDIPorts: @unchecked Sendable { // what changes is the queue
       timer = nil
       if client != 0 { MIDIClientDispose(client) } // and its ports with it
       client = 0
+      source = 0
+      destination = 0
+      isWanted = false
       done.signal()
     }
     _ = done.wait(timeout: .now() + 0.5)
