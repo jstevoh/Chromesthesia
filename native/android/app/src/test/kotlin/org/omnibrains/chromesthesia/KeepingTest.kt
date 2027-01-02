@@ -28,6 +28,7 @@ import org.omnibrains.chromesthesia.kit.PatchFile
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.xmlpull.v1.XmlPullParser
 import java.io.File
 
 /** What a person keeps, sends and opens: on the screens, and again after the app was closed. */
@@ -44,6 +45,26 @@ class KeepingTest {
     assertEquals("not the same sound", emptyList<String>(), its.keys.filter { its[it] != ours[it] })
   }
   private fun tap(tag: String) { screen.onNodeWithTag(tag).performClick(); screen.waitForIdle() }
+
+  /** Android's backup stops for the whole app over 25 MB, so a film in it would cost the person their patches. */
+  @Test fun theBackupLeavesRecordingsOut() {
+    fun left(rules: Int): List<String> {
+      val out = ArrayList<String>()
+      var place = ""
+      app.resources.getXml(rules).use { xml ->
+        while (xml.next() != XmlPullParser.END_DOCUMENT) if (xml.eventType == XmlPullParser.START_TAG) {
+          if (xml.name == "exclude") out += "$place ${xml.getAttributeValue(null, "domain")} ${xml.getAttributeValue(null, "path")}" else place = xml.name
+        }
+      }
+      return out
+    }
+    val folder = silentSynth().recorder.folder
+    assertEquals(app.filesDir, folder.parentFile)
+    assertEquals(listOf("cloud-backup file ${folder.name}/"), left(R.xml.backup))
+    assertEquals(listOf("full-backup-content file ${folder.name}/"), left(R.xml.backup_before_12))
+    val manifest = File("src/main/AndroidManifest.xml").readText()
+    assertTrue("""android:dataExtractionRules="@xml/backup"""" in manifest && """android:fullBackupContent="@xml/backup_before_12"""" in manifest)
+  }
 
   @Test fun aSoundIsSavedRenamedDeletedAndBroughtBack() {
     val synth = silentSynth()

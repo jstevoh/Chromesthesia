@@ -75,7 +75,7 @@ class Recorder(private val app: Application, private val synth: Synth, private v
   var trouble by mutableStateOf<String?>(null)
   val isBusy get() = isRecording || isFinishing || done != null
 
-  private val folder = File(app.filesDir, "Recordings")
+  internal val folder = File(app.filesDir, "Recordings") // left out of the backup by name: res/xml/backup.xml
   /** The file being made, which is not in the list yet. */
   private var current: File? = null
   private val thread = Executors.newSingleThreadExecutor { Thread(it, "recording") }

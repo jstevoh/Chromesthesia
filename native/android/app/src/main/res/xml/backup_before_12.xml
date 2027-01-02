@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- backup.xml for Android 10 and 11, which read only this form and have one list for both ways. -->
+<full-backup-content>
+  <exclude domain="file" path="Recordings/" />
+</full-backup-content>

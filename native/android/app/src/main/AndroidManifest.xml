@@ -8,7 +8,8 @@
        with the screen off, and Android gives them by itself. -->
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-  <application android:label="Chromesthesia" android:icon="@mipmap/icon" android:theme="@style/Dark" android:allowBackup="true">
+  <application android:label="Chromesthesia" android:icon="@mipmap/icon" android:theme="@style/Dark" android:allowBackup="true"
+    android:dataExtractionRules="@xml/backup" android:fullBackupContent="@xml/backup_before_12">
     <!-- Turned or resized, the screen is laid out anew and the sound plays on. -->
     <activity
       android:name=".MainActivity"
