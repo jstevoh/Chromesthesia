@@ -49,6 +49,10 @@ class VideoSoundTest {
       val movie = onMain { synth.movie!! }
       val out = synth.speakers
 
+      // From when on a tone that begins can be told from one that was there already: it takes a tenth of a second of quiet before it, and
+      // the first of what is heard leaves the speakers their whole way (0.19 s in the emulator) after the listening began. A picture that
+      // came to its place 0.20 s after that had its tone 0.04 s into what was heard, and the test took the next round's for it, 3.41 s late.
+      var tellsFrom = 0.0
       // What is heard, and where the picture was by the clock.
       fun listen(seconds: Double): Pair<List<Double>, List<VideoSound.Clock>> {
         val heard = ArrayList<Float>()
@@ -70,6 +74,7 @@ class VideoSoundTest {
         out.listen(false)
         val from = out.heardFrom!!
         fun time(sample: Int) = (begins.lastOrNull { it.first <= sample } ?: begins.first()).second + from + sample / rate.toDouble()
+        tellsFrom = time(10 * 480) + 0.1 // a tone may be that much sooner than its picture
         // The tone, by hundredths of a second. It begins where it is there and wasn't for a tenth of a second before.
         val levels = heard.chunked(480).filter { it.size == 480 }.map { part ->
           hypot(part.indices.sumOf { part[it] * cos(2 * PI * 1000 * it / rate) }, part.indices.sumOf { part[it] * sin(2 * PI * 1000 * it / rate) }) / 240
@@ -81,8 +86,8 @@ class VideoSoundTest {
       fun passages(of: Double, places: List<VideoSound.Clock>) = places.zipWithNext().filter { (a, b) -> a.place < of && b.place >= of && b.at - a.at < 0.5 }.map { (_, b) -> b.at - (b.place - of) }
 
       Thread.sleep(500)
-      val (tones, places) = listen(10.0)
-      val passed = passages(1.0, places)
+      val (tones, places) = listen(13.0) // three rounds and a bit, whatever the first and the last of them lose
+      val passed = passages(1.0, places).filter { it > tellsFrom }
       println("the picture came to 1 s at ${passed.map { it - places[0].at }}, the tone began at ${tones.map { it - places[0].at }}; ${movie.sound!!.pieces} pieces, ${movie.sound!!.restarts} restarts, ${movie.sound!!.way} s from the engine to the ear")
       val inTime = passed.dropLast(1)
       assertTrue("$passed", inTime.size >= 2)

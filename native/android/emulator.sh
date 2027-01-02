@@ -11,7 +11,7 @@ sudo chmod 666 /dev/kvm # or every step of the phone's processor is played by ha
 echo no | "$tools/avdmanager" create avd --force -n phone -k "$image" -d pixel_7 > /dev/null
 # The machine has no speakers, and the emulator's own ways round that don't keep the time: with -no-audio the app played 11 s of sound
 # in 5, with "-audio none" 11.6 in 4, and a recording could not keep up. PulseAudio's null sink takes sound as fast as speakers do.
-sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends pulseaudio > /dev/null
+sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends pulseaudio pulseaudio-utils ffmpeg > /dev/null
 pulseaudio --start --exit-idle-time=-1
 pactl load-module module-null-sink sink_name=nobody rate=48000 > /dev/null; pactl set-default-sink nobody
 "$sdk/emulator/emulator" -avd phone -no-window -audio pa -camera-back emulated -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > "$to/emulator.log" 2>&1 &
@@ -50,10 +50,16 @@ adb shell pidof $id > /dev/null || { adb logcat -d -t 200 '*:W'; echo "the relea
 # Google Play asks for a film of what the app does while another is in front: Play, the home screen, and its card with Stop.
 behind() {
   adb shell am force-stop $id; timeout 60 adb shell am start -W -n $id/.MainActivity > /dev/null
+  # Android films without sound, so what the speakers get is recorded beside it. The two start within half a second of each other.
+  parec -d nobody.monitor --file-format=wav "$to/behind.wav" & local heard=$!
   adb shell screenrecord --time-limit 20 --bit-rate 3000000 /sdcard/behind.mp4 & local film=$!
   sleep 3; adb shell input tap $((${size%x*} * 11 / 100)) $((${size#*x} - 180))
   sleep 5; adb shell input keyevent KEYCODE_HOME; sleep 3; adb shell cmd statusbar expand-notifications
-  wait $film; adb pull /sdcard/behind.mp4 "$to/android-plays-behind.mp4" > /dev/null
+  wait $film; kill $heard; wait $heard || true; adb pull /sdcard/behind.mp4 "$to/behind-silent.film" > /dev/null
+  ffmpeg -v error -y -i "$to/behind-silent.film" -i "$to/behind.wav" -map 0:v -map 1:a -c:v copy -c:a aac -b:a 160k "$to/android-plays-behind.mp4"
+  # It has to be heard after the home screen came, too: 3 s from the middle, where silence would be -91 dB.
+  local loud; loud=$(ffmpeg -hide_banner -ss 12 -t 3 -i "$to/behind.wav" -af volumedetect -f null - 2>&1 | grep -oE 'mean_volume: [-0-9.]+' | grep -oE '[-0-9.]+$')
+  echo "behind the home screen: $loud dB"; awk -v l="$loud" 'BEGIN { exit !(l > -50) }'
 }
 # Once, it was asked before the speakers had begun, and a moment later they were there: so it is asked for up to 10 s.
 its=$(adb shell dumpsys package $id | grep -oE 'appId=[0-9]+' | head -1 | cut -d= -f2)
