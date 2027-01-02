@@ -112,6 +112,9 @@ final class Midi {
     case 0xf0: // the leader's Start, Continue and Stop
       if m.status == 0xfc { if synth.isPlaying { synth.stop() } } else if !synth.isPlaying { synth.play() }
     case 0xb0:
+#if DEBUG
+      if m.a == 119, m.b == 119 { return ports.joinAKeyboard() } // UITests/MidiTests.swift
+#endif
       let wasLearning = knobs.learning != nil, engine = synth.engine
       knobs.turn(cc: Int(m.a), channel: Int(m.status & 15), to: Int(m.b), steps: engine[.named("isScanSpeedSynced")] >= 0.5 ? ["scanSpeed": 0.25] : [:]) {
         engine.value(of: $0)

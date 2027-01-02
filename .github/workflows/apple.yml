@@ -118,7 +118,8 @@ jobs:
           pkill -x Chromesthesia
           cat "$RUNNER_TEMP/opening.txt"
           grep -q '^opening: a key leaves the path alone; the keyboard is on KeyViewProxy; scrolled \[0\]' "$RUNNER_TEMP/opening.txt"
-          grep -q '^tabs: all in the window' "$RUNNER_TEMP/opening.txt"
+          [ "$(grep -c '^tabs: all in the window' "$RUNNER_TEMP/opening.txt")" = 4 ] # a line for each width
+          [ "$(grep -c '^list: opens at' "$RUNNER_TEMP/opening.txt")" = 3 ]
       - name: Show the picture on a second screen
         if: ${{ !cancelled() && steps.mac.outcome == 'success' }}
         timeout-minutes: 5

@@ -4,7 +4,7 @@ import SwiftUI
 /// The controls, a page at a time. Each one's name is the web app's, and its key the saved patch's.
 struct SoundControls: View {
   enum Page: String, CaseIterable { case sound = "Sound", scan = "Scan", effects = "Effects", drone = "Drone", steps = "Steps", midi = "MIDI" }
-  /// How wide they stand beside the picture. At 320 the six pages ran out of the Mac's window, and MIDI was cut off.
+  /// How wide they stand beside the picture.
   #if os(macOS)
   static let broad = 390.0
   #else
@@ -17,8 +17,14 @@ struct SoundControls: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      Picker("Controls", selection: $page) { ForEach(pages, id: \.self) { Text($0.rawValue).tag($0) } }
-        .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 20).padding(.vertical, 8)
+      Group {
+        #if os(macOS)
+        PageTabs(page: $page, pages: pages)
+        #else
+        Picker("Controls", selection: $page) { ForEach(pages, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden()
+        #endif
+      }
+      .padding(.horizontal, 20).padding(.vertical, 8)
       Form {
         Group {
           switch page {
@@ -197,3 +203,42 @@ private struct Trait: View {
     .tint(.lilac).accessibilityIdentifier(key)
   }
 }
+
+#if os(macOS)
+/// The pages, side by side in whatever width there is. The Mac's own segmented control is as wide as its system likes, and
+/// takes no less: about 400 points on macOS 27, where 350 are left, so that it pushed the controls out of the window.
+private struct PageTabs: View {
+  @Binding var page: SoundControls.Page
+  let pages: [SoundControls.Page]
+
+  var body: some View {
+    HStack(spacing: 2) {
+      ForEach(pages, id: \.self) { one in
+        let isOn = one == page
+        Button { page = one } label: {
+          Text(one.rawValue).font(.system(size: 13, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity, minHeight: 26)
+            .foregroundStyle(isOn ? .white : .primary)
+            .background(isOn ? Color.play : .clear, in: RoundedRectangle(cornerRadius: 7))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        #if DEBUG
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { SoundControls.tabs[one.rawValue] = $0 }
+        #endif
+      }
+    }
+    .padding(2)
+    .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 9))
+    .accessibilityElement(children: .contain).accessibilityLabel("Controls")
+  }
+}
+
+#if DEBUG
+extension SoundControls {
+  /// Where each page's tab stands in the window, for OpeningCheck.
+  static var tabs: [String: CGRect] = [:]
+}
+#endif
+#endif

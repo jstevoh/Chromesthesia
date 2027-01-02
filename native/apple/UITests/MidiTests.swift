@@ -7,8 +7,14 @@ private final class OtherApp: @unchecked Sendable {
   private var client = MIDIClientRef(), output = MIDIPortRef(), input = MIDIPortRef(), to = MIDIEndpointRef()
   private let heard = Mutex<[UInt8: Int]>([:]) // by kind of message
 
-  init() {
-    MIDIClientCreateWithBlock("Other app" as CFString, &client) { _ in }
+  /// What the system's MIDI said, and whom it has: for a test that waited in vain.
+  private(set) var said = "not asked"
+
+  /// Asked again as long as the system's MIDI doesn't answer, as a simulator's at times doesn't just after it started.
+  private func open() {
+    let made = MIDIClientCreateWithBlock("Other app" as CFString, &client) { _ in }
+    said = "client \(made)"
+    guard made == noErr else { client = 0; return }
     MIDIOutputPortCreate(client, "Out" as CFString, &output)
     MIDIInputPortCreateWithProtocol(client, "In" as CFString, ._1_0, &input) { [weak self] list, _ in
       for packet in list.unsafeSequence() {
@@ -28,6 +34,9 @@ private final class OtherApp: @unchecked Sendable {
   }
   /// Whether the app shows both its ends to others.
   func findsTheApp() -> Bool {
+    if client == 0 { open() }
+    defer { said += ", \(MIDIGetNumberOfSources()) sources and \(MIDIGetNumberOfDestinations()) destinations" }
+    said = String(said.prefix { $0 != "," })
     to = (0..<MIDIGetNumberOfDestinations()).map { MIDIGetDestination($0) }.first(where: Self.isChromesthesia) ?? 0
     guard to != 0, let from = (0..<MIDIGetNumberOfSources()).map({ MIDIGetSource($0) }).first(where: Self.isChromesthesia) else { return false }
     return MIDIPortConnectSource(input, from, nil) == noErr
@@ -77,9 +86,10 @@ final class MidiTests: XCTestCase {
     picture.lifetime = .keepAlways
     add(picture)
   }
-  private func wait(_ seconds: Double, until what: String, _ done: () -> Bool) {
+  /// The thread's run loop goes on meanwhile: without it the system never tells this process of an end that came late.
+  private func wait(_ seconds: Double, until what: @autoclosure () -> String, _ done: () -> Bool) {
     let end = Date(timeIntervalSinceNow: seconds)
-    while !done() { if Date() > end { return XCTFail("waited \(Int(seconds)) s until \(what)") }; usleep(200_000) }
+    while !done() { if Date() > end { return XCTFail("waited \(Int(seconds)) s until \(what())") }; RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2)) }
   }
   private func has(_ value: String, _ element: XCUIElement) {
     wait(for: [expectation(for: NSPredicate(format: "value == %@", value), evaluatedWith: element)], timeout: 60)
@@ -87,7 +97,7 @@ final class MidiTests: XCTestCase {
 
   func testMIDIWithAnotherApp() {
     let other = OtherApp()
-    wait(60, until: "the other app sees Chromesthesia") { other.findsTheApp() }
+    wait(60, until: "the other app sees Chromesthesia (\(other.said))") { other.findsTheApp() }
     if !app.sliders["volume"].exists { app.buttons["sound"].tap() }
     let volume = app.sliders["volume"]
     XCTAssertTrue(volume.waitForExistence(timeout: 60), "the controls did not open")
@@ -149,5 +159,9 @@ final class MidiTests: XCTestCase {
     other.send(0xb0, 21, 64)
     has("CC 21", speed)
     keep("19-midi-knobs")
+    other.send(0xb0, 119, 119) // the app's sign to join a keyboard, which only an app can be on iOS (joinAKeyboard)
+    let listening = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Late keyboard'")).firstMatch
+    for _ in 0..<12 where !listening.exists { list.swipeUp(velocity: .slow) }
+    XCTAssertTrue(listening.waitForExistence(timeout: 60), "a keyboard joined while the app runs is not seen")
   }
 }
