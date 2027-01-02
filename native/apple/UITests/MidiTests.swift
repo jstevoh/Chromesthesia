@@ -4,7 +4,7 @@ import XCTest
 
 /// Another app on the same device: it sends knobs and keys to Chromesthesia, and listens to its notes.
 private final class OtherApp: @unchecked Sendable {
-  private var client = MIDIClientRef(), output = MIDIPortRef(), input = MIDIPortRef(), to = MIDIEndpointRef(), keyboard = MIDIEndpointRef()
+  private var client = MIDIClientRef(), output = MIDIPortRef(), input = MIDIPortRef(), to = MIDIEndpointRef()
   private let heard = Mutex<[UInt8: Int]>([:]) // by kind of message
 
   /// What the system's MIDI said, and whom it has: for a test that waited in vain.
@@ -41,8 +41,6 @@ private final class OtherApp: @unchecked Sendable {
     guard to != 0, let from = (0..<MIDIGetNumberOfSources()).map({ MIDIGetSource($0) }).first(where: Self.isChromesthesia) else { return false }
     return MIDIPortConnectSource(input, from, nil) == noErr
   }
-  /// As a keyboard that is joined while the app runs.
-  func joinsAKeyboard() { MIDISourceCreateWithProtocol(client, "Late keyboard" as CFString, ._1_0, &keyboard) }
   func send(_ status: UInt8, _ a: UInt8, _ b: UInt8) {
     var list = MIDIEventList(), word = 0x2000_0000 | UInt32(status) << 16 | UInt32(a) << 8 | UInt32(b)
     withUnsafeMutablePointer(to: &list) { list in
@@ -111,7 +109,6 @@ final class MidiTests: XCTestCase {
     for data in stride(from: UInt8(40), through: 102, by: 2) { other.send(0xb0, 7, data) }
     has("80 %", volume)
 
-    other.joinsAKeyboard()
     app.buttons["MIDI"].tap()
     let output = app.descendants(matching: .any)["midi-output"].firstMatch
     XCTAssertTrue(output.waitForExistence(timeout: 60), "no MIDI page")
@@ -162,6 +159,7 @@ final class MidiTests: XCTestCase {
     other.send(0xb0, 21, 64)
     has("CC 21", speed)
     keep("19-midi-knobs")
+    other.send(0xb0, 119, 119) // the app's sign to join a keyboard, which only an app can be on iOS (joinAKeyboard)
     let listening = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Late keyboard'")).firstMatch
     for _ in 0..<12 where !listening.exists { list.swipeUp(velocity: .slow) }
     XCTAssertTrue(listening.waitForExistence(timeout: 60), "a keyboard joined while the app runs is not seen")

@@ -155,6 +155,18 @@ public final class MIDIPorts: @unchecked Sendable { // what changes is the queue
     Int32(bitPattern: text.utf8.reduce(2_166_136_261) { ($0 ^ UInt32($1)) &* 16_777_619 } & 0x7fff_ffff)
   }
 
+#if DEBUG
+  /// For the UI test: a keyboard is joined while the app runs. The test can't be one, because iOS lets only an app that plays in the
+  /// background have an end of its own.
+  public func joinAKeyboard() {
+    queue.async { [self] in
+      var keyboard = MIDIEndpointRef()
+      let made = MIDISourceCreateWithProtocol(client, "Late keyboard" as CFString, ._1_0, &keyboard)
+      Self.log.notice("a keyboard for the test: \(made)")
+    }
+  }
+#endif
+
   /// Ends every note, for when the app quits. Waits for that, but not for a system that doesn't answer.
   public func close() {
     let done = DispatchSemaphore(value: 0)
