@@ -2307,7 +2307,7 @@ last part of `check:rack`.
 | | measured | limit |
 |---|---|---|
 | Rack drones against the mean of four plain ones | from 0.7 dB louder to 1.0 quieter | 4 dB |
-| Peak of a Rack drone on its bus, Drone Gain at 100% | 0.735 in 30 minutes (1.71) | 0.75 |
+| Peak of a Rack drone on its bus, Drone Gain at 100% | 0.74 at the loudest moment in 8 hours of each (1.74) | 0.75 |
 | Rack sequences against the mean of five plain ones | within 0.7 dB | 4 dB |
 | The section with the Rack unplugged (are its oscillators silent?) | silent | -60 LUFS |
 | Held notes bent by the LFO or moved to another pitch | 3 cents off at most | 6 |
@@ -2330,6 +2330,9 @@ faster than they sound; `node scripts/rack-drones-peak-check.mjs 30` was used to
 | Warm Voltage | 0.72 | 0.72 | 7 | -26.9 |
 
 The middle one of the plain drones is at -27.4 LUFS, so the four are still among them.
+
+*These levels were still too loud, since 30 minutes from one start are one throw of the dice: [1.74](plan/1.74.md) has today's levels
+and how the check now finds the loudest moment every time.*
 
 In an export (1.42) the bank runs between the render's frames, and the echo and reverb is the
 same worklet with its settings given up front. A saved patch (1.27) keeps the two
