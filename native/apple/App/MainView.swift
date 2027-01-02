@@ -79,6 +79,7 @@ struct MainView: View {
     #endif
     #if DEBUG
     .task { await StoreScene.show(synth, recorder) { wanted, on in page = on; sheet = isWide && wanted == .sound ? nil : wanted } }
+    .task { await StoreFilm.roll(synth, recorder) { wanted, on in page = on; sheet = isWide && wanted == .sound ? nil : wanted } }
     #endif
     .sheet(isPresented: $showsAbout) { AboutView() }
     .sheet(item: $sheet) { which in

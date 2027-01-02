@@ -83,8 +83,18 @@ private extension CALayer {
 struct LiveBar: View {
   @Environment(Synth.self) private var synth
 
+  /// A clip in the camera's place has no place to go to in it (StoreFilm.swift).
+  private var isCamera: Bool {
+    #if DEBUG
+    StoreFilm.clip != nil
+    #else
+    false
+    #endif
+  }
+
   var body: some View {
-    if let movie = synth.picture.live as? Movie { bar(MovieBar(movie: movie)) }
+    if isCamera {}
+    else if let movie = synth.picture.live as? Movie { bar(MovieBar(movie: movie)) }
     else if let camera = synth.picture.live as? Camera, camera.hasOthers || camera.note != nil { bar(CameraBar(camera: camera)) }
     else if synth.isPlaying, ProcessInfo.processInfo.arguments.contains("--measure-video") {
       // For the UI test: do the points still move?
