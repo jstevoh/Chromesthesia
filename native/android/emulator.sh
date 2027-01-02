@@ -12,6 +12,14 @@ echo no | "$tools/avdmanager" create avd --force -n phone -k "$image" -d pixel_7
 # The machine has no speakers, and the emulator's own ways round that don't keep the time: with -no-audio the app played 11 s of sound
 # in 5, with "-audio none" 11.6 in 4, and a recording could not keep up. PulseAudio's null sink takes sound as fast as speakers do.
 sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends pulseaudio pulseaudio-utils ffmpeg > /dev/null
+# What the speakers get just now, in dB, and how far it came: silence is -91. The phone's own mixer says it too, by its track.
+heard() {
+  timeout 3 parec -d nobody.monitor --file-format=wav "$to/heard.wav" || true
+  local loud; loud=$(ffmpeg -hide_banner -i "$to/heard.wav" -af volumedetect -f null - 2>&1 | grep -oE 'mean_volume: [-0-9.]+' | grep -oE '[-0-9.]+$')
+  echo "$1: the speakers get $loud dB, the phone's volume: $(adb shell cmd media_session volume --stream 3 --get | grep -oE 'volume is .*' || true)"
+  pactl list sink-inputs | grep -E 'Sink Input|Sink:|Corked|Mute|Volume: |application.name' || echo "nothing plays into the speakers"
+  adb shell dumpsys media.audio_flinger | grep -E 'Output thread|Standby|Signal power|Master (mute|volume)|dB' | head -40 || true
+}
 pulseaudio --start --exit-idle-time=-1
 pactl load-module module-null-sink sink_name=nobody rate=48000 > /dev/null; pactl set-default-sink nobody
 "$sdk/emulator/emulator" -avd phone -no-window -audio pa -camera-back emulated -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > "$to/emulator.log" 2>&1 &
@@ -40,6 +48,7 @@ sleep 3; adb exec-out screencap -p > "$to/android-open.png"
 size=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
 adb shell input tap $((${size%x*} * 11 / 100)) $((${size#*x} - 180)) # Play, at the left end of the bar
 sleep 3; adb exec-out screencap -p > "$to/android-playing.png"
+heard "the test version"
 # The version for Google Play has lost all that the shrinker found no use for. Where it was wrong the app ends itself, or stays silent.
 [ -f app/build/outputs/apk/release/app-release.apk ] || exit 0
 adb uninstall $id > /dev/null; adb install app/build/outputs/apk/release/app-release.apk; adb logcat -c
@@ -65,7 +74,10 @@ behind() {
 its=$(adb shell dumpsys package $id | grep -oE 'appId=[0-9]+' | head -1 | cut -d= -f2)
 for _ in $(seq 10); do
   adb shell dumpsys audio > "$to/audio.txt"
-  grep -E "u/pid:$its/.*state:started" "$to/audio.txt" && { behind; exit 0; }
+  grep -E "u/pid:$its/.*state:started" "$to/audio.txt" && {
+    heard "the release version"; adb shell cmd media_session volume --stream 3 --set 12 > /dev/null; sleep 1; heard "the release version, louder"
+    behind; exit 0
+  }
   sleep 1
 done
 grep -i 'state:' "$to/audio.txt" | tail; echo "the release version ($its) is silent"; exit 1
