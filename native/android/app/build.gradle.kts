@@ -14,7 +14,7 @@ android {
     applicationId = "org.omnibrains.chromesthesia"
     minSdk = 29
     targetSdk = 36
-    versionCode = 1
+    versionCode = 2
     versionName = "0.1"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     // Phones, and the emulator on a PC. Android 10 phones with 32 bits only are few, and the engine wants the other kind.

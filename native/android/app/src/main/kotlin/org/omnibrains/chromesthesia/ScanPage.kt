@@ -42,8 +42,10 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.omnibrains.chromesthesia.kit.Engine
 import org.omnibrains.chromesthesia.kit.PathMaker
 import org.omnibrains.chromesthesia.kit.ScanPath
@@ -175,7 +177,8 @@ private fun Tile(path: ScanPath, isOn: Boolean, modifier: Modifier) {
     Arrangement.spacedBy(4.dp),
   ) {
     PathDrawing(path.formulas, Modifier.fillMaxWidth().aspectRatio(16 / 9f))
-    Text(path.name, Modifier.fillMaxWidth(), color = Color.White, textAlign = TextAlign.Center, minLines = 2, maxLines = 2, style = MaterialTheme.typography.labelSmall)
+    // Closer letters: on a tablet "Kaleidoscope" ran over, and broke before its last two.
+    Text(path.name, Modifier.fillMaxWidth(), color = Color.White, textAlign = TextAlign.Center, minLines = 2, maxLines = 2, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp, hyphens = Hyphens.Auto))
   }
 }
 

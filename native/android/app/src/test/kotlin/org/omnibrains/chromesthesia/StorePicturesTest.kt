@@ -1,11 +1,13 @@
 package org.omnibrains.chromesthesia
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -63,12 +65,14 @@ class StorePicturesTest {
     tap("record")
     screen.onNodeWithContentDescription("Make: Video").performClick()
     screen.onNodeWithTag("export-place").performScrollTo()
-    screen.onNodeWithText("TikTok").assertExists()
+    screen.onNodeWithTag("export-about").assertExists()
   }
 
   /** The wide banner over the page: the picture and its points alone. */
   @Test @Config(qualifiers = "w1024dp-h500dp-xhdpi") fun theBanner() {
     val synth = synth("Lake at Dusk", "First Light")
+    synth["scanCenterX"] = 0.68 // the words stand on the left
+    synth["scanScale"] = 0.62
     screen.mainClock.autoAdvance = false
     screen.setContent { CompositionLocalProvider(LocalSynth provides synth) { Stage() } }
     synth.play()
@@ -89,6 +93,7 @@ class StorePicturesTest {
     screen.mainClock.autoAdvance = false // playing, the points ask for one frame after the other
     synth.play()
     best(synth, stands)
+    screen.onAllNodes(hasContentDescription("Play")).assertCountEquals(0) // it plays, and says so
     val shown = screen.picture("Android-$device-$nth")
     assertTrue("${shown.width} x ${shown.height} would be drawn larger than it is", shown.width >= if (device == "phone") 1016 else 1944)
   }
@@ -100,10 +105,13 @@ class StorePicturesTest {
     if (isOn != on) tap("sound")
   }
 
+  /** Without the button, and with the clock in a test's hands, nobody tells the screen that it plays: the first pictures still offered Play. */
+  private fun tell() { Snapshot.sendApplyNotifications(); screen.mainClock.advanceTimeBy(96) }
+
   /** Stops where the most notes sound: 30 s show how many that can be, and the next such moment is the picture. */
   private fun best(synth: Synth, stands: (Synth) -> Boolean) {
     val notes = { synth.scan().count { it.hertz != null } }
-    fun step(): Int { synth.silent.play(0.1); screen.mainClock.advanceTimeBy(96); return if (stands(synth)) notes() else 0 }
+    fun step(): Int { synth.silent.play(0.1); tell(); return if (stands(synth)) notes() else 0 }
     val most = (0..<300).maxOf { step() }
     assertTrue("only $most notes at once", most >= 3)
     assertTrue("$most notes did not sound again within 60 s", (0..<600).any { step() >= most - 1 })

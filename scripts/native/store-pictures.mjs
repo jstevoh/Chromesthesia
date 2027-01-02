@@ -45,8 +45,8 @@ const banner = (device, picture) => `<!doctype html><style>
 * { margin: 0; }
 body { width: ${device.width}px; height: ${device.height}px; overflow: hidden; }
 img { display: block; width: 100%; height: 100%; }
-h1 { position: absolute; left: 64px; top: 56px; color: #fff; font: 600 64px/1.1 Geist; letter-spacing: -0.02em; text-shadow: 0 2px 24px #0008; }
-</style><img src="${picture}"><h1>Play a picture</h1>`;
+h1 { position: absolute; left: 56px; top: 64px; color: #fff; font: 600 84px/1.05 Geist; letter-spacing: -0.02em; text-shadow: 0 2px 24px #0008; }
+</style><img src="${picture}"><h1>Play a<br>picture</h1>`;
 
 /** Width and height of a PNG or a JPEG. */
 export function sizeOf(data) {
