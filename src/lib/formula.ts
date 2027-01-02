@@ -98,7 +98,7 @@ function tokens(text: string): Token[] {
     let s: string;
     if ((s = take(NUMBER))) {
       if (/[\w$.]/.test(text[at] ?? '')) {
-        const rest = /^[\w$.]*/.exec(text.slice(start))![0];
+        const rest = s + /^[\w$.]*/.exec(text.slice(at))![0]; // from its end: “1e+0a” has a sign in it
         throw new FormulaError(/^[\d.]+[A-Za-z]$/.test(rest)
           ? `${quote(rest)} needs a sign: ${s} * ${rest.slice(s.length)}`
           : `${quote(rest)} isn't a number`);

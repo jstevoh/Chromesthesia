@@ -46,7 +46,8 @@ const res = await pg.evaluate(async () => {
   const bend = (x, from, to) => most(x, from, to, (x, i) => Math.abs(x[i - 1] - 2 * x[i] + x[i + 1]));
 
   // The live path: the worklet has loaded, and its messages have been given time to arrive.
-  const ARRIVED = 80, loads = new WeakMap(), load = AudioWorklet.prototype.addModule;
+  // 80 ms was too short beside other work: `struck` lost its strike, and the real one then counted as a click, 16.6 ×.
+  const ARRIVED = 300, loads = new WeakMap(), load = AudioWorklet.prototype.addModule;
   AudioWorklet.prototype.addModule = function (url) { const done = load.call(this, url); loads.set(this, done); return done; };
   const settled = async (ctx) => { await loads.get(ctx.audioWorklet); await wait(ARRIVED); };
   const change = (ctx, at, what) => { ctx.suspend(at).then(async () => { what(ctx.currentTime); await settled(ctx); ctx.resume(); }); };

@@ -1,0 +1,40 @@
+Chromesthesia 2.85: damaged patch files and links in the Apple app
+Size: about 150 lines, all new.
+
+GOAL
+  People open patch files and links that strangers sent. The app must refuse what is broken, or leave out what makes no sense, and never
+  stop. FilesTests.swift tries a list made by hand. Add a test that damages good files and links by chance, thousands of times.
+
+WHERE YOU ARE
+  A clone of the public repository chromesthesia, on a branch of your own. The rules for every job stand at the end of this brief: read them first.
+  Then native/apple/ChromaKit/Sources/ChromaKit/PatchFile.swift and native/apple/ChromaKit/Tests/ChromaKitTests/FilesTests.swift.
+  Xcode is on this machine. No simulator, no xcodebuild: swift test alone.
+
+FILES YOU MAY TOUCH
+  native/apple/ChromaKit/Tests/ChromaKitTests/DamagedFilesTests.swift     new
+  Nothing else. A fault in the app is written down, not mended.
+
+THE TEST
+  From a fixed seed, with a small generator of its own (FilesTests or LookTests may show one), so that every run is the same.
+  Take each shipped patch as a file and as a link, and 40 times each: cut it short; flip a bit; double, drop or swap a piece; put another type in
+  place of a value (a list for a number, null, a string of 100,000 letters, 1e999, a number for a switch); nest one 50,000 deep; put a lone half
+  of an emoji in a name; for links also damage what is inside after unpacking and pack it again, and pack something that unfolds to 100 MB.
+  What must hold each time:
+    - it comes back, with a patch or with one of PatchFile's own refusals, within 2 seconds;
+    - a patch that opens can be loaded into an Engine, which then plays 4,800 samples, none of them NaN or infinite;
+    - that patch, written as a file and read again, is the same patch, and nothing is left out the second time.
+  A failure prints the seed's number and the first 300 characters of what was opened.
+  Under 60 seconds in all.
+
+WHAT GOES WRONG EASILY
+  - A crash stops the whole test run, so print the number before each trial into a file in the temporary folder: the last one is the culprit.
+  - A test that opens nothing. Count how many opened, how many were refused, by each refusal, and expect each count to be over 0.
+  - Loosening one of the three things above because a case breaks it. That case is the result: put it under "Found:" and leave the test red.
+
+PROVE IT
+  nice -n 10 swift test --package-path native/apple/ChromaKit --filter DamagedFiles          passes, or names a real fault
+  Then break PatchFile.swift by hand in two ways, one at a time (no limit on what a link unfolds to; a setting kept without asking canRead). The test
+  must fail each time. Put both back:  git diff --stat  shows the new file alone. Quote the failing lines in RESULT.md.
+  Last:  rm -rf native/apple/ChromaKit/.build
+
+Rules, when to stop, and how to hand back: below.

@@ -177,10 +177,14 @@ double call(uint8_t fn, const double *a, int n, uint64_t &seed) {
     case SIGN: return a[0] > 0 ? 1 : a[0] < 0 ? -1 : a[0];
     case FLOOR: return std::floor(a[0]);
     case CEIL: return std::ceil(a[0]);
-    case ROUND: { const double f = std::floor(a[0]); return a[0] - f >= 0.5 ? f + 1 : f; }
+    case ROUND: { const double f = std::floor(a[0]); return std::copysign(a[0] - f >= 0.5 ? f + 1 : f, a[0]); } // -0.5 is -0, as in JavaScript
     case TRUNC: return std::trunc(a[0]);
-    case MIN: case MAX: { double m = a[0];
-      for (int k = 0; k < n; k++) { if (std::isnan(a[k])) return a[k]; if (fn == MIN ? a[k] < m : a[k] > m) m = a[k]; }
+    case MIN: case MAX: { double m = a[0]; // -0 is less than 0 here, though they are equal
+      for (int k = 0; k < n; k++) {
+        if (std::isnan(a[k])) return a[k];
+        const bool less = a[k] < m || (a[k] == m && std::signbit(a[k])), more = a[k] > m || (a[k] == m && !std::signbit(a[k]));
+        if (fn == MIN ? less : more) m = a[k];
+      }
       return m; }
     case RANDOM: seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; return static_cast<double>(seed >> 11) * 0x1p-53;
   }

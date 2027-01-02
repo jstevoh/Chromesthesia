@@ -1,0 +1,42 @@
+Chromesthesia 1.72f: the header, the bar over the picture and the footer move out of src/App.tsx
+Size: about 23,000 characters moved, none changed.
+
+GOAL
+  src/App.tsx is 158 KB, a third of it the markup that one function returns. Move three more parts of that markup to files of their own.
+  Nothing on the screen may change, so nothing but the place of the text may.
+    src/panels/Header.tsx     the element <header className="app-header ..."> ... </header>, under the comment {/* Header */}
+    src/panels/MediaBar.tsx   the element <main className="flex-1 relative ..."> ... </main>, under {/* Main Content */}
+    src/panels/Footer.tsx     the element <footer className="app-footer ..."> ... </footer>, under {/* Footer Info */}. The <div> around it stays, with <Guide>.
+  Seven panels went before: src/panels/DroneUnit.tsx, with App.tsx as it uses it, is the example to follow.
+  One commit for each of the three, in this order. If one can't go, undo it, say why under "Found:", and go on with the next.
+
+WHERE YOU ARE
+  A clone of the public repository chromesthesia, on a branch of your own. The rules for every job stand at the end of this brief: read them first.
+  The packages are there already (node_modules). Then read the top of scripts/pure-move.mjs: it is the proof and it says what a move is.
+  Never open App.tsx whole: grep for the className and read on from there.
+
+HOW
+  Each file holds one plain function, export function Header({ ... }: Props), that returns the element as it was, and the type Props.
+  No state, no hook, no constant in it. All that the block uses of App's own comes in as a prop of the same name: cutoff={cutoff}. So does what
+  App.tsx declares outside the function, such as a constant or a small component, which stays where it is. What App.tsx imports, the new file imports from the
+  same place. Props get their true types (React.Dispatch<React.SetStateAction<...>> for a setter), taken from where App.tsx declares them.
+  A ref goes in as a prop too: videoRef={videoRef}, of the type React.RefObject<...> that App.tsx gives it.
+  Imports that App.tsx no longer uses go. A short comment at the top of each file says what it is.
+
+FILES YOU MAY TOUCH
+  src/App.tsx, and the three new ones. Nothing else.
+
+PROVE IT
+  npm run lint                                  prints no error
+  node scripts/pure-move.mjs <the commit you began from>     must end with   OK: 3 moved, and every token of App.tsx is as it was
+  npm run build                                 ends well, once, at the end
+  The browser checks aren't yours: Claude runs them all when it lands your work.
+
+WHAT GOES WRONG EASILY
+  - "Tidying" on the way: a renamed variable, a shorter class name, a fixed typo. The proof says no to each. Write it under "Found:".
+  - any, as, ! or @ts-ignore to make a type fit. If one doesn't fit, look for the type App.tsx has.
+  - A panel that seems to need a hook: then stop and say so.
+  - There will be many props, 40 or more. That is as it should be: one a line, in the order the markup first uses them, no object to gather them.
+
+
+Rules, when to stop, and how to hand back: below.

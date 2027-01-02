@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- No network and no microphone. The camera is asked for when the person chooses it as the picture, and a phone without one
+       has the rest. -->
+  <uses-permission android:name="android.permission.CAMERA" />
+  <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+  <!-- These two let the sound go on
+       with the screen off, and Android gives them by itself. -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+  <application android:label="Chromesthesia" android:icon="@mipmap/icon" android:theme="@style/Dark" android:allowBackup="true"
+    android:dataExtractionRules="@xml/backup" android:fullBackupContent="@xml/backup_before_12">
+    <!-- Turned or resized, the screen is laid out anew and the sound plays on. -->
+    <activity
+      android:name=".MainActivity"
+      android:exported="true"
+      android:launchMode="singleTask"
+      android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+      <!-- A patch's file, opened from another app or shared to this one, and a link to one that is shared as words. A link that is touched opens
+           the web app, until the website says that this app may have it. -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:scheme="content" android:mimeType="application/json" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.SEND" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="application/json" />
+        <data android:mimeType="text/plain" />
+      </intent-filter>
+    </activity>
+    <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.recordings" android:exported="false" android:grantUriPermissions="true">
+      <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/recordings" />
+    </provider>
+    <!-- Other apps find this one among their MIDI devices, and only Android itself may open the service. -->
+    <service android:name=".AppsMidi" android:exported="true" android:permission="android.permission.BIND_MIDI_DEVICE_SERVICE">
+      <intent-filter><action android:name="android.media.midi.MidiDeviceService" /></intent-filter>
+      <meta-data android:name="android.media.midi.MidiDeviceService" android:resource="@xml/midi" />
+    </service>
+    <service android:name=".PlayingService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+  </application>
+</manifest>

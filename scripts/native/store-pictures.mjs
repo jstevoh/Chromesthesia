@@ -3,6 +3,8 @@
 //   node scripts/native/store-pictures.mjs <folder of screens> <folder for the pictures> [--log]
 // With --log a small copy of each goes into the output too, for scripts/native/pictures.mjs: a cloud session can't
 // reach the host that keeps GitHub's artifacts.
+// Google Play's come from StorePicturesTest.kt: every run of the Android workflow takes those screens, and
+// scripts/native/pictures.mjs fetches them. Its banner has the name beside the points, and no screen around it.
 // The captions are those of the store page's draft. A change there has to be made here too.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -23,6 +25,10 @@ export const DEVICES = {
   'iPhone-medium': { width: 1206, height: 2622, screen: 1032, round: 0.125, text: 84 },
   iPad: { width: 2752, height: 2064, screen: 2290, round: 0.012, text: 104 },
   Mac: { width: 2880, height: 1800, screen: 2360, round: 0.009, text: 100 },
+  // Google Play takes up to twice as long as wide, and shows 9:16 and 16:9 in more places.
+  'Android-phone': { width: 1440, height: 2560, screen: 1016, round: 0.06, text: 96 },
+  'Android-tablet': { width: 2560, height: 1440, screen: 1944, round: 0.012, text: 88 },
+  'Android-banner': { width: 1024, height: 500, screen: 1024, banner: true },
 };
 
 const font = fs.readFileSync(new URL('../../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2', import.meta.url)).toString('base64');
@@ -33,6 +39,14 @@ body { width: ${device.width}px; height: ${device.height}px; overflow: hidden; b
 h1 { flex: 1; width: 92%; display: flex; align-items: center; justify-content: center; text-align: center; text-wrap: balance; color: #fff; font-size: ${device.text}px; line-height: 1.1; font-weight: 600; letter-spacing: -0.02em; }
 img { display: block; width: ${device.screen}px; border-radius: ${device.round * device.screen}px; outline: 3px solid #ffffff38; margin-bottom: ${Math.round(device.height * 0.022)}px; }
 </style><h1>${caption}</h1><img src="${picture}">`;
+// Play lays a button over a banner's middle when there is a video, and cuts its edges on some screens.
+const banner = (device, picture) => `<!doctype html><style>
+@font-face { font-family: Geist; font-weight: 400 700; src: url(data:font/woff2;base64,${font}) format("woff2"); }
+* { margin: 0; }
+body { width: ${device.width}px; height: ${device.height}px; overflow: hidden; }
+img { display: block; width: 100%; height: 100%; }
+h1 { position: absolute; left: 56px; top: 64px; color: #fff; font: 600 84px/1.05 Geist; letter-spacing: -0.02em; text-shadow: 0 2px 24px #0008; }
+</style><img src="${picture}"><h1>Play a<br>picture</h1>`;
 
 /** Width and height of a PNG or a JPEG. */
 export function sizeOf(data) {
@@ -52,11 +66,12 @@ if (process.argv[1] === import.meta.filename) {
     const data = fs.readFileSync(path.join(from, file)), [width, height] = sizeOf(data);
     if (width < device.screen) wrong.push(`${file}: ${width} x ${height}, drawn larger than it is. Only a draft.`);
     const tab = await browser.newPage({ viewport: { width: device.width, height: device.height } });
-    await tab.setContent(page(device, CAPTIONS[nth], `data:image/${kind === 'png' ? 'png' : 'jpeg'};base64,${data.toString('base64')}`));
+    const picture = `data:image/${kind === 'png' ? 'png' : 'jpeg'};base64,${data.toString('base64')}`;
+    await tab.setContent(device.banner ? banner(device, picture) : page(device, CAPTIONS[nth], picture));
     await tab.evaluate(async () => { await document.fonts.ready; await document.images[0].decode(); });
     // Nothing may be cut off: the caption stands clear above the screen, and the screen ends inside.
     const [top, bottom, words] = await tab.evaluate(() => { const i = document.images[0].getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(document.querySelector('h1')); return [i.top, i.bottom, r.getBoundingClientRect().bottom]; });
-    if (words > top - 20 || bottom > device.height) wrong.push(`${file}: ${width} x ${height} does not fit under its caption`);
+    if ((!device.banner && words > top - 20) || bottom > device.height) wrong.push(`${file}: ${width} x ${height} does not fit under its caption`);
     // A JPEG, because Apple takes no picture with see-through parts, and a PNG can have them.
     const made = await tab.screenshot({ type: 'jpeg', quality: 95 });
     if (sizeOf(made).join() !== [device.width, device.height].join()) wrong.push(`${file}: came out as ${sizeOf(made).join(' x ')}`);

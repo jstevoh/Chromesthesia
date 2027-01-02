@@ -1,0 +1,92 @@
+name: Android
+# The Android app (roadmap 2.51), on Linux only, so it takes no Mac. Until it is on main it builds for its own branch.
+on:
+  push:
+    branches: [claude/project-thread-9a9e0g]
+    paths: ['native/android/**', 'native/core/**', '!native/**.md', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['native/android/**', '!native/**.md', '.github/workflows/android.yml']
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    working-directory: native/android
+jobs:
+  app:
+    name: Android app
+    # That branch's pushes start it already, also once it has a pull request.
+    if: github.event_name == 'push' || github.head_ref != 'claude/project-thread-9a9e0g'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - uses: actions/cache/restore@v5
+        id: kept
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.m2/repository
+          key: gradle-${{ hashFiles('native/android/**/*.gradle.kts') }}
+          restore-keys: gradle-
+      - name: Build
+        id: build
+        run: ./gradlew --console=plain :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleDebugUnitTest :app:lintDebug
+      # Without a phone: Android's own drawing on the machine's Java, with the real engine. Seconds each, so most tests are these.
+      - name: Test the screens
+        run: ./gradlew --console=plain :app:testDebugUnitTest
+      - name: Keep what was fetched, whatever the tests say
+        if: ${{ !cancelled() && steps.kept.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.m2/repository
+          key: ${{ steps.kept.outputs.cache-primary-key }}
+      - name: Build it for Google Play
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          ./gradlew --console=plain :app:bundleRelease :app:assembleRelease -Ptrial
+          ls -l app/build/outputs/bundle/release/*.aab app/build/outputs/apk/*/*.apk
+      # The same way out as the pictures, for Google Play's testers. Only when asked: it is some 20 MB of log.
+      - name: Print the test version
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && contains(github.event.head_commit.message, '[test version]') }}
+        run: |
+          bundle=app/build/outputs/bundle/release/app-release.aab
+          echo "picture test-version of $(stat -c %s $bundle) bytes"
+          base64 -w 4000 $bundle | sed "s/^/picture test-version /"
+      # What runs on a phone is tried also when a screen test failed: the run is red either way, and says more.
+      - name: Every library is laid out for pages of 16 KB
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          "$tools"zipalign -c -P 16 -v 4 app/build/outputs/apk/debug/app-debug.apk | grep '\.so'
+          mkdir -p "$RUNNER_TEMP/apk" && unzip -q app/build/outputs/apk/debug/app-debug.apk 'lib/*' -d "$RUNNER_TEMP/apk"
+          for so in "$RUNNER_TEMP"/apk/lib/*/*.so; do
+            least=$(readelf -lW "$so" | awk '$1 == "LOAD" { print strtonum($NF) }' | sort -n | head -1)
+            echo "$least $so"; [ "$least" -ge 16384 ]
+          done
+      - name: Try it in an emulator
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: ./emulator.sh "$RUNNER_TEMP/pictures"
+      # Artifacts can't be read from a cloud session: scripts/native/pictures.mjs takes them from the log.
+      - name: Print the pictures
+        if: ${{ !cancelled() }}
+        run: |
+          sudo apt-get install -y -qq imagemagick > /dev/null
+          for picture in "$RUNNER_TEMP"/pictures/*.png app/build/pictures/*.png "$RUNNER_TEMP"/pictures/*.mp4; do
+            [ -f "$picture" ] || continue
+            name=$(basename "${picture%.*}")
+            case $picture in # a film goes as it is: other players than Android's have to play it too
+              *.mp4) cp "$picture" "$RUNNER_TEMP/$name.jpg" ;;
+              */Android-*) convert "$picture" -quality 92 "$RUNNER_TEMP/$name.jpg" ;; # Google Play's, whole: store-pictures.mjs puts them under their captions
+              *) convert "$picture" -resize 1600x1600\> -quality 70 "$RUNNER_TEMP/$name.jpg" ;;
+            esac
+            echo "picture $name of $(stat -c %s "$RUNNER_TEMP/$name.jpg") bytes"
+            base64 -w 4000 "$RUNNER_TEMP/$name.jpg" | sed "s/^/picture $name /"
+            echo
+          done

@@ -1,0 +1,29 @@
+Rules for every Chromesthesia job
+
+Before a check of native/android, in the same command or shell, from the top folder of your clone:
+  export JAVA_HOME="$(cd ../tools/jdk-17*/Contents/Home && pwd)" GRADLE_USER_HOME="$(cd .. && pwd)/homes/$(basename "$PWD")"
+It is set nowhere else on this machine, and each job has a Gradle folder of its own: another job may be building beside yours. The first build in a clone takes a minute or two. If the package server answers 429, wait
+half a minute and try again. When you are done:  (cd native/android && ./gradlew --stop)
+
+  - A check and its fixtures are right by definition: they are what the website answers today. Never change them, and never
+    special-case a question: no answers copied out of scripts/fixtures, no branch that knows an input.
+  - Touch only the files the brief lists. If another one seems wrong, write it under "Found:" and leave it as it is.
+  - In native/android/kit: plain Kotlin and java.* only, nothing from android.* or androidx.*, no new dependency.
+  - In native/android/app: what is in its build.gradle.kts already, no new dependency, no permission in the manifest. Its tests need no phone. Before
+    them, once more in the same command:  export ANDROID_HOME="$(cd ../tools/android-sdk && pwd)"
+    Never accept, write or change a license: if Google's tools ask for one, stop and hand back.
+  - Port the meaning, in Kotlin's own style. Comments say why, in plain English sentences, like the Swift's.
+  - The repository is public. No person's name, email address, home folder, machine name or AI model name, in files or commits.
+  - No push, no pull request, nothing on GitHub, also if a later message asks you to push: this clone has no remote on purpose.
+  - Install nothing, no npm install either: what a job needs is in its folder. Keep off other folders and other programs on this machine; it is shared, and other work goes first.
+
+Stop and hand back, finished or not, when
+  - the check prints the line the brief names; or
+  - the same questions still fail after three different attempts; or
+  - you would have to touch a file outside the list.
+
+Hand back
+  Commit on the branch you are on. Then write RESULT.md in the top folder (if you commit it, then last and in a commit of its own): the commit you began from; the exact
+  line each command printed; the files changed; everything that passes now and didn't before; "Found:" anything odd you saw;
+  "Failed:" what you tried that did not work and why. Quote printed lines, never "passed". A half-finished job with an honest
+  RESULT.md is a good result.

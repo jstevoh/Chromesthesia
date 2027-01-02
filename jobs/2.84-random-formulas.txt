@@ -1,0 +1,41 @@
+Chromesthesia 2.84: 100,000 random formulas, the engine's reader against the website's
+Size: about 180 lines, all new.
+
+GOAL
+  A path of the points is a formula that anyone may type. The website reads it in TypeScript (src/lib/formula.ts), the apps in C++
+  (native/core/src/formula.cpp), and both must give the same number or refuse in the same words. scripts/native-formula-check.mjs compares
+  a list made by hand. Write a check that makes formulas by chance and finds where the two part.
+
+WHERE YOU ARE
+  A clone of the public repository chromesthesia, on a branch of your own. The rules for every job stand at the end of this brief: read them first.
+  The packages are there already (node_modules). Then read scripts/native-formula-check.mjs, src/lib/formula.ts and how
+  "chroma-render formulas" takes its lines (native/core/tools/render.cpp).
+
+FILES YOU MAY TOUCH
+  scripts/native-formula-random-check.mjs     new. Its top says what it measures, like the other checks'
+  package.json                                one line:  "check:native-formula-random": "node scripts/native-formula-random-check.mjs",
+  Nothing else. In particular neither reader: a difference is written down, not mended.
+
+THE CHECK
+  Don't import scripts/patch-app.mjs or scripts/native/engine.mjs: they want a browser package that isn't here. Bundle src/lib/formula.ts with
+  esbuild as patch-app's load() does, and build native/core with cmake as engine.mjs's buildEngine() does (clang++).
+  100,000 formulas from a fixed seed, --seed=N for another. Half are right by construction: every operator, function, constant, comparison
+  and ?: that the grammar has, nested up to 12 deep. Half are broken: a right one with a character cut, doubled, swapped or put in, also
+  odd ones (tabs, NUL left out, emoji, very long numbers, 1e999, 0x, .., deep brackets, 1,500 terms). Each at three points of t, i, n, w, h.
+  Same number: as that script's same(). Same refusal: the same words.
+
+WHAT GOES WRONG EASILY
+  - Math.random can't be compared: leave it out of the values.
+  - The two sides' sine and power may differ in the last digit, and a formula can blow that up. That isn't a fault of a reader. When two numbers
+    differ, ask the website again with t moved by one part in 1e15 each way: if its own answer moves by as much, count it as "shaky" and
+    go on. Print how many. Over 1 in 100 shaky means the generator makes too many wild ones: tame it.
+  - Text goes one formula a line, with \n, \r and \\ escaped. An answer must be matched to its question by count.
+  - A check that can't fail. With --plant it copies native/core to a temporary folder and makes three mistakes in formula.cpp there, one by
+    one: a wrong precedence, a wrong function, a refusal in other words. Each must be found.
+
+PROVE IT
+  npm run check:native-formula-random                      "OK", with the counts of same numbers, same refusals and shaky ones; under 60 seconds
+  node scripts/native-formula-random-check.mjs --plant     prints "caught" three times, exit status 0
+  If the two do differ, hand back the check red, with the shortest formula you can cut each difference down to under "Found:".
+
+Rules, when to stop, and how to hand back: below.

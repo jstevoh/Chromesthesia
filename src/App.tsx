@@ -4,141 +4,90 @@
  * Build: 2026-03-28-v2
  */
 
-import React, { useState, useRef, useEffect, useCallback, ChangeEvent, useMemo, FormEvent } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { asButton, keyIsTaken, pressByKey } from './a11y/keys';
-import { PanelKeys } from './a11y/PanelKeys';
-import FormulaField from './components/FormulaField';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { AnimatePresence } from 'motion/react';
+import { keyIsTaken } from './a11y/keys';
 import { ScanFormula } from './lib/scanFormula';
 import ScanningVisuals from './components/ScanningVisuals';
-import MappingPicker from './components/MappingPicker';
-import { CLASSIC_MAPPING, DEFAULT_MAPPING, activeMapping, applyMapping, ownControls, type Borrowed, type MappingControls } from './mapping/presets';
+import { CLASSIC_MAPPING, DEFAULT_MAPPING, activeMapping, type Borrowed, type MappingControls } from './mapping/presets';
 import { type HueWheel } from './mapping/wheels';
-import PitchColourPanel from './components/PitchColourPanel';
-import RackPanel from './components/RackPanel';
 import { type RackSettings } from './rack/settings';
 import { DRONE_DIALS, SEQ_DIALS, type RackDials } from './rack/bank';
 import { prepareRack } from './rack/section';
-import { SCAN_PRESETS, PATCHES, DRONE_PATCHES, DRONES, SEQUENCER_PRESETS, SEQUENCES, type DroneVoice, type SeqVoice, type VoiceWave } from './presets';
-import PresetBrowser, { BrowseButton } from './browser/PresetBrowser';
+import { SCAN_PRESETS, PATCHES, DRONE_PATCHES, DRONES, SEQUENCER_PRESETS, SEQUENCES, type DroneVoice, type SeqVoice } from './presets';
+import PresetBrowser from './browser/PresetBrowser';
 import { idOf, type Entry, type Tab } from './browser/catalogue';
-import RackSectionPanel, { RackWaves } from './components/RackSectionPanel';
-import HeadroomPanel from './components/HeadroomPanel';
-import VoicesPanel from './components/VoicesPanel';
-import { FEW_SAVED, bandSemis, fewOn, pathPlace, switchFew, type VoiceCount } from './voices/voices';
+import { FEW_SAVED, fewOn, type VoiceCount } from './voices/voices';
 import { CHANGE_RANGE } from './voices/onChange';
 import { buildDrone, type Drone, type DroneSettings } from './audio/drone';
 import { DRONE_DEFAULTS, defaultDroneVoices, defaultSequencerVoices } from './audio/droneDefaults';
 import { buildMasterBus, type MasterBus } from './audio/masterBus';
-import { lfoDepth, LFO_RANGES, CEILING_DB_DEFAULT, LOUDNESS_CONTOUR_DEFAULT, type LfoTarget } from './audio/headroom';
-import { SCALES, voiceSpacingSemis, evolveBaseFreq, evolveFreqRange, type PitchMode, type ColourMode } from './lib/perceptual';
+import { CEILING_DB_DEFAULT, LOUDNESS_CONTOUR_DEFAULT, type LfoTarget } from './audio/headroom';
+import { SCALES, type PitchMode, type ColourMode } from './lib/perceptual';
 import {
-  CHARACTER_EFFECTS, MOVEMENT_EFFECTS, DIFFUSION_EFFECTS, TEXTURE_EFFECTS, WAVE_TABLES,
   type CharacterEffect, type MovementEffect, type DiffusionEffect, type TextureEffect,
   type EffectParams, type WaveOption, type ImageTrait, type SoundParam,
 } from './lib/choices';
 import { applyFields, readSaved, SETTINGS, PATCH, type Patch, type Settings } from './patch/patchFormat';
-import YourPatches from './patch/YourPatches';
 import { useLinkedPatch } from './patch/useLinkedPatch';
-import { LinkNote } from './patch/LinkNote';
-import { pictureData, type OpenedPatch } from './patch/patchFile';
+import { type OpenedPatch } from './patch/patchFile';
 import { PATCH_KEY, SETTINGS_KEY, readStored, useAutosave } from './patch/deviceStore';
-import { BACKGROUND_FILTERS, backgroundFilterCss, type BackgroundFilterId } from './lib/backgroundFilters';
+import { backgroundFilterCss, type BackgroundFilterId } from './lib/backgroundFilters';
 import { generateProceduralArt } from './art/generated';
 import { START_PALETTE, VISUAL_PALETTES } from './lib/palettes';
-import { buildSequencer, mutateStep, type Sequencer } from './audio/sequencer';
-import { StepScheduler, startTicker, swungStepDuration } from './lib/stepScheduler';
-import { ENVELOPE_LEAD } from './audio/scannerEnvelope';
-import { buildScanner, type Scanner, type ScanReading } from './audio/scanner';
+import { buildSequencer, type Sequencer } from './audio/sequencer';
+import { useSequencerLoop } from './audio/useSequencerLoop';
+import { useOutputMeter } from './audio/useOutputMeter';
+import { StepScheduler, startTicker } from './lib/stepScheduler';
+import { buildScanner, type Scanner } from './audio/scanner';
 import { buildEffects, type Effects } from './audio/effectChain';
 import { ScannerClock, type ScannerStep } from './audio/scannerClock';
-import { createAudioContext, openCamera, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
+import { createAudioContext, resumeNow, watchAudio, type AudioRunState } from './audio/audioSession';
 import { SoundCheck } from './components/SoundCheck';
 import { routeVideoSound } from './audio/videoSound';
-import { drawShownPart, pointsRect, viewfinder } from './lib/shownPart';
+import { viewfinder } from './lib/shownPart';
 import { AFTER_RESET, scannerTrim, droneTrim } from './audio/levels';
 import { useObjectUrlCleanup } from './lib/useObjectUrlCleanup';
 import { useReleaseOnUnmount } from './crash/useReleaseOnUnmount';
-import { rescueTake } from './crash/rescuedTake';
 import Backdrop from './components/Backdrop';
 import { audioFormats, videoFormats, pickFormat, downloadRecording } from './audio/recordingFormats';
-import { startWavCapture, type Capture } from './audio/wavCapture';
-import { startMediaCapture } from './audio/mediaCapture';
-import { every, isBouncing, FRAME } from './bounce/offlineClock';
+import { type Capture } from './audio/wavCapture';
+import { useRecording } from './recording/useRecording';
+import { useCompositing } from './recording/useCompositing';
+import { isBouncing, FRAME } from './bounce/offlineClock';
 import { useBounce } from './bounce/useBounce';
 import { liveValue } from './live/liveValue';
-import { StepButton, SampledColours, Playhead, RecordingClock } from './live/LiveParts';
-import { BouncePanel, BounceProgress } from './bounce/BouncePanel';
-import RecordingFormatPicker from './components/RecordingFormatPicker';
+import { BounceProgress } from './bounce/BouncePanel';
 import { useMedia } from './lib/useMedia';
 import { watchHeaderHeight } from './lib/headerHeight';
 import { useMidi } from './midi/useMidi';
-import { whileHidden } from './midi/whileHidden';
-import MidiPanel from './components/MidiPanel';
-import { DemoGallery } from './demos/DemoGallery';
-import type { Demo } from './demos/demos';
+import { useScanLoop } from './scan/useScanLoop';
+import { useEvolution } from './evolve/useEvolution';
+import { useMediaSource } from './media/useMediaSource';
 import { FIRST_LIGHT, FIRST_LIGHT_COMPANIONS, FIRST_LIGHT_PALETTE } from './firstRun/firstLight';
 import { useFirstRun } from './firstRun/useFirstRun';
-import { TapToPlay, FirstHints } from './firstRun/FirstRun';
 import { NoteNames, type ScanPoint } from './legend/NoteNames';
-import { ConsentCard } from './consent/ConsentCard';
-import { UpdateCard } from './pwa/UpdateCard';
-import { InstallRow } from './pwa/InstallRow';
+import { Header } from './panels/Header';
+import { MediaBar } from './panels/MediaBar';
+import { Footer } from './panels/Footer';
+import { Guide } from './panels/Guide';
+import { Mixer } from './panels/Mixer';
+import { RecordingSettings } from './panels/RecordingSettings';
+import { DroneUnit } from './panels/DroneUnit';
+import { PolySequencer } from './panels/PolySequencer';
+import { VisualEngine } from './panels/VisualEngine';
+import { OpticalSynth } from './panels/OpticalSynth';
 import { SoundLegend, useLegend } from './legend/SoundLegend';
 import {
   trackMediaLoaded,
   trackFeelingLucky,
-  trackPlaybackStart,
   trackPlaybackStop,
-  trackEffectChange,
-  trackModuleToggle,
-  trackPanelOpen,
   trackPatchApplied,
   trackDronePatchApplied,
   trackSeqPresetApplied,
-  trackRecordingStart,
-  trackRecordingComplete,
   trackBounce,
-  trackScanPresetChange,
-  trackScaleChange,
-  trackWebcamActivated,
   trackSessionConfig,
-  trackWaveTableChange,
 } from './lib/analytics';
-import {
-  Upload, 
-  Play, 
-  RotateCcw, 
-  Volume2, 
-  VolumeX, 
-  Settings2, 
-  Waves, 
-  Activity,
-  Info,
-  Sparkles,
-  Music,
-  Video,
-  Camera,
-  Zap,
-  Wind,
-  Cloud,
-  Layers,
-  ChevronDown,
-  BookOpen,
-  Cpu,
-  Circle,
-  Sliders,
-  Square,
-  X,
-  XCircle,
-  Eye,
-  Palette,
-  Link2,
-  Target,
-  Clock,
-  RefreshCw,
-  LibraryBig,
-} from 'lucide-react';
 // --- Constants & Types ---
 
 const SCAN_SPEED = 0.02; // Time increment per frame
@@ -1076,173 +1025,39 @@ export default function App() {
 
   // getAmountLabel removed — replaced by per-param labels from EFFECT_PARAMS
 
-  const toggleWebcam = async () => {
-    if (isWebcamActive) {
-      if (webcamStreamRef.current) {
-        webcamStreamRef.current.getTracks().forEach(track => track.stop());
-        webcamStreamRef.current = null;
-      }
-      setIsWebcamActive(false);
-      setIsWebcamReady(false);
-      setMediaType('image');
-      setIsLoaded(false);
-    } else {
-      // Start the audio inside the click: after the camera prompt the gesture is gone.
-      void initAudio();
-      try {
-        const stream = await openCamera({ video: true, audio: false });
-        webcamStreamRef.current = stream;
+  const { toggleWebcam, handleMediaUpload, showDemo } = useMediaSource({
+    isWebcamActive,
+    webcamStreamRef,
+    setIsWebcamActive,
+    setIsWebcamReady,
+    setMediaType,
+    setIsLoaded,
+    initAudio,
+    setIsPlaying,
+    samplingCtxRef,
+    webcamVideoRef,
+    setVideoUrl,
+    setImage,
+    setVideoRange,
+    setScanTime,
+    scanTimeRef,
+    applyPatch,
+    setVisualPalette,
+    setIsSynthMatrixEnabled,
+    setShowSettings,
+  });
 
-        // Don't clear existing media yet — keep it visible as underlay
-        // until the webcam video fires onPlaying, then we clear it
-        setMediaType('video'); // Treat webcam as video for sampling
-        setIsWebcamActive(true);
-        setIsWebcamReady(false); // Will be set true when video produces frames
-        trackWebcamActivated();
-        setIsLoaded(true);
-        setIsPlaying(true);
-        // Invalidate cached canvas context since media source is changing
-        samplingCtxRef.current = null;
-      } catch (err) {
-        console.error("Error accessing webcam:", err);
-        alert("Could not access webcam. Please check permissions.");
-      }
-    }
-  };
-
-  // Sync webcam stream to video element
-  useEffect(() => {
-    if (isWebcamActive && webcamStreamRef.current && webcamVideoRef.current) {
-      webcamVideoRef.current.srcObject = webcamStreamRef.current;
-      webcamVideoRef.current.play().catch(err => console.error("Webcam play error:", err));
-    }
-  }, [isWebcamActive]);
-
-  // Handle Media Upload
-  const handleMediaUpload = (e: ChangeEvent<HTMLInputElement>) => {
-    // Start the audio here, while the gesture may still count (PLAN 8).
-    void initAudio();
-    if (isWebcamActive) {
-      toggleWebcam();
-    }
-    const file = e.target.files?.[0];
-    if (file) {
-      const isVideo = file.type.startsWith('video/');
-      // An address for the file, not its contents as text (PLAN 10).
-      const result = URL.createObjectURL(file);
-      if (isVideo) {
-        setVideoUrl(result);
-        setImage(null);
-        setMediaType('video');
-      } else {
-        setImage(result);
-        setVideoUrl(null);
-        setMediaType('image');
-      }
-      setVideoRange([0, 100]);
-      setScanTime(0);
-      scanTimeRef.current = 0;
-      // A video waits for Play (1.58); a picture is played at once if the player is on.
-      if (isVideo) setIsPlaying(false);
-      setIsLoaded(true);
-      trackMediaLoaded(isVideo ? 'video' : 'image', 'upload');
-    }
-  };
-
-  // One of the pictures or videos the app ships with (src/demos), and the patch made for it.
-  const showDemo = (demo: Demo, url: string) => {
-    if (isWebcamActive) void toggleWebcam();
-    setImage(demo.clip ? null : url);
-    setVideoUrl(demo.clip ? url : null);
-    setMediaType(demo.clip ? 'video' : 'image');
-    setVideoRange([0, 100]);
-    applyPatch(PATCHES.findIndex(p => p.name === demo.patch));
-    setVisualPalette(demo.palette);
-    setScanTime(0);
-    scanTimeRef.current = 0;
-    setIsLoaded(true);
-    setIsSynthMatrixEnabled(true);
-    setIsPlaying(true);
-    // The panel covers a phone's whole screen; step aside to show the picture.
-    if (window.innerWidth < 640) setShowSettings(false);
-    trackMediaLoaded(demo.clip ? 'video' : 'image', 'demo');
-  };
-
-  // Recording Compositing Loop — throttled to target FPS to avoid GPU overload
-  useEffect(() => {
-    if (!isRecording) return;
-
-    const isFullCapture = recordingCapture === 'full';
-
-    // For full-interface capture, getDisplayMedia handles everything — no compositing needed
-    if (isFullCapture) return;
-
-    // For visualization-only: composite onto the recording canvas
-    if (!canvasRef.current) return;
-    const recordingCanvas = canvasRef.current;
-    const ctx = recordingCanvas.getContext('2d');
-    if (!ctx) return;
-
-    // Enable high-quality upscaling and configure context
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-
-    let animationFrameId: number;
-    const targetFPS = 30;
-    const frameInterval = 1000 / targetFPS;
-    let lastFrameTime = 0;
-
-    const draw = (timestamp: number) => {
-      animationFrameId = requestAnimationFrame(draw);
-
-      // Throttle to target FPS
-      const elapsed = timestamp - lastFrameTime;
-      if (elapsed < frameInterval) return;
-      lastFrameTime = timestamp - (elapsed % frameInterval);
-
-      const cw = recordingCanvas.width;
-      const ch = recordingCanvas.height;
-
-      ctx.fillStyle = 'black';
-      ctx.fillRect(0, 0, cw, ch);
-
-      // Draw media source — use object-fit cover style for vertical recordings
-      let source: HTMLImageElement | HTMLVideoElement | null = null;
-      let srcW = 0, srcH = 0;
-      let points = { x: 0, y: 0, w: cw, h: ch };
-      if (mediaType === 'image' && imageRef.current) {
-        source = imageRef.current;
-        srcW = imageRef.current.naturalWidth || imageRef.current.width;
-        srcH = imageRef.current.naturalHeight || imageRef.current.height;
-      } else if (mediaType === 'video' && videoRef.current) {
-        source = videoRef.current;
-        srcW = videoRef.current.videoWidth || videoRef.current.width;
-        srcH = videoRef.current.videoHeight || videoRef.current.height;
-      } else if (isWebcamActive && webcamVideoRef.current) {
-        source = webcamVideoRef.current;
-        srcW = webcamVideoRef.current.videoWidth || webcamVideoRef.current.width;
-        srcH = webcamVideoRef.current.videoHeight || webcamVideoRef.current.height;
-      }
-
-      if (source && srcW > 0 && srcH > 0) {
-        // Cover-fit: fill canvas while maintaining aspect ratio
-        const scale = Math.max(cw / srcW, ch / srcH);
-        const drawW = srcW * scale;
-        const drawH = srcH * scale;
-        const offsetX = (cw - drawW) / 2;
-        const offsetY = (ch - drawH) / 2;
-        ctx.drawImage(source, offsetX, offsetY, drawW, drawH);
-        points = pointsRect(source, srcW, srcH, { x: offsetX, y: offsetY, w: drawW, h: drawH });
-      }
-
-      // Overlay scan visuals
-      if (visualsCanvasRef.current) {
-        ctx.drawImage(visualsCanvasRef.current, points.x, points.y, points.w, points.h);
-      }
-    };
-    animationFrameId = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(animationFrameId);
-  }, [isRecording, mediaType, recordingCapture, isWebcamActive]);
+  useCompositing({
+    isRecording,
+    recordingCapture,
+    canvasRef,
+    mediaType,
+    imageRef,
+    videoRef,
+    isWebcamActive,
+    webcamVideoRef,
+    visualsCanvasRef,
+  });
 
   // Resolution presets
   const getRecordingDimensions = (res: typeof recordingResolution) => {
@@ -1268,146 +1083,30 @@ export default function App() {
     setShowRecordingSettings(true);
   };
 
-  const startRecording = async () => {
-    if (startingCaptureRef.current) return; // a second tap while the first is loading
-    if (!audioStreamDestRef.current) {
-      initAudio();
-    }
-
-    setRecordingProblem(null);
-    recordingElapsed.set(0);
-    if (!recordingFormat) {
-      recordingFailed("This browser can't record this. Try Audio, or another browser.");
-      return;
-    }
-
-    let stream: MediaStream;
-    const isVideo = recordingMode === 'video' || recordingMode === 'both';
-    const isAudio = recordingMode === 'audio' || recordingMode === 'both';
-    const isFullCapture = recordingCapture === 'full';
-    const { w: recW, h: recH } = getRecordingDimensions(recordingResolution);
-
-    if (isVideo) {
-      if (isFullCapture) {
-        // Full interface capture via getDisplayMedia (screen capture)
-        try {
-          const displayStream = await navigator.mediaDevices.getDisplayMedia({
-            video: { width: { ideal: recW }, height: { ideal: recH }, frameRate: { ideal: 30 } },
-            audio: false
-          });
-          const tracks = [...displayStream.getTracks()];
-          // Mix in our audio
-          if (isAudio && audioStreamDestRef.current) {
-            tracks.push(...audioStreamDestRef.current.stream.getTracks());
-          }
-          stream = new MediaStream(tracks);
-          // Stop recording if user cancels the screen share
-          displayStream.getVideoTracks()[0].addEventListener('ended', () => {
-            stopRecording();
-          });
-        } catch (err) {
-          console.error("Screen capture denied:", err);
-          return;
-        }
-      } else if (canvasRef.current) {
-        // Visualization-only: set canvas to chosen resolution
-        canvasRef.current.width = recW;
-        canvasRef.current.height = recH;
-        const canvasStream = canvasRef.current.captureStream(30);
-        const tracks = [...canvasStream.getTracks()];
-        if (isAudio && audioStreamDestRef.current) {
-          tracks.push(...audioStreamDestRef.current.stream.getTracks());
-        }
-        stream = new MediaStream(tracks);
-      } else {
-        stream = audioStreamDestRef.current!.stream;
-      }
-    } else {
-      stream = audioStreamDestRef.current!.stream;
-    }
-
-    // Bitrate settings based on quality
-    let audioBitrate = 320000;
-    let videoBitrate = 5000000;
-
-    switch (recordingQuality) {
-      case 'studio':
-        audioBitrate = 510000; // the most Opus takes
-        videoBitrate = 15000000;
-        break;
-      case 'high':
-        audioBitrate = 320000;
-        videoBitrate = 8000000;
-        break;
-      case 'medium':
-        audioBitrate = 192000;
-        videoBitrate = 4000000;
-        break;
-      case 'low':
-        audioBitrate = 96000;
-        videoBitrate = 1500000;
-        break;
-    }
-
-    const startTimer = () => {
-      recordingStartTimeRef.current = Date.now();
-      recordingTimerRef.current = setInterval(() => {
-        recordingElapsed.set(Math.floor((Date.now() - recordingStartTimeRef.current) / 1000));
-      }, 1000);
-    };
-
-    const stopTimer = () => {
-      if (recordingTimerRef.current) {
-        clearInterval(recordingTimerRef.current);
-        recordingTimerRef.current = null;
-      }
-    };
-
-    // Every recording ends here, however it was made.
-    const finish = (file: Blob) => {
-      stopTimer();
-      captureRef.current = null;
-      setIsRecording(false);
-      setRecordingFrame(null);
-      recordingElapsed.set(0);
-      // Stop any display media tracks
-      stream.getTracks().forEach(t => { if (t.readyState === 'live' && t.kind === 'video') t.stop(); });
-      if (file.size > 0) {
-        downloadRecording(file);
-        rescueTake(file);
-      } else recordingFailed('The browser recorded nothing. Try another format.');
-    };
-
-    startingCaptureRef.current = true;
-    try {
-      captureRef.current = recordingFormat.mimeType === null
-        ? await startWavCapture(audioContextRef.current!, masterBusRef.current!.output, finish)
-        : startMediaCapture(stream, {
-            mimeType: recordingFormat.mimeType,
-            audioBitsPerSecond: audioBitrate,
-            videoBitsPerSecond: videoBitrate,
-          }, finish);
-      if (!isPlaying) setIsPlaying(true);
-      setIsRecording(true);
-      setRecordingFrame(isVideo && !isFullCapture ? { w: recW, h: recH } : null);
-      trackRecordingStart(recordingMode, recordingQuality, recordingResolution, recordingCapture);
-      startTimer();
-    } catch (err) {
-      stream.getVideoTracks().forEach(t => t.stop());
-      recordingFailed('Recording could not start. Try another format.', err);
-    } finally {
-      startingCaptureRef.current = false;
-    }
-  };
-
-  const stopRecording = () => {
-    trackRecordingComplete(recordingElapsed.get(), recordingMode);
-    captureRef.current?.stop();
-    if (recordingTimerRef.current) {
-      clearInterval(recordingTimerRef.current);
-      recordingTimerRef.current = null;
-    }
-  };
+  const { startRecording, stopRecording } = useRecording({
+    startingCaptureRef,
+    audioStreamDestRef,
+    initAudio,
+    setRecordingProblem,
+    recordingElapsed,
+    recordingFormat,
+    recordingFailed,
+    recordingMode,
+    recordingCapture,
+    getRecordingDimensions,
+    recordingResolution,
+    canvasRef,
+    recordingQuality,
+    recordingStartTimeRef,
+    recordingTimerRef,
+    captureRef,
+    setIsRecording,
+    setRecordingFrame,
+    audioContextRef,
+    masterBusRef,
+    isPlaying,
+    setIsPlaying,
+  });
 
 
   // Bouncing to WAV (PLAN 14e). Every ref the graph's builder fills has to be in graphRefs, or
@@ -1790,291 +1489,39 @@ export default function App() {
     perf: isLightMode,
   });
 
-  // Sound Synthesis Loop — mount-only effect, reads all params from refs
-  useEffect(() => {
-    let alive = true;
-
-    // Sample the picture and set the voices: every animation frame, or with the Step
-    // Sequencer on once per `step`, at the step's time. False: not ready, call again.
-    const scan = (step?: ScannerStep): boolean => {
-
-    const settings = synthParamsRef.current;
-    const {
-      isPlaying, isSynthMatrixEnabled, scanSpeed, scanCenterX, scanCenterY, scanScale, scanPointSize,
-      isWebcamActive, mediaType, bpm, mutationAmount, isEvolving, mouseInfluence, voiceCount, voicesOn,
-      isScanSpeedSynced, isLightMode, visualColorMode,
-    } = settings;
-    const scanner = scannerRef.current;
-
-    if (!isPlaying || !isSynthMatrixEnabled || !samplingCanvasRef.current || !scanner) {
-      return true;
-    }
-
-    // Performance mode: throttle to ~30fps by skipping every other frame
-    if (!step && isLightMode && perfFrameCountRef.current++ % 2 !== 0) {
-      return true;
-    }
-
-    const canvas = samplingCanvasRef.current;
-
-    // Cache the 2D context — getContext is non-trivial; no need to call every frame
-    if (!samplingCtxRef.current) {
-      samplingCtxRef.current = canvas.getContext('2d', { willReadFrequently: true });
-    }
-    const ctx = samplingCtxRef.current;
-    if (!ctx) {
-      return true;
-    }
-
-    // Optimization: Limit sampling resolution for performance
-    const sampleW = isLightMode ? 160 : 320;
-    const sampleH = isLightMode ? 90 : 180;
-
-    // If video or webcam, draw current frame to canvas every frame (content changes)
-    if (isWebcamActive && webcamVideoRef.current) {
-      const video = webcamVideoRef.current;
-      if (video.readyState >= 2) {
-        if (canvas.width !== sampleW || canvas.height !== sampleH) {
-          canvas.width = sampleW;
-          canvas.height = sampleH;
-          samplingCtxRef.current = null;
-          return false;
-        }
-        drawShownPart(ctx, video);
-      }
-    } else if (mediaType === 'video' && videoRef.current) {
-      const video = videoRef.current;
-      if (video.videoWidth > 0) {
-        if (canvas.width !== sampleW || canvas.height !== sampleH) {
-          canvas.width = sampleW;
-          canvas.height = sampleH;
-          samplingCtxRef.current = null;
-          return false;
-        }
-        drawShownPart(ctx, video);
-      }
-    } else if (mediaType === 'image' && imageRef.current) {
-      // For static images, only redraw when the image, its size on screen or the resolution changes; cache pixel data
-      const img = imageRef.current;
-      if (img.naturalWidth > 0) {
-        const cacheKey = `${imageLoadsRef.current}|${sampleW}x${sampleH}|${img.clientWidth}x${img.clientHeight}`;
-        if (cacheKey !== cachedImageKeyRef.current || !cachedImageDataRef.current) {
-          if (canvas.width !== sampleW || canvas.height !== sampleH) {
-            canvas.width = sampleW;
-            canvas.height = sampleH;
-            samplingCtxRef.current = null;
-            return false;
-          }
-          drawShownPart(ctx, img);
-          cachedImageDataRef.current = ctx.getImageData(0, 0, sampleW, sampleH).data.slice();
-          cachedImageKeyRef.current = cacheKey;
-        }
-      }
-    }
-
-    const currentW = canvas.width;
-    const currentH = canvas.height;
-    const n = SAMPLE_POINTS;
-
-    // Increment scan time
-    const now = performance.now();
-    const deltaTime = (now - lastFrameTimeRef.current) / 1000;
-    lastFrameTimeRef.current = now;
-
-    let effectiveScanSpeed = scanSpeed;
-    if (isScanSpeedSynced) {
-      // Sync scan speed to BPM: 1.0 = 1 loop per 4 beats (standard bar)
-      // We'll make scanSpeed a multiplier of this base sync
-      effectiveScanSpeed = (bpm / 60) * 0.25 * scanSpeed;
-    } else {
-      // Maintain old behavior approximately (0.01 per frame at 60fps = 0.6 per second)
-      effectiveScanSpeed = scanSpeed * 0.6;
-    }
-
-    scanTimeRef.current += ((step ? step.seconds : deltaTime) * effectiveScanSpeed);
-    const t = scanTimeRef.current;
-
-    // What can't be scheduled on the audio clock waits for the step to be heard.
-    const whenHeard = (run: () => void) => { if (step) scannerClock.at(step.time, run); else run(); };
-    whenHeard(() => { if (phaseRef.current) phaseRef.current.textContent = String(Math.floor(t)); });
-
-    const newPoints: ScanPoint[] = [];
-
-    // Use cached pixel data for static images; otherwise read from canvas
-    const imageData = (mediaType === 'image' && cachedImageDataRef.current)
-      ? cachedImageDataRef.current
-      : ctx.getImageData(0, 0, currentW, currentH).data;
-
-    // Precompute raw scan positions once — reused by both palette extraction and voice loop
-    const rawX = scanXRef.current.positions(t, n, currentW, currentH, setFormulaXError);
-    const rawY = scanYRef.current.positions(t, n, currentW, currentH, setFormulaYError);
-
-    // Extract colors for auto palette — only do work on update frames
-    if (visualColorMode === 'auto' && isPlaying && !isBouncing() && (step || autoPaletteFrameCountRef.current++ % 6 === 0)) {
-      const newAutoPalette: string[] = [];
-      for (let i = 0; i < voiceCount; i++) {
-        const x = Math.floor(Math.max(0, Math.min(currentW - 1, rawX[pathPlace(i, voiceCount)])));
-        const y = Math.floor(Math.max(0, Math.min(currentH - 1, rawY[pathPlace(i, voiceCount)])));
-        const idx = (y * currentW + x) * 4;
-        const compR = 255 - imageData[idx];
-        const compG = 255 - imageData[idx + 1];
-        const compB = 255 - imageData[idx + 2];
-        newAutoPalette.push(`rgb(${compR}, ${compG}, ${compB})`);
-      }
-      autoPalette.set(newAutoPalette);
-    }
-
-    // Precompute constants outside the voice loop
-    const mousePos = HAS_HOVER ? mousePosRef.current : null;
-    const mouseRadius = currentW * 0.3;
-    const mouseRadiusSq = mouseRadius * mouseRadius;
-    const vizW = isLightMode ? 320 : 640;
-    const vizH = isLightMode ? 180 : 360;
-    const vizScaleX = vizW / currentW;
-    const vizScaleY = vizH / currentH;
-
-    // Evaluate formulas and sample
-    // Light mode leaves out every other voice.
-    const voiceStep = isLightMode && !scanner.rackPlaying() && voiceCount === 16 ? 2 : 1;
-    const readings: (ScanReading | null)[] = new Array(SAMPLE_POINTS).fill(null);
-    const pointOf: ScanPoint[] = []; // each voice's place on the picture
-    for (let i = 0; i < SAMPLE_POINTS; i += voiceStep) {
-      let x = rawX[pathPlace(Math.min(i, voiceCount - 1), voiceCount)];
-      let y = rawY[pathPlace(Math.min(i, voiceCount - 1), voiceCount)];
-
-      // Apply Mutation Offsets
-      if (isEvolving) {
-        x += mutationOffsetsRef.current[i].x * currentW * mutationAmount;
-        y += mutationOffsetsRef.current[i].y * currentH * mutationAmount;
-      }
-
-      // Apply Scanner Transform (Center and Scale)
-      x = (x - currentW/2) * scanScale + currentW * scanCenterX;
-      y = (y - currentH/2) * scanScale + currentH * scanCenterY;
-
-      // Apply Mouse Influence — use squared-distance check to avoid sqrt when out of range
-      if (mousePos) {
-        const dx = mousePos.x * currentW - x;
-        const dy = mousePos.y * currentH - y;
-        const distSq = dx * dx + dy * dy;
-        if (distSq < mouseRadiusSq) {
-          const force = (1 - Math.sqrt(distSq) / mouseRadius) * mouseInfluence;
-          x += dx * force;
-          y += dy * force;
-        }
-      }
-
-      // Clamp to canvas bounds
-      x = Math.max(0, Math.min(currentW - 1, x));
-      y = Math.max(0, Math.min(currentH - 1, y));
-
-      // Map to visual canvas coordinates (matching ScanningVisuals dimensions)
-      if (i < voiceCount) newPoints.push(pointOf[i] = { x: x * vizScaleX, y: y * vizScaleY });
-      if (!voicesOn[i]) continue;
-
-      // Spatial averaging: sample area around scan point based on scanPointSize
-      const sampleX = Math.floor(x);
-      const sampleY = Math.floor(y);
-
-      if (sampleX >= 0 && sampleX < currentW && sampleY >= 0 && sampleY < currentH) {
-        let r: number, g: number, b: number;
-        if (scanPointSize <= 1) {
-          // Single pixel sampling (original behavior)
-          const index = (sampleY * currentW + sampleX) * 4;
-          r = imageData[index];
-          g = imageData[index + 1];
-          b = imageData[index + 2];
-        } else {
-          // Spatial averaging with stride — cap samples to ~25 max for performance
-          const radius = Math.floor(scanPointSize / 2);
-          const x0 = Math.max(0, sampleX - radius);
-          const x1 = Math.min(currentW - 1, sampleX + radius);
-          const y0 = Math.max(0, sampleY - radius);
-          const y1 = Math.min(currentH - 1, sampleY + radius);
-          const span = Math.max(x1 - x0, y1 - y0, 1);
-          const stride = span > 5 ? Math.ceil(span / 5) : 1;
-          let totalR = 0, totalG = 0, totalB = 0, count = 0;
-          for (let py = y0; py <= y1; py += stride) {
-            const rowBase = py * currentW;
-            for (let px = x0; px <= x1; px += stride) {
-              const idx = (rowBase + px) * 4;
-              totalR += imageData[idx];
-              totalG += imageData[idx + 1];
-              totalB += imageData[idx + 2];
-              count++;
-            }
-          }
-          r = totalR / count;
-          g = totalG / count;
-          b = totalB / count;
-        }
-        readings[i] = { r, g, b, x: x / currentW, y: y / currentH };
-      }
-    }
-
-    // The sound (src/audio/scanner.ts).
-    const notes = scanner.scan(readings, settings, { at: step?.time, whenHeard, every: voiceStep });
-
-    // Evolution drifts by the frame; a step makes up the 60ths of a second it covers.
-    const evolveKeep = step ? Math.pow(0.95, step.seconds * 60) : 0.95;
-    notes.forEach((note, i) => {
-      if (!note) return;
-      pointOf[i].freq = note.hz; // its name on the picture
-      if (!isEvolving) return;
-      const { x, y } = mutationOffsetsRef.current[i];
-      mutationOffsetsRef.current[i] = {
-        x: (x * evolveKeep) + (note.hue - 0.5) * 2 * (1 - evolveKeep),
-        y: (y * evolveKeep) + (note.brightness - 0.5) * 2 * (1 - evolveKeep),
-      };
-    });
-    whenHeard(() => { scanPointsRef.current = newPoints; });
-
-    return true;
-    };
-    // A scan that throws is reported and skipped, on a frame or a step (PLAN item 2).
-    let lastFault = '';
-    const tryScan = (step?: ScannerStep): boolean => {
-      try {
-        return scan(step);
-      } catch (e) {
-        if (String(e) !== lastFault) console.error('Scan failed:', e);
-        lastFault = String(e);
-        return true;
-      }
-    };
-    scanRef.current = tryScan;
-
-    // One frame of the scanner. A bounce gives its own step: the time and length of its frame.
-    const frame = (step?: ScannerStep) => {
-      const now = audioContextRef.current?.currentTime ?? 0;
-      scannerClock.flush(now);
-      // The Step Sequencer's steps come from its own timer, below; after it is switched
-      // off, its last step plays before the frames take the voices back.
-      if (!synthParamsRef.current.isSequencerEnabled && !scannerClock.pending(now + ENVELOPE_LEAD) && !tryScan(step) && step) tryScan(step);
-    };
-    frameRef.current = frame;
-
-    const updateSound = () => {
-      if (!alive) return;
-      // Asked for first, so nothing below can end the loop.
-      requestRef.current = requestAnimationFrame(updateSound);
-      if (!isBouncing()) frame();
-    };
-
-    // Start the loop
-    requestRef.current = requestAnimationFrame(updateSound);
-    // With a DAW in front of the page there are no frames, and the notes go on.
-    const stopHidden = whileHidden(() => midi.sending, () => {
-      if (requestRef.current) cancelAnimationFrame(requestRef.current);
-      updateSound();
-    });
-    return () => {
-      alive = false;
-      stopHidden();
-      if (requestRef.current) cancelAnimationFrame(requestRef.current);
-    };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []); // Mount-only: all params read from synthParamsRef
+  useScanLoop({
+    synthParamsRef,
+    scannerRef,
+    samplingCanvasRef,
+    perfFrameCountRef,
+    samplingCtxRef,
+    webcamVideoRef,
+    videoRef,
+    imageRef,
+    imageLoadsRef,
+    cachedImageKeyRef,
+    cachedImageDataRef,
+    SAMPLE_POINTS,
+    lastFrameTimeRef,
+    scanTimeRef,
+    scannerClock,
+    phaseRef,
+    scanXRef,
+    setFormulaXError,
+    scanYRef,
+    setFormulaYError,
+    autoPaletteFrameCountRef,
+    autoPalette,
+    HAS_HOVER,
+    mousePosRef,
+    mutationOffsetsRef,
+    scanPointsRef,
+    scanRef,
+    audioContextRef,
+    frameRef,
+    requestRef,
+    midi,
+  });
 
   // The Step Sequencer's clock (src/audio/scannerClock.ts, PLAN item 7): a Worker timer
   // places each 16th on the audio clock, on the drone sequencer's grid when it is synced.
@@ -2154,170 +1601,60 @@ export default function App() {
     sequencerRef.current?.setRack(droneSequencerVoices.map(v => v.type), seqRack);
   }, [droneSequencerVoices, seqRack, isPlaying]);
 
-  // Drone Sequencer Loop
-  useEffect(() => {
-    if (!isPlaying || !isDroneSequencerEnabled || !sequencerRef.current) {
-      if (audioContextRef.current) sequencerRef.current?.stop(audioContextRef.current.currentTime);
-      droneSequencerSchedulerRef.current?.stop();
-      return;
-    }
+  useSequencerLoop({
+    isPlaying,
+    isDroneSequencerEnabled,
+    sequencerRef,
+    audioContextRef,
+    droneSequencerSchedulerRef,
+    effectiveBpm,
+    droneSequencerSwing,
+    droneSequencerLastStepRef,
+    isSequencerGenerative,
+    setDroneSequencerVoices,
+    sequencerMutationRate,
+    droneSequencerVoicesRefState,
+    stepSettings,
+    droneSequencerSyncToGlobal,
+    scannerClock,
+    currentDroneStep,
+    droneSequencerBpm,
+    droneSequencerLinkToMatrix,
+    scaleName,
+    rootNoteIndex,
+    adjustedScale,
+    bpm,
+  });
 
-    // Steps run on the audio clock with a lookahead (src/lib/stepScheduler.ts, PLAN
-    // item 7): a Worker timer schedules each step about 100 ms ahead at its grid time,
-    // and the step grid's highlight follows from a queue in the animation frame.
-    const stepLength = (step: number) => swungStepDuration(effectiveBpm, droneSequencerSwing, step);
-    const uiQueue: { step: number; time: number }[] = [];
-
-    const playSeqStep = (nextStep: number, audioNow: number) => {
-      droneSequencerLastStepRef.current = nextStep;
-      uiQueue.push({ step: nextStep, time: audioNow });
-      if (isSequencerGenerative) setDroneSequencerVoices(prev => mutateStep(prev, nextStep, sequencerMutationRate));
-      sequencerRef.current?.playStep(droneSequencerVoicesRefState.current, nextStep, audioNow, stepSettings());
-    };
-
-    // One scheduler for the sequencer's life, so a change of tempo, swing or scale
-    // carries on from the step already scheduled instead of restarting the grid.
-    let sched = droneSequencerSchedulerRef.current;
-    if (!sched) sched = droneSequencerSchedulerRef.current = new StepScheduler({ stepDuration: stepLength, onStep: playSeqStep });
-    sched.opts.stepDuration = stepLength;
-    sched.opts.onStep = playSeqStep;
-    const poll = () => {
-      // Read the context each time: a Reset makes a new one with its own clock.
-      const c = audioContextRef.current;
-      if (!c) return;
-      if (!sched!.running || sched!.clock !== c) {
-        sched!.clock = c;
-        // Synced, it joins the scanner's steps if they are already running.
-        const join = droneSequencerSyncToGlobal ? scannerClock.nextOn(c) : null;
-        sched!.start(c.currentTime, (droneSequencerLastStepRef.current + 1) % 16, join === null ? undefined : Math.max(0, join - c.currentTime));
-      }
-      try { sched!.poll(c.currentTime); } catch (err) { console.warn('Sequencer step', err); }
-    };
-    poll();
-    const stopTicker = startTicker(poll);
-
-    let animationFrameId: number;
-    const draw = () => {
-      let shown = -1;
-      const now = audioContextRef.current?.currentTime ?? 0;
-      while (uiQueue.length && uiQueue[0].time <= now) shown = uiQueue.shift()!.step;
-      if (shown >= 0 && !isBouncing()) currentDroneStep.set(shown);
-      animationFrameId = requestAnimationFrame(draw);
-    };
-    animationFrameId = requestAnimationFrame(draw);
-    return () => { stopTicker(); cancelAnimationFrame(animationFrameId); };
-  }, [isPlaying, isDroneSequencerEnabled, droneSequencerBpm, droneSequencerLinkToMatrix, scaleName, rootNoteIndex, adjustedScale, droneSequencerSwing, isSequencerGenerative, sequencerMutationRate, droneSequencerSyncToGlobal, bpm]);
-
-  // Optical Synth Evolution Effect
-  useEffect(() => {
-    if (!isEvolving || !isPlaying) return;
-
-    const stopEvolving = every(2500, () => {
-      // Modulate optical synth parameters — round to keep values clean
-      setScanSpeed(prev => {
-        const delta = (Math.random() - 0.5) * 0.05 * mutationAmount;
-        return Math.round(Math.max(0.01, Math.min(2, prev + delta)) * 10) / 10;
-      });
-
-      setBaseFreq(prev => evolveBaseFreq(prev, Math.random(), mutationAmount));
-      setFreqRange(prev => evolveFreqRange(prev, Math.random(), mutationAmount));
-
-      setCutoffMod(prev => {
-        const delta = (Math.random() - 0.5) * 500 * mutationAmount;
-        return Math.round(Math.max(0, Math.min(10000, prev + delta)));
-      });
-
-      setScanScale(prev => {
-        const delta = (Math.random() - 0.5) * 0.1 * mutationAmount;
-        return Math.round(Math.max(0.1, Math.min(5, prev + delta)) * 10) / 10;
-      });
-    });
-
-    return stopEvolving;
-  }, [isEvolving, isPlaying, mutationAmount]);
-
-  // Drone Evolution Effect
-  useEffect(() => {
-    if (!isDroneEvolving || !isPlaying) return;
-
-    const stopEvolving = every(2000, () => {
-      // Modulate drone parameters slightly — round to keep values clean
-      setDroneFilterCutoff(prev => {
-        const delta = (Math.random() - 0.5) * 100 * droneEvolutionAmount;
-        return Math.round(Math.max(100, Math.min(8000, prev + delta)));
-      });
-
-      setDroneSpread(prev => {
-        const delta = (Math.random() - 0.5) * 0.1 * droneEvolutionAmount;
-        return Math.round(Math.max(0, Math.min(1, prev + delta)) * 100) / 100;
-      });
-
-      setDroneLfoFreq(prev => {
-        const delta = (Math.random() - 0.5) * 0.2 * droneEvolutionAmount;
-        return Math.round(Math.max(0.01, Math.min(10, prev + delta)) * 10) / 10;
-      });
-
-      setDroneVoices(prev => prev.map(v => ({
-        ...v,
-        detune: Math.round(v.detune + (Math.random() - 0.5) * 4 * droneEvolutionAmount),
-        pan: Math.round(Math.max(-1, Math.min(1, v.pan + (Math.random() - 0.5) * 0.1 * droneEvolutionAmount)) * 100) / 100
-      })));
-    });
-
-    return stopEvolving;
-  }, [isDroneEvolving, isPlaying, droneEvolutionAmount]);
-
-  // Visuals Evolution Effect
-  useEffect(() => {
-    if (!isVisualsEvolving || !isPlaying) return;
-
-    const stopEvolving = every(3000, () => {
-      // Modulate visual parameters
-      if (visualColorMode === 'preset') {
-        setVisualPalette(prev => prev.map(color => {
-          // Subtle color shifting
-          const r = parseInt(color.slice(1, 3), 16);
-          const g = parseInt(color.slice(3, 5), 16);
-          const b = parseInt(color.slice(5, 7), 16);
-          
-          const shift = () => (Math.random() - 0.5) * 10 * visualsEvolutionAmount;
-          const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
-          
-          const newR = clamp(r + shift());
-          const newG = clamp(g + shift());
-          const newB = clamp(b + shift());
-          
-          return `#${newR.toString(16).padStart(2, '0')}${newG.toString(16).padStart(2, '0')}${newB.toString(16).padStart(2, '0')}`;
-        }));
-      }
-
-      setQuantizeAmount(prev => {
-        const delta = (Math.random() - 0.5) * 0.05 * visualsEvolutionAmount;
-        return Math.round(Math.max(0, Math.min(1, prev + delta)) * 100) / 100;
-      });
-
-      // Occasionally cycle background filter
-      if (Math.random() < 0.1 * visualsEvolutionAmount) {
-        setVisualBackgroundFilter(BACKGROUND_FILTERS[Math.floor(Math.random() * BACKGROUND_FILTERS.length)].id);
-      }
-    });
-
-    return stopEvolving;
-  }, [isVisualsEvolving, isPlaying, visualsEvolutionAmount, visualColorMode]);
-
-  // Linked Evolution Logic
-  useEffect(() => {
-    if (!isEvolutionLinked) return;
-    
-    // If linked, sync all evolution states and amounts to the visuals one
-    setIsEvolving(isVisualsEvolving);
-    setIsDroneEvolving(isVisualsEvolving);
-    setIsSequencerGenerative(isVisualsEvolving);
-    
-    setMutationAmount(visualsEvolutionAmount);
-    setDroneEvolutionAmount(visualsEvolutionAmount);
-    setSequencerMutationRate(visualsEvolutionAmount);
-  }, [isEvolutionLinked, isVisualsEvolving, visualsEvolutionAmount]);
+  useEvolution({
+    isEvolving,
+    isPlaying,
+    setScanSpeed,
+    mutationAmount,
+    setBaseFreq,
+    setFreqRange,
+    setCutoffMod,
+    setScanScale,
+    isDroneEvolving,
+    setDroneFilterCutoff,
+    droneEvolutionAmount,
+    setDroneSpread,
+    setDroneLfoFreq,
+    setDroneVoices,
+    isVisualsEvolving,
+    visualColorMode,
+    setVisualPalette,
+    visualsEvolutionAmount,
+    setQuantizeAmount,
+    setVisualBackgroundFilter,
+    isEvolutionLinked,
+    setIsEvolving,
+    setIsDroneEvolving,
+    setIsSequencerGenerative,
+    setMutationAmount,
+    setDroneEvolutionAmount,
+    setSequencerMutationRate,
+  });
 
   // Every video plays through the master bus; the toggle puts the scanner's effects first (PLAN 10)
   useEffect(() => {
@@ -2327,43 +1664,12 @@ export default function App() {
     return routeVideoSound(ctx, video, target, isVideoAudioRouted ? 1 / patchTrim : 1);
   }, [isVideoAudioRouted, patchTrim, videoUrl, mediaType, isWebcamActive, isLoaded]);
 
-  // Draw Visualizer
-  useEffect(() => {
-    const visualizerCanvas = visualizerCanvasRef.current;
-    if (!visualizerCanvas || !masterBusRef.current) return;
-
-    const ctx = visualizerCanvas.getContext('2d');
-    if (!ctx) return;
-
-    const bufferLength = masterBusRef.current.analyser.frequencyBinCount;
-    const dataArray = new Uint8Array(bufferLength);
-
-    let animationFrameId: number;
-    const draw = () => {
-      animationFrameId = requestAnimationFrame(draw);
-      if (!isPlaying) {
-        ctx.clearRect(0, 0, visualizerCanvas.width, visualizerCanvas.height);
-        return;
-      }
-      masterBusRef.current!.analyser.getByteFrequencyData(dataArray);
-
-      ctx.clearRect(0, 0, visualizerCanvas.width, visualizerCanvas.height);
-      const barWidth = (visualizerCanvas.width / bufferLength) * 2.5;
-      let x = 0;
-
-      for (let i = 0; i < bufferLength; i++) {
-        const barHeight = (dataArray[i] / 255) * visualizerCanvas.height;
-        ctx.fillStyle = `rgba(29, 29, 31, ${dataArray[i] / 255 * 0.5})`;
-        ctx.fillRect(x, visualizerCanvas.height - barHeight, barWidth, barHeight);
-        x += barWidth + 1;
-      }
-    };
-
-    draw();
-    return () => {
-      if (animationFrameId) cancelAnimationFrame(animationFrameId);
-    };
-  }, [isLoaded, isPlaying]);
+  useOutputMeter({
+    visualizerCanvasRef,
+    masterBusRef,
+    isPlaying,
+    isLoaded,
+  });
 
   // Keyboard Listeners
   useEffect(() => {
@@ -2571,410 +1877,79 @@ export default function App() {
         </div>
 
       {/* Header */}
-      <header
-        className="app-header px-4 py-2 flex flex-col lg:flex-row justify-between items-center gap-3 border-b border-white/10 bg-[#0f172a]/80 backdrop-blur-xl z-20 relative"
-      >
-        <div className="flex items-center gap-3 w-full lg:w-auto justify-between lg:justify-start">
-          <div className="flex items-center gap-2.5">
-            <img src="/icon.svg" alt="" width={36} height={36} className="w-9 h-9 shrink-0" />
-            <div>
-              <h1 className="text-lg font-black tracking-tighter uppercase text-white leading-none">Chromesthesia</h1>
-              <p className="text-[10px] text-white/40 uppercase tracking-[0.4em] font-bold mt-0.5">Optical Synthesizer</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-center lg:justify-end gap-2 sm:gap-3 w-full lg:w-auto">
-          {/* Streamlined Global Bar */}
-          <div className="transport flex items-center gap-1 bg-white/5 p-1 rounded-xl border border-white/10 shadow-inner">
-            <div className="flex items-center gap-1.5 px-1.5">
-              <button 
-                onClick={async () => {
-                  await initAudio();
-                  if (!isPlaying) {
-                    trackPlaybackStart({ synthMatrix: true, drone: isDroneEnabled, sequencer: isSequencerEnabled });
-                  } else {
-                    trackPlaybackStop();
-                  }
-                  setIsPlaying(!isPlaying);
-                }}
-                className={`w-8 h-8 rounded-full flex items-center justify-center transition-all duration-300 ${
-                  isPlaying
-                    ? 'bg-pedal-accent text-white shadow-[0_0_12px_rgba(255,59,48,0.4)]'
-                    : 'bg-white/10 text-white/20 hover:bg-white/20'
-                }`}
-                title={isPlaying ? "Stop" : "Play"}
-              >
-                {isPlaying ? <Square className="w-3.5 h-3.5" /> : <Play className="w-4 h-4" />}
-              </button>
-
-              <button 
-                onClick={handleReset}
-                className="w-7 h-7 flex items-center justify-center hover:bg-white/5 rounded-full transition-colors text-white/20 hover:text-white"
-                title="Reset Optical Synth"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-              </button>
-
-              <div className="flex items-center bg-white/5 rounded-full border border-white/10 p-0.5">
-                <button
-                  onClick={() => isRecording ? stopRecording() : startRecording()}
-                  className={`w-7 h-7 flex items-center justify-center rounded-full transition-all ${
-                    isRecording
-                      ? 'bg-red-500 text-white shadow-lg animate-pulse'
-                      : 'hover:bg-white/5 text-white/20 hover:text-red-500'
-                  }`}
-                  title={isRecording ? "Stop Recording" : "Start Recording"}
-                >
-                  <Circle className={`w-3.5 h-3.5 ${isRecording ? 'fill-current' : ''}`} />
-                </button>
-                {isRecording && (
-                  <RecordingClock seconds={recordingElapsed} format={formatRecordingTime} />
-                )}
-                <div className="w-px h-3 bg-white/10 mx-0.5" />
-                <button aria-expanded={showRecordingSettings}
-                  onClick={() => { if (!showRecordingSettings) trackPanelOpen('recording'); setShowRecordingSettings(!showRecordingSettings); }}
-                  className={`w-7 h-7 flex items-center justify-center rounded-full transition-all ${
-                    showRecordingSettings
-                      ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20'
-                      : 'hover:bg-white/5 text-white/20 hover:text-white'
-                  }`}
-                  title="Recording Settings"
-                >
-                  <Settings2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-
-            <div className="w-px h-5 bg-white/10" />
-
-            <div className="flex items-center gap-2 px-2">
-              <button aria-label="Mute" aria-pressed={isMuted || volume === 0} 
-                onClick={() => setIsMuted(!isMuted)} 
-                className="text-white/40 hover:text-white transition-colors flex items-center justify-center h-7 w-7"
-              >
-                {isMuted || volume === 0 ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-              </button>
-              <div className="flex items-center h-7">
-                <input aria-label="Master volume" 
-                  type="range" 
-                  min="0" 
-                  max="1" 
-                  step="0.01" 
-                  value={volume} 
-                  onChange={(e) => setVolume(parseFloat(e.target.value))}
-                  className="w-14 sm:w-16 h-1 bg-white/10 rounded-lg appearance-none cursor-pointer accent-emerald-500"
-                />
-              </div>
-            </div>
-
-            <div className="w-px h-5 bg-white/10" />
-
-            <div className="hidden xl:flex items-center px-1.5">
-              <div className="w-20 h-5 relative bg-white/5 rounded-md overflow-hidden border border-white/10">
-                <canvas ref={visualizerCanvasRef} id="visualizer" width="80" height="20" className="w-full h-full opacity-50" />
-              </div>
-            </div>
-
-            <div className="w-px h-5 bg-white/10" />
-
-            <div className="phase flex flex-col items-end px-2 min-w-[44px] justify-center h-7">
-              <span className="text-[10px] font-mono text-white/20 uppercase tracking-widest font-bold leading-none mb-0.5">Phase</span>
-              <span ref={phaseRef} className="text-[10px] font-mono font-medium tabular-nums text-white leading-none">
-                {Math.floor(scanTime)}
-              </span>
-            </div>
-          </div>
-
-          {/* Streamlined Module Toggles */}
-          <div data-keep-clear className="tabs flex items-center gap-1 bg-white/5 p-1 rounded-xl border border-white/10">
-            {/* First, so a phone shows it without scrolling the bar */}
-            <button aria-expanded={browsing !== null} title="Browse presets"
-              onClick={() => { if (browsing === null) { trackPanelOpen('presets'); browse(lastTabRef.current); } else setBrowsing(null); }}
-              className={`tab flex items-center gap-1.5 px-2.5 py-2 rounded-lg transition-colors ${browsing !== null ? 'bg-emerald-500 text-white' : 'text-white/40 hover:bg-white/10'}`}
-            >
-              <LibraryBig className="tab-icon w-3 h-3 opacity-70 hidden lg:block" />
-              <span className="text-[10px] font-black uppercase tracking-widest">Presets</span>
-            </button>
-            {/* Synth Matrix */}
-            <div data-on={isSynthMatrixEnabled || undefined} className={`tab flex items-center rounded-lg transition-all duration-300 overflow-hidden ${
-              showSettings 
-                ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20' 
-                : 'bg-transparent text-white/40'
-            }`}>
-              <button aria-pressed={isSynthMatrixEnabled} 
-                onClick={async () => {
-                  const nextState = !isSynthMatrixEnabled;
-                  setIsSynthMatrixEnabled(nextState);
-                  if (nextState && !isPlaying) {
-                    await initAudio();
-                    setIsPlaying(true);
-                  }
-                }}
-                className={`tab-power px-2 py-2 hover:bg-white/10 transition-colors border-r ${showSettings ? 'border-white/10' : 'border-white/5'}`}
-                title="Toggle Optical Synth"
-              >
-                <div className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${isSynthMatrixEnabled ? 'bg-white animate-pulse' : 'bg-white/20'}`} />
-              </button>
-              <button aria-expanded={showSettings} 
-                onClick={() => { if (!showSettings) { makeRoom(); trackPanelOpen('settings'); } setShowSettings(!showSettings); }}
-                className="px-2.5 py-2 flex items-center gap-1.5 hover:bg-white/10 transition-colors"
-                title="Optical Settings"
-              >
-                <Settings2 className="w-3 h-3 opacity-70" />
-                <span className="text-[10px] font-black uppercase tracking-widest">Optical</span>
-              </button>
-            </div>
-
-            {/* Drone Unit */}
-            <div data-on={isDroneEnabled || undefined} className={`tab flex items-center rounded-lg transition-all duration-300 overflow-hidden ${
-              showDroneModule 
-                ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20' 
-                : 'bg-transparent text-white/40'
-            }`}>
-              <button aria-pressed={isDroneEnabled} 
-                onClick={async () => {
-                  const nextState = !isDroneEnabled;
-                  setIsDroneEnabled(nextState);
-                  // When disabling drone, also stop the sequencer
-                  if (!nextState) setIsDroneSequencerEnabled(false);
-                  if (nextState && !isPlaying) {
-                    await initAudio();
-                    setIsPlaying(true);
-                  }
-                }}
-                className={`tab-power px-2 py-2 hover:bg-white/10 transition-colors border-r ${showDroneModule ? 'border-white/10' : 'border-white/5'}`}
-                title="Toggle Drone"
-              >
-                <div className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${isDroneEnabled ? 'bg-white animate-pulse' : 'bg-white/20'}`} />
-              </button>
-              <button aria-expanded={showDroneModule} 
-                onClick={() => { if (!showDroneModule) { makeRoom(); trackPanelOpen('drone'); } setShowDroneModule(!showDroneModule); }}
-                className="px-2.5 py-2 flex items-center gap-1.5 hover:bg-white/10 transition-colors"
-                title="Drone Settings"
-              >
-                <Layers className="w-3 h-3 opacity-70" />
-                <span className="text-[10px] font-black uppercase tracking-widest">Drone</span>
-              </button>
-            </div>
-
-            {/* Drone Seq */}
-            <div data-on={isDroneSequencerEnabled || undefined} className={`tab flex items-center rounded-lg transition-all duration-300 overflow-hidden ${
-              showSequencerModule 
-                ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20' 
-                : 'bg-transparent text-white/40'
-            }`}>
-              <button aria-pressed={isDroneSequencerEnabled} 
-                onClick={async () => {
-                  const nextState = !isDroneSequencerEnabled;
-                  setIsDroneSequencerEnabled(nextState);
-                  if (nextState && !isPlaying) {
-                    await initAudio();
-                    setIsPlaying(true);
-                  }
-                }}
-                className={`tab-power px-2 py-2 hover:bg-white/10 transition-colors border-r ${showSequencerModule ? 'border-white/10' : 'border-white/5'}`}
-                title="Toggle Sequencer"
-              >
-                <div className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${isDroneSequencerEnabled ? 'bg-white animate-pulse' : 'bg-white/20'}`} />
-              </button>
-              <button aria-expanded={showSequencerModule} 
-                onClick={() => { if (!showSequencerModule) { makeRoom(); trackPanelOpen('sequencer'); } setShowSequencerModule(!showSequencerModule); }}
-                className="px-2.5 py-2 flex items-center gap-1.5 hover:bg-white/10 transition-colors"
-                title="Sequencer Settings"
-              >
-                <Zap className="w-3 h-3 opacity-70" />
-                <span className="text-[10px] font-black uppercase tracking-widest">Seq</span>
-              </button>
-            </div>
-
-            {/* Visuals Settings */}
-            <div className={`tab flex items-center rounded-lg transition-all duration-300 overflow-hidden ${
-              showVisualsModule
-                ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20'
-                : 'bg-transparent text-white/40'
-            }`}>
-              <button
-                onClick={() => setIsVisualsEnabled(!isVisualsEnabled)}
-                className={`tab-power px-2 py-2 hover:bg-white/10 transition-colors border-r ${showVisualsModule ? 'border-white/10' : 'border-white/5'}`}
-                title={isVisualsEnabled ? 'Hide Scan Overlay' : 'Show Scan Overlay'}
-              >
-                <Eye className={`w-3 h-3 transition-all duration-300 ${isVisualsEnabled ? 'opacity-100' : 'opacity-30'}`} />
-              </button>
-              <button aria-expanded={showVisualsModule}
-                onClick={() => { if (!showVisualsModule) { makeRoom(); trackPanelOpen('visuals'); } setShowVisualsModule(!showVisualsModule); }}
-                className="px-2.5 py-2 flex items-center gap-1.5 hover:bg-white/10 transition-colors"
-                title="Visual Settings"
-              >
-                <Sparkles className="w-3 h-3 opacity-70" />
-                <span className="text-[10px] font-black uppercase tracking-widest">Visuals</span>
-              </button>
-            </div>
-
-            <div className="w-px h-5 bg-white/10 mx-0.5" />
-
-            {/* Performance Mode */}
-            <motion.button 
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              onClick={() => {
-                setIsPerfLayoutChosen(true);
-                setShowSettings(true);
-                setShowDroneModule(true);
-                setShowSequencerModule(true);
-                setShowVisualsModule(true);
-                setShowMixer(true);
-              }}
-              className="hidden min-[1366px]:flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all duration-300 bg-white/5 text-white/40 hover:bg-white/10"
-            >
-              <Activity className="w-3 h-3" />
-              <span className="text-[10px] font-black uppercase tracking-widest">Perf</span>
-            </motion.button>
-
-            {isPerformanceMode && (
-              <motion.button
-                initial={{ opacity: 0, scale: 0.8 }}
-                animate={{ opacity: 1, scale: 1 }}
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={closeAllPanels}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 text-white/40 hover:bg-white/10 hover:text-white transition-all duration-300"
-                title="Close All Panels"
-              >
-                <XCircle className="w-3 h-3" />
-                <span className="text-[10px] font-black uppercase tracking-widest">Close All</span>
-              </motion.button>
-            )}
-
-            {/* Mixer */}
-            <motion.button aria-expanded={showMixer} 
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              onClick={() => { if (!showMixer) { makeRoom(); trackPanelOpen('mixer'); } setShowMixer(!showMixer); }}
-              className={`tab flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all duration-300 ${
-                showMixer 
-                  ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20' 
-                  : 'bg-white/10 text-white/40 hover:bg-white/20'
-              }`}
-            >
-              <Sliders className="w-3 h-3" />
-              <span className="text-[10px] font-black uppercase tracking-widest">Mixer</span>
-            </motion.button>
-          </div>
-        </div>
-      </header>
+      <Header
+        initAudio={initAudio}
+        isPlaying={isPlaying}
+        isDroneEnabled={isDroneEnabled}
+        isSequencerEnabled={isSequencerEnabled}
+        setIsPlaying={setIsPlaying}
+        handleReset={handleReset}
+        isRecording={isRecording}
+        stopRecording={stopRecording}
+        startRecording={startRecording}
+        recordingElapsed={recordingElapsed}
+        formatRecordingTime={formatRecordingTime}
+        showRecordingSettings={showRecordingSettings}
+        setShowRecordingSettings={setShowRecordingSettings}
+        isMuted={isMuted}
+        volume={volume}
+        setIsMuted={setIsMuted}
+        setVolume={setVolume}
+        visualizerCanvasRef={visualizerCanvasRef}
+        phaseRef={phaseRef}
+        scanTime={scanTime}
+        browsing={browsing}
+        browse={browse}
+        lastTabRef={lastTabRef}
+        setBrowsing={setBrowsing}
+        isSynthMatrixEnabled={isSynthMatrixEnabled}
+        showSettings={showSettings}
+        setIsSynthMatrixEnabled={setIsSynthMatrixEnabled}
+        makeRoom={makeRoom}
+        setShowSettings={setShowSettings}
+        showDroneModule={showDroneModule}
+        setIsDroneEnabled={setIsDroneEnabled}
+        setIsDroneSequencerEnabled={setIsDroneSequencerEnabled}
+        setShowDroneModule={setShowDroneModule}
+        isDroneSequencerEnabled={isDroneSequencerEnabled}
+        showSequencerModule={showSequencerModule}
+        setShowSequencerModule={setShowSequencerModule}
+        showVisualsModule={showVisualsModule}
+        setIsVisualsEnabled={setIsVisualsEnabled}
+        isVisualsEnabled={isVisualsEnabled}
+        setShowVisualsModule={setShowVisualsModule}
+        setIsPerfLayoutChosen={setIsPerfLayoutChosen}
+        setShowMixer={setShowMixer}
+        isPerformanceMode={isPerformanceMode}
+        closeAllPanels={closeAllPanels}
+        showMixer={showMixer}
+      />
 
       {/* Main Content */}
-      <main
-        className="flex-1 relative flex flex-col items-center justify-center p-4 z-10 overflow-hidden pointer-events-none"
-      >
-        <AnimatePresence mode="wait">
-          {(!image && !videoUrl && !isWebcamActive) ? null : (
-            <div className="loop-bar absolute inset-0 px-3 flex flex-col items-center justify-end pb-3 sm:pb-12">
-              {/* Video Scrubber */}
-              {mediaType === 'video' && videoUrl && (
-                <motion.div 
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="pointer-events-auto sm:mb-6 w-full max-w-2xl bg-black/75 p-4 sm:p-6 rounded-3xl border border-white/10"
-                >
-                  <div className="flex flex-col gap-4">
-                    <div className="flex justify-between items-center text-[10px] text-white/80 uppercase tracking-widest">
-                      <div className="flex items-center gap-4">
-                        <span><span className="not-phone">Video </span>Loop<span className="not-phone"> Range</span></span>
-                        <button aria-pressed={isVideoAudioRouted} aria-label={`Route Audio to Effects: ${isVideoAudioRouted ? 'ON' : 'OFF'}`}
-                          onClick={() => setIsVideoAudioRouted(!isVideoAudioRouted)}
-                          className={`px-2 py-0.5 rounded border transition-colors ${isVideoAudioRouted ? 'bg-synth-accent/20 border-synth-accent text-synth-accent' : 'border-white/10 hover:bg-white/5'}`}
-                        >
-                          <span className="not-phone">Route Audio to </span>Effects: {isVideoAudioRouted ? 'ON' : 'OFF'}
-                        </button>
-                      </div>
-                      <div className="flex items-center gap-4">
-                        <span className="font-mono whitespace-nowrap">
-                          {Math.round((videoRange[0] / 100) * videoDuration * 10) / 10}s - {Math.round((videoRange[1] / 100) * videoDuration * 10) / 10}s
-                        </span>
-                      </div>
-                    </div>
-                    
-                    <div className="relative h-6 flex items-center">
-                      {/* Track */}
-                      <div className="absolute inset-0 h-1 bg-white/20 rounded-full my-auto" />
-                      
-                      {/* Active Range */}
-                      <div 
-                        className="absolute h-1 bg-white/40 rounded-full my-auto"
-                        style={{ 
-                          left: `${videoRange[0]}%`, 
-                          width: `${videoRange[1] - videoRange[0]}%` 
-                        }}
-                      />
-                      
-                      {/* Playhead */}
-                      <Playhead time={videoCurrentTime} duration={videoDuration} />
-
-                      {/* Start Handle */}
-                      <input aria-label="Loop start, percent of the video" 
-                        type="range"
-                        min="0"
-                        max="100"
-                        value={videoRange[0]}
-                        onChange={(e) => {
-                          const val = Math.min(parseFloat(e.target.value), videoRange[1] - 1);
-                          setVideoRange([val, videoRange[1]]);
-                          if (videoRef.current) {
-                            videoRef.current.currentTime = (val / 100) * videoDuration;
-                          }
-                        }}
-                        className="loop-handle absolute inset-0 my-auto w-full z-20"
-                      />
-                      
-                      {/* End Handle */}
-                      <input aria-label="Loop end, percent of the video" 
-                        type="range"
-                        min="0"
-                        max="100"
-                        value={videoRange[1]}
-                        onChange={(e) => {
-                          const val = Math.max(parseFloat(e.target.value), videoRange[0] + 1);
-                          setVideoRange([videoRange[0], val]);
-                        }}
-                        className="loop-handle absolute inset-0 my-auto w-full z-20"
-                      />
-                    </div>
-                  </div>
-                </motion.div>
-              )}
-
-            </div>
-          )}
-        </AnimatePresence>
-        {(firstRun.showStart || linked.waiting) && (
-          <TapToPlay
-            onPlay={async () => {
-              await initAudio();
-              trackPlaybackStart({ synthMatrix: true, drone: isDroneEnabled, sequencer: isSequencerEnabled });
-              setIsPlaying(true);
-            }}
-          />
-        )}
-        {linked.news && <LinkNote news={linked.news} onClose={linked.dismiss} />}
-        {firstRun.showHints && (
-          <FirstHints
-            onClose={() => firstRun.closeHints('closed')}
-            onNoSound={() => setShowSoundCheck(true)}
-            onLucky={() => { firstRun.closeHints('lucky'); void handleFeelingLucky(); }}
-            onPick={() => { void initAudio(); }}
-            onFile={(e) => {
-              if (!e.target.files?.length) return;
-              firstRun.playWhenLoaded();
-              handleMediaUpload(e);
-              firstRun.closeHints('own_media');
-            }}
-          />
-        )}
-        {!firstRun.isFirstRun && !firstRun.showHints && !isPlaying && !isRecording && <UpdateCard />}
-        {!firstRun.isFirstRun && !firstRun.showHints && <ConsentCard />}
-      </main>
+      <MediaBar
+        image={image}
+        videoUrl={videoUrl}
+        isWebcamActive={isWebcamActive}
+        mediaType={mediaType}
+        isVideoAudioRouted={isVideoAudioRouted}
+        setIsVideoAudioRouted={setIsVideoAudioRouted}
+        videoRange={videoRange}
+        videoDuration={videoDuration}
+        videoCurrentTime={videoCurrentTime}
+        setVideoRange={setVideoRange}
+        videoRef={videoRef}
+        firstRun={firstRun}
+        linked={linked}
+        initAudio={initAudio}
+        isDroneEnabled={isDroneEnabled}
+        isSequencerEnabled={isSequencerEnabled}
+        setIsPlaying={setIsPlaying}
+        setShowSoundCheck={setShowSoundCheck}
+        handleFeelingLucky={handleFeelingLucky}
+        handleMediaUpload={handleMediaUpload}
+        isPlaying={isPlaying}
+        isRecording={isRecording}
+      />
       {isVisualsEnabled && isScannerHeard && (
         <SoundLegend
           legend={legend} hintsUp={firstRun.showHints} mappings={voiceMappings} enabled={voicesOn}
@@ -2985,133 +1960,14 @@ export default function App() {
 
       {/* Footer Info */}
       <div className="relative z-20">
-        <AnimatePresence>
-          {showManual && (
-            <motion.div role="region" aria-label="Guide" tabIndex={-1}
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              className="overflow-hidden w-full glass-dark border-t border-white/10"
-            >
-              <PanelKeys onClose={() => setShowManual(false)} />
-              <div className="guide max-w-7xl mx-auto p-8 relative">
-                <button aria-label="Close the guide" 
-                  onClick={() => setShowManual(false)}
-                  className="absolute top-8 right-8 w-10 h-10 flex items-center justify-center bg-white/5 hover:bg-white/10 rounded-full transition-colors text-white/40 hover:text-white"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-                <div className="flex items-center gap-4 mb-12">
-                  <div className="w-12 h-12 bg-synth-accent rounded-2xl flex items-center justify-center shadow-lg shadow-synth-accent/20">
-                    <BookOpen className="text-white w-6 h-6" />
-                  </div>
-                  <div>
-                    <h2 className="text-3xl font-black uppercase tracking-tighter text-white">Synesthchroming for beginners</h2>
-                    <p className="text-[10px] text-synth-accent uppercase tracking-[0.4em] font-bold">Comprehensive Guide & Operational Manual</p>
-                  </div>
-                </div>
-
-                <InstallRow />
-
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-                  <div className="glass-dark rounded-3xl p-8 space-y-4 border border-white/5">
-                    <div className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center">
-                      <Play className="w-5 h-5 text-synth-accent" />
-                    </div>
-                    <h3 className="text-lg font-black uppercase tracking-tighter text-white">Getting Started</h3>
-                    <p className="text-xs text-white/70 leading-relaxed font-medium">
-                      Load an image, video, or activate your webcam to provide visual input. Press the **Play** button to engage the scanning engine. Use the **Master Mixer** to balance the levels between the Optical Synth, Drone Unit, and Poly Sequencer.
-                    </p>
-                  </div>
-
-                  <div className="glass-dark rounded-3xl p-8 space-y-4 border border-white/5">
-                    <div className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center">
-                      <Cpu className="w-5 h-5 text-emerald-400" />
-                    </div>
-                    <h3 className="text-lg font-black uppercase tracking-tighter text-white">Core Modules</h3>
-                    <p className="text-xs text-white/70 leading-relaxed font-medium">
-                      **Optical Synth**: Translates pixels into 1 to 16 voices (Picture to Sound in the Optical panel picks how: by color or by height). **Drone Unit**: Generates evolving atmospheric textures. **Poly Sequencer**: Creates rhythmic patterns and melodies synced to the global BPM.
-                    </p>
-                  </div>
-
-                  <div className="glass-dark rounded-3xl p-8 space-y-4 border border-white/5">
-                    <div className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center">
-                      <Zap className="w-5 h-5 text-yellow-400" />
-                    </div>
-                    <h3 className="text-lg font-black uppercase tracking-tighter text-white">Evolution Engine</h3>
-                    <p className="text-xs text-white/70 leading-relaxed font-medium">
-                      Engage the **Evolution** controls to add organic mutation to your patches. When **Link All Evolution** is active, all modules synchronize their generative behavior to the Visuals Evolution settings for a cohesive sonic journey.
-                    </p>
-                  </div>
-
-                  <div className="glass-dark rounded-3xl p-8 space-y-4 border border-white/5">
-                    <div className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center">
-                      <Sparkles className="w-5 h-5 text-purple-400" />
-                    </div>
-                    <h3 className="text-lg font-black uppercase tracking-tighter text-white">Tips & Tricks</h3>
-                    <ul className="space-y-3">
-                      <li className="flex flex-col gap-1">
-                        <span className="text-[10px] text-synth-accent font-black uppercase tracking-widest">High Contrast</span>
-                        <p className="text-[10px] text-white/50 leading-tight">Use images with strong light/dark areas for dramatic rhythmic patterns.</p>
-                      </li>
-                      <li className="flex flex-col gap-1">
-                        <span className="text-[10px] text-synth-accent font-black uppercase tracking-widest">AI Synergy</span>
-                        <p className="text-[10px] text-white/50 leading-tight">Use "I'm Feeling Lucky" to generate a random hallucinogenic image and patch — no AI needed.</p>
-                      </li>
-                      <li className="flex flex-col gap-1">
-                        <span className="text-[10px] text-synth-accent font-black uppercase tracking-widest">MIDI</span>
-                        <p className="text-[10px] text-white/50 leading-tight">Connect it in the Mixer: the picture plays your DAW, and your knobs and keys play the picture.</p>
-                      </li>
-                      <li className="flex flex-col gap-1">
-                        <span className="text-[10px] text-synth-accent font-black uppercase tracking-widest">Spectral Sculpting</span>
-                        <p className="text-[10px] text-white/50 leading-tight">Adjust Scan Speed and Scale to find the "sweet spot" for each visual.</p>
-                      </li>
-                    </ul>
-                  </div>
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-        <footer
-          className="app-footer p-8 flex justify-between items-center text-[10px] text-white/40 uppercase tracking-[0.3em] font-black border-t border-white/10 bg-[#0f172a]/80 backdrop-blur-xl relative"
-        >
-          <div className="flex items-center gap-8">
-            <button aria-expanded={showManual} 
-              onClick={() => setShowManual(!showManual)}
-              className="flex items-center gap-2 hover:text-white transition-colors group"
-            >
-              <BookOpen className="w-3 h-3 group-hover:text-synth-accent transition-colors" />
-              <span><span className="only-phone">Guide</span><span className="not-phone">Synesthchroming for beginners</span></span>
-            </button>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={handleFeelingLucky}
-                disabled={isGeneratingArt}
-                aria-label={isGeneratingArt ? undefined : "I'm Feeling Lucky"}
-                className="flex items-center gap-2 px-4 py-2 rounded-full transition-all group shadow-sm active:scale-95 border border-white/10 hover:shadow-md disabled:opacity-60 disabled:cursor-not-allowed bg-white/5 text-white hover:bg-white/10"
-              >
-                <Sparkles className={`w-4 h-4 transition-transform ${isGeneratingArt ? 'animate-spin' : 'group-hover:rotate-12'}`} />
-                <span className="font-black uppercase tracking-widest text-[10px]">
-                  {isGeneratingArt ? 'Generating…' : <><span className="not-phone">I'm Feeling </span>Lucky</>}
-                </span>
-              </button>
-            </div>
-            <a href="/privacy.html" target="_blank" rel="noopener" className="min-h-11 -my-2 flex items-center hover:text-white transition-colors">Privacy</a>
-            <button type="button" aria-haspopup="dialog" onClick={() => setShowSoundCheck(true)} className="min-h-11 -my-2 flex items-center uppercase tracking-[inherit] whitespace-nowrap hover:text-white transition-colors">No sound?</button>
-          </div>
-          <div className="flex items-center gap-8">
-            <button
-              onClick={handleFeelingLucky}
-              disabled={isGeneratingArt}
-              className="text-white/20 font-bold hover:text-synth-accent transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              {isGeneratingArt ? 'Generating…' : 'Powered by Math and Rainbows'}
-            </button>
-            <span>Chromesthesia v2.5</span>
-            <span>Optical Scanning Synthesizer</span>
-          </div>
-        </footer>
+        <Guide showManual={showManual} setShowManual={setShowManual} />
+        <Footer
+          showManual={showManual}
+          setShowManual={setShowManual}
+          handleFeelingLucky={handleFeelingLucky}
+          isGeneratingArt={isGeneratingArt}
+          setShowSoundCheck={setShowSoundCheck}
+        />
       </div>
 
       {showSoundCheck && (
@@ -3123,2809 +1979,359 @@ export default function App() {
       )}
 
       {/* Mixer Console Overlay */}
-      <AnimatePresence>
-        {showMixer && (
-          <motion.div role="dialog" aria-label="Master mixer" tabIndex={-1} 
-            initial={isPerformanceMode ? { opacity: 0, x: 100 } : { opacity: 0, y: 100 }}
-            animate={isPerformanceMode ? { opacity: 1, x: 0 } : { opacity: 1, y: 0 }}
-            exit={isPerformanceMode ? { opacity: 0, x: 100 } : { opacity: 0, y: 100 }}
-            className={`menu-panel fixed top-0 right-0 bottom-0 sm:top-[calc(var(--header-h,0px)+8px)] sm:right-4 sm:bottom-4 w-full sm:w-[480px] lg:w-[500px] max-w-full bg-[#0f172a] sm:squircle p-4 sm:p-5 z-50 shadow-2xl flex flex-col border-l sm:border border-white/10 text-white ${isPerformanceMode ? 'sm:w-[260px] lg:w-[260px] !p-4' : ''}`}
-            style={getPerfOffset(0)}
-          >
-            <PanelKeys onClose={() => setShowMixer(false)} />
-            <div className={`flex justify-between items-center gap-2 ${isPerformanceMode ? 'mb-3' : 'mb-4 @sm:mb-5'}`}>
-              <div className="flex items-center gap-3 @sm:gap-4 min-w-0">
-                <div className={`${isPerformanceMode ? 'w-8 h-8' : 'w-10 h-10'} bg-emerald-500 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-500/20`}>
-                  <Sliders className={`text-white ${isPerformanceMode ? 'w-4 h-4' : 'w-6 h-6'}`} />
-                </div>
-                <div>
-                  <h2 className={`${isPerformanceMode ? 'text-sm' : 'text-xl @sm:text-2xl'} font-black uppercase tracking-tighter text-white`}>Master Mixer</h2>
-                  <p className={`text-[10px] text-emerald-400 uppercase font-bold ${isPerformanceMode ? 'tracking-[0.2em]' : 'tracking-[0.4em]'}`}>Signal Balance</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3 shrink-0">
-                <button role="switch" aria-checked={isPlaying} aria-label="Playing" 
-                  onClick={async () => {
-                    await initAudio();
-                    setIsPlaying(!isPlaying);
-                  }}
-                  className={`menu-switch w-11 h-6 shrink-0 rounded-full relative transition-colors ${isPlaying ? 'bg-emerald-500' : 'bg-white/10'}`}
-                >
-                  <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${isPlaying ? 'left-6' : 'left-1'}`} />
-                </button>
-                <button aria-label="Auto mix" 
-                  onClick={autoMix}
-                  className={`bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-400 rounded-full font-black uppercase tracking-widest border border-emerald-500/30 transition-all ${isPerformanceMode ? 'px-2 py-1 text-[10px]' : 'px-3 py-1.5 text-[10px]'}`}
-                >
-                  Auto
-                </button>
-                <button aria-label="Close the mixer" onClick={() => setShowMixer(false)} className="text-white/40 hover:text-white p-2 transition-colors">✕</button>
-              </div>
-            </div>
+      <Mixer
+        showMixer={showMixer}
+        isPerformanceMode={isPerformanceMode}
+        getPerfOffset={getPerfOffset}
+        setShowMixer={setShowMixer}
+        isPlaying={isPlaying}
+        initAudio={initAudio}
+        setIsPlaying={setIsPlaying}
+        autoMix={autoMix}
+        volume={volume}
+        setVolume={setVolume}
+        loudnessContour={loudnessContour}
+        setLoudnessContour={setLoudnessContour}
+        autoLevel={autoLevel}
+        setAutoLevel={setAutoLevel}
+        limiterCeiling={limiterCeiling}
+        setLimiterCeiling={setLimiterCeiling}
+        masterBusRef={masterBusRef}
+        audioContextRef={audioContextRef}
+        scannerRef={scannerRef}
+        masterReverbSend={masterReverbSend}
+        setMasterReverbSend={setMasterReverbSend}
+        masterCompression={masterCompression}
+        setMasterCompression={setMasterCompression}
+        masterSaturation={masterSaturation}
+        setMasterSaturation={setMasterSaturation}
+        masterFilterCutoff={masterFilterCutoff}
+        setMasterFilterCutoff={setMasterFilterCutoff}
+        synthMatrixVolume={synthMatrixVolume}
+        setSynthMatrixVolume={setSynthMatrixVolume}
+        droneMasterVolume={droneMasterVolume}
+        setDroneMasterVolume={setDroneMasterVolume}
+        droneSaturation={droneSaturation}
+        setDroneSaturation={setDroneSaturation}
+        droneReverbSend={droneReverbSend}
+        setDroneReverbSend={setDroneReverbSend}
+        droneSubAmount={droneSubAmount}
+        setDroneSubAmount={setDroneSubAmount}
+        droneSequencerOverallVolume={droneSequencerOverallVolume}
+        setDroneSequencerOverallVolume={setDroneSequencerOverallVolume}
+        isVisualsEvolving={isVisualsEvolving}
+        setIsVisualsEvolving={setIsVisualsEvolving}
+        isEvolutionLinked={isEvolutionLinked}
+        setIsEvolutionLinked={setIsEvolutionLinked}
+        midi={midi}
+        droneVoices={droneVoices}
+        setDroneVoices={setDroneVoices}
+        droneSequencerVoices={droneSequencerVoices}
+        droneSequencerMasterVolumes={droneSequencerMasterVolumes}
+        setDroneSequencerMasterVolumes={setDroneSequencerMasterVolumes}
+      />
+      <DroneUnit
+        showDroneModule={showDroneModule}
+        isPerformanceMode={isPerformanceMode}
+        getPerfOffset={getPerfOffset}
+        setShowDroneModule={setShowDroneModule}
+        isDroneEnabled={isDroneEnabled}
+        setIsDroneEnabled={setIsDroneEnabled}
+        setIsDroneSequencerEnabled={setIsDroneSequencerEnabled}
+        isPlaying={isPlaying}
+        initAudio={initAudio}
+        setIsPlaying={setIsPlaying}
+        droneFilterCutoff={droneFilterCutoff}
+        setDroneFilterCutoff={setDroneFilterCutoff}
+        droneFilterResonance={droneFilterResonance}
+        setDroneFilterResonance={setDroneFilterResonance}
+        droneSpread={droneSpread}
+        setDroneSpread={setDroneSpread}
+        droneLfoFreq={droneLfoFreq}
+        setDroneLfoFreq={setDroneLfoFreq}
+        droneLfoTarget={droneLfoTarget}
+        droneLfoAmount={droneLfoAmount}
+        setDroneLfoAmount={setDroneLfoAmount}
+        setDroneLfoTarget={setDroneLfoTarget}
+        droneSaturation={droneSaturation}
+        setDroneSaturation={setDroneSaturation}
+        droneReverbSend={droneReverbSend}
+        setDroneReverbSend={setDroneReverbSend}
+        droneSubAmount={droneSubAmount}
+        setDroneSubAmount={setDroneSubAmount}
+        isDroneEvolving={isDroneEvolving}
+        setIsDroneEvolving={setIsDroneEvolving}
+        droneEvolutionAmount={droneEvolutionAmount}
+        setDroneEvolutionAmount={setDroneEvolutionAmount}
+        browse={browse}
+        activeDronePreset={activeDronePreset}
+        applyDronePreset={applyDronePreset}
+        droneVoices={droneVoices}
+        droneRack={droneRack}
+        setDroneRack={setDroneRack}
+        setDroneVoices={setDroneVoices}
+        droneCharacterEffect={droneCharacterEffect}
+        pickEffect={pickEffect}
+        setDroneCharacterEffect={setDroneCharacterEffect}
+        setDroneCharacterParams={setDroneCharacterParams}
+        EFFECT_PARAMS={EFFECT_PARAMS}
+        droneCharacterParams={droneCharacterParams}
+        droneMovementEffect={droneMovementEffect}
+        setDroneMovementEffect={setDroneMovementEffect}
+        setDroneMovementParams={setDroneMovementParams}
+        droneMovementParams={droneMovementParams}
+        droneDiffusionEffect={droneDiffusionEffect}
+        setDroneDiffusionEffect={setDroneDiffusionEffect}
+        setDroneDiffusionParams={setDroneDiffusionParams}
+        droneDiffusionParams={droneDiffusionParams}
+        droneTextureEffect={droneTextureEffect}
+        setDroneTextureEffect={setDroneTextureEffect}
+        setDroneTextureParams={setDroneTextureParams}
+        droneTextureParams={droneTextureParams}
+      />
 
-            <div className={`flex-1 overflow-y-auto pr-2 @sm:pr-4 custom-scrollbar ${isPerformanceMode ? 'space-y-4' : 'space-y-6'}`}>
-              {/* Master Section */}
-              <section className="grid grid-cols-1 gap-6">
-                <div className={`bg-white/5 border border-white/10 space-y-6 ${isPerformanceMode ? 'p-6 rounded-2xl' : 'p-8 rounded-[32px]'}`}>
-                  <div className="flex items-center gap-3 mb-2">
-                    <Volume2 className="w-4 h-4 text-emerald-400" />
-                    <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-white/60">Main Output</h3>
-                  </div>
-                  <div className="space-y-4">
-                    <div className="flex justify-between text-[10px] font-black uppercase tracking-widest">
-                      <span>Master Volume</span>
-                      <span className="text-emerald-400">{(volume * 100).toFixed(0)}%</span>
-                    </div>
-                    <input aria-label="Master volume" 
-                      type="range" min="0" max="1" step="0.01" value={volume}
-                      onChange={(e) => setVolume(parseFloat(e.target.value))}
-                      className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-emerald-500"
-                    />
-                  </div>
-                </div>
-
-                <HeadroomPanel
-                  loudnessContour={loudnessContour} setLoudnessContour={setLoudnessContour}
-                  autoLevel={autoLevel} setAutoLevel={setAutoLevel}
-                  ceiling={limiterCeiling} setCeiling={setLimiterCeiling}
-                  readReduction={() => masterBusRef.current && audioContextRef.current?.state === 'running' ? masterBusRef.current.reduction() : null}
-                  readSounding={() => scannerRef.current?.sounding() ?? 0}
-                  compact={isPerformanceMode}
-                />
-
-                <div className={`bg-white/5 border border-purple-500/20 space-y-6 ${isPerformanceMode ? 'p-6 rounded-2xl' : 'p-8 rounded-[32px]'}`}>
-                  <div className="flex items-center gap-3 mb-2">
-                    <Waves className="w-4 h-4 text-purple-400" />
-                    <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-purple-300">Master Bus FX</h3>
-                  </div>
-                  <div className="space-y-4">
-                    <div className="space-y-2">
-                      <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/30">
-                        <span>Reverb</span>
-                        <span className="text-purple-400">{(masterReverbSend * 100).toFixed(0)}%</span>
-                      </div>
-                      <input aria-label="Master reverb"
-                        type="range" min="0" max="1" step="0.01" value={masterReverbSend}
-                        onChange={(e) => setMasterReverbSend(parseFloat(e.target.value))}
-                        className="w-full accent-purple-500/50"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/30">
-                        <span>Glue Compression</span>
-                        <span className="text-purple-400">{(masterCompression * 100).toFixed(0)}%</span>
-                      </div>
-                      <input aria-label="Glue compression"
-                        type="range" min="0" max="1" step="0.01" value={masterCompression}
-                        onChange={(e) => setMasterCompression(parseFloat(e.target.value))}
-                        className="w-full accent-purple-500/50"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/30">
-                        <span>Saturation</span>
-                        <span className="text-purple-400">{(masterSaturation * 100).toFixed(0)}%</span>
-                      </div>
-                      <input aria-label="Master saturation"
-                        type="range" min="0" max="1" step="0.01" value={masterSaturation}
-                        onChange={(e) => setMasterSaturation(parseFloat(e.target.value))}
-                        className="w-full accent-purple-500/50"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/30">
-                        <span>Filter Cutoff</span>
-                        <span className="text-purple-400">
-                          {masterFilterCutoff >= 0.99 ? 'Open' : `${Math.round(200 * Math.pow(100, masterFilterCutoff))}Hz`}
-                        </span>
-                      </div>
-                      <input aria-label="Master filter cutoff" aria-valuetext={masterFilterCutoff >= 0.99 ? 'Open' : `${Math.round(200 * Math.pow(100, masterFilterCutoff))} hertz`}
-                        type="range" min="0" max="1" step="0.01" value={masterFilterCutoff}
-                        onChange={(e) => setMasterFilterCutoff(parseFloat(e.target.value))}
-                        className="w-full accent-purple-500/50"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className={`bg-white/5 border border-white/10 space-y-6 ${isPerformanceMode ? 'p-6 rounded-2xl' : 'p-8 rounded-[32px]'}`}>
-                  <div className="flex items-center gap-3 mb-2">
-                    <Zap className="w-4 h-4 text-emerald-400" />
-                    <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-white/60">Optical Scanning Synth</h3>
-                  </div>
-                  <div className="space-y-4">
-                    <div className="flex justify-between text-[10px] font-black uppercase tracking-widest">
-                      <span>Optical Gain</span>
-                      <span className="text-emerald-400">{(synthMatrixVolume * 100).toFixed(0)}%</span>
-                    </div>
-                    <input aria-label="Optical gain" 
-                      type="range" min="0" max="1" step="0.01" value={synthMatrixVolume}
-                      onChange={(e) => setSynthMatrixVolume(parseFloat(e.target.value))}
-                      className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-emerald-500"
-                    />
-                  </div>
-                </div>
-
-                <div className={`bg-white/5 border border-white/10 space-y-6 ${isPerformanceMode ? 'p-6 rounded-2xl' : 'p-8 rounded-[32px]'}`}>
-                  <div className="flex items-center gap-3 mb-2">
-                    <Layers className="w-4 h-4 text-emerald-400" />
-                    <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-white/60">Drone Unit</h3>
-                  </div>
-                  <div className="space-y-6">
-                    <div className="space-y-4">
-                      <div className="flex justify-between text-[10px] font-black uppercase tracking-widest">
-                        <span>Drone Gain</span>
-                        <span className="text-emerald-400">{(droneMasterVolume * 100).toFixed(0)}%</span>
-                      </div>
-                      <input aria-label="Drone gain" 
-                        type="range" min="0" max="1" step="0.01" value={droneMasterVolume}
-                        onChange={(e) => setDroneMasterVolume(parseFloat(e.target.value))}
-                        className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-emerald-500"
-                      />
-                    </div>
-                    
-                    <div className="grid grid-cols-1 gap-4 pt-4 border-t border-white/5">
-                      <div className="space-y-2">
-                        <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/30">
-                          <span>Saturation</span>
-                          <span className="text-emerald-400">{(droneSaturation * 100).toFixed(0)}%</span>
-                        </div>
-                        <input aria-label="Drone saturation" 
-                          type="range" min="0" max="1" step="0.01" value={droneSaturation}
-                          onChange={(e) => setDroneSaturation(parseFloat(e.target.value))}
-                          className="w-full accent-emerald-500/50"
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/30">
-                          <span>Reverb Send</span>
-                          <span className="text-emerald-400">{(droneReverbSend * 100).toFixed(0)}%</span>
-                        </div>
-                        <input aria-label="Drone reverb send" 
-                          type="range" min="0" max="1" step="0.01" value={droneReverbSend}
-                          onChange={(e) => setDroneReverbSend(parseFloat(e.target.value))}
-                          className="w-full accent-emerald-500/50"
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/30">
-                          <span>Sub-Harmonic</span>
-                          <span className="text-emerald-400">{(droneSubAmount * 100).toFixed(0)}%</span>
-                        </div>
-                        <input aria-label="Drone sub-harmonic" 
-                          type="range" min="0" max="1" step="0.01" value={droneSubAmount}
-                          onChange={(e) => setDroneSubAmount(parseFloat(e.target.value))}
-                          className="w-full accent-emerald-500/50"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className={`bg-white/5 border border-white/10 space-y-6 ${isPerformanceMode ? 'p-6 rounded-2xl' : 'p-8 rounded-[32px]'}`}>
-                  <div className="flex items-center gap-3 mb-2">
-                    <BookOpen className="w-4 h-4 text-emerald-400" />
-                    <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-white/60">Poly Sequencer</h3>
-                  </div>
-                  <div className="space-y-4">
-                    <div className="flex justify-between text-[10px] font-black uppercase tracking-widest">
-                      <span>Sequencer Master</span>
-                      <span className="text-emerald-400">{(droneSequencerOverallVolume * 100).toFixed(0)}%</span>
-                    </div>
-                    <input aria-label="Sequencer master" 
-                      type="range" min="0" max="1" step="0.01" value={droneSequencerOverallVolume}
-                      onChange={(e) => setDroneSequencerOverallVolume(parseFloat(e.target.value))}
-                      className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-emerald-500"
-                    />
-                  </div>
-                </div>
-
-                <div className={`bg-white/5 border border-white/10 space-y-6 ${isPerformanceMode ? 'p-6 rounded-2xl' : 'p-8 rounded-[32px]'}`}>
-                  <div className="flex items-center gap-3 mb-2">
-                    <Sparkles className="w-4 h-4 text-emerald-400" />
-                    <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-white/60">Evolution Link</h3>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-black uppercase tracking-widest text-white/40">Master Evolution</span>
-                    <button role="switch" aria-checked={isVisualsEvolving} aria-label="Master evolution" 
-                      onClick={() => setIsVisualsEvolving(!isVisualsEvolving)}
-                      className={`menu-switch w-11 h-6 shrink-0 rounded-full relative transition-colors ${isVisualsEvolving ? 'bg-emerald-500' : 'bg-white/10'}`}
-                    >
-                      <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${isVisualsEvolving ? 'left-6' : 'left-1'}`} />
-                    </button>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-black uppercase tracking-widest text-white/40">Link All Evolution</span>
-                    <button role="switch" aria-checked={isEvolutionLinked} aria-label="Link all evolution" 
-                      onClick={() => setIsEvolutionLinked(!isEvolutionLinked)}
-                      className={`menu-switch w-11 h-6 shrink-0 rounded-full relative transition-colors ${isEvolutionLinked ? 'bg-emerald-500' : 'bg-white/10'}`}
-                    >
-                      <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${isEvolutionLinked ? 'left-6' : 'left-1'}`} />
-                    </button>
-                  </div>
-                  <p className="text-[10px] text-white/20 uppercase tracking-widest font-black leading-relaxed">
-                    When linked, all modules evolve together based on the visuals evolution state.
-                  </p>
-                </div>
-              </section>
-
-              <MidiPanel midi={midi} compact={isPerformanceMode} />
-
-              {/* Drone Voices Mixer */}
-              <section className={isPerformanceMode ? 'space-y-4' : 'space-y-6'}>
-                <div className="flex items-center gap-4">
-                  <h3 className="text-[12px] font-black uppercase tracking-[0.3em] text-white/40">Drone Voices</h3>
-                  <div className="flex-1 h-px bg-white/5" />
-                </div>
-                <div className={`grid gap-6 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2'}`}>
-                  {droneVoices.map((voice, i) => (
-                    <div key={i} className={`bg-white/5 border border-white/10 space-y-4 ${isPerformanceMode ? 'p-4 rounded-2xl' : 'p-6 rounded-3xl'}`}>
-                      <div className="flex justify-between items-center">
-                        <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Voice {i + 1}</span>
-                        <span className="text-[10px] font-black text-white/40">{(voice.volume * 100).toFixed(0)}%</span>
-                      </div>
-                      <input aria-label={`Drone voice ${i + 1} volume`} 
-                        type="range" min="0" max="1" step="0.01" value={voice.volume}
-                        onChange={(e) => {
-                          const newVoices = [...droneVoices];
-                          newVoices[i].volume = parseFloat(e.target.value);
-                          setDroneVoices(newVoices);
-                        }}
-                        className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-emerald-500"
-                      />
-                      <div className="flex justify-between text-[10px] uppercase tracking-tighter text-white/20">
-                        <span>{voice.type}</span>
-                        <span>{Math.round(voice.freq)}Hz</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </section>
-
-              {/* Sequencer Voices Mixer */}
-              <section className={isPerformanceMode ? 'space-y-4' : 'space-y-6'}>
-                <div className="flex items-center gap-4">
-                  <h3 className="text-[12px] font-black uppercase tracking-[0.3em] text-white/40">Sequencer Voices</h3>
-                  <div className="flex-1 h-px bg-white/5" />
-                </div>
-                <div className={`grid gap-6 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2'}`}>
-                  {droneSequencerVoices.map((voice, i) => (
-                    <div key={i} className={`bg-white/5 border border-white/10 space-y-4 ${isPerformanceMode ? 'p-4 rounded-2xl' : 'p-6 rounded-3xl'}`}>
-                      <div className="flex justify-between items-center">
-                        <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">{voice.name}</span>
-                        <span className="text-[10px] font-black text-white/40">{(droneSequencerMasterVolumes[i] * 100).toFixed(0)}%</span>
-                      </div>
-                      <input aria-label={`${voice.name} volume`} 
-                        type="range" min="0" max="1" step="0.01" value={droneSequencerMasterVolumes[i]}
-                        onChange={(e) => {
-                          const newVols = [...droneSequencerMasterVolumes];
-                          newVols[i] = parseFloat(e.target.value);
-                          setDroneSequencerMasterVolumes(newVols);
-                        }}
-                        className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-emerald-500"
-                      />
-                      <div className="flex justify-between text-[10px] uppercase tracking-tighter text-white/20">
-                        <span>{voice.type}</span>
-                        <span>{voice.pitch.length} Steps</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-      <AnimatePresence>
-        {showDroneModule && (
-          <motion.div role="dialog" aria-label="Drone unit" tabIndex={-1} 
-            initial={{ opacity: 0, x: 400 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 400 }}
-            className={`menu-panel fixed top-0 right-0 bottom-0 sm:top-[calc(var(--header-h,0px)+8px)] sm:right-4 sm:bottom-4 w-full sm:w-[480px] lg:w-[500px] max-w-full bg-[#0f172a] sm:squircle p-4 sm:p-5 z-50 shadow-2xl flex flex-col border-l sm:border border-white/10 text-white ${isPerformanceMode ? 'sm:w-[260px] lg:w-[260px] !p-4' : ''}`}
-            style={getPerfOffset(2)}
-          >
-            <PanelKeys onClose={() => setShowDroneModule(false)} />
-            <div className={`flex justify-between items-center gap-2 ${isPerformanceMode ? 'mb-3' : 'mb-4 @sm:mb-5'}`}>
-              <div className="flex items-center gap-3 @sm:gap-4 min-w-0">
-                <div className={`${isPerformanceMode ? 'w-8 h-8' : 'w-10 h-10'} bg-emerald-500 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-500/20`}>
-                  <Layers className={`text-white ${isPerformanceMode ? 'w-4 h-4' : 'w-6 h-6'}`} />
-                </div>
-                <div>
-                  <h2 className={`${isPerformanceMode ? 'text-sm' : 'text-xl @sm:text-2xl'} font-black uppercase tracking-tighter text-white`}>Drone Unit</h2>
-                  <p className="text-[10px] text-emerald-400 uppercase tracking-[0.3em] font-bold">Independent Signal Path</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3 shrink-0">
-                <button role="switch" aria-checked={isDroneEnabled} aria-label="Drone" 
-                  onClick={() => {
-                    const nextState = !isDroneEnabled;
-                    setIsDroneEnabled(nextState);
-                    if (!nextState) setIsDroneSequencerEnabled(false);
-                  }}
-                  className={`menu-switch w-11 h-6 shrink-0 rounded-full relative transition-colors ${isDroneEnabled ? 'bg-emerald-500' : 'bg-white/10'}`}
-                >
-                  <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${isDroneEnabled ? 'left-6' : 'left-1'}`} />
-                </button>
-                <button aria-label="Close the drone panel" onClick={() => setShowDroneModule(false)} className="text-white/40 hover:text-white p-2 transition-colors">✕</button>
-              </div>
-            </div>
-            
-            <div className={`flex-1 overflow-y-auto pr-2 @sm:pr-4 custom-scrollbar ${isPerformanceMode ? 'space-y-4' : 'space-y-5 @sm:space-y-6'}`}>
-              {/* Master Controls */}
-              <section className={`bg-white/5 rounded-3xl border border-white/10 ${isPerformanceMode ? 'p-4' : 'p-6'}`}>
-                <div className={`flex items-center justify-between ${isPerformanceMode ? 'mb-4' : 'mb-6'}`}>
-                  <div className="flex items-center gap-4">
-                    <button 
-                      onClick={async () => {
-                        const nextState = !isDroneEnabled;
-                        setIsDroneEnabled(nextState);
-                        // When disabling drone, also stop the sequencer
-                        if (!nextState) setIsDroneSequencerEnabled(false);
-                        if (nextState && !isPlaying) {
-                          await initAudio();
-                          setIsPlaying(true);
-                        }
-                      }}
-                      className={`${isPerformanceMode ? 'px-4 py-2 text-[10px]' : 'px-8 py-3 text-[11px]'} rounded-full font-black uppercase tracking-widest transition-all flex items-center gap-3 ${isDroneEnabled ? 'bg-emerald-500 text-white shadow-[0_0_20px_rgba(16,185,129,0.5)]' : 'bg-white/10 text-white/40'}`}
-                    >
-                      {isDroneEnabled ? <Square className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
-                      {isDroneEnabled ? 'Stop' : 'Start'}
-                    </button>
-                  </div>
-                </div>
-
-                <div className={`grid gap-4 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2 @sm:gap-6'} mb-6`}>
-                  <div className="space-y-3">
-                    <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/60">
-                      <span>Cutoff</span>
-                      <span className="text-emerald-400">{Math.round(droneFilterCutoff)}Hz</span>
-                    </div>
-                    <input aria-label="Drone filter cutoff in hertz" 
-                      type="range" min="20" max="10000" step="10" value={droneFilterCutoff}
-                      onChange={(e) => setDroneFilterCutoff(parseInt(e.target.value))}
-                      className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer"
-                    />
-                  </div>
-                  <div className="space-y-3">
-                    <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/60">
-                      <span>Res</span>
-                      <span className="text-emerald-400">{Math.round(droneFilterResonance * 10) / 10}</span>
-                    </div>
-                    <input aria-label="Drone filter resonance" 
-                      type="range" min="0.1" max="20" step="0.1" value={droneFilterResonance}
-                      onChange={(e) => setDroneFilterResonance(parseFloat(e.target.value))}
-                      className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer"
-                    />
-                  </div>
-                </div>
-
-                <div className={`grid gap-4 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2 @sm:gap-6'}`}>
-                  <div className="space-y-3">
-                    <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/60">
-                      <span>Voice Spread</span>
-                      <span className="text-emerald-400">{(droneSpread * 100).toFixed(0)}%</span>
-                    </div>
-                    <input aria-label="Voice spread" 
-                      type="range" min="0" max="1" step="0.01" value={droneSpread}
-                      onChange={(e) => setDroneSpread(parseFloat(e.target.value))}
-                      className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer"
-                    />
-                  </div>
-                  <div className="space-y-3">
-                    <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/60">
-                      <span>LFO Freq</span>
-                      <span className="text-emerald-400">{Math.round(droneLfoFreq * 10) / 10}Hz</span>
-                    </div>
-                    <input aria-label="LFO frequency in hertz" 
-                      type="range" min="0.1" max="20" step="0.1" value={droneLfoFreq}
-                      onChange={(e) => setDroneLfoFreq(parseFloat(e.target.value))}
-                      className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer"
-                    />
-                  </div>
-                </div>
-
-                <div className={`grid gap-4 ${isPerformanceMode ? 'grid-cols-1 mt-4' : 'grid-cols-2 gap-6 mt-6'}`}>
-                  <div className="space-y-3">
-                    <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/60">
-                      <span>LFO Depth</span>
-                      <span className="text-emerald-400">{LFO_RANGES[droneLfoTarget].format(lfoDepth(droneLfoTarget, droneLfoAmount))}</span>
-                    </div>
-                    <input 
-                      type="range" aria-label="LFO depth" min="0" max={LFO_RANGES[droneLfoTarget].max} step={LFO_RANGES[droneLfoTarget].step} value={lfoDepth(droneLfoTarget, droneLfoAmount)}
-                      onChange={(e) => setDroneLfoAmount(parseFloat(e.target.value))}
-                      className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer"
-                    />
-                  </div>
-                  <div className="space-y-3">
-                    <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/60">
-                      <span>LFO Target</span>
-                      <span className="text-emerald-400 uppercase">{droneLfoTarget}</span>
-                    </div>
-                    <select aria-label="LFO target" 
-                      value={droneLfoTarget}
-                      onChange={(e) => setDroneLfoTarget(e.target.value as LfoTarget)}
-                      className="w-full bg-white/5 text-[10px] p-2 rounded-xl border border-white/10 text-white outline-none focus:border-emerald-500/50 font-black uppercase tracking-widest"
-                    >
-                      <option value="cutoff" className="bg-[#0f172a]">Cutoff</option>
-                      <option value="pan" className="bg-[#0f172a]">Panning</option>
-                      <option value="volume" className="bg-[#0f172a]">Volume</option>
-                      <option value="spread" className="bg-[#0f172a]">Spread</option>
-                      <option value="resonance" className="bg-[#0f172a]">Resonance</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div className={`grid gap-4 ${isPerformanceMode ? 'grid-cols-1 mt-4' : 'grid-cols-2 gap-6 mt-6'}`}>
-                  <div className="space-y-3">
-                    <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/60">
-                      <span className="tracking-wide">Drone Saturation</span>
-                      <span className="text-emerald-400">{(droneSaturation * 100).toFixed(0)}%</span>
-                    </div>
-                    <input aria-label="Drone saturation" 
-                      type="range" min="0" max="1" step="0.01" value={droneSaturation}
-                      onChange={(e) => setDroneSaturation(parseFloat(e.target.value))}
-                      className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer"
-                    />
-                  </div>
-                  <div className="space-y-3">
-                    <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/60">
-                      <span>Reverb Send</span>
-                      <span className="text-emerald-400">{(droneReverbSend * 100).toFixed(0)}%</span>
-                    </div>
-                    <input aria-label="Drone reverb send" 
-                      type="range" min="0" max="1" step="0.01" value={droneReverbSend}
-                      onChange={(e) => setDroneReverbSend(parseFloat(e.target.value))}
-                      className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 gap-6 mt-6">
-                  <div className="space-y-3">
-                    <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/60">
-                      <span>Sub-Harmonic Mix</span>
-                      <span className="text-emerald-400">{(droneSubAmount * 100).toFixed(0)}%</span>
-                    </div>
-                    <input aria-label="Sub-harmonic mix" 
-                      type="range" min="0" max="1" step="0.01" value={droneSubAmount}
-                      onChange={(e) => setDroneSubAmount(parseFloat(e.target.value))}
-                      className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 @sm:grid-cols-2 gap-6 mt-8 pt-8 border-t border-white/5">
-                  <div className="space-y-3">
-                    <label className="text-[10px] text-white/60 uppercase tracking-widest font-black">Generative Evolution</label>
-                    <button aria-label={`Drone evolution: ${isDroneEvolving ? 'Evolving' : 'Static'}`} aria-pressed={isDroneEvolving} 
-                      onClick={() => setIsDroneEvolving(!isDroneEvolving)}
-                      className={`w-full py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border ${isDroneEvolving ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg' : 'bg-white/5 text-white/40 border-white/10'}`}
-                    >
-                      {isDroneEvolving ? 'Evolving' : 'Static'}
-                    </button>
-                  </div>
-                  <div className="space-y-3">
-                    <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/60">
-                      <span>Evol. Rate</span>
-                      <span className="text-emerald-400">{Math.round(droneEvolutionAmount * 100)}%</span>
-                    </div>
-                    <input aria-label="Drone evolution rate" 
-                      type="range" min="0" max="1" step="0.01" value={droneEvolutionAmount}
-                      onChange={(e) => setDroneEvolutionAmount(parseFloat(e.target.value))}
-                      className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer"
-                    />
-                  </div>
-                </div>
-              </section>
-
-              {/* Drone Presets */}
-              <section className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] block font-black">Presets</label>
-                  <BrowseButton what="drones" onClick={() => browse('drone')} />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {DRONES.map((preset, idx) => (
-                    <button aria-pressed={activeDronePreset === idx}
-                      key={idx}
-                      onClick={() => applyDronePreset(idx)}
-                      className={`group relative p-3 rounded-2xl border transition-all text-left flex flex-col justify-center ${
-                        activeDronePreset === idx
-                          ? 'bg-emerald-500/20 border-white ring-2 ring-white/50 shadow-[0_0_15px_rgba(255,255,255,0.2)] scale-[1.02] z-10'
-                          : 'bg-white/5 border-white/10 hover:bg-white/10 hover:border-white/20'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className={`text-[11px] font-black uppercase tracking-widest ${activeDronePreset === idx ? 'text-white' : 'text-white/60 group-hover:text-emerald-400'}`}>
-                          {preset.name}
-                        </span>
-                        {activeDronePreset === idx && (
-                          <motion.div
-                            layoutId="drone-preset-selection-dot"
-                            className="absolute -top-1 -right-1 w-2 h-2 bg-white rounded-full shadow-[0_0_8px_white] z-20"
-                          />
-                        )}
-                        {activeDronePreset === idx && <Zap className="w-3 h-3 text-white animate-pulse" />}
-                      </div>
-                      <p className={`text-[10px] leading-snug transition-colors ${activeDronePreset === idx ? 'text-white/60' : 'text-white/30 group-hover:text-white/50'}`}>
-                        {preset.description}
-                      </p>
-                    </button>
-                  ))}
-                </div>
-              </section>
-
-              <RackSectionPanel waves={droneVoices.map(v => v.type)} dials={droneRack} setDials={setDroneRack} compact={isPerformanceMode}
-                setWave={wave => setDroneVoices(prev => prev.map(v => ({ ...v, type: wave })))} of="Drone" />
-
-              {/* Drone Voices */}
-              <section>
-                <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] block mb-6 font-black">Drone Oscillators</label>
-                <div className="grid grid-cols-1 gap-4">
-                  {droneVoices.map((voice, idx) => (
-                    <div key={idx} className={`bg-white/5 rounded-2xl border border-white/10 flex ${isPerformanceMode ? 'flex-col items-stretch gap-3 p-4' : 'items-center gap-4 @sm:gap-6 p-5'}`}>
-                      <div className="w-8 h-8 rounded-lg bg-emerald-500/20 flex items-center justify-center text-[10px] font-black text-emerald-400 border border-emerald-500/30">
-                        {idx + 1}
-                      </div>
-                      <div className="flex-1 min-w-0 space-y-4">
-                        <div className={`grid gap-4 ${isPerformanceMode ? 'grid-cols-2' : 'grid-cols-2 @sm:grid-cols-3'}`}>
-                          <div className="space-y-2">
-                            <span className="text-[10px] uppercase tracking-widest font-black text-white/30">Wave</span>
-                            <select aria-label={`Voice ${idx + 1} wave`} 
-                              value={voice.type}
-                              onChange={(e) => {
-                                const newVoices = [...droneVoices];
-                                newVoices[idx].type = e.target.value as VoiceWave;
-                                setDroneVoices(newVoices);
-                              }}
-                              className="w-full bg-black/40 text-[12px] px-2 py-1 rounded border border-white/10 text-white"
-                            >
-                              <option value="sine">Sine</option>
-                              <option value="triangle">Triangle</option>
-                              <option value="square">Square</option>
-                              <option value="sawtooth">Sawtooth</option>
-                              <RackWaves />
-                            </select>
-                          </div>
-                          <div className="space-y-2">
-                            <span className="text-[10px] uppercase tracking-widest font-black text-white/30">Freq</span>
-                            <input aria-label={`Voice ${idx + 1} frequency in hertz`} 
-                              type="number" value={voice.freq}
-                              onChange={(e) => {
-                                const newVoices = [...droneVoices];
-                                newVoices[idx].freq = parseFloat(e.target.value);
-                                setDroneVoices(newVoices);
-                              }}
-                              className="w-full bg-black/40 text-[12px] px-2 py-1 rounded border border-white/10 text-white"
-                            />
-                          </div>
-                          <div className={`space-y-2 ${isPerformanceMode ? 'col-span-2' : 'col-span-2 @sm:col-span-1'}`}>
-                            <span className="text-[10px] uppercase tracking-widest font-black text-white/30">Detune</span>
-                            <input aria-label={`Voice ${idx + 1} detune in cents`} 
-                              type="range" min="-50" max="50" value={voice.detune}
-                              onChange={(e) => {
-                                const newVoices = [...droneVoices];
-                                newVoices[idx].detune = parseFloat(e.target.value);
-                                setDroneVoices(newVoices);
-                              }}
-                              className="w-full accent-emerald-500"
-                            />
-                          </div>
-                        </div>
-                        
-                        <div className={`grid gap-x-6 gap-y-3 pt-2 border-t border-white/5 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2'}`}>
-                          {['attack', 'decay', 'sustain', 'release'].map((param) => (
-                            <div key={param} className="space-y-1">
-                              <div className="flex justify-between text-[10px] uppercase tracking-widest font-black text-white/50">
-                                <span>{param}</span>
-                                <span>{Math.round(voice.adsr[param as keyof typeof voice.adsr] * 10) / 10}</span>
-                              </div>
-                              <input aria-label={`Voice ${idx + 1} ${param}`} 
-                                type="range" 
-                                min={param === 'sustain' ? 0 : 0.01} 
-                                max={param === 'sustain' ? 1 : 10} 
-                                step="0.01" 
-                                value={voice.adsr[param as keyof typeof voice.adsr]}
-                                onChange={(e) => {
-                                  const newVoices = [...droneVoices];
-                                  (newVoices[idx].adsr as any)[param] = parseFloat(e.target.value);
-                                  setDroneVoices(newVoices);
-                                }}
-                                className="w-full accent-emerald-500/50"
-                              />
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </section>
-
-              {/* Drone Effects Chain */}
-              <section className="border-t border-white/10 pt-10">
-                <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] block mb-4 font-black">Drone Effects Chain</label>
-
-                <div className="grid grid-cols-1 gap-8">
-                  {/* Character Module */}
-                  <div className="bg-white/5 p-6 rounded-3xl border border-white/10 space-y-6">
-                    <div className="flex items-center gap-3 mb-2">
-                      <div className="w-8 h-8 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-600">
-                        <Zap size={16} strokeWidth={3} />
-                      </div>
-                      <div>
-                        <h3 className="text-[11px] font-black uppercase tracking-widest text-white leading-none mb-1">Character</h3>
-                        <p className="text-[10px] text-white/40 uppercase tracking-tighter font-bold leading-none">Drive & Saturation</p>
-                      </div>
-                    </div>
-
-                    <div role="group" aria-label="Character effect" className="grid grid-cols-3 gap-2">
-                      {CHARACTER_EFFECTS.map((eff) => (
-                        <button aria-pressed={droneCharacterEffect === eff.id}
-                          key={eff.id}
-                          onClick={() => { pickEffect(droneCharacterEffect, eff.id, setDroneCharacterEffect, setDroneCharacterParams); trackEffectChange('drone', 'character', eff.id); }}
-                          className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
-                            droneCharacterEffect === eff.id
-                              ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg'
-                              : 'bg-white/5 text-white/40 border-transparent hover:border-white/10'
-                          }`}
-                        >
-                          {eff.name}
-                        </button>
-                      ))}
-                    </div>
-
-                    {droneCharacterEffect !== 'none' && (EFFECT_PARAMS[droneCharacterEffect] || []).map(paramDef => (
-                      <div key={paramDef.id} className="space-y-2">
-                        <div className="flex justify-between items-baseline">
-                          <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
-                          <span className="font-mono text-[10px] font-black text-white">{Math.round((droneCharacterParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
-                        </div>
-                        <input aria-label={`Character: ${paramDef.label}`}
-                          type="range" min={paramDef.min ?? 0} max={paramDef.max ?? 1} step={paramDef.step ?? 0.01}
-                          value={droneCharacterParams[paramDef.id] ?? paramDef.default}
-                          onChange={(e) => setDroneCharacterParams(prev => ({ ...prev, [paramDef.id]: parseFloat(e.target.value) }))}
-                          className="w-full accent-emerald-500 h-1 bg-white/10 rounded-lg appearance-none cursor-pointer"
-                        />
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Movement Module */}
-                  <div className="bg-white/5 p-6 rounded-3xl border border-white/10 space-y-6">
-                    <div className="flex items-center gap-3 mb-2">
-                      <div className="w-8 h-8 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-600">
-                        <Wind size={16} strokeWidth={3} />
-                      </div>
-                      <div>
-                        <h3 className="text-[11px] font-black uppercase tracking-widest text-white leading-none mb-1">Movement</h3>
-                        <p className="text-[10px] text-white/40 uppercase tracking-tighter font-bold leading-none">Modulation & Warp</p>
-                      </div>
-                    </div>
-
-                    <div role="group" aria-label="Movement effect" className="grid grid-cols-3 gap-2">
-                      {MOVEMENT_EFFECTS.map((eff) => (
-                        <button aria-pressed={droneMovementEffect === eff.id}
-                          key={eff.id}
-                          onClick={() => { pickEffect(droneMovementEffect, eff.id, setDroneMovementEffect, setDroneMovementParams); trackEffectChange('drone', 'movement', eff.id); }}
-                          className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
-                            droneMovementEffect === eff.id
-                              ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg'
-                              : 'bg-white/5 text-white/40 border-transparent hover:border-white/10'
-                          }`}
-                        >
-                          {eff.name}
-                        </button>
-                      ))}
-                    </div>
-
-                    {droneMovementEffect !== 'none' && (EFFECT_PARAMS[droneMovementEffect] || []).map(paramDef => (
-                      <div key={paramDef.id} className="space-y-2">
-                        <div className="flex justify-between items-baseline">
-                          <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
-                          <span className="font-mono text-[10px] font-black text-white">{Math.round((droneMovementParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
-                        </div>
-                        <input aria-label={`Movement: ${paramDef.label}`}
-                          type="range" min={paramDef.min ?? 0} max={paramDef.max ?? 1} step={paramDef.step ?? 0.01}
-                          value={droneMovementParams[paramDef.id] ?? paramDef.default}
-                          onChange={(e) => setDroneMovementParams(prev => ({ ...prev, [paramDef.id]: parseFloat(e.target.value) }))}
-                          className="w-full accent-emerald-500 h-1 bg-white/10 rounded-lg appearance-none cursor-pointer"
-                        />
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Diffusion Module */}
-                  <div className="bg-white/5 p-6 rounded-3xl border border-white/10 space-y-6">
-                    <div className="flex items-center gap-3 mb-2">
-                      <div className="w-8 h-8 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-600">
-                        <Cloud size={16} strokeWidth={3} />
-                      </div>
-                      <div>
-                        <h3 className="text-[11px] font-black uppercase tracking-widest text-white leading-none mb-1">Diffusion</h3>
-                        <p className="text-[10px] text-white/40 uppercase tracking-tighter font-bold leading-none">Time & Space</p>
-                      </div>
-                    </div>
-
-                    <div role="group" aria-label="Diffusion effect" className="grid grid-cols-3 gap-2">
-                      {DIFFUSION_EFFECTS.map((eff) => (
-                        <button aria-pressed={droneDiffusionEffect === eff.id}
-                          key={eff.id}
-                          onClick={() => { pickEffect(droneDiffusionEffect, eff.id, setDroneDiffusionEffect, setDroneDiffusionParams); trackEffectChange('drone', 'diffusion', eff.id); }}
-                          className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
-                            droneDiffusionEffect === eff.id
-                              ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg'
-                              : 'bg-white/5 text-white/40 border-transparent hover:border-white/10'
-                          }`}
-                        >
-                          {eff.name}
-                        </button>
-                      ))}
-                    </div>
-
-                    {droneDiffusionEffect !== 'none' && (EFFECT_PARAMS[droneDiffusionEffect] || []).map(paramDef => (
-                      <div key={paramDef.id} className="space-y-2">
-                        <div className="flex justify-between items-baseline">
-                          <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
-                          <span className="font-mono text-[10px] font-black text-white">{Math.round((droneDiffusionParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
-                        </div>
-                        <input aria-label={`Diffusion: ${paramDef.label}`}
-                          type="range" min={paramDef.min ?? 0} max={paramDef.max ?? 1} step={paramDef.step ?? 0.01}
-                          value={droneDiffusionParams[paramDef.id] ?? paramDef.default}
-                          onChange={(e) => setDroneDiffusionParams(prev => ({ ...prev, [paramDef.id]: parseFloat(e.target.value) }))}
-                          className="w-full accent-emerald-500 h-1 bg-white/10 rounded-lg appearance-none cursor-pointer"
-                        />
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Texture Module */}
-                  <div className="bg-white/5 p-6 rounded-3xl border border-white/10 space-y-6">
-                    <div className="flex items-center gap-3 mb-2">
-                      <div className="w-8 h-8 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-600">
-                        <Waves size={16} strokeWidth={3} />
-                      </div>
-                      <div>
-                        <h3 className="text-[11px] font-black uppercase tracking-widest text-white leading-none mb-1">Texture</h3>
-                        <p className="text-[10px] text-white/40 uppercase tracking-tighter font-bold leading-none">Grit & Noise</p>
-                      </div>
-                    </div>
-
-                    <div role="group" aria-label="Texture effect" className="grid grid-cols-3 gap-2">
-                      {TEXTURE_EFFECTS.map((eff) => (
-                        <button aria-pressed={droneTextureEffect === eff.id}
-                          key={eff.id}
-                          onClick={() => { pickEffect(droneTextureEffect, eff.id, setDroneTextureEffect, setDroneTextureParams); trackEffectChange('drone', 'texture', eff.id); }}
-                          className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
-                            droneTextureEffect === eff.id
-                              ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg'
-                              : 'bg-white/5 text-white/40 border-transparent hover:border-white/10'
-                          }`}
-                        >
-                          {eff.name}
-                        </button>
-                      ))}
-                    </div>
-
-                    {droneTextureEffect !== 'none' && (EFFECT_PARAMS[droneTextureEffect] || []).map(paramDef => (
-                      <div key={paramDef.id} className="space-y-2">
-                        <div className="flex justify-between items-baseline">
-                          <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
-                          <span className="font-mono text-[10px] font-black text-white">{Math.round((droneTextureParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
-                        </div>
-                        <input aria-label={`Texture: ${paramDef.label}`}
-                          type="range" min={paramDef.min ?? 0} max={paramDef.max ?? 1} step={paramDef.step ?? 0.01}
-                          value={droneTextureParams[paramDef.id] ?? paramDef.default}
-                          onChange={(e) => setDroneTextureParams(prev => ({ ...prev, [paramDef.id]: parseFloat(e.target.value) }))}
-                          className="w-full accent-emerald-500 h-1 bg-white/10 rounded-lg appearance-none cursor-pointer"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </section>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {showSequencerModule && (
-          <motion.div role="dialog" aria-label="Poly sequencer" tabIndex={-1} 
-            initial={{ opacity: 0, x: 400 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 400 }}
-            className={`menu-panel fixed top-0 right-0 bottom-0 sm:top-[calc(var(--header-h,0px)+8px)] sm:right-4 sm:bottom-4 w-full sm:w-[480px] lg:w-[500px] max-w-full bg-[#0f172a] sm:squircle p-4 sm:p-5 z-50 shadow-2xl flex flex-col border-l sm:border border-white/10 text-white ${isPerformanceMode ? 'sm:w-[260px] lg:w-[260px] !p-4' : ''}`}
-            style={getPerfOffset(3)}
-          >
-            <PanelKeys onClose={() => setShowSequencerModule(false)} />
-            <div className={`flex justify-between items-center gap-2 ${isPerformanceMode ? 'mb-3' : 'mb-4 @sm:mb-5'}`}>
-              <div className="flex items-center gap-3 @sm:gap-4 min-w-0">
-                <div className={`${isPerformanceMode ? 'w-8 h-8' : 'w-10 h-10'} bg-emerald-500 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-500/20`}>
-                  <Zap className={`text-white ${isPerformanceMode ? 'w-4 h-4' : 'w-6 h-6'}`} />
-                </div>
-                <div>
-                  <h2 className={`${isPerformanceMode ? 'text-sm' : 'text-xl @sm:text-2xl'} font-black uppercase tracking-tighter text-white`}>Poly Sequencer</h2>
-                  <p className="text-[10px] text-emerald-400 uppercase tracking-[0.3em] font-bold">Rhythmic Engine</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3 shrink-0">
-                <button role="switch" aria-checked={isDroneSequencerEnabled} aria-label="Sequencer" 
-                  onClick={() => setIsDroneSequencerEnabled(!isDroneSequencerEnabled)}
-                  className={`menu-switch w-11 h-6 shrink-0 rounded-full relative transition-colors ${isDroneSequencerEnabled ? 'bg-emerald-500' : 'bg-white/10'}`}
-                >
-                  <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${isDroneSequencerEnabled ? 'left-6' : 'left-1'}`} />
-                </button>
-                <button aria-label="Close the sequencer panel" onClick={() => setShowSequencerModule(false)} className="text-white/40 hover:text-white p-2 transition-colors">✕</button>
-              </div>
-            </div>
-            
-            <div className={`flex-1 overflow-y-auto pr-2 @sm:pr-4 custom-scrollbar ${isPerformanceMode ? 'space-y-4' : 'space-y-5 @sm:space-y-6'}`}>
-              <section className={`bg-white/5 rounded-3xl border border-white/10 ${isPerformanceMode ? 'p-4' : 'p-6'}`}>
-                <div className="flex items-center justify-between gap-4">
-                  <button 
-                    onClick={async () => {
-                      const nextState = !isDroneSequencerEnabled;
-                      setIsDroneSequencerEnabled(nextState);
-                      if (nextState && !isPlaying) {
-                        await initAudio();
-                        setIsPlaying(true);
-                      }
-                    }}
-                    className={`flex-1 ${isPerformanceMode ? 'py-2 text-[10px]' : 'py-3 text-[11px]'} rounded-full font-black uppercase tracking-widest transition-all flex items-center justify-center gap-3 ${isDroneSequencerEnabled ? 'bg-emerald-500 text-white shadow-[0_0_20px_rgba(16,185,129,0.5)]' : 'bg-white/10 text-white/40'}`}
-                  >
-                    {isDroneSequencerEnabled ? <Square className="w-3 h-3 fill-current" /> : <Play className="w-3 h-3 fill-current" />}
-                    {isDroneSequencerEnabled ? 'Stop' : 'Start'}
-                  </button>
-                  <button aria-label={`Sync to the global tempo: ${droneSequencerSyncToGlobal ? 'Synced' : 'Free'}`} aria-pressed={droneSequencerSyncToGlobal} 
-                    onClick={() => setDroneSequencerSyncToGlobal(!droneSequencerSyncToGlobal)}
-                    className={`${isPerformanceMode ? 'px-3 py-2 text-[10px]' : 'px-6 py-3 text-[10px]'} rounded-full font-black uppercase tracking-widest transition-all border ${droneSequencerSyncToGlobal ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg' : 'bg-white/5 text-white/40 border-white/10'}`}
-                  >
-                    {droneSequencerSyncToGlobal ? 'Synced' : 'Free'}
-                  </button>
-                </div>
-              </section>
-
-              {/* Sequencer Presets */}
-              <section className={`border-t border-white/10 ${isPerformanceMode ? 'pt-6' : 'pt-10'}`}>
-                <div className={`flex items-center justify-between ${isPerformanceMode ? 'mb-4' : 'mb-6'}`}>
-                  <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] block font-black">Presets</label>
-                  <BrowseButton what="sequences" onClick={() => browse('sequence')} />
-                </div>
-                <div className={`grid gap-4 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2'}`}>
-                  {SEQUENCES.map((preset, idx) => (
-                    <button aria-pressed={activeSequencerPreset === idx}
-                      key={preset.name}
-                      onClick={() => applySequencerPreset(idx)}
-                      className={`flex flex-col items-start rounded-2xl border transition-all text-left group relative overflow-hidden ${isPerformanceMode ? 'p-3' : 'p-4'} ${
-                        activeSequencerPreset === idx 
-                          ? 'bg-emerald-500/20 border-emerald-500/50 shadow-[0_0_20px_rgba(16,185,129,0.2)]' 
-                          : 'bg-white/5 border-white/10 hover:bg-white/10'
-                      }`}
-                    >
-                      {activeSequencerPreset === idx && (
-                        <motion.div 
-                          layoutId="active-preset-glow"
-                          className="absolute inset-0 bg-gradient-to-br from-emerald-500/10 to-transparent"
-                        />
-                      )}
-                      <div className="flex items-center gap-2 mb-1 relative z-10">
-                        <span className={`text-[11px] font-black uppercase tracking-widest ${activeSequencerPreset === idx ? 'text-emerald-400' : 'text-white/60 group-hover:text-emerald-400'}`}>
-                          {preset.name}
-                        </span>
-                        {activeSequencerPreset === idx && <Zap className="w-3 h-3 text-emerald-400 animate-pulse" />}
-                      </div>
-                      <p className="text-[10px] text-white/30 uppercase tracking-widest font-bold relative z-10">{preset.description}</p>
-                    </button>
-                  ))}
-                </div>
-              </section>
-
-              <RackSectionPanel waves={droneSequencerVoices.map(v => v.type)} dials={seqRack} setDials={setSeqRack} compact={isPerformanceMode}
-                setWave={wave => setDroneSequencerVoices(prev => prev.map(v => ({ ...v, type: wave })))} of="Sequencer" />
-
-              {/* Generative Mode */}
-              <section className={`border-t border-white/10 ${isPerformanceMode ? 'pt-6' : 'pt-10'}`}>
-                <div className={`flex items-center justify-between ${isPerformanceMode ? 'mb-4' : 'mb-6'}`}>
-                  <div className="flex items-center gap-4">
-                    <button aria-label={`Generative mode: ${isSequencerGenerative ? 'Gen ON' : 'Gen OFF'}`} aria-pressed={isSequencerGenerative} 
-                      onClick={() => setIsSequencerGenerative(!isSequencerGenerative)}
-                      className={`${isPerformanceMode ? 'px-3 py-1.5 text-[10px]' : 'px-6 py-2 text-[10px]'} rounded-full font-black uppercase tracking-widest transition-all ${isSequencerGenerative ? 'bg-emerald-500 text-white shadow-[0_0_15px_rgba(16,185,129,0.5)]' : 'bg-white/10 text-white/40'}`}
-                    >
-                      Gen {isSequencerGenerative ? 'ON' : 'OFF'}
-                    </button>
-                  </div>
-                  <div className={`flex flex-col items-end gap-1 flex-1 ${isPerformanceMode ? 'ml-4' : 'ml-8'}`}>
-                    <div className="flex justify-between w-full text-[10px] text-white/40 uppercase tracking-widest font-black">
-                      <span>Evolution</span>
-                      <span className="text-emerald-400">{(sequencerMutationRate * 100).toFixed(0)}%</span>
-                    </div>
-                    <input aria-label="Sequencer evolution" 
-                      type="range" min="0" max="0.2" step="0.01" value={sequencerMutationRate}
-                      onChange={(e) => setSequencerMutationRate(parseFloat(e.target.value))}
-                      className="w-full h-1 bg-white/5 rounded-full appearance-none cursor-pointer accent-emerald-500"
-                    />
-                  </div>
-                </div>
-                <p className="text-[10px] text-white/20 uppercase tracking-widest font-black text-center">Melodies mutate over time</p>
-              </section>
-
-              {/* Sequencer Section */}
-              <section className={`border-t border-white/10 ${isPerformanceMode ? 'pt-6' : 'pt-10'}`}>
-                <div className={`flex flex-col justify-between gap-6 ${isPerformanceMode ? 'mb-3' : 'mb-4 @sm:mb-5'}`}>
-                  <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] font-black">Sequencer</label>
-                  <div className={`flex flex-wrap items-center ${isPerformanceMode ? 'gap-2' : 'gap-4 @sm:gap-6'}`}>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] text-white/40 uppercase tracking-widest font-black">BPM</span>
-                      <input aria-label="Sequencer BPM" 
-                        type="number" value={droneSequencerBpm}
-                        onChange={(e) => setDroneSequencerBpm(parseInt(e.target.value))}
-                        className="w-14 bg-black/40 text-[12px] p-1 rounded border border-white/10 text-white text-center"
-                      />
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] text-white/40 uppercase tracking-widest font-black">Swing</span>
-                      <input aria-label="Swing" 
-                        type="range" min="0" max="0.5" step="0.01" value={droneSequencerSwing}
-                        onChange={(e) => setDroneSequencerSwing(parseFloat(e.target.value))}
-                        className={`${isPerformanceMode ? 'w-24' : 'w-28 @sm:w-32'} accent-emerald-500`}
-                      />
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <button aria-label="Rand: a new random pattern" 
-                        onClick={() => {
-                          const newVoices = droneSequencerVoices.map(v => ({
-                            ...v,
-                            steps: v.steps.map(() => Math.random() > 0.7),
-                            probability: v.probability.map(() => Math.random() * 0.5 + 0.5),
-                            pitch: v.pitch.map(() => {
-                              const scale = SCALES[scaleName];
-                              const octave = Math.floor(Math.random() * 3) + 2; // Octave 2-4
-                              const noteInScale = scale[Math.floor(Math.random() * scale.length)];
-                              return rootNoteIndex + noteInScale + (octave * 12);
-                            })
-                          }));
-                          setDroneSequencerVoices(newVoices);
-                        }}
-                        className={`${isPerformanceMode ? 'px-2 py-1 text-[10px]' : 'px-3 py-1.5 text-[10px]'} bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-400 rounded-full font-black uppercase tracking-widest border border-emerald-500/30 transition-all`}
-                      >
-                        Rand
-                      </button>
-                      <button aria-pressed={droneSequencerLinkToMatrix} 
-                        onClick={() => setDroneSequencerLinkToMatrix(!droneSequencerLinkToMatrix)}
-                        className={`flex items-center gap-2 ${isPerformanceMode ? 'px-2 py-1 text-[10px]' : 'px-4 py-1.5 text-[10px]'} rounded-full font-black uppercase tracking-widest transition-all ${droneSequencerLinkToMatrix ? 'bg-emerald-500 text-white' : 'bg-white/5 text-white/30 border border-white/10'}`}
-                      >
-                        <Zap className="w-3 h-3" />
-                        {isPerformanceMode ? 'Link' : 'Link to Optical'}
-                      </button>
-                    </div>
-                  </div>
-                                <div className={isPerformanceMode ? 'space-y-3' : 'space-y-5'}>
-                  {droneSequencerVoices.map((v, vIdx) => (
-                    <div key={vIdx} className={isPerformanceMode ? 'space-y-2' : 'space-y-4'}>
-                      <div className={`seq-row flex ${isPerformanceMode ? 'flex-col items-start gap-1' : 'flex-col items-start gap-1 @sm:flex-row @sm:items-center @sm:gap-4'} min-w-0`}>
-                        <div className={`flex-shrink-0 relative ${isPerformanceMode ? '' : '@sm:w-24'}`}>
-                          <button aria-pressed={selectedDroneSequencerVoice === vIdx} 
-                            onClick={() => setSelectedDroneSequencerVoice(vIdx)}
-                            className={`text-[10px] font-black uppercase tracking-widest transition-all ${selectedDroneSequencerVoice === vIdx ? 'text-emerald-400' : 'text-white/40 hover:text-white/60'}`}
-                          >
-                            {v.name}
-                          </button>
-                          {selectedDroneSequencerVoice === vIdx && (
-                            <motion.div 
-                              layoutId="poly-seq-voice-dot"
-                              className="absolute -left-3 top-1/2 -translate-y-1/2 w-1 h-1 bg-emerald-400 rounded-full shadow-[0_0_5px_rgba(52,211,153,0.5)]"
-                            />
-                          )}
-                        </div>
-                        <div className={`seq-grid w-full grid grid-cols-8 gap-1 @sm:gap-2 min-w-0 py-1 @sm:py-3`}>
-                          {v.steps.map((active, sIdx) => (
-                            <StepButton step={sIdx} playing={currentDroneStep} aria-label={`${v.name} step ${sIdx + 1}`} aria-pressed={active} onClick={pressByKey}
-                              key={sIdx}
-                              onMouseDown={(e) => {
-                                const isCurrentlySelected = selectedDroneSequencerVoice === vIdx && selectedDroneSequencerStep === sIdx;
-                                
-                                if (e.shiftKey) {
-                                  setDroneSequencerVoices(prev => prev.map((voice, i) => 
-                                    i === vIdx ? { ...voice, steps: voice.steps.map((s, si) => si === sIdx ? !s : s) } : voice
-                                  ));
-                                  if (!active) playStep(vIdx, sIdx);
-                                } else {
-                                  if (!active) {
-                                    // If inactive, activate and select
-                                    setDroneSequencerVoices(prev => prev.map((voice, i) => 
-                                      i === vIdx ? { ...voice, steps: voice.steps.map((s, si) => si === sIdx ? !s : s) } : voice
-                                    ));
-                                    setSelectedDroneSequencerVoice(vIdx);
-                                    setSelectedDroneSequencerStep(sIdx);
-                                    playStep(vIdx, sIdx);
-                                  } else {
-                                    if (isCurrentlySelected) {
-                                      // If already active and selected, deactivate
-                                      setDroneSequencerVoices(prev => prev.map((voice, i) => 
-                                        i === vIdx ? { ...voice, steps: voice.steps.map((s, si) => si === sIdx ? !s : s) } : voice
-                                      ));
-                                    } else {
-                                      // If active but not selected, just select
-                                      setSelectedDroneSequencerVoice(vIdx);
-                                      setSelectedDroneSequencerStep(sIdx);
-                                      playStep(vIdx, sIdx);
-                                    }
-                                  }
-                                }
-                              }}
-                              className={`seq-step w-full aspect-square rounded-md transition-all border relative ${
-                                active 
-                                  ? 'bg-emerald-500 border-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.4)]' 
-                                  : 'bg-white/5 border-white/5 hover:bg-white/10'
-                              } ${selectedDroneSequencerVoice === vIdx && selectedDroneSequencerStep === sIdx ? 'border-white ring-2 ring-white/50 scale-110 z-10 shadow-[0_0_15px_rgba(255,255,255,0.3)]' : ''}`}
-                            >
-                              {selectedDroneSequencerVoice === vIdx && selectedDroneSequencerStep === sIdx && (
-                                <motion.div 
-                                  layoutId="selection-dot"
-                                  className="absolute -top-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-white rounded-full shadow-[0_0_8px_white]"
-                                />
-                              )}
-                            </StepButton>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="grid grid-cols-1 gap-8">
-                  {/* Step Editor */}
-                  <div className="bg-white/5 p-4 @sm:p-5 rounded-3xl border border-white/10">
-                    <div className="flex flex-col gap-6">
-                      <div className="flex items-center justify-between border-b border-white/5 pb-4">
-                        <div className="flex flex-col gap-1">
-                          <span className="text-[10px] text-white/40 uppercase tracking-widest font-black">Step Editor</span>
-                          <span className="text-[12px] text-emerald-400 font-black uppercase tracking-widest">
-                            {droneSequencerVoices[selectedDroneSequencerVoice].name} - Step {selectedDroneSequencerStep + 1}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <button 
-                            onClick={() => playStep(selectedDroneSequencerVoice, selectedDroneSequencerStep)}
-                            className="p-2 bg-white/10 hover:bg-white/20 rounded-full text-white transition-all"
-                            title="Preview Step"
-                          >
-                            <Play className="w-4 h-4 fill-current" />
-                          </button>
-                          <button aria-pressed={droneSequencerVoices[selectedDroneSequencerVoice].steps[selectedDroneSequencerStep]} 
-                            onClick={() => {
-                              const wasActive = droneSequencerVoices[selectedDroneSequencerVoice].steps[selectedDroneSequencerStep];
-                              setDroneSequencerVoices(prev => prev.map((voice, i) => 
-                                i === selectedDroneSequencerVoice ? { ...voice, steps: voice.steps.map((s, si) => si === selectedDroneSequencerStep ? !s : s) } : voice
-                              ));
-                              if (!wasActive) playStep(selectedDroneSequencerVoice, selectedDroneSequencerStep);
-                            }}
-                            className={`px-6 py-2 rounded-full text-[10px] font-black uppercase tracking-widest transition-all ${droneSequencerVoices[selectedDroneSequencerVoice].steps[selectedDroneSequencerStep] ? 'bg-emerald-500 text-white shadow-[0_0_15px_rgba(16,185,129,0.3)]' : 'bg-white/10 text-white/40'}`}
-                          >
-                            {droneSequencerVoices[selectedDroneSequencerVoice].steps[selectedDroneSequencerStep] ? 'Step Active' : 'Step Inactive'}
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Settings Stack */}
-                      <div className="space-y-5">
-                        <div className="space-y-4">
-                          <div className="flex justify-between items-center text-[10px] uppercase tracking-widest font-black text-white/40">
-                            <div className="flex items-center gap-2">
-                              <Music className="w-3 h-3" />
-                              <span>Pitch</span>
-                            </div>
-                            <span className="text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded text-xs">{NOTES[droneSequencerVoices[selectedDroneSequencerVoice].pitch[selectedDroneSequencerStep] % 12]}{Math.floor(droneSequencerVoices[selectedDroneSequencerVoice].pitch[selectedDroneSequencerStep] / 12) - 1}</span>
-                          </div>
-                          <input aria-label="Step pitch, MIDI note" 
-                            type="range" min="24" max="96" step="1" 
-                            value={droneSequencerVoices[selectedDroneSequencerVoice].pitch[selectedDroneSequencerStep]}
-                            onChange={(e) => {
-                              const val = parseInt(e.target.value);
-                              setDroneSequencerVoices(prev => prev.map((voice, i) => 
-                                i === selectedDroneSequencerVoice ? { ...voice, pitch: voice.pitch.map((p, si) => si === selectedDroneSequencerStep ? val : p) } : voice
-                              ));
-                            }}
-                            className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-emerald-500"
-                          />
-                        </div>
-
-                        <div className="space-y-4">
-                          <div className="flex justify-between items-center text-[10px] uppercase tracking-widest font-black text-white/40">
-                            <div className="flex items-center gap-2">
-                              <Zap className="w-3 h-3" />
-                              <span>Velocity</span>
-                            </div>
-                            <span className="text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded text-xs">{Math.round(droneSequencerVoices[selectedDroneSequencerVoice].volume[selectedDroneSequencerStep] * 100)}%</span>
-                          </div>
-                          <input aria-label="Step velocity" 
-                            type="range" min="0" max="1" step="0.01" 
-                            value={droneSequencerVoices[selectedDroneSequencerVoice].volume[selectedDroneSequencerStep]}
-                            onChange={(e) => {
-                              const val = parseFloat(e.target.value);
-                              setDroneSequencerVoices(prev => prev.map((voice, i) => 
-                                i === selectedDroneSequencerVoice ? { ...voice, volume: voice.volume.map((v, si) => si === selectedDroneSequencerStep ? val : v) } : voice
-                              ));
-                            }}
-                            className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-emerald-500"
-                          />
-                        </div>
-
-                        <div className="space-y-4">
-                          <div className="flex justify-between items-center text-[10px] uppercase tracking-widest font-black text-white/40">
-                            <div className="flex items-center gap-2">
-                              <Target className="w-3 h-3" />
-                              <span>Probability</span>
-                            </div>
-                            <span className="text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded text-xs">{Math.round(droneSequencerVoices[selectedDroneSequencerVoice].probability[selectedDroneSequencerStep] * 100)}%</span>
-                          </div>
-                          <input aria-label="Step probability" 
-                            type="range" min="0" max="1" step="0.01" 
-                            value={droneSequencerVoices[selectedDroneSequencerVoice].probability[selectedDroneSequencerStep]}
-                            onChange={(e) => {
-                              const val = parseFloat(e.target.value);
-                              setDroneSequencerVoices(prev => prev.map((voice, i) => 
-                                i === selectedDroneSequencerVoice ? { ...voice, probability: voice.probability.map((p, si) => si === selectedDroneSequencerStep ? val : p) } : voice
-                              ));
-                            }}
-                            className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-emerald-500"
-                          />
-                        </div>
-
-                        <div className="space-y-4">
-                          <div className="flex justify-between items-center text-[10px] uppercase tracking-widest font-black text-white/40">
-                            <div className="flex items-center gap-2">
-                              <Clock className="w-3 h-3" />
-                              <span>Duration</span>
-                            </div>
-                            <span className="text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded text-xs">{Math.round(droneSequencerVoices[selectedDroneSequencerVoice].duration[selectedDroneSequencerStep] * 100)}%</span>
-                          </div>
-                          <input aria-label="Step duration" 
-                            type="range" min="0" max="1" step="0.01" 
-                            value={droneSequencerVoices[selectedDroneSequencerVoice].duration[selectedDroneSequencerStep]}
-                            onChange={(e) => {
-                              const val = parseFloat(e.target.value);
-                              setDroneSequencerVoices(prev => prev.map((voice, i) => 
-                                i === selectedDroneSequencerVoice ? { ...voice, duration: voice.duration.map((d, si) => si === selectedDroneSequencerStep ? val : d) } : voice
-                              ));
-                            }}
-                            className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-emerald-500"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Voice Sonic Editor */}
-                  <div className="bg-white/5 border border-white/10 rounded-3xl p-4 @sm:p-8">
-                    <div className="flex flex-col gap-8">
-                      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/5 pb-4">
-                        <div className="flex flex-col gap-1">
-                          <span className="text-[10px] text-white/40 uppercase tracking-widest font-black">Voice Sonic Editor</span>
-                          <span className="text-[12px] text-emerald-400 font-black uppercase tracking-widest">
-                            {droneSequencerVoices[selectedDroneSequencerVoice].name}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <span className="text-[10px] text-white/30 uppercase tracking-widest font-black">Waveform</span>
-                          <select aria-label="Track waveform" 
-                            value={droneSequencerVoices[selectedDroneSequencerVoice].type}
-                            onChange={(e) => {
-                              const val = e.target.value as VoiceWave;
-                              setDroneSequencerVoices(prev => prev.map((voice, i) => 
-                                i === selectedDroneSequencerVoice ? { ...voice, type: val } : voice
-                              ));
-                            }}
-                            className="bg-black/40 text-[10px] px-4 py-2 rounded-full border border-white/10 text-white uppercase tracking-widest font-black focus:outline-none focus:border-emerald-500/50"
-                          >
-                            <option value="sine">Sine</option>
-                            <option value="triangle">Triangle</option>
-                            <option value="square">Square</option>
-                            <option value="sawtooth">Sawtooth</option>
-                            <option value="auto">Noise</option>
-                            <RackWaves />
-                          </select>
-                        </div>
-                      </div>
-
-                      <div className="space-y-5">
-                        <div className="space-y-4">
-                          <div className="flex justify-between items-center text-[10px] uppercase tracking-widest font-black text-white/60">
-                            <span>Attack</span>
-                            <span className="text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded text-xs">{Math.round(droneSequencerVoices[selectedDroneSequencerVoice].adsr.attack * 100) / 100}s</span>
-                          </div>
-                          <input aria-label="Track attack in seconds" 
-                            type="range" min="0.01" max="1" step="0.01"
-                            value={droneSequencerVoices[selectedDroneSequencerVoice].adsr.attack}
-                            onChange={(e) => {
-                              const val = parseFloat(e.target.value);
-                              setDroneSequencerVoices(prev => prev.map((voice, i) => 
-                                i === selectedDroneSequencerVoice ? { ...voice, adsr: { ...voice.adsr, attack: val } } : voice
-                              ));
-                            }}
-                            className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-emerald-500"
-                          />
-                        </div>
-
-                        <div className="space-y-4">
-                          <div className="flex justify-between items-center text-[10px] uppercase tracking-widest font-black text-white/60">
-                            <span>Decay</span>
-                            <span className="text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded text-xs">{Math.round(droneSequencerVoices[selectedDroneSequencerVoice].adsr.decay * 100) / 100}s</span>
-                          </div>
-                          <input aria-label="Track decay in seconds" 
-                            type="range" min="0.01" max="1" step="0.01"
-                            value={droneSequencerVoices[selectedDroneSequencerVoice].adsr.decay}
-                            onChange={(e) => {
-                              const val = parseFloat(e.target.value);
-                              setDroneSequencerVoices(prev => prev.map((voice, i) => 
-                                i === selectedDroneSequencerVoice ? { ...voice, adsr: { ...voice.adsr, decay: val } } : voice
-                              ));
-                            }}
-                            className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-emerald-500"
-                          />
-                        </div>
-
-                        <div className="space-y-4">
-                          <div className="flex justify-between items-center text-[10px] uppercase tracking-widest font-black text-white/60">
-                            <span>Sustain</span>
-                            <span className="text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded text-xs">{Math.round(droneSequencerVoices[selectedDroneSequencerVoice].adsr.sustain * 100)}%</span>
-                          </div>
-                          <input aria-label="Track sustain" 
-                            type="range" min="0" max="1" step="0.01" 
-                            value={droneSequencerVoices[selectedDroneSequencerVoice].adsr.sustain}
-                            onChange={(e) => {
-                              const val = parseFloat(e.target.value);
-                              setDroneSequencerVoices(prev => prev.map((voice, i) => 
-                                i === selectedDroneSequencerVoice ? { ...voice, adsr: { ...voice.adsr, sustain: val } } : voice
-                              ));
-                            }}
-                            className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-emerald-500"
-                          />
-                        </div>
-
-                        <div className="space-y-4">
-                          <div className="flex justify-between items-center text-[10px] uppercase tracking-widest font-black text-white/60">
-                            <span>Release</span>
-                            <span className="text-emerald-400 bg-emerald-500/10 px-3 py-1 rounded text-xs">{Math.round(droneSequencerVoices[selectedDroneSequencerVoice].adsr.release * 100) / 100}s</span>
-                          </div>
-                          <input aria-label="Track release in seconds" 
-                            type="range" min="0.01" max="2" step="0.01"
-                            value={droneSequencerVoices[selectedDroneSequencerVoice].adsr.release}
-                            onChange={(e) => {
-                              const val = parseFloat(e.target.value);
-                              setDroneSequencerVoices(prev => prev.map((voice, i) => 
-                                i === selectedDroneSequencerVoice ? { ...voice, adsr: { ...voice.adsr, release: val } } : voice
-                              ));
-                            }}
-                            className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-emerald-500"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Sequencer Effects Chain */}
-                <section className="border-t border-white/10 pt-10">
-                  <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] block mb-4 font-black">Sequencer Effects Chain</label>
-
-                  <div className="grid grid-cols-1 gap-8">
-                    {/* Character Module */}
-                    <div className="bg-white/5 p-6 rounded-3xl border border-white/10 space-y-6">
-                      <div className="flex items-center gap-3 mb-2">
-                        <div className="w-8 h-8 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-500">
-                          <Zap size={16} strokeWidth={3} />
-                        </div>
-                        <div>
-                          <h3 className="text-[11px] font-black uppercase tracking-widest text-white leading-none mb-1">Character</h3>
-                          <p className="text-[10px] text-white/40 uppercase tracking-tighter font-bold leading-none">Drive & Saturation</p>
-                        </div>
-                      </div>
-
-                      <div role="group" aria-label="Character effect" className="grid grid-cols-3 gap-2">
-                        {CHARACTER_EFFECTS.map((eff) => (
-                          <button aria-pressed={seqCharacterEffect === eff.id}
-                            key={eff.id}
-                            onClick={() => { pickEffect(seqCharacterEffect, eff.id, setSeqCharacterEffect, setSeqCharacterParams); trackEffectChange('sequencer', 'character', eff.id); }}
-                            className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
-                              seqCharacterEffect === eff.id
-                                ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-500/20'
-                                : 'bg-white/5 text-white/40 border-transparent hover:border-white/10'
-                            }`}
-                          >
-                            {eff.name}
-                          </button>
-                        ))}
-                      </div>
-
-                      {seqCharacterEffect !== 'none' && (EFFECT_PARAMS[seqCharacterEffect] || []).map(paramDef => (
-                        <div key={paramDef.id} className="space-y-2">
-                          <div className="flex justify-between items-baseline">
-                            <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
-                            <span className="font-mono text-[10px] font-black text-emerald-400">{Math.round((seqCharacterParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
-                          </div>
-                          <input aria-label={`Character: ${paramDef.label}`}
-                            type="range" min={paramDef.min ?? 0} max={paramDef.max ?? 1} step={paramDef.step ?? 0.01}
-                            value={seqCharacterParams[paramDef.id] ?? paramDef.default}
-                            onChange={(e) => setSeqCharacterParams(prev => ({ ...prev, [paramDef.id]: parseFloat(e.target.value) }))}
-                            className="w-full accent-emerald-500 h-1 bg-white/10 rounded-lg appearance-none cursor-pointer"
-                          />
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* Movement Module */}
-                    <div className="bg-white/5 p-6 rounded-3xl border border-white/10 space-y-6">
-                      <div className="flex items-center gap-3 mb-2">
-                        <div className="w-8 h-8 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-500">
-                          <Wind size={16} strokeWidth={3} />
-                        </div>
-                        <div>
-                          <h3 className="text-[11px] font-black uppercase tracking-widest text-white leading-none mb-1">Movement</h3>
-                          <p className="text-[10px] text-white/40 uppercase tracking-tighter font-bold leading-none">Modulation & Warp</p>
-                        </div>
-                      </div>
-
-                      <div role="group" aria-label="Movement effect" className="grid grid-cols-3 gap-2">
-                        {MOVEMENT_EFFECTS.map((eff) => (
-                          <button aria-pressed={seqMovementEffect === eff.id}
-                            key={eff.id}
-                            onClick={() => { pickEffect(seqMovementEffect, eff.id, setSeqMovementEffect, setSeqMovementParams); trackEffectChange('sequencer', 'movement', eff.id); }}
-                            className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
-                              seqMovementEffect === eff.id
-                                ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-500/20'
-                                : 'bg-white/5 text-white/40 border-transparent hover:border-white/10'
-                            }`}
-                          >
-                            {eff.name}
-                          </button>
-                        ))}
-                      </div>
-
-                      {seqMovementEffect !== 'none' && (EFFECT_PARAMS[seqMovementEffect] || []).map(paramDef => (
-                        <div key={paramDef.id} className="space-y-2">
-                          <div className="flex justify-between items-baseline">
-                            <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
-                            <span className="font-mono text-[10px] font-black text-emerald-400">{Math.round((seqMovementParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
-                          </div>
-                          <input aria-label={`Movement: ${paramDef.label}`}
-                            type="range" min={paramDef.min ?? 0} max={paramDef.max ?? 1} step={paramDef.step ?? 0.01}
-                            value={seqMovementParams[paramDef.id] ?? paramDef.default}
-                            onChange={(e) => setSeqMovementParams(prev => ({ ...prev, [paramDef.id]: parseFloat(e.target.value) }))}
-                            className="w-full accent-emerald-500 h-1 bg-white/10 rounded-lg appearance-none cursor-pointer"
-                          />
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* Diffusion Module */}
-                    <div className="bg-white/5 p-6 rounded-3xl border border-white/10 space-y-6">
-                      <div className="flex items-center gap-3 mb-2">
-                        <div className="w-8 h-8 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-500">
-                          <Cloud size={16} strokeWidth={3} />
-                        </div>
-                        <div>
-                          <h3 className="text-[11px] font-black uppercase tracking-widest text-white leading-none mb-1">Diffusion</h3>
-                          <p className="text-[10px] text-white/40 uppercase tracking-tighter font-bold leading-none">Time & Space</p>
-                        </div>
-                      </div>
-
-                      <div role="group" aria-label="Diffusion effect" className="grid grid-cols-3 gap-2">
-                        {DIFFUSION_EFFECTS.map((eff) => (
-                          <button aria-pressed={seqDiffusionEffect === eff.id}
-                            key={eff.id}
-                            onClick={() => { pickEffect(seqDiffusionEffect, eff.id, setSeqDiffusionEffect, setSeqDiffusionParams); trackEffectChange('sequencer', 'diffusion', eff.id); }}
-                            className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
-                              seqDiffusionEffect === eff.id
-                                ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-500/20'
-                                : 'bg-white/5 text-white/40 border-transparent hover:border-white/10'
-                            }`}
-                          >
-                            {eff.name}
-                          </button>
-                        ))}
-                      </div>
-
-                      {seqDiffusionEffect !== 'none' && (EFFECT_PARAMS[seqDiffusionEffect] || []).map(paramDef => (
-                        <div key={paramDef.id} className="space-y-2">
-                          <div className="flex justify-between items-baseline">
-                            <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
-                            <span className="font-mono text-[10px] font-black text-emerald-400">{Math.round((seqDiffusionParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
-                          </div>
-                          <input aria-label={`Diffusion: ${paramDef.label}`}
-                            type="range" min={paramDef.min ?? 0} max={paramDef.max ?? 1} step={paramDef.step ?? 0.01}
-                            value={seqDiffusionParams[paramDef.id] ?? paramDef.default}
-                            onChange={(e) => setSeqDiffusionParams(prev => ({ ...prev, [paramDef.id]: parseFloat(e.target.value) }))}
-                            className="w-full accent-emerald-500 h-1 bg-white/10 rounded-lg appearance-none cursor-pointer"
-                          />
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* Texture Module */}
-                    <div className="bg-white/5 p-6 rounded-3xl border border-white/10 space-y-6">
-                      <div className="flex items-center gap-3 mb-2">
-                        <div className="w-8 h-8 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-600">
-                          <Waves size={16} strokeWidth={3} />
-                        </div>
-                        <div>
-                          <h3 className="text-[11px] font-black uppercase tracking-widest text-white leading-none mb-1">Texture</h3>
-                          <p className="text-[10px] text-white/40 uppercase tracking-tighter font-bold leading-none">Grit & Noise</p>
-                        </div>
-                      </div>
-
-                      <div role="group" aria-label="Texture effect" className="grid grid-cols-3 gap-2">
-                        {TEXTURE_EFFECTS.map((eff) => (
-                          <button aria-pressed={seqTextureEffect === eff.id}
-                            key={eff.id}
-                            onClick={() => { pickEffect(seqTextureEffect, eff.id, setSeqTextureEffect, setSeqTextureParams); trackEffectChange('sequencer', 'texture', eff.id); }}
-                            className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
-                              seqTextureEffect === eff.id
-                                ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg'
-                                : 'bg-white/5 text-white/40 border-transparent hover:border-white/10'
-                            }`}
-                          >
-                            {eff.name}
-                          </button>
-                        ))}
-                      </div>
-
-                      {seqTextureEffect !== 'none' && (EFFECT_PARAMS[seqTextureEffect] || []).map(paramDef => (
-                        <div key={paramDef.id} className="space-y-2">
-                          <div className="flex justify-between items-baseline">
-                            <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
-                            <span className="font-mono text-[10px] font-black text-white">{Math.round((seqTextureParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
-                          </div>
-                          <input aria-label={`Texture: ${paramDef.label}`}
-                            type="range" min={paramDef.min ?? 0} max={paramDef.max ?? 1} step={paramDef.step ?? 0.01}
-                            value={seqTextureParams[paramDef.id] ?? paramDef.default}
-                            onChange={(e) => setSeqTextureParams(prev => ({ ...prev, [paramDef.id]: parseFloat(e.target.value) }))}
-                            className="w-full accent-emerald-500 h-1 bg-white/10 rounded-lg appearance-none cursor-pointer"
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </section>
-                <p className="pointer-coarse:hidden text-[10px] text-white/20 uppercase tracking-widest font-black mt-4 text-center">Shift+Click steps to toggle quickly</p>
-              </div>
-            </section>
-          </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <PolySequencer
+        showSequencerModule={showSequencerModule}
+        isPerformanceMode={isPerformanceMode}
+        getPerfOffset={getPerfOffset}
+        setShowSequencerModule={setShowSequencerModule}
+        isDroneSequencerEnabled={isDroneSequencerEnabled}
+        setIsDroneSequencerEnabled={setIsDroneSequencerEnabled}
+        isPlaying={isPlaying}
+        initAudio={initAudio}
+        setIsPlaying={setIsPlaying}
+        droneSequencerSyncToGlobal={droneSequencerSyncToGlobal}
+        setDroneSequencerSyncToGlobal={setDroneSequencerSyncToGlobal}
+        browse={browse}
+        activeSequencerPreset={activeSequencerPreset}
+        applySequencerPreset={applySequencerPreset}
+        droneSequencerVoices={droneSequencerVoices}
+        seqRack={seqRack}
+        setSeqRack={setSeqRack}
+        setDroneSequencerVoices={setDroneSequencerVoices}
+        isSequencerGenerative={isSequencerGenerative}
+        setIsSequencerGenerative={setIsSequencerGenerative}
+        sequencerMutationRate={sequencerMutationRate}
+        setSequencerMutationRate={setSequencerMutationRate}
+        droneSequencerBpm={droneSequencerBpm}
+        setDroneSequencerBpm={setDroneSequencerBpm}
+        droneSequencerSwing={droneSequencerSwing}
+        setDroneSequencerSwing={setDroneSequencerSwing}
+        scaleName={scaleName}
+        rootNoteIndex={rootNoteIndex}
+        droneSequencerLinkToMatrix={droneSequencerLinkToMatrix}
+        setDroneSequencerLinkToMatrix={setDroneSequencerLinkToMatrix}
+        selectedDroneSequencerVoice={selectedDroneSequencerVoice}
+        setSelectedDroneSequencerVoice={setSelectedDroneSequencerVoice}
+        currentDroneStep={currentDroneStep}
+        selectedDroneSequencerStep={selectedDroneSequencerStep}
+        playStep={playStep}
+        setSelectedDroneSequencerStep={setSelectedDroneSequencerStep}
+        NOTES={NOTES}
+        seqCharacterEffect={seqCharacterEffect}
+        pickEffect={pickEffect}
+        setSeqCharacterEffect={setSeqCharacterEffect}
+        setSeqCharacterParams={setSeqCharacterParams}
+        EFFECT_PARAMS={EFFECT_PARAMS}
+        seqCharacterParams={seqCharacterParams}
+        seqMovementEffect={seqMovementEffect}
+        setSeqMovementEffect={setSeqMovementEffect}
+        setSeqMovementParams={setSeqMovementParams}
+        seqMovementParams={seqMovementParams}
+        seqDiffusionEffect={seqDiffusionEffect}
+        setSeqDiffusionEffect={setSeqDiffusionEffect}
+        setSeqDiffusionParams={setSeqDiffusionParams}
+        seqDiffusionParams={seqDiffusionParams}
+        seqTextureEffect={seqTextureEffect}
+        setSeqTextureEffect={setSeqTextureEffect}
+        setSeqTextureParams={setSeqTextureParams}
+        seqTextureParams={seqTextureParams}
+      />
 
       {/* Visuals Settings Panel */}
-      <AnimatePresence>
-        {showVisualsModule && (
-          <motion.div role="dialog" aria-label="Visual engine" tabIndex={-1}
-            initial={{ opacity: 0, x: 400 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 400 }}
-            className={`menu-panel fixed top-0 right-0 bottom-0 sm:top-[calc(var(--header-h,0px)+8px)] sm:right-4 sm:bottom-4 w-full sm:w-[480px] lg:w-[500px] max-w-full bg-[#0f172a] sm:squircle p-4 sm:p-5 z-50 shadow-2xl flex flex-col border-l sm:border border-white/10 text-white ${isPerformanceMode ? 'sm:w-[260px] lg:w-[260px] !p-4' : ''}`}
-            style={getPerfOffset(4)}
-          >
-            <PanelKeys onClose={() => setShowVisualsModule(false)} />
-            <div className={`flex justify-between items-center gap-2 ${isPerformanceMode ? 'mb-3' : 'mb-4 @sm:mb-5'}`}>
-              <div className="flex items-center gap-3 @sm:gap-4 min-w-0">
-                <div className={`${isPerformanceMode ? 'w-8 h-8' : 'w-10 h-10'} bg-emerald-500 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-500/20`}>
-                  <Sparkles className={`text-white ${isPerformanceMode ? 'w-4 h-4' : 'w-6 h-6'}`} />
-                </div>
-                <div>
-                  <h2 className={`${isPerformanceMode ? 'text-sm' : 'text-xl @sm:text-2xl'} font-black uppercase tracking-tighter text-white`}>Visual Engine</h2>
-                  <p className="text-[10px] text-emerald-400 uppercase tracking-[0.3em] font-bold">Scanning Visualization</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3 shrink-0">
-                <button role="switch" aria-checked={isVisualsEnabled} aria-label="Scan overlay" 
-                  onClick={() => setIsVisualsEnabled(!isVisualsEnabled)}
-                  className={`menu-switch w-11 h-6 shrink-0 rounded-full relative transition-colors ${isVisualsEnabled ? 'bg-emerald-500' : 'bg-white/10'}`}
-                >
-                  <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${isVisualsEnabled ? 'left-6' : 'left-1'}`} />
-                </button>
-                <button aria-label="Close the visuals panel" onClick={() => setShowVisualsModule(false)} className="text-white/40 hover:text-white p-2 transition-colors">✕</button>
-              </div>
-            </div>
-            
-            <div className={`flex-1 overflow-y-auto pr-2 @sm:pr-4 custom-scrollbar ${isPerformanceMode ? 'space-y-4' : 'space-y-5 @sm:space-y-6'}`}>
-              {/* Active Mode Indicator */}
-              <section className={`bg-white/5 rounded-3xl border border-white/10 ${isPerformanceMode ? 'p-4' : 'p-6'}`}>
-                <div className={`flex items-center justify-between ${isPerformanceMode ? 'mb-4' : 'mb-6'}`}>
-                  <span className="text-[10px] font-bold uppercase tracking-widest text-white/40">Active Mode</span>
-                  <span className="text-[10px] font-black uppercase tracking-widest text-white flex items-center gap-2">
-                    <div className={`w-2 h-2 rounded-full animate-pulse ${visualColorMode === 'auto' ? 'bg-emerald-500 shadow-[0_0_10px_#10b981]' : 'bg-emerald-500 shadow-[0_0_10px_#10b981]'}`} />
-                    {visualColorMode === 'auto' ? 'Auto' : 'Preset'}
-                  </span>
-                </div>
-                
-                <div className="grid grid-cols-2 gap-2 p-1 bg-white/5 rounded-2xl border border-white/10">
-                  {([
-                    { id: 'preset', label: 'Preset' },
-                    { id: 'auto', label: 'Auto' }
-                  ] as const).map((mode) => (
-                    <button aria-pressed={visualColorMode === mode.id}
-                      key={mode.id}
-                      onClick={() => setVisualColorMode(mode.id)}
-                      className={`py-2 rounded-xl transition-all text-[10px] font-black uppercase tracking-widest ${
-                        visualColorMode === mode.id 
-                          ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20' 
-                          : 'text-white/40 hover:text-white/60'
-                      }`}
-                    >
-                      {mode.label}
-                    </button>
-                  ))}
-                </div>
-              </section>
- 
-              {/* Preset Palettes */}
-              {visualColorMode === 'preset' && (
-                <section className={isPerformanceMode ? 'space-y-4' : 'space-y-6'}>
-                  <div className="flex items-center justify-between">
-                    <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] font-black">Palettes</label>
-                    <Palette className="w-3 h-3 text-white/20" />
-                  </div>
-                  <div className={`grid gap-4 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2'}`}>
-                    {VISUAL_PALETTES.map((p) => (
-                      <button aria-pressed={visualPaletteName === p.name}
-                        key={p.name}
-                        onClick={() => {
-                          setVisualPalette(p.colors);
-                          setVisualPaletteName(p.name);
-                          setVisualColorMode('preset');
-                        }}
-                        className={`rounded-2xl border flex flex-col gap-3 transition-all group relative overflow-hidden ${isPerformanceMode ? 'p-3' : 'p-4'} ${
-                          visualPaletteName === p.name
-                            ? 'bg-white/10 border-white/30 shadow-lg'
-                            : 'bg-white/5 border-white/5 hover:border-white/10'
-                        }`}
-                      >
-                        <span className={`text-[10px] font-black uppercase tracking-widest transition-colors ${
-                          visualPaletteName === p.name ? 'text-white' : 'text-white/40 group-hover:text-white/60'
-                        }`}>{p.name}</span>
-                        <div className="flex h-2 w-full rounded-full overflow-hidden shadow-inner">
-                          {p.colors.map((c, i) => (
-                            <div key={i} className="flex-1" style={{ backgroundColor: c }} />
-                          ))}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              {/* Auto Palette Preview */}
-              {visualColorMode === 'auto' && (
-                <section className={isPerformanceMode ? 'space-y-4' : 'space-y-6'}>
-                  <div className="flex items-center justify-between">
-                    <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] font-black">Sampled Colors</label>
-                    <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  </div>
-                  <div className={`bg-white/5 rounded-3xl border border-white/10 ${isPerformanceMode ? 'p-4' : 'p-6'}`}>
-                    <div className="flex h-8 w-full rounded-xl overflow-hidden shadow-2xl border border-white/10">
-                      <SampledColours palette={autoPalette} />
-                    </div>
-                    <p className="text-[10px] text-white/30 uppercase font-bold tracking-widest mt-4 text-center">Colors extracted from background</p>
-                  </div>
-                </section>
-              )}
-
-              {/* Evolution Controls */}
-              <section className={isPerformanceMode ? 'space-y-4' : 'space-y-6'}>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="w-3 h-3 text-emerald-400" />
-                    <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] font-black">Visual Evolution</label>
-                  </div>
-                  <button aria-label={`Visual evolution: ${isVisualsEvolving ? 'Active' : 'Static'}`} aria-pressed={isVisualsEvolving} 
-                    onClick={() => setIsVisualsEvolving(!isVisualsEvolving)}
-                    className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest transition-all ${isVisualsEvolving ? 'bg-emerald-500 text-white shadow-lg shadow-emerald-500/20' : 'bg-white/10 text-white/40 border border-white/10'}`}
-                  >
-                    {isVisualsEvolving ? 'Active' : 'Static'}
-                  </button>
-                </div>
-                
-                <div className={`bg-white/5 rounded-3xl border border-white/10 ${isPerformanceMode ? 'p-4' : 'p-6'} space-y-6`}>
-                  <div className="space-y-4">
-                    <div className="flex justify-between text-[10px] font-black uppercase tracking-widest">
-                      <span>Evolution Rate</span>
-                      <span className="text-emerald-400">{(visualsEvolutionAmount * 100).toFixed(0)}%</span>
-                    </div>
-                    <input aria-label="Visual evolution rate" 
-                      type="range" min="0" max="1" step="0.01" value={visualsEvolutionAmount}
-                      onChange={(e) => setVisualsEvolutionAmount(parseFloat(e.target.value))}
-                      className="w-full h-2 bg-white/10 rounded-lg appearance-none cursor-pointer accent-emerald-500"
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between pt-4 border-t border-white/5">
-                    <div className="flex items-center gap-2">
-                      <Link2 className="w-3 h-3 text-white/40" />
-                      <span className="text-[10px] font-black uppercase tracking-widest text-white/40">Link All Modules</span>
-                    </div>
-                    <button role="switch" aria-checked={isEvolutionLinked} aria-label="Link all evolution" 
-                      onClick={() => setIsEvolutionLinked(!isEvolutionLinked)}
-                      className={`menu-switch w-11 h-6 shrink-0 rounded-full relative transition-colors ${isEvolutionLinked ? 'bg-emerald-500' : 'bg-white/10'}`}
-                    >
-                      <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${isEvolutionLinked ? 'left-6' : 'left-1'}`} />
-                    </button>
-                  </div>
-                </div>
-              </section>
-
-              {/* Background Filters */}
-              <section className={isPerformanceMode ? 'space-y-4' : 'space-y-6'}>
-                <div className="flex items-center justify-between">
-                  <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] font-black">Filters</label>
-                  <span className="text-[10px] text-white/20 uppercase tracking-widest font-black">Post-Process</span>
-                </div>
-                <div className={`grid gap-3 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2'}`}>
-                  {BACKGROUND_FILTERS.map((filter) => (
-                    <button aria-pressed={visualBackgroundFilter === filter.id}
-                      key={filter.id}
-                      onClick={() => setVisualBackgroundFilter(filter.id)}
-                      className={`py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border ${
-                        visualBackgroundFilter === filter.id 
-                          ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg' 
-                          : 'bg-white/5 text-white/40 border-transparent hover:border-white/10'
-                      }`}
-                    >
-                      {filter.label}
-                    </button>
-                  ))}
-                </div>
-              </section>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <VisualEngine
+        showVisualsModule={showVisualsModule}
+        setShowVisualsModule={setShowVisualsModule}
+        isPerformanceMode={isPerformanceMode}
+        getPerfOffset={getPerfOffset}
+        isVisualsEnabled={isVisualsEnabled}
+        setIsVisualsEnabled={setIsVisualsEnabled}
+        visualColorMode={visualColorMode}
+        setVisualColorMode={setVisualColorMode}
+        visualPaletteName={visualPaletteName}
+        setVisualPaletteName={setVisualPaletteName}
+        setVisualPalette={setVisualPalette}
+        autoPalette={autoPalette}
+        isVisualsEvolving={isVisualsEvolving}
+        setIsVisualsEvolving={setIsVisualsEvolving}
+        visualsEvolutionAmount={visualsEvolutionAmount}
+        setVisualsEvolutionAmount={setVisualsEvolutionAmount}
+        isEvolutionLinked={isEvolutionLinked}
+        setIsEvolutionLinked={setIsEvolutionLinked}
+        visualBackgroundFilter={visualBackgroundFilter}
+        setVisualBackgroundFilter={setVisualBackgroundFilter}
+      />
 
       {/* Recording Settings Panel */}
-      <AnimatePresence>
-        {showRecordingSettings && (
-          <motion.div role="dialog" aria-label="Recording settings" tabIndex={-1}
-            initial={{ opacity: 0, scale: 0.95, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 10 }}
-            className="menu-panel menu-popover fixed top-[calc(var(--header-h,72px)+8px)] right-4 left-4 sm:left-auto sm:w-80 max-h-[calc(100dvh-var(--header-h,72px)-24px)] bg-[#0f172a]/95 backdrop-blur-xl rounded-2xl shadow-2xl border border-white/10 z-50 overflow-hidden flex flex-col"
-          >
-            <PanelKeys onClose={() => setShowRecordingSettings(false)} />
-            <div className="p-4 border-b border-white/10 bg-white/5 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Video className="w-4 h-4 text-emerald-400" />
-                <h2 className="text-xs font-black uppercase tracking-widest text-white">Recording Settings</h2>
-              </div>
-              <button aria-label="Close recording settings" 
-                onClick={() => setShowRecordingSettings(false)}
-                className="p-1 hover:bg-white/10 rounded-full transition-colors"
-              >
-                <X className="w-3.5 h-3.5 text-white/40" />
-              </button>
-            </div>
-            
-            <div className="p-4 space-y-4 overflow-y-auto flex-1">
-              {/* Mode Selection */}
-              <div className="space-y-2">
-                <label className="text-[10px] font-bold uppercase tracking-widest text-white/40">Output Mode</label>
-                <div className="grid grid-cols-3 gap-1 p-1 bg-white/5 rounded-lg border border-white/10">
-                  {([
-                    { id: 'audio', label: 'Audio', icon: Music },
-                    { id: 'video', label: 'Video', icon: Video },
-                    { id: 'both', label: 'Both', icon: Layers }
-                  ] as const).map((mode) => (
-                    <button aria-pressed={recordingMode === mode.id}
-                      key={mode.id}
-                      onClick={() => setRecordingMode(mode.id)}
-                      className={`flex flex-col items-center gap-1 py-2 rounded-md transition-all ${
-                        recordingMode === mode.id 
-                          ? 'bg-emerald-500 text-white shadow-lg' 
-                          : 'text-white/40 hover:text-white/60'
-                      }`}
-                    >
-                      <mode.icon className="w-3.5 h-3.5" />
-                      <span className="text-[10px] font-bold uppercase">{mode.label}</span>
-                    </button>
-                  ))}
-                </div>
-                {recordingMode === 'video' && (
-                  <p className="text-[11px] text-amber-200 leading-relaxed">The picture only, with no sound. Pick Both to record the two together.</p>
-                )}
-              </div>
-
-              {/* Format Selection */}
-              <RecordingFormatPicker
-                title={recordingMode === 'audio' ? 'Audio Format' : 'Video Format'}
-                formats={recordingFormats}
-                value={recordingMode === 'audio' ? audioFormat : videoFormat}
-                onChange={recordingMode === 'audio' ? setAudioFormat : setVideoFormat}
-              />
-              {recordingProblem && (
-                <p role="alert" className="text-[11px] text-amber-200 leading-relaxed">{recordingProblem}</p>
-              )}
-
-              {/* Capture Mode */}
-              {(recordingMode === 'video' || recordingMode === 'both') && (
-                <div className="space-y-2">
-                  <label className="text-[10px] font-bold uppercase tracking-widest text-white/40">Capture</label>
-                  <div className="grid grid-cols-2 gap-1 p-1 bg-white/5 rounded-lg border border-white/10">
-                    {([
-                      { id: 'visualization', label: 'Visuals Only' },
-                      { id: 'full', label: 'Full Interface' }
-                    ] as const).map((mode) => (
-                      <button aria-pressed={recordingCapture === mode.id}
-                        key={mode.id}
-                        onClick={() => setRecordingCapture(mode.id)}
-                        className={`flex flex-col items-center gap-1 py-2 rounded-md transition-all ${
-                          recordingCapture === mode.id
-                            ? 'bg-emerald-500 text-white shadow-lg'
-                            : 'text-white/40 hover:text-white/60'
-                        }`}
-                      >
-                        <span className="text-[10px] font-bold uppercase">{mode.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                  {recordingCapture === 'full' && (
-                    <p className="text-[10px] text-white/40 italic">Your browser will ask you to select a tab or window to capture.</p>
-                  )}
-                </div>
-              )}
-
-              {/* Resolution */}
-              {(recordingMode === 'video' || recordingMode === 'both') && (
-                <div className="space-y-2">
-                  <label className="text-[10px] font-bold uppercase tracking-widest text-white/40">Resolution — Landscape</label>
-                  <div className="grid grid-cols-4 gap-1 p-1 bg-white/5 rounded-lg border border-white/10">
-                    {([
-                      { id: '720p', label: '720p' },
-                      { id: '1080p', label: '1080p' },
-                      { id: '1440p', label: '1440p' },
-                      { id: '4k', label: '4K' }
-                    ] as const).map((res) => (
-                      <button aria-pressed={recordingResolution === res.id}
-                        key={res.id}
-                        onClick={() => setRecordingResolution(res.id)}
-                        className={`py-2 rounded-md transition-all text-[10px] font-bold uppercase ${
-                          recordingResolution === res.id
-                            ? 'bg-emerald-500 text-white shadow-lg'
-                            : 'text-white/40 hover:text-white/60'
-                        }`}
-                      >
-                        {res.label}
-                      </button>
-                    ))}
-                  </div>
-                  <label className="text-[10px] font-bold uppercase tracking-widest text-white/40">Resolution — Vertical (9:16)</label>
-                  <div className="grid grid-cols-2 gap-1 p-1 bg-white/5 rounded-lg border border-white/10">
-                    {([
-                      { id: '1080v', label: '1080×1920', desc: 'TikTok / Shorts' },
-                      { id: '1440v', label: '1440×2560', desc: 'High-Res Vertical' }
-                    ] as const).map((res) => (
-                      <button aria-pressed={recordingResolution === res.id}
-                        key={res.id}
-                        onClick={() => setRecordingResolution(res.id)}
-                        className={`py-2 rounded-md transition-all ${
-                          recordingResolution === res.id
-                            ? 'bg-emerald-500 text-white shadow-lg'
-                            : 'text-white/40 hover:text-white/60'
-                        }`}
-                      >
-                        <span className="text-[10px] font-bold uppercase block">{res.label}</span>
-                        <span className="text-[10px] opacity-60 block">{res.desc}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Quality Selection: a WAV has no bit rate to choose */}
-              {recordingFormat?.mimeType !== null && <div className="space-y-2">
-                <label className="text-[10px] font-bold uppercase tracking-widest text-white/40">Quality Profile</label>
-                <div className="space-y-1">
-                  {([
-                    { id: 'studio', label: 'Studio', audio: '510kbps Audio', video: '15Mbps Video' },
-                    { id: 'high', label: 'High (YouTube/TikTok)', audio: '320kbps Audio', video: '8Mbps Video' },
-                    { id: 'medium', label: 'Medium / Standard', audio: '192kbps Audio', video: '4Mbps Video' },
-                    { id: 'low', label: 'Low / Mobile', audio: '96kbps Audio', video: '1.5Mbps Video' }
-                  ] as const).map((q) => (
-                    <button aria-pressed={recordingQuality === q.id}
-                      key={q.id}
-                      onClick={() => setRecordingQuality(q.id)}
-                      className={`w-full text-left p-2 rounded-lg border transition-all ${
-                        recordingQuality === q.id
-                          ? 'bg-emerald-500 border-emerald-500 text-white shadow-lg shadow-emerald-500/20'
-                          : 'border-transparent hover:bg-white/5 text-white/40'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className={`text-[10px] font-bold uppercase ${recordingQuality === q.id ? 'text-white' : 'text-white/60'}`}>
-                          {q.label}
-                        </span>
-                        {recordingQuality === q.id && <div className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
-                      </div>
-                      <p className="text-[10px] text-white/40 mt-0.5">{{ audio: q.audio, video: q.video, both: `${q.audio} | ${q.video}` }[recordingMode]}</p>
-                    </button>
-                  ))}
-                </div>
-              </div>}
-
-              <BouncePanel
-                state={bounce.state}
-                onBounce={bounce.bounce}
-                isVideo={mediaType === 'video'}
-                isRecording={isRecording}
-              />
-
-              {/* Social Platform Tips */}
-              <div className="p-3 bg-emerald-500/10 rounded-xl border border-emerald-500/20">
-                <div className="flex items-center gap-2 mb-1.5">
-                  <Info className="w-3 h-3 text-emerald-400" />
-                  <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">Compatibility Tip</span>
-                </div>
-                <p className="text-[10px] text-white/60 leading-relaxed">
-                  {recordingMode === 'audio' ? (
-                    <><b>WAV</b> opens everywhere and suits editing or a DAW. The smaller formats are for sharing.</>
-                  ) : (
-                    <>For <b>QuickTime Player</b>, <b>TikTok</b>, and <b>Instagram</b>, use <b>MP4 (H.264)</b>.
-                    YouTube handles <b>WebM</b> perfectly.
-                    {!recordingFormats.some(f => f.id === 'mp4') && <><br /><span className="opacity-60 italic">This browser can't make MP4; Chrome, Edge and Safari can.</span></>}</>
-                  )}
-                </p>
-              </div>
-            </div>
-            
-            <div className="p-4 bg-black/5 flex gap-2">
-              <button 
-                onClick={() => {
-                  setShowRecordingSettings(false);
-                  startRecording();
-                }}
-                className="flex-1 bg-emerald-500 text-white py-2 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-emerald-600 transition-colors"
-              >
-                Start Recording
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <RecordingSettings
+        showRecordingSettings={showRecordingSettings}
+        setShowRecordingSettings={setShowRecordingSettings}
+        recordingMode={recordingMode}
+        setRecordingMode={setRecordingMode}
+        recordingFormats={recordingFormats}
+        audioFormat={audioFormat}
+        setAudioFormat={setAudioFormat}
+        videoFormat={videoFormat}
+        setVideoFormat={setVideoFormat}
+        recordingProblem={recordingProblem}
+        recordingCapture={recordingCapture}
+        setRecordingCapture={setRecordingCapture}
+        recordingResolution={recordingResolution}
+        setRecordingResolution={setRecordingResolution}
+        recordingFormat={recordingFormat}
+        recordingQuality={recordingQuality}
+        setRecordingQuality={setRecordingQuality}
+        bounce={bounce}
+        mediaType={mediaType}
+        isRecording={isRecording}
+        startRecording={startRecording}
+      />
 
       <BounceProgress state={bounce.state} progress={bounce.progress} onCancel={bounce.cancel} />
 
       {/* Settings Overlay */}
-      <AnimatePresence>
-        {showSettings && (
-          <motion.div role="dialog" aria-label="Optical scanning synth" tabIndex={-1} 
-            initial={{ opacity: 0, x: 400 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 400 }}
-            className={`menu-panel fixed top-0 right-0 bottom-0 sm:top-[calc(var(--header-h,0px)+8px)] sm:right-4 sm:bottom-4 w-full sm:w-[480px] lg:w-[500px] max-w-full bg-[#0f172a] sm:squircle p-4 sm:p-5 z-50 shadow-2xl flex flex-col border-l sm:border border-white/10 text-white ${isPerformanceMode ? 'sm:w-[260px] lg:w-[260px] !p-4' : ''}`}
-            style={getPerfOffset(1)}
-          >
-            <PanelKeys onClose={() => setShowSettings(false)} />
-            <div className={`flex justify-between items-center gap-2 ${isPerformanceMode ? 'mb-3' : 'mb-4 @sm:mb-5'}`}>
-              <div className="flex items-center gap-3 @sm:gap-4 min-w-0">
-                <div className={`${isPerformanceMode ? 'w-8 h-8' : 'w-10 h-10'} bg-emerald-500 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-500/20`}>
-                  <Zap className={`text-white ${isPerformanceMode ? 'w-4 h-4' : 'w-6 h-6'}`} />
-                </div>
-                <div>
-                  <h2 className={`${isPerformanceMode ? 'text-sm' : 'text-xl @sm:text-2xl'} font-black uppercase tracking-tighter text-white`}>Optical Scanning Synth</h2>
-                  <p className="text-[10px] text-emerald-400 uppercase tracking-[0.3em] font-bold">Optical Engine</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3 shrink-0">
-                <button role="switch" aria-checked={isSynthMatrixEnabled} aria-label="Optical synth" 
-                  onClick={() => setIsSynthMatrixEnabled(!isSynthMatrixEnabled)}
-                  className={`menu-switch w-11 h-6 shrink-0 rounded-full relative transition-colors ${isSynthMatrixEnabled ? 'bg-emerald-500' : 'bg-white/10'}`}
-                >
-                  <div className={`absolute top-1 w-4 h-4 rounded-full bg-white transition-all ${isSynthMatrixEnabled ? 'left-6' : 'left-1'}`} />
-                </button>
-                <button aria-label="Close the optical panel" onClick={() => setShowSettings(false)} className="text-white/40 hover:text-white p-2 transition-colors">✕</button>
-              </div>
-            </div>
-            
-            <div className={`flex-1 overflow-y-auto pr-2 @sm:pr-4 custom-scrollbar ${isPerformanceMode ? 'space-y-3' : 'space-y-5 @sm:space-y-6'}`}>
-              {/* Patches — fastest way to change everything */}
-              <section>
-                <div className={`flex items-center justify-between ${isPerformanceMode ? 'mb-4' : 'mb-6'}`}>
-                  <label className="text-[10px] text-white/40 uppercase tracking-[0.3em] font-black">Patches</label>
-                  <BrowseButton what="patches" onClick={() => browse('patch')} />
-                </div>
-                <div className="relative">
-                  <select aria-label="Patch"
-                    value={activePatch ?? ''}
-                    onChange={(e) => applyPatch(Number(e.target.value))}
-                    className="w-full bg-white/5 border border-white/10 rounded-2xl pl-4 pr-10 py-4 text-[12px] text-white outline-none focus:border-emerald-500/50 font-mono appearance-none cursor-pointer hover:bg-white/10 transition-all"
-                  >
-                    <option value="" disabled className="bg-[#0a0a0a]">Select a Patch Preset...</option>
-                    {([['Rack', true], ['Classic', false]] as const).map(([group, isRack]) => (
-                      <optgroup key={group} label={group} className="bg-[#0a0a0a]">
-                        {PATCHES.map((patch, idx) => 'rack' in patch.settings === isRack && (
-                          <option key={patch.name} value={idx} className="bg-[#0a0a0a]">{patch.name}</option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
-                  <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-white/40">
-                    <ChevronDown className="w-4 h-4" />
-                  </div>
-                </div>
-                {activePatch != null && PATCHES[activePatch] && (
-                  <p className="text-[11px] leading-snug text-white/55 px-1">{PATCHES[activePatch].description}</p>
-                )}
-              </section>
-
-              <YourPatches
-                patchNow={patchNow} onOpen={openPatch} compact={isPerformanceMode}
-                hasPicture={image !== null && !videoUrl && !isWebcamActive} picture={() => pictureData(imageRef.current)}
-              />
-
-              {/* Signal Sources */}
-              <section className={isPerformanceMode ? 'space-y-3' : 'space-y-6'}>
-                <div className="flex items-center justify-between">
-                  <label className="text-[10px] text-white/40 uppercase tracking-[0.3em] font-black">Signal Sources</label>
-                  <span className="text-[10px] text-white/20 uppercase tracking-widest font-black">Inputs</span>
-                </div>
-                <div className="grid grid-cols-1 gap-3">
-                  {/* File Upload */}
-                  <motion.div
-                    whileHover={{ scale: 1.01 }}
-                    whileTap={{ scale: 0.99 }}
-                    {...asButton(() => document.getElementById('image-input-settings')?.click())}
-                    className={`bg-white/5 border border-white/10 rounded-2xl flex items-center gap-4 cursor-pointer hover:bg-emerald-500/5 hover:border-emerald-500/30 transition-all group ${isPerformanceMode ? 'p-3' : 'p-4'}`}
-                  >
-                    <div className={`${isPerformanceMode ? 'w-8 h-8' : 'w-10 h-10'} rounded-xl bg-white/10 flex items-center justify-center group-hover:bg-emerald-500 group-hover:text-white transition-all`}>
-                      <Upload className={isPerformanceMode ? 'w-4 h-4' : 'w-5 h-5'} />
-                    </div>
-                    <div>
-                      <p className="text-[10px] font-black uppercase tracking-widest text-white">Upload Local File</p>
-                      <p className="text-[10px] text-white/40 font-bold uppercase tracking-widest">Image or Video</p>
-                    </div>
-                    <input id="image-input-settings" type="file" accept="image/*,video/*" className="hidden" onClick={() => { void initAudio(); }} onChange={handleMediaUpload} />
-                  </motion.div>
-
-                  {/* Camera */}
-                  <motion.div
-                    whileHover={{ scale: 1.01 }}
-                    whileTap={{ scale: 0.99 }}
-                    {...asButton(() => void toggleWebcam())} aria-pressed={isWebcamActive}
-                    className={`bg-white/5 border border-white/10 rounded-2xl p-4 flex items-center gap-4 cursor-pointer hover:bg-emerald-500/5 hover:border-emerald-500/30 transition-all group ${isWebcamActive ? 'border-emerald-500/50 bg-emerald-500/5' : ''}`}
-                  >
-                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all ${isWebcamActive ? 'bg-emerald-500 text-white' : 'bg-white/10 group-hover:bg-emerald-500 group-hover:text-white'}`}>
-                      <Camera className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <p className="text-[11px] font-black uppercase tracking-widest text-white">Live Camera</p>
-                      <p className="text-[10px] text-white/40 font-bold uppercase tracking-widest">{isWebcamActive ? 'Active' : 'Stream'}</p>
-                    </div>
-                  </motion.div>
-
-                </div>
-                <DemoGallery onPick={() => { void initAudio(); }} onShow={showDemo} />
-              </section>
-
-              {/* Scanning Presets — choose scan pattern */}
-              <section>
-                <label className={`text-[11px] text-white/40 uppercase tracking-[0.3em] block font-black ${isPerformanceMode ? 'mb-4' : 'mb-6'}`}>Scanning Presets</label>
-                <div className="space-y-4">
-                  <select aria-label="Scanning preset"
-                    value={shownScan}
-                    onChange={(e) => {
-                      const idx = parseInt(e.target.value);
-                      const preset = SCAN_PRESETS[idx];
-                      setActivePreset(idx);
-                      setFormulaX(preset.formulaX);
-                      setFormulaY(preset.formulaY);
-                      setScanTime(0);
-                      scanTimeRef.current = 0;
-                    }}
-                    className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-4 text-[11px] text-white outline-none focus:border-emerald-500/50 font-black uppercase tracking-widest"
-                  >
-                    {shownScan < 0 && <option value={-1} disabled className="bg-[#0f172a]">Custom path</option>}
-                    {SCAN_PRESETS.map((preset, idx) => (
-                      <option key={preset.name} value={idx} className="bg-[#0f172a]">
-                        {preset.name}
-                      </option>
-                    ))}
-                  </select>
-                  {(
-                    <div className="p-4 bg-white/5 rounded-xl border border-white/10">
-                      <p className="text-[10px] text-white/60 font-black uppercase tracking-widest leading-relaxed">
-                        {SCAN_PRESETS[shownScan]?.description ?? 'A path of its own, not one of these. Its formulas are in the path editor below.'}
-                      </p>
-                    </div>
-                  )}
-                </div>
-              </section>
-
-              {/* Engine Parameters */}
-              <section>
-                <label className={`text-[10px] text-white/40 uppercase tracking-[0.3em] block font-black ${isPerformanceMode ? 'mb-4' : 'mb-6'}`}>Engine Parameters</label>
-                <div className={`bg-white/5 rounded-3xl border border-white/10 shadow-inner ${isPerformanceMode ? 'p-3 space-y-3' : 'p-5 space-y-5'}`}>
-                  <div className={`grid gap-4 ${isPerformanceMode ? 'grid-cols-1' : '@sm:grid-cols-2 @sm:gap-8'}`}>
-                    {/* Frequency Range */}
-                    <div className="space-y-3">
-                      <div className="flex justify-between items-baseline">
-                        <span className="text-[10px] text-white/80 uppercase font-black tracking-widest">Base Freq</span>
-                        <span className="font-mono text-[10px] font-black text-emerald-400">{Math.round(baseFreq)}Hz</span>
-                      </div>
-                      <input aria-label="Base frequency in hertz" 
-                        type="range" 
-                        min="20" 
-                        max="1000" 
-                        value={baseFreq} 
-                        onChange={(e) => setBaseFreq(parseInt(e.target.value))}
-                        className="w-full accent-emerald-500 h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer" 
-                      />
-                    </div>
-                    <div className="space-y-3">
-                      <div className="flex justify-between items-baseline">
-                        <span className="text-[10px] text-white/80 uppercase font-black tracking-widest">Freq Spread</span>
-                        <span className="font-mono text-[10px] font-black text-emerald-400">{Math.round(freqRange)}Hz{voiceCount !== 16 && pitchMode !== 'picture' ? ` · ${Math.round(bandSemis(voiceCount, baseFreq, freqRange) * (voiceCount - 1))} st` : pitchMode === 'octaves' ? ` · ${Math.round(voiceSpacingSemis(SAMPLE_POINTS, baseFreq, freqRange) * (SAMPLE_POINTS - 1))} st` : ''}</span>
-                      </div>
-                      <input aria-label="Frequency spread in hertz" 
-                        type="range" 
-                        min="0" 
-                        max="2000" 
-                        value={freqRange} 
-                        onChange={(e) => setFreqRange(parseInt(e.target.value))}
-                        className="w-full accent-emerald-500 h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer" 
-                      />
-                    </div>
-                    {pitchMode === 'picture' ? null : pitchMode === 'octaves' ? (
-                    <div className="space-y-3">
-                      <div className="flex justify-between items-baseline">
-                        <span className="text-[10px] text-white/80 uppercase font-black tracking-widest">Pitch Mod</span>
-                        <span className="font-mono text-[10px] font-black text-emerald-400">{pitchModSemis} st</span>
-                      </div>
-                      <input
-                        type="range"
-                        aria-label="Pitch mod in semitones"
-                        min="0"
-                        max="36"
-                        value={pitchModSemis}
-                        onChange={(e) => setPitchModSemis(parseInt(e.target.value))}
-                        className="w-full accent-emerald-500 h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer"
-                      />
-                    </div>
-                    ) : (
-                    <div className="space-y-3">
-                      <div className="flex justify-between items-baseline">
-                        <span className="text-[10px] text-white/80 uppercase font-black tracking-widest">Freq Mod</span>
-                        <span className="font-mono text-[10px] font-black text-emerald-400">{Math.round(freqMod)}Hz</span>
-                      </div>
-                      <input aria-label="Frequency mod in hertz" 
-                        type="range" 
-                        min="0" 
-                        max="1000" 
-                        value={freqMod} 
-                        onChange={(e) => setFreqMod(parseInt(e.target.value))}
-                        className="w-full accent-emerald-500 h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer" 
-                      />
-                    </div>
-                    )}
-                    {/* Amplitude / Modulation */}
-                    <div className="space-y-4">
-                      <div className="flex justify-between items-baseline">
-                        <span className="text-[10px] text-white/80 uppercase font-black tracking-widest">Amp Mod</span>
-                        <span className="font-mono text-[11px] font-black text-emerald-400">{Math.round(ampMod * 10) / 10}x</span>
-                      </div>
-                      <input aria-label="Amp mod" 
-                        type="range" 
-                        min="0" 
-                        max="5" 
-                        step="0.1"
-                        value={ampMod} 
-                        onChange={(e) => setAmpMod(parseFloat(e.target.value))}
-                        className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer" 
-                      />
-                    </div>
-                    <div className="space-y-4">
-                      <div className="flex justify-between items-baseline">
-                        <span className="text-[10px] text-white/60 uppercase font-black tracking-widest">Cutoff Mod</span>
-                        <span className="font-mono text-[11px] font-black text-white">{Math.round(cutoffMod)}Hz</span>
-                      </div>
-                      <input aria-label="Cutoff mod in hertz" 
-                        type="range" 
-                        min="0" 
-                        max="10000" 
-                        step="100"
-                        value={cutoffMod} 
-                        onChange={(e) => setCutoffMod(parseInt(e.target.value))}
-                        className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer" 
-                      />
-                    </div>
-                    <div className="space-y-4">
-                      <div className="flex justify-between items-baseline">
-                        <span className="text-[10px] text-white/60 uppercase font-black tracking-widest">Q Mod</span>
-                        <span className="font-mono text-[11px] font-black text-white">{Math.round(qMod)}</span>
-                      </div>
-                      <input aria-label="Q mod" 
-                        type="range" 
-                        min="0" 
-                        max="50"
-                        step="1"
-                        value={qMod} 
-                        onChange={(e) => setQMod(parseFloat(e.target.value))}
-                        className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer" 
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 @sm:grid-cols-2 gap-8 pt-8 border-t border-white/10">
-                    <div className="space-y-4">
-                      <div className="flex justify-between items-baseline">
-                        <div className="flex items-center gap-2">
-                          <span className="text-[10px] text-white/60 uppercase font-black tracking-widest">Temporal Speed</span>
-                          <button aria-label={`Sync scan speed to the tempo: ${isScanSpeedSynced ? 'Synced' : 'Free'}`} aria-pressed={isScanSpeedSynced} 
-                            onClick={() => setIsScanSpeedSynced(!isScanSpeedSynced)}
-                            className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-tighter transition-all ${isScanSpeedSynced ? 'bg-emerald-500 text-white' : 'bg-white/10 text-white/30'}`}
-                          >
-                            {isScanSpeedSynced ? 'Synced' : 'Free'}
-                          </button>
-                        </div>
-                        <span className="font-mono text-[11px] font-black text-white">{isScanSpeedSynced ? `${Math.round(scanSpeed * 4) / 4} Bar` : `${Math.round(scanSpeed * 10) / 10}x`}</span>
-                      </div>
-                      <input aria-label="Scan speed" 
-                        type="range" 
-                        min={isScanSpeedSynced ? "0.25" : "0.1"} 
-                        max={isScanSpeedSynced ? "8" : "5"} 
-                        step={isScanSpeedSynced ? "0.25" : "0.1"}
-                        value={scanSpeed} 
-                        onChange={(e) => setScanSpeed(parseFloat(e.target.value))}
-                        className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer" 
-                      />
-                    </div>
-                    <div className="space-y-4">
-                      <div className="flex justify-between items-baseline">
-                        <span className="text-[10px] text-white/60 uppercase font-black tracking-widest">Scanner Scale</span>
-                        <span className="font-mono text-[11px] font-black text-white">{Math.round(scanScale * 10) / 10}x</span>
-                      </div>
-                      <input aria-label="Scanner scale"
-                        type="range"
-                        min="0.1"
-                        max="3"
-                        step="0.1"
-                        value={scanScale}
-                        onChange={(e) => setScanScale(parseFloat(e.target.value))}
-                        className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 @sm:grid-cols-2 gap-8 pt-8 border-t border-white/10">
-                    <div className="space-y-4">
-                      <div className="flex justify-between items-baseline">
-                        <span className="text-[10px] text-white/60 uppercase font-black tracking-widest">Point Size</span>
-                        <span className="font-mono text-[11px] font-black text-white">{scanPointSize}px</span>
-                      </div>
-                      <input aria-label="Point size in pixels"
-                        type="range"
-                        min="1"
-                        max="30"
-                        step="1"
-                        value={scanPointSize}
-                        onChange={(e) => setScanPointSize(parseInt(e.target.value))}
-                        className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer"
-                      />
-                      <p className="text-[10px] text-white/30 mt-1">Larger sizes average more pixels for spatial smoothing</p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 @sm:grid-cols-2 gap-8 pt-8 border-t border-white/10">
-                    <div className="space-y-4">
-                      <div className="flex justify-between items-baseline">
-                        <span className="text-[10px] text-white/60 uppercase font-black tracking-widest">Center X</span>
-                        <span className="font-mono text-[11px] font-black text-white">{Math.round(scanCenterX * 100)}%</span>
-                      </div>
-                      <input aria-label="Center X" 
-                        type="range" 
-                        min="0" 
-                        max="1" 
-                        step="0.01"
-                        value={scanCenterX} 
-                        onChange={(e) => setScanCenterX(parseFloat(e.target.value))}
-                        className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer" 
-                      />
-                    </div>
-                    <div className="space-y-4">
-                      <div className="flex justify-between items-baseline">
-                        <span className="text-[10px] text-white/60 uppercase font-black tracking-widest">Center Y</span>
-                        <span className="font-mono text-[11px] font-black text-white">{Math.round(scanCenterY * 100)}%</span>
-                      </div>
-                      <input aria-label="Center Y" 
-                        type="range" 
-                        min="0" 
-                        max="1" 
-                        step="0.01"
-                        value={scanCenterY} 
-                        onChange={(e) => setScanCenterY(parseFloat(e.target.value))}
-                        className="w-full accent-emerald-500 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer" 
-                      />
-                    </div>
-                  </div>
-                </div>
-              </section>
-
-              <RackPanel rack={rack} setRack={setRack} compact={isPerformanceMode} />
-
-              <MappingPicker
-                active={mappingPreset}
-                onPick={(p) => { const next = applyMapping(mappingControls, borrowed, p); setMappingControls(next.controls); setBorrowed(next.borrowed); }}
-                onUndo={borrowed ? () => { setMappingControls(ownControls(mappingControls, borrowed)); setBorrowed(null); } : undefined}
-              />
-
-              <PitchColourPanel
-                pitchMode={pitchMode} setPitchMode={setPitchMode}
-                colourMode={colourMode} setColourMode={(m) => { scannerRef.current?.forgetHues(); setColourMode(m); }}
-                isScaleLocked={isScaleLocked} setIsScaleLocked={setIsScaleLocked}
-                isSequencerEnabled={isSequencerEnabled}
-                rootNoteIndex={rootNoteIndex} setRootNoteIndex={setRootNoteIndex}
-                scaleName={scaleName} setScaleName={setScaleName}
-                quantizeAmount={quantizeAmount} setQuantizeAmount={setQuantizeAmount}
-                glide={glide} setGlide={setGlide}
-                baseFreq={baseFreq} freqRange={freqRange} voices={voiceCount}
-                compact={isPerformanceMode}
-              />
-
-              <VoicesPanel
-                count={voiceCount} setCount={(n) => { setVoiceCount(n); setSelectedVoice(v => Math.min(v, n - 1)); }}
-                on={voicesOn} setOn={voiceCount === 16 ? setEnabledVoices : (on) => setFewVoicesOn(was => switchFew(was, on))}
-                onSelect={setSelectedVoice} byPicture={pitchMode === 'picture'} byRack={rack !== null}
-                playOnChange={playOnChange} setPlayOnChange={setPlayOnChange}
-                changeAmount={changeAmount} setChangeAmount={setChangeAmount}
-              />
-
-              <section className="border-t border-white/10 pt-10">
-                <div className="flex items-center justify-between mb-6">
-                  <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] font-black">Step Sequencer</label>
-                  <button aria-label={`Step sequencer: ${isSequencerEnabled ? 'Enabled' : 'Disabled'}`} aria-pressed={isSequencerEnabled} 
-                    onClick={async () => {
-                      const nextState = !isSequencerEnabled;
-                      setIsSequencerEnabled(nextState);
-                      if (nextState && !isPlaying) {
-                        await initAudio();
-                        setIsPlaying(true);
-                      }
-                    }}
-                    className={`px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest transition-all ${isSequencerEnabled ? 'bg-emerald-500 text-white shadow-lg' : 'bg-white/10 text-white/40 border border-white/10'}`}
-                  >
-                    {isSequencerEnabled ? 'Enabled' : 'Disabled'}
-                  </button>
-                </div>
-                
-                {isSequencerEnabled && (
-                  <motion.div 
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    className="space-y-5 overflow-hidden"
-                  >
-                    <div className="space-y-4">
-                      <div className="flex justify-between items-baseline text-[10px] uppercase tracking-[0.2em] text-white/40 font-black mb-2">
-                        <span>Tempo (BPM)</span>
-                        <span className="font-mono text-white bg-white/10 px-2 py-0.5 rounded">{bpm}</span>
-                      </div>
-                      <input aria-label="Tempo in BPM" 
-                        type="range" 
-                        min="40" 
-                        max="240" 
-                        value={bpm} 
-                        onChange={(e) => setBpm(parseInt(e.target.value))}
-                        className="w-full accent-emerald-500 h-1.5 bg-white/5 rounded-lg appearance-none cursor-pointer" 
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-6">
-                      <div className="space-y-3">
-                        <label className="text-[10px] text-white/40 uppercase tracking-widest font-black">Sequence Length</label>
-                        <select aria-label="Sequence length" 
-                          value={sequenceLength}
-                          onChange={(e) => setSequenceLength(parseInt(e.target.value))}
-                          className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-[11px] text-white outline-none focus:border-emerald-500/50 font-mono font-black uppercase"
-                        >
-                          {[16, 32, 64, 128, 256].map(len => (
-                            <option key={len} value={len} className="bg-[#0f172a]">{len} Steps</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div className="space-y-3">
-                        <label className="text-[10px] text-white/40 uppercase tracking-widest font-black">Evolution</label>
-                        <button aria-label={`Mutation: ${isEvolving ? 'Active' : 'Static'}`} aria-pressed={isEvolving} 
-                          onClick={() => setIsEvolving(!isEvolving)}
-                          className={`w-full py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border ${isEvolving ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg' : 'bg-white/5 text-white/40 border-white/10'}`}
-                        >
-                          {isEvolving ? 'Active' : 'Static'}
-                        </button>
-                      </div>
-                    </div>
-
-                    {isEvolving && (
-                      <div className="space-y-4">
-                        <div className="flex justify-between items-baseline text-[10px] uppercase tracking-[0.2em] text-white/40 font-black mb-2">
-                          <span>Mutation Rate</span>
-                          <span className="font-mono text-white bg-white/5 px-2 py-0.5 rounded">{(mutationAmount * 100).toFixed(0)}%</span>
-                        </div>
-                        <input aria-label="Mutation rate" 
-                          type="range" 
-                          min="0" 
-                          max="1" 
-                          step="0.01"
-                          value={mutationAmount} 
-                          onChange={(e) => setMutationAmount(parseFloat(e.target.value))}
-                          className="w-full accent-emerald-500 h-1.5 bg-white/5 rounded-lg appearance-none cursor-pointer" 
-                        />
-                      </div>
-                    )}
-
-                    <div className="space-y-4">
-                      <div className="flex justify-between items-baseline text-[10px] uppercase tracking-[0.2em] text-white/40 font-black mb-2">
-                        <span>Mouse Influence</span>
-                        <span className="font-mono text-white bg-white/5 px-2 py-0.5 rounded">{(mouseInfluence * 100).toFixed(0)}%</span>
-                      </div>
-                      <input aria-label="Mouse influence" 
-                        type="range" 
-                        min="0" 
-                        max="1" 
-                        step="0.01"
-                        value={mouseInfluence} 
-                        onChange={(e) => setMouseInfluence(parseFloat(e.target.value))}
-                        className="w-full accent-emerald-500 h-1.5 bg-white/5 rounded-lg appearance-none cursor-pointer" 
-                      />
-                    </div>
-
-                  </motion.div>
-                )}
-              </section>
-
-              <section className="border-t border-white/10 pt-10">
-                <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] block mb-6 font-black">Mathematical Path Editor</label>
-                <div className="space-y-6">
-                  <FormulaField label="X(t, i, n, w, h)" value={formulaX} onChange={setFormulaX} error={formulaXError} />
-                  <FormulaField label="Y(t, i, n, w, h)" value={formulaY} onChange={setFormulaY} error={formulaYError} />
-                </div>
-              </section>
-
-
-              <section className="border-t border-white/10 pt-10">
-                <label className="text-[11px] text-white/60 uppercase tracking-[0.3em] block mb-6 font-black">Voice Activity</label>
-                <div className="grid grid-cols-4 @sm:grid-cols-8 gap-3 bg-white/5 p-6 rounded-2xl border border-white/10">
-                  {new Array(voiceCount).fill(0).map((_, i) => (
-                    <div aria-hidden="true" 
-                      key={i}
-                      onClick={() => setSelectedVoice(i)}
-                      className={`h-3 rounded-full transition-all duration-300 cursor-pointer relative ${selectedVoice === i ? 'ring-2 ring-white ring-offset-2 ring-offset-[#0f172a] shadow-[0_0_15px_rgba(255,255,255,0.3)]' : ''} ${scannerRef.current?.isOn(i) ? 'bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.4)]' : 'bg-white/10'}`}
-                    >
-                      {selectedVoice === i && (
-                        <motion.div 
-                          layoutId="voice-activity-selection-dot"
-                          className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-1 h-1 bg-white rounded-full shadow-[0_0_5px_white]"
-                        />
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </section>
-
-              <section className="border-t border-white/10 pt-10">
-                <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] block mb-6 font-black">Voice Selection</label>
-                <div role="group" aria-label="Voice to edit" className="grid grid-cols-4 @sm:grid-cols-8 gap-2 @sm:gap-1 bg-white/5 p-4 rounded-3xl border border-white/10">
-                  {new Array(voiceCount).fill(0).map((_, i) => (
-                    <button aria-label={`Voice ${i + 1}`} aria-pressed={selectedVoice === i}
-                      key={i}
-                      onClick={() => setSelectedVoice(i)}
-                      className={`h-10 rounded-xl font-mono text-[10px] transition-all border font-black relative flex items-center justify-center ${selectedVoice === i ? 'bg-emerald-500 text-white border-white ring-2 ring-white/50 scale-105 z-10 shadow-[0_0_20px_rgba(255,255,255,0.3)]' : 'bg-white/5 text-white/40 border-white/10 hover:bg-white/10'}`}
-                    >
-                      {i + 1}
-                      {selectedVoice === i && (
-                        <motion.div 
-                          layoutId="voice-selection-dot"
-                          className="absolute -bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-white rounded-full shadow-[0_0_8px_white]"
-                        />
-                      )}
-                    </button>
-                  ))}
-                </div>
-                <p className="text-[10px] text-white/40 mt-4 text-center uppercase tracking-wider font-black">Select a voice to customize its individual synthesis parameters</p>
-              </section>
-
-              <section className="border-t border-white/10 pt-10">
-                <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-                  <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] font-black">Voice {selectedVoice + 1} Configuration</label>
-                  <div className="flex gap-2">
-                    <button aria-label={`Apply voice ${selectedVoice + 1} to all`} 
-                      onClick={() => {
-                        const newShapes = new Array(SAMPLE_POINTS).fill(voiceWaveShapes[selectedVoice]);
-                        const newAdsr = adsr.map(() => ({ ...adsr[selectedVoice] }));
-                        const newMappings = voiceMappings.map(() => ({ ...voiceMappings[selectedVoice] }));
-                        setVoiceWaveShapes(newShapes);
-                        setAdsr(newAdsr);
-                        setVoiceMappings(newMappings);
-                      }}
-                      className="bg-white/5 hover:bg-white/10 text-[10px] text-white/40 uppercase tracking-widest px-3 py-1.5 rounded-lg transition-all font-black border border-white/10"
-                    >
-                      Apply to All
-                    </button>
-                    <button aria-label={`Reset voice ${selectedVoice + 1}`} 
-                      onClick={() => {
-                        const newMappings = [...voiceMappings];
-                        newMappings[selectedVoice] = { ...(mappingPreset?.mapping ?? CLASSIC_MAPPING) };
-                        const newAdsr = [...adsr];
-                        newAdsr[selectedVoice] = { attack: 0.1, decay: 0.2, sustain: 0.5, release: 0.8 };
-                        const newShapes = [...voiceWaveShapes];
-                        newShapes[selectedVoice] = 'auto';
-                        setVoiceMappings(newMappings);
-                        setAdsr(newAdsr);
-                        setVoiceWaveShapes(newShapes);
-                      }}
-                      className="bg-white/5 hover:bg-white/10 text-[10px] text-white/40 uppercase tracking-widest px-3 py-1.5 rounded-lg transition-all font-black border border-white/10"
-                    >
-                      Reset
-                    </button>
-                  </div>
-                </div>
-
-                <div className="space-y-5">
-                  {/* Timbre & Envelope Row */}
-                  <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
-                    {/* Timbre */}
-                    <div className="bg-white/5 p-5 rounded-3xl border border-white/10 space-y-5 flex flex-col justify-between">
-                      <div className="space-y-4">
-                        <span className="text-[10px] text-white/40 uppercase font-black tracking-wider block">Wave Shape</span>
-                        <select aria-label="Wave shape" 
-                          value={voiceWaveShapes[selectedVoice]}
-                          onChange={(e) => {
-                            const newShapes = [...voiceWaveShapes];
-                            newShapes[selectedVoice] = e.target.value as WaveOption;
-                            setVoiceWaveShapes(newShapes);
-                          }}
-                          className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-[10px] uppercase font-black outline-none focus:border-emerald-500/50 text-white tracking-wider appearance-none cursor-pointer"
-                        >
-                          <option value="auto">Auto (Hue)</option>
-                          <optgroup label="Standard">
-                            <option value="sine">Sine</option>
-                            <option value="square">Square</option>
-                            <option value="sawtooth">Sawtooth</option>
-                            <option value="triangle">Triangle</option>
-                          </optgroup>
-                          <optgroup label="Wave Tables">
-                            {Object.keys(WAVE_TABLES).map(name => (
-                              <option key={name} value={name}>{name}</option>
-                            ))}
-                          </optgroup>
-                        </select>
-                      </div>
-
-                      <div className="pt-8 border-t border-white/10">
-                        <div className="flex justify-between items-baseline mb-4">
-                          <span className="text-[10px] text-white/40 uppercase tracking-[0.2em] font-black">Trigger Threshold</span>
-                          <span className="font-mono text-[10px] font-black text-white bg-white/5 px-2 py-0.5 rounded">{Math.round(triggerThreshold * 100)}%</span>
-                        </div>
-                        <input aria-label="Trigger threshold" 
-                          type="range" 
-                          min="0" 
-                          max="0.5" 
-                          step="0.01"
-                          value={triggerThreshold} 
-                          onChange={(e) => setTriggerThreshold(parseFloat(e.target.value))}
-                          className="w-full accent-emerald-500 h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer" 
-                        />
-                      </div>
-                    </div>
-
-                    {/* Envelope */}
-                    <div className="bg-white/5 p-5 @sm:p-8 rounded-3xl border border-white/10 space-y-6">
-                      <div className="h-20 w-full bg-[#020617] rounded-2xl border border-white/10 relative overflow-hidden shadow-inner">
-                        <svg className="w-full h-full" viewBox="0 0 100 100" preserveAspectRatio="none">
-                          <path 
-                            d={`M 0 100 
-                               L ${adsr[selectedVoice].attack * 20} 10 
-                               L ${adsr[selectedVoice].attack * 20 + adsr[selectedVoice].decay * 20} ${100 - adsr[selectedVoice].sustain * 90} 
-                               L ${80} ${100 - adsr[selectedVoice].sustain * 90} 
-                               L 100 100`}
-                            fill="none"
-                            stroke="var(--color-emerald-500)"
-                            strokeWidth="3"
-                            className="transition-all duration-500"
-                          />
-                        </svg>
-                      </div>
-                      <div className={`grid gap-x-4 @sm:gap-x-6 gap-y-4 ${isPerformanceMode ? 'grid-cols-1' : 'grid-cols-2'}`}>
-                        {(['attack', 'decay', 'sustain', 'release'] as const).map((param) => (
-                          <div key={param}>
-                            <div className="flex justify-between items-baseline mb-1.5">
-                              <span className="text-[10px] @sm:text-[10px] text-white/40 uppercase font-mono font-black tracking-[0.2em]">{param}</span>
-                              <span className="text-[10px] @sm:text-[10px] font-mono font-black text-white bg-white/5 px-2 py-0.5 rounded">{Math.round(adsr[selectedVoice][param] * 10) / 10}</span>
-                            </div>
-                            <input aria-label={`Voice ${param}`} 
-                              type="range" 
-                              min="0" 
-                              max="1" 
-                              step="0.01"
-                              value={adsr[selectedVoice][param]} 
-                              onChange={(e) => {
-                                const newAdsr = [...adsr];
-                                newAdsr[selectedVoice] = { ...newAdsr[selectedVoice], [param]: parseFloat(e.target.value) };
-                                setAdsr(newAdsr);
-                              }}
-                              className="w-full h-1 bg-white/10 rounded-lg appearance-none cursor-pointer accent-emerald-500" 
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Modular Mapping */}
-                  <div className="bg-white/5 p-8 rounded-3xl border border-white/10">
-                    <label className="text-[10px] text-white/40 uppercase tracking-wider block mb-4 font-black">Modular Mapping</label>
-                    <div className="grid grid-cols-1 @sm:grid-cols-2 gap-x-6 gap-y-6">
-                      {(['frequency', 'amplitude', 'cutoff', 'q', 'pan', 'attack', 'decay', 'sustain', 'release'] as SoundParam[]).map((param) => (
-                        <div key={param} className="flex flex-col gap-3">
-                          <span className="text-[10px] text-white/40 uppercase font-black tracking-wider">{param}</span>
-                          <select aria-label={`What sets ${param}`} 
-                            value={voiceMappings[selectedVoice][param]}
-                            onChange={(e) => {
-                              const newMappings = [...voiceMappings];
-                              newMappings[selectedVoice] = {
-                                ...newMappings[selectedVoice],
-                                [param]: e.target.value as ImageTrait
-                              };
-                              setVoiceMappings(newMappings);
-                            }}
-                            className="bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-[10px] uppercase font-black outline-none focus:border-emerald-500/50 text-white tracking-wider w-full appearance-none cursor-pointer"
-                          >
-                            <option value="brightness">Brightness</option>
-                            <option value="hue">Hue</option>
-                            <option value="saturation">Saturation</option>
-                            <option value="lightness">Lightness</option>
-                            <option value="x">X Position</option>
-                            <option value="height">Height (up)</option>
-                            <option value="y">Y Position (down)</option>
-                          </select>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </section>
-
-              <section className="border-t border-white/10 pt-10">
-                <label className="text-[11px] text-white/40 uppercase tracking-[0.3em] block mb-4 font-black">Effects Chain</label>
-
-                <div className="grid grid-cols-1 gap-8">
-                  {/* Character Module */}
-                  <div className="bg-white/5 p-6 rounded-3xl border border-white/10 space-y-6">
-                    <div className="flex items-center gap-3 mb-2">
-                      <div className="w-8 h-8 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-500">
-                        <Zap size={16} strokeWidth={3} />
-                      </div>
-                      <div>
-                        <h3 className="text-[11px] font-black uppercase tracking-widest text-white leading-none mb-1">Character</h3>
-                        <p className="text-[10px] text-white/40 uppercase tracking-tighter font-bold leading-none">Drive & Saturation</p>
-                      </div>
-                    </div>
-
-                    <div role="group" aria-label="Character effect" className="grid grid-cols-3 gap-2">
-                      {CHARACTER_EFFECTS.map((eff) => (
-                        <button aria-pressed={characterEffect === eff.id}
-                          key={eff.id}
-                          onClick={() => { pickEffect(characterEffect, eff.id, setCharacterEffect, setCharacterParams); trackEffectChange('main', 'character', eff.id); }}
-                          className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
-                            characterEffect === eff.id
-                              ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-500/20'
-                              : 'bg-white/5 text-white/40 border-transparent hover:border-white/10'
-                          }`}
-                        >
-                          {eff.name}
-                        </button>
-                      ))}
-                    </div>
-
-                    {characterEffect !== 'none' && (EFFECT_PARAMS[characterEffect] || []).map(paramDef => (
-                      <div key={paramDef.id} className="space-y-2">
-                        <div className="flex justify-between items-baseline">
-                          <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
-                          <span className="font-mono text-[10px] font-black text-white">{Math.round((characterParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
-                        </div>
-                        <input aria-label={`Character: ${paramDef.label}`}
-                          type="range" min={paramDef.min ?? 0} max={paramDef.max ?? 1} step={paramDef.step ?? 0.01}
-                          value={characterParams[paramDef.id] ?? paramDef.default}
-                          onChange={(e) => setCharacterParams(prev => ({ ...prev, [paramDef.id]: parseFloat(e.target.value) }))}
-                          className="w-full accent-emerald-500 h-1 bg-white/10 rounded-lg appearance-none cursor-pointer"
-                        />
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Movement Module */}
-                  <div className="bg-white/5 p-6 rounded-3xl border border-white/10 space-y-6">
-                    <div className="flex items-center gap-3 mb-2">
-                      <div className="w-8 h-8 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-500">
-                        <Wind size={16} strokeWidth={3} />
-                      </div>
-                      <div>
-                        <h3 className="text-[11px] font-black uppercase tracking-widest text-white leading-none mb-1">Movement</h3>
-                        <p className="text-[10px] text-white/40 uppercase tracking-tighter font-bold leading-none">Modulation & Warp</p>
-                      </div>
-                    </div>
-
-                    <div role="group" aria-label="Movement effect" className="grid grid-cols-3 gap-2">
-                      {MOVEMENT_EFFECTS.map((eff) => (
-                        <button aria-pressed={movementEffect === eff.id}
-                          key={eff.id}
-                          onClick={() => { pickEffect(movementEffect, eff.id, setMovementEffect, setMovementParams); trackEffectChange('main', 'movement', eff.id); }}
-                          className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
-                            movementEffect === eff.id
-                              ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-500/20'
-                              : 'bg-white/5 text-white/40 border-transparent hover:border-white/10'
-                          }`}
-                        >
-                          {eff.name}
-                        </button>
-                      ))}
-                    </div>
-
-                    {movementEffect !== 'none' && (EFFECT_PARAMS[movementEffect] || []).map(paramDef => (
-                      <div key={paramDef.id} className="space-y-2">
-                        <div className="flex justify-between items-baseline">
-                          <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
-                          <span className="font-mono text-[10px] font-black text-white">{Math.round((movementParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
-                        </div>
-                        <input aria-label={`Movement: ${paramDef.label}`}
-                          type="range" min={paramDef.min ?? 0} max={paramDef.max ?? 1} step={paramDef.step ?? 0.01}
-                          value={movementParams[paramDef.id] ?? paramDef.default}
-                          onChange={(e) => setMovementParams(prev => ({ ...prev, [paramDef.id]: parseFloat(e.target.value) }))}
-                          className="w-full accent-emerald-500 h-1 bg-white/10 rounded-lg appearance-none cursor-pointer"
-                        />
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Diffusion Module */}
-                  <div className="bg-white/5 p-6 rounded-3xl border border-white/10 space-y-6">
-                    <div className="flex items-center gap-3 mb-2">
-                      <div className="w-8 h-8 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-500">
-                        <Cloud size={16} strokeWidth={3} />
-                      </div>
-                      <div>
-                        <h3 className="text-[11px] font-black uppercase tracking-widest text-white leading-none mb-1">Diffusion</h3>
-                        <p className="text-[10px] text-white/40 uppercase tracking-tighter font-bold leading-none">Time & Space</p>
-                      </div>
-                    </div>
-
-                    <div role="group" aria-label="Diffusion effect" className="grid grid-cols-3 gap-2">
-                      {DIFFUSION_EFFECTS.map((eff) => (
-                        <button aria-pressed={diffusionEffect === eff.id}
-                          key={eff.id}
-                          onClick={() => { pickEffect(diffusionEffect, eff.id, setDiffusionEffect, setDiffusionParams); trackEffectChange('main', 'diffusion', eff.id); }}
-                          className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
-                            diffusionEffect === eff.id
-                              ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-500/20'
-                              : 'bg-white/5 text-white/40 border-transparent hover:border-white/10'
-                          }`}
-                        >
-                          {eff.name}
-                        </button>
-                      ))}
-                    </div>
-
-                    {diffusionEffect !== 'none' && (EFFECT_PARAMS[diffusionEffect] || []).map(paramDef => (
-                      <div key={paramDef.id} className="space-y-2">
-                        <div className="flex justify-between items-baseline">
-                          <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
-                          <span className="font-mono text-[10px] font-black text-white">{Math.round((diffusionParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
-                        </div>
-                        <input aria-label={`Diffusion: ${paramDef.label}`}
-                          type="range" min={paramDef.min ?? 0} max={paramDef.max ?? 1} step={paramDef.step ?? 0.01}
-                          value={diffusionParams[paramDef.id] ?? paramDef.default}
-                          onChange={(e) => setDiffusionParams(prev => ({ ...prev, [paramDef.id]: parseFloat(e.target.value) }))}
-                          className="w-full accent-emerald-500 h-1 bg-white/10 rounded-lg appearance-none cursor-pointer"
-                        />
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Texture Module */}
-                  <div className="bg-white/5 p-6 rounded-3xl border border-white/10 space-y-6">
-                    <div className="flex items-center gap-3 mb-2">
-                      <div className="w-8 h-8 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-500">
-                        <Layers size={16} strokeWidth={3} />
-                      </div>
-                      <div>
-                        <h3 className="text-[11px] font-black uppercase tracking-widest text-white leading-none mb-1">Texture</h3>
-                        <p className="text-[10px] text-white/40 uppercase tracking-tighter font-bold leading-none">Filter & Grit</p>
-                      </div>
-                    </div>
-
-                    <div role="group" aria-label="Texture effect" className="grid grid-cols-3 gap-2">
-                      {TEXTURE_EFFECTS.map((eff) => (
-                        <button aria-pressed={textureEffect === eff.id}
-                          key={eff.id}
-                          onClick={() => { pickEffect(textureEffect, eff.id, setTextureEffect, setTextureParams); trackEffectChange('main', 'texture', eff.id); }}
-                          className={`px-2 py-3 rounded-xl text-[10px] font-black uppercase tracking-tighter transition-all border ${
-                            textureEffect === eff.id
-                              ? 'bg-emerald-500 text-white border-emerald-500 shadow-lg shadow-emerald-500/20'
-                              : 'bg-white/5 text-white/40 border-transparent hover:border-white/10'
-                          }`}
-                        >
-                          {eff.name}
-                        </button>
-                      ))}
-                    </div>
-
-                    {textureEffect !== 'none' && (EFFECT_PARAMS[textureEffect] || []).map(paramDef => (
-                      <div key={paramDef.id} className="space-y-2">
-                        <div className="flex justify-between items-baseline">
-                          <span className="text-[10px] text-white/40 uppercase font-black tracking-widest">{paramDef.label}</span>
-                          <span className="font-mono text-[10px] font-black text-white">{Math.round((textureParams[paramDef.id] ?? paramDef.default) * 100)}%</span>
-                        </div>
-                        <input aria-label={`Texture: ${paramDef.label}`}
-                          type="range" min={paramDef.min ?? 0} max={paramDef.max ?? 1} step={paramDef.step ?? 0.01}
-                          value={textureParams[paramDef.id] ?? paramDef.default}
-                          onChange={(e) => setTextureParams(prev => ({ ...prev, [paramDef.id]: parseFloat(e.target.value) }))}
-                          className="w-full accent-emerald-500 h-1 bg-white/10 rounded-lg appearance-none cursor-pointer"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </section>
-
-              <section className="pt-10 border-t border-white/10 pb-20">
-              </section>
-              <section className="pt-10 border-t border-white/10 space-y-6">
-
-                <button
-                  onClick={resetToDefaults}
-                  className="w-full py-5 bg-white/5 hover:bg-white/10 text-white/20 hover:text-red-500 text-[10px] uppercase tracking-[0.4em] font-black rounded-2xl transition-all border border-white/10 hover:border-red-500/20"
-                >
-                  Reset Optical Synth to Defaults
-                </button>
-
-                <button
-                  onClick={async () => {
-                    // Clear all caches and service workers, then hard reload
-                    if ('caches' in window) {
-                      const names = await caches.keys();
-                      await Promise.all(names.map(name => caches.delete(name)));
-                    }
-                    if ('serviceWorker' in navigator) {
-                      const registrations = await navigator.serviceWorker.getRegistrations();
-                      await Promise.all(registrations.map(r => r.unregister()));
-                    }
-                    window.location.reload();
-                  }}
-                  className="w-full py-5 bg-white/5 hover:bg-white/10 text-white/20 hover:text-emerald-400 text-[10px] uppercase tracking-[0.4em] font-black rounded-2xl transition-all border border-white/10 hover:border-emerald-500/20 flex items-center justify-center gap-3"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  Check for Updates
-                </button>
-              </section>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <OpticalSynth
+        showSettings={showSettings}
+        isPerformanceMode={isPerformanceMode}
+        getPerfOffset={getPerfOffset}
+        setShowSettings={setShowSettings}
+        isSynthMatrixEnabled={isSynthMatrixEnabled}
+        setIsSynthMatrixEnabled={setIsSynthMatrixEnabled}
+        browse={browse}
+        activePatch={activePatch}
+        applyPatch={applyPatch}
+        patchNow={patchNow}
+        openPatch={openPatch}
+        image={image}
+        videoUrl={videoUrl}
+        isWebcamActive={isWebcamActive}
+        imageRef={imageRef}
+        initAudio={initAudio}
+        handleMediaUpload={handleMediaUpload}
+        toggleWebcam={toggleWebcam}
+        showDemo={showDemo}
+        shownScan={shownScan}
+        setActivePreset={setActivePreset}
+        setFormulaX={setFormulaX}
+        setFormulaY={setFormulaY}
+        setScanTime={setScanTime}
+        scanTimeRef={scanTimeRef}
+        baseFreq={baseFreq}
+        setBaseFreq={setBaseFreq}
+        freqRange={freqRange}
+        voiceCount={voiceCount}
+        pitchMode={pitchMode}
+        SAMPLE_POINTS={SAMPLE_POINTS}
+        setFreqRange={setFreqRange}
+        pitchModSemis={pitchModSemis}
+        setPitchModSemis={setPitchModSemis}
+        freqMod={freqMod}
+        setFreqMod={setFreqMod}
+        ampMod={ampMod}
+        setAmpMod={setAmpMod}
+        cutoffMod={cutoffMod}
+        setCutoffMod={setCutoffMod}
+        qMod={qMod}
+        setQMod={setQMod}
+        isScanSpeedSynced={isScanSpeedSynced}
+        setIsScanSpeedSynced={setIsScanSpeedSynced}
+        scanSpeed={scanSpeed}
+        setScanSpeed={setScanSpeed}
+        scanScale={scanScale}
+        setScanScale={setScanScale}
+        scanPointSize={scanPointSize}
+        setScanPointSize={setScanPointSize}
+        scanCenterX={scanCenterX}
+        setScanCenterX={setScanCenterX}
+        scanCenterY={scanCenterY}
+        setScanCenterY={setScanCenterY}
+        rack={rack}
+        setRack={setRack}
+        mappingPreset={mappingPreset}
+        mappingControls={mappingControls}
+        borrowed={borrowed}
+        setMappingControls={setMappingControls}
+        setBorrowed={setBorrowed}
+        setPitchMode={setPitchMode}
+        colourMode={colourMode}
+        scannerRef={scannerRef}
+        setColourMode={setColourMode}
+        isScaleLocked={isScaleLocked}
+        setIsScaleLocked={setIsScaleLocked}
+        isSequencerEnabled={isSequencerEnabled}
+        rootNoteIndex={rootNoteIndex}
+        setRootNoteIndex={setRootNoteIndex}
+        scaleName={scaleName}
+        setScaleName={setScaleName}
+        quantizeAmount={quantizeAmount}
+        setQuantizeAmount={setQuantizeAmount}
+        glide={glide}
+        setGlide={setGlide}
+        setVoiceCount={setVoiceCount}
+        setSelectedVoice={setSelectedVoice}
+        voicesOn={voicesOn}
+        setEnabledVoices={setEnabledVoices}
+        setFewVoicesOn={setFewVoicesOn}
+        playOnChange={playOnChange}
+        setPlayOnChange={setPlayOnChange}
+        changeAmount={changeAmount}
+        setChangeAmount={setChangeAmount}
+        setIsSequencerEnabled={setIsSequencerEnabled}
+        isPlaying={isPlaying}
+        setIsPlaying={setIsPlaying}
+        bpm={bpm}
+        setBpm={setBpm}
+        sequenceLength={sequenceLength}
+        setSequenceLength={setSequenceLength}
+        isEvolving={isEvolving}
+        setIsEvolving={setIsEvolving}
+        mutationAmount={mutationAmount}
+        setMutationAmount={setMutationAmount}
+        mouseInfluence={mouseInfluence}
+        setMouseInfluence={setMouseInfluence}
+        formulaX={formulaX}
+        formulaXError={formulaXError}
+        formulaY={formulaY}
+        formulaYError={formulaYError}
+        selectedVoice={selectedVoice}
+        voiceWaveShapes={voiceWaveShapes}
+        adsr={adsr}
+        voiceMappings={voiceMappings}
+        setVoiceWaveShapes={setVoiceWaveShapes}
+        setAdsr={setAdsr}
+        setVoiceMappings={setVoiceMappings}
+        triggerThreshold={triggerThreshold}
+        setTriggerThreshold={setTriggerThreshold}
+        characterEffect={characterEffect}
+        pickEffect={pickEffect}
+        setCharacterEffect={setCharacterEffect}
+        setCharacterParams={setCharacterParams}
+        EFFECT_PARAMS={EFFECT_PARAMS}
+        characterParams={characterParams}
+        movementEffect={movementEffect}
+        setMovementEffect={setMovementEffect}
+        setMovementParams={setMovementParams}
+        movementParams={movementParams}
+        diffusionEffect={diffusionEffect}
+        setDiffusionEffect={setDiffusionEffect}
+        setDiffusionParams={setDiffusionParams}
+        diffusionParams={diffusionParams}
+        textureEffect={textureEffect}
+        setTextureEffect={setTextureEffect}
+        setTextureParams={setTextureParams}
+        textureParams={textureParams}
+        resetToDefaults={resetToDefaults}
+      />
 
       {/* Last, so it opens over the panels whose "Browse all" opens it */}
       <AnimatePresence>

@@ -108,7 +108,7 @@ and the like may differ between machines, so agreement is to 1 part in 10^12.
 | `Math.sign(x)` | -1, 0 or 1 |
 | `Math.floor(x)` | |
 | `Math.ceil(x)` | |
-| `Math.round(x)` | halves go up: 2.5 is 3, -2.5 is -2 |
+| `Math.round(x)` | halves go up: 2.5 is 3, -2.5 is -2, and -0.5 is -0 |
 | `Math.trunc(x)` | towards zero |
 | `Math.min(x, …)` | NaN if any value is |
 | `Math.max(x, …)` | NaN if any value is |

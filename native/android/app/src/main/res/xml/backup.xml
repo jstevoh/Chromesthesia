@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Android keeps of the app in the person's own Google account: patches, paths, the last sound and the switches, but no recordings. Over 25 MB
+     Android keeps nothing at all, and one film is more than that. To a new phone that lies beside the old one everything goes, recordings too. -->
+<data-extraction-rules>
+  <cloud-backup>
+    <exclude domain="file" path="Recordings/" />
+  </cloud-backup>
+  <device-transfer />
+</data-extraction-rules>
