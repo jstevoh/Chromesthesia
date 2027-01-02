@@ -16,6 +16,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -25,6 +30,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import org.omnibrains.chromesthesia.kit.PictureColor
 import java.util.Locale
 import kotlin.math.log2
@@ -78,7 +84,12 @@ internal fun sweep(seconds: Double, bpm: Double, onTheBeat: Boolean): String {
 @Composable
 fun ColorControls() {
   val synth = LocalSynth.current
+  // A video's colors change by themselves, and a still picture reaches the engine a moment after the screen: a tablet, whose
+  // controls are open from the start, had an empty list, and the last picture's colors stood there for the next one.
+  var looks by remember { mutableIntStateOf(0) }
+  LaunchedEffect(synth) { while (true) { delay(500); looks++ } }
   Section("Colors, high to low", footer = "Each color plays its own instrument in its own octave. Where a point stands in the picture picks the note.") {
+    looks
     synth.colors.withIndex().reversed().forEach { (place, color) -> Swatch(color, "colourOn", place) }
   }
   Section("Color") {

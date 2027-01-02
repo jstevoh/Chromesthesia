@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -94,6 +95,7 @@ class StorePicturesTest {
     synth.play()
     best(synth, stands)
     screen.onAllNodes(hasContentDescription("Play")).assertCountEquals(0) // it plays, and says so
+    if (nth == 4) screen.onAllNodes(hasContentDescription("of the picture", substring = true)).onFirst().assertExists() // its colors are what it is about
     val shown = screen.picture("Android-$device-$nth")
     assertTrue("${shown.width} x ${shown.height} would be drawn larger than it is", shown.width >= if (device == "phone") 1016 else 1944)
   }

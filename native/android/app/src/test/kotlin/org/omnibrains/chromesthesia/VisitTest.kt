@@ -77,7 +77,9 @@ class VisitTest {
     screen.setContent { MainScreen(synth) }
     screen.onNodeWithTag("picture").performClick()
     screen.onNodeWithText("About Chromesthesia").performScrollTo().performClick()
-    screen.onNodeWithTag("version").assertTextContains("Version 0.1 (1)")
+    val its = ApplicationProvider.getApplicationContext<android.app.Application>().run { packageManager.getPackageInfo(packageName, 0) }
+    assertTrue("no version", its.longVersionCode > 0 && its.versionName!!.startsWith("0."))
+    screen.onNodeWithTag("version").assertTextContains("Version ${its.versionName} (${its.longVersionCode})")
     screen.onNodeWithTag("notices").performScrollTo().performClick()
     for (words in listOf("DynamicsCompressorKernel", "Copyright The Android Open Source Project", "END OF TERMS AND CONDITIONS")) screen.onNodeWithTag("notices-text").performScrollToNode(hasText(words, substring = true))
     screen.onNodeWithTag("about-back").performClick()

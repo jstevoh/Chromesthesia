@@ -1,6 +1,7 @@
 package org.omnibrains.chromesthesia
 
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -187,6 +188,21 @@ class PagesTest {
   @Test fun theLandscapesOwnControls() {
     screen.showPage(synth) { LandscapeControls() }
     screen.prove(synth, listOf(Dial("Reach", "landscapeReach", 0.02..1.0, "2 %", "100 %"), percent("Smooth", "landscapeSmooth")))
+  }
+
+  @Test fun theColorsFollowAPictureThatComesLater() {
+    synth["colourCount"] = 2.0
+    screen.showPage(synth) { ColorControls() }
+    fun rows() = screen.onAllNodes(hasContentDescription("of the picture", substring = true)).fetchSemanticsNodes().size
+    assertEquals("no picture yet", 0, rows())
+    for (wide in listOf(30, 12)) { // two colors, the first so many of 60 points wide, and nobody tells the page
+      synth.engine.setPicture(ByteArray(60 * 60 * 4) { if (it % 4 == 3 || it % 4 == (if (it / 4 % 60 < wide) 0 else 2)) -26 else 20 }, 60, 60)
+      screen.mainClock.advanceTimeBy(600)
+      screen.waitForIdle()
+      assertEquals(listOf(wide, 60 - wide).sorted().map { it / 60.0 }, synth.colors.map { (it.share * 60).roundToInt() / 60.0 }.sorted())
+      assertEquals(2, rows())
+      for (one in synth.colors) screen.onNodeWithContentDescription("${one.instrument}, ${(one.share * 100).roundToInt()} % of the picture").assertExists()
+    }
   }
 
   @Test fun eachMainColorCanBeSilenced() {
