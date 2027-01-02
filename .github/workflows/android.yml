@@ -76,6 +76,7 @@ jobs:
             name=$(basename "${picture%.*}")
             case $picture in # a film goes as it is: other players than Android's have to play it too
               *.mp4) cp "$picture" "$RUNNER_TEMP/$name.jpg" ;;
+              */Android-*) convert "$picture" -quality 92 "$RUNNER_TEMP/$name.jpg" ;; # Google Play's, whole: store-pictures.mjs puts them under their captions
               *) convert "$picture" -resize 1600x1600\> -quality 70 "$RUNNER_TEMP/$name.jpg" ;;
             esac
             echo "picture $name of $(stat -c %s "$RUNNER_TEMP/$name.jpg") bytes"

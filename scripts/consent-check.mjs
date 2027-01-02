@@ -161,7 +161,7 @@ jobs.push(async () => { // The privacy page itself, on a phone and a desktop.
     ok(m.words < 500, `privacy page is ${m.words} words, not short`);
     const addresses = new Set(m.text.match(/[\w.+-]+@[\w-]+(\.\w+)+/g));
     ok([...addresses].join() === 'support@chromaglass.art' && /href="mailto:support@chromaglass\.art"/.test(m.text) && m.text.includes('Plum Tree Art LLC'), `privacy page: maker or contact missing, or another address: ${[...addresses].join() || 'none'}`);
-    ok(/The app collects nothing/.test(m.text) && m.text.includes('href="/support.html"'), 'privacy page: nothing on the iPhone, iPad and Mac app, or no link to support');
+    ok(/The app collects nothing/.test(m.text) && /iPhone, iPad, Mac and Android/.test(m.text) && m.text.includes('href="/support.html"'), 'privacy page: nothing on the app for iPhone, iPad, Mac and Android, or no link to support');
     if (name === 'phone') console.log(`page     ${m.h1 === 'Privacy' ? `${m.words} words` : 'none'}`);
     await ctx.close();
   }
