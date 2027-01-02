@@ -59,7 +59,7 @@ const planted = [
   ['a part used before it is there (strict)', PROBE, component('r.current.focus();', '<div ref={r} />')],
   ['a value that may be missing given to a setter (strict)', PROBE, component('setN([1, 2].find(x => x > n));', '<div ref={r} />')],
   ['a parameter with no type (strict)', PROBE, component('const twice = x => x * 2; setN(twice(n));', '<div ref={r} />')],
-  ['the sound engine used before it starts, in App.tsx (strict)', ...inFile('App.tsx', /audioContextRef\.current\?\./, 'current?.', 'current.')],
+  ['the sound engine used before it starts, in App.tsx (strict)', ...inFile('App.tsx', /scannerRef\.current\?\./, 'current?.', 'current.')],
   ['a word where an effect needs a number', ...inFile('audio/effectSettings.ts', /^  drive:/m, 'gain: 1 + d * 5', "gain: 'loud'")],
   ['a recording quality that does not exist', ...inFile('panels/RecordingSettings.tsx', /\{ id: 'studio'/, "'studio'", "'studoi'")],
 ];
