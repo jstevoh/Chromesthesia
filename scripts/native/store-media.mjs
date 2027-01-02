@@ -1,6 +1,6 @@
 // Puts the App Store page's video and pictures on it, used by .github/workflows/store-media.yml (PLAN 41).
 // What goes where is in store-media.json; the order there is the order on the page.
-//   fetch <folder>   takes the files from their branch, each only if it is the very file that was approved
+//   fetch <folder>   takes the files from their commit or artifact, each only if it is the very file that was approved
 //   look             says what is on the draft page now, and changes nothing
 //   put <folder>     uploads what is missing, and places it on the draft page
 // It adds to a version that is still being prepared and does nothing else: it has no call that submits,
@@ -9,9 +9,13 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { apple, start, stop, theApp } from './app-store.mjs';
 
-const { version: VERSION, branch: BRANCH, media: MEDIA } = JSON.parse(fs.readFileSync(process.env.STORE_MEDIA ?? path.join(import.meta.dirname, 'store-media.json'), 'utf8'));
+const { version: VERSION, commit: COMMIT, media: SETS } = JSON.parse(fs.readFileSync(process.env.STORE_MEDIA ?? path.join(import.meta.dirname, 'store-media.json'), 'utf8'));
+// A set is either files in `commit`, which never was on main, each with its own hash, or files in one of this repository's artifacts, whose
+// hash holds them all. `place` is Apple's name for a screen, or for a group of places when it has no screen.
+const MEDIA = SETS.flatMap(({ files, ...set }) => (Array.isArray(files) ? files.map(file => ({ ...set, file, sha256: undefined })) : Object.entries(files).map(([file, sha256]) => ({ ...set, file, sha256 }))));
 const GITHUB = process.env.GITHUB_API_URL ?? 'https://api.github.com';
 const PAUSE = Number(process.env.ASC_PAUSE ?? 30_000);
 const NAMES = { IOS: 'iPhone and iPad', MAC_OS: 'Mac' };
@@ -21,25 +25,34 @@ const KINDS = {
 };
 const kindOf = m => (/\.(mp4|mov|m4v)$/i.test(m.file) ? 'video' : 'image');
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
-const name = m => path.basename(m.file);
+const name = m => m.file;
 /** The name it has in the library at Apple: the same file is never uploaded twice. */
 const reference = m => `${name(m)} ${m.sha256.slice(0, 12)}`;
 const pause = () => new Promise(done => setTimeout(done, PAUSE));
 
 function read(folder, m) {
   const bytes = fs.readFileSync(path.join(folder, name(m)));
-  if (sha(bytes) !== m.sha256) stop(`${name(m)} is not the file that was approved.`);
+  if (!m.artifact && sha(bytes) !== m.sha256) stop(`${name(m)} is not the file that was approved.`);
+  m.sha256 = sha(bytes);
   return bytes;
 }
 
 async function fetchAll(folder) {
   fs.mkdirSync(folder, { recursive: true });
+  const take = async (route, accept, what) => {
+    const answer = await fetch(`${GITHUB}/repos/${process.env.GITHUB_REPOSITORY}/${route}`, { headers: { authorization: `Bearer ${process.env.GITHUB_TOKEN}`, accept } });
+    if (!answer.ok) stop(`GitHub does not have ${what} (${answer.status}).`);
+    return Buffer.from(await answer.arrayBuffer());
+  };
+  for (const set of SETS.filter(o => o.artifact)) {
+    const zip = await take(`actions/artifacts/${set.artifact}/zip`, 'application/vnd.github+json', `artifact ${set.artifact}`);
+    if (sha(zip) !== set.sha256) stop(`Artifact ${set.artifact} is not the one that was approved.`);
+    const at = path.join(folder, `${set.artifact}.zip`);
+    fs.writeFileSync(at, zip);
+    if (spawnSync('unzip', ['-qoj', at, ...set.files, '-d', folder]).status !== 0) stop(`Artifact ${set.artifact} lacks one of ${set.files.join(', ')}.`);
+  }
   for (const m of MEDIA) {
-    const answer = await fetch(`${GITHUB}/repos/${process.env.GITHUB_REPOSITORY}/contents/${m.file}?ref=${encodeURIComponent(BRANCH)}`, {
-      headers: { authorization: `Bearer ${process.env.GITHUB_TOKEN}`, accept: 'application/vnd.github.raw+json' },
-    });
-    if (!answer.ok) stop(`${m.file} is not on the branch ${BRANCH} (${answer.status}).`);
-    fs.writeFileSync(path.join(folder, name(m)), Buffer.from(await answer.arrayBuffer()));
+    if (!m.artifact) fs.writeFileSync(path.join(folder, name(m)), await take(`contents/store-media/${m.file}?ref=${encodeURIComponent(COMMIT)}`, 'application/vnd.github.raw+json', `${m.file} on ${COMMIT}`));
     read(folder, m);
     console.log(`${name(m)} is the approved file.`);
   }
@@ -77,21 +90,24 @@ async function look() {
   }
 }
 
-/** Apple's own list of sizes: is each file one that its place takes, and is there room? */
+/** Apple's own list of places and sizes: finds each file's group of places; does it take the file, and is there room? */
 async function fits() {
   const [{ attributes: ref }] = await apple('/v1/appAssetLibraryRefData?filter[features]=APP_STORE_VERSIONS');
   const taken = new Map();
   for (const m of MEDIA) {
     const kind = KINDS[kindOf(m)];
     const places = ref.placementTypes.find(t => t.placementTypeId === kind.placement)?.specMappings ?? [];
-    const ids = places.find(s => s.placementGroupId === m.group)?.specs;
-    if (!ids) stop(`Apple knows no place ${m.group} for ${name(m)}. It has: ${places.map(s => s.placementGroupId).join(', ')}.`);
+    const screen = id => ref.placementProfileGroups.find(g => g.placementProfileGroupId === id)?.displayClassId;
+    const found = places.filter(s => s.placementGroupId === m.place || screen(s.placementGroupId) === m.place);
+    if (found.length !== 1) stop(`Apple has ${found.length} places called ${m.place} for ${name(m)}. It has: ${places.map(s => `${s.placementGroupId} (${screen(s.placementGroupId)})`).join(', ')}.`);
+    const [{ placementGroupId, specs: ids }] = found;
+    m.group = placementGroupId;
     const within = ({ dimensions: d }) => m.width >= d.minWidth && m.width <= d.maxWidth && m.height >= d.minHeight && m.height <= d.maxHeight;
     const fitting = ref[kind.specs].filter(s => ids.includes(s.specId) && within(s)).map(s => s.specId);
     if (!fitting.length) stop(`${m.group} takes no ${m.width} x ${m.height}, the size of ${name(m)}.`);
     taken.set(m, fitting);
     const most = ref.features.find(f => f.featureId === 'APP_STORE_VERSIONS')?.placementPolicies.find(p => p.placementType === kind.placement)?.groupLimits.find(g => g.groupIds.includes(m.group))?.maxCount ?? 0;
-    const count = MEDIA.filter(o => o.group === m.group && kindOf(o) === kindOf(m)).length;
+    const count = MEDIA.filter(o => o.place === m.place && kindOf(o) === kindOf(m)).length;
     if (count > most) stop(`${m.group} takes ${most} of this kind, and the list has ${count}.`);
   }
   return taken;

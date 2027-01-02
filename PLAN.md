@@ -3122,11 +3122,13 @@ Change the words there, not here. Nothing has gone to Apple.
   Each device is a job of its own, about half an hour of a Mac, and `store iPhone-large`, `store iPhone-medium`, `store iPad` or `store Mac` takes one alone. The label `store captions` makes the captions again on the
   screens taken last, in two minutes and without a Mac: for a changed word or size. Take the label off before setting it again.
 - **How they get onto the page:** `.github/workflows/store-media.yml`, started by hand from `main`: `look` says what the draft
-  page holds, `put` adds what is missing. `scripts/native/store-media.json` lists each file with its hash, size and place, in the page's order;
-  the files themselves wait on the working branch it names, so that `main` stays small. It uses the key of section 40 under the same
+  page holds, `put` adds what is missing. `scripts/native/store-media.json` lists each file with its size and place, in the page's order.
+  The files come from a commit it names that never was on `main` (so that `main` stays small), each held by its hash, or from an artifact of
+  `store-pictures.yml`, held by the artifact's. It uses the key of section 40 under the same
   rules. It never submits, removes or replaces: when a place holds something it did not put there, it stops and says what.
   Apple's older calls for this are marked deprecated, so it uses the App Asset Library (their API 4.6.1, read 2026-12-27).
-  First in it: the iPhone's preview video, 27 seconds, approved by the owner. *Not proven until its first run at Apple.*
+  In it: the iPhone's preview video, 27 seconds, and seven pictures a device, 1 and 3 to 8, all approved by the owner on 2026-12-27. The video has been on the draft
+  page since that day: the first run at Apple took it.
 
 Found while checking the app against Apple's rules: no privacy manifest (2.63) and no privacy link in the app (2.56), both since done, no
 support page, and a privacy page that spoke only of the website (2.64). The two pages are done:
