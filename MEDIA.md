@@ -16,6 +16,7 @@ you add the file, and for anything not made here, name its author, source and li
 | `public/icon-192.png` | The icon | `scripts/icon-gen.py` |
 | `public/apple-touch-icon.png` | The icon for a Home Screen | `scripts/icon-gen.py` |
 | `public/share-1.jpg` | The picture a shared link shows | `scripts/share-image.mjs` |
+| `public/android-in-the-background.mp4` | The Android app playing on with the screen elsewhere, without sound, for Google's review. Android's home screen and Google's app icons show in it, and are Google's | recorded in the emulator by `native/android/emulator.sh` |
 | `src/demos/clips/lanterns-wide.mp4` | Demo video, Lanterns | `scripts/demo-films.mjs` |
 | `src/demos/clips/lanterns-tall.mp4` | Demo video, Lanterns, upright | `scripts/demo-films.mjs` |
 | `src/demos/clips/koi-wide.mp4` | Demo video, Koi Pond | `scripts/demo-films.mjs` |

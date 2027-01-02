@@ -23,7 +23,7 @@ jobs:
           ${{ fromJSON('{ "store pictures": ["Mac", "iPhone-large", "iPhone-medium", "iPad"], "store Mac": ["Mac"],
           "store iPhone-large": ["iPhone-large"], "store iPhone-medium": ["iPhone-medium"], "store iPad": ["iPad"] }')[github.event.label.name] }}
     concurrency: { group: mac-1, queue: max } # apple.yml says why
-    runs-on: macos-26-intel
+    runs-on: ${{ matrix.device == 'Mac' && 'macos-26-intel' || 'macos-26' }} # as apple.yml and apple-simulators.yml
     timeout-minutes: 75
     defaults:
       run:
