@@ -47,11 +47,19 @@ timeout 60 adb shell am start -W -n $id/.MainActivity; sleep 3
 adb shell input tap $((${size%x*} / 2)) $((${size#*x} * 45 / 100)); sleep 5 # Tap to play
 adb exec-out screencap -p > "$to/android-release.png"
 adb shell pidof $id > /dev/null || { adb logcat -d -t 200 '*:W'; echo "the release version ended itself"; exit 1; }
+# Google Play asks for a film of what the app does while another is in front: Play, the home screen, and its card with Stop.
+behind() {
+  adb shell am force-stop $id; timeout 60 adb shell am start -W -n $id/.MainActivity > /dev/null
+  adb shell screenrecord --time-limit 20 --bit-rate 3000000 /sdcard/behind.mp4 & local film=$!
+  sleep 3; adb shell input tap $((${size%x*} * 11 / 100)) $((${size#*x} - 180))
+  sleep 5; adb shell input keyevent KEYCODE_HOME; sleep 3; adb shell cmd statusbar expand-notifications
+  wait $film; adb pull /sdcard/behind.mp4 "$to/android-plays-behind.mp4" > /dev/null
+}
 # Once, it was asked before the speakers had begun, and a moment later they were there: so it is asked for up to 10 s.
 its=$(adb shell dumpsys package $id | grep -oE 'appId=[0-9]+' | head -1 | cut -d= -f2)
 for _ in $(seq 10); do
   adb shell dumpsys audio > "$to/audio.txt"
-  grep -E "u/pid:$its/.*state:started" "$to/audio.txt" && exit 0
+  grep -E "u/pid:$its/.*state:started" "$to/audio.txt" && { behind; exit 0; }
   sleep 1
 done
 grep -i 'state:' "$to/audio.txt" | tail; echo "the release version ($its) is silent"; exit 1
